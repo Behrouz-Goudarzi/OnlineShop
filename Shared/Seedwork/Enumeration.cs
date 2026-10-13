@@ -4,8 +4,7 @@ public abstract class Enumeration : IComparable
 {
     protected Enumeration(int id, string name, string title)
     {
-        if (id <= 0)
-            throw new ArgumentOutOfRangeException(nameof(id));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
 
         Id = id;
         Name = string.IsNullOrWhiteSpace(name)

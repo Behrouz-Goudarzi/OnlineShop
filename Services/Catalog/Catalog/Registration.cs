@@ -15,7 +15,7 @@ using OnlineShop.Services.Catalog.Features.Commands.PublishProduct;
 using OnlineShop.Services.Catalog.Features.Commands.ArchiveProduct;
 using OnlineShop.Services.Catalog.Features.Commands.AddBundleItem;
 using OnlineShop.Services.Catalog.Features.Commands.ChangeDiscountTiers;
-using OnlineShop.Services.Catalog.Features.Commands;
+using OnlineShop.Shared.Seedwork.Web;
 using OnlineShop.Services.Catalog.Persistence;
 using OnlineShop.Shared.Seedwork.Database;
 
@@ -30,25 +30,28 @@ public static class Registration
 
     public static IServiceCollection AddCatalogFeatures(this IServiceCollection services)
     {
-        services.AddValidatorsFromAssembly(typeof(Registration).Assembly);
-        services.AddScoped<CreateProductHandler>();
-        services.AddScoped<UpdateProductDetailsHandler>();
-        services.AddScoped<ChangeProductPriceHandler>();
-        services.AddScoped<AddProductImageHandler>();
-        services.AddScoped<SetDefaultProductImageHandler>();
-        services.AddScoped<RemoveProductImageHandler>();
-        services.AddScoped<AddDiscountPolicyHandler>();
-        services.AddScoped<RemoveDiscountPolicyHandler>();
-        services.AddScoped<PublishProductHandler>();
-        services.AddScoped<ArchiveProductHandler>();
-        services.AddScoped<AddBundleItemHandler>();
-        services.AddScoped<ChangeDiscountTiersHandler>();
+        services.AddValidatorsFromAssembly(typeof(Registration).Assembly, includeInternalTypes: true);
+        services.AddCatalogExceptionHandling();
         return services;
     }
 
+    public static IServiceCollection AddCatalogExceptionHandling(this IServiceCollection services) =>
+        services.AddSeedworkExceptionHandling();
+
     public static IEndpointRouteBuilder MapCatalogCommands(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapProductCommandEndpoints();
+        endpoints.MapCreateProductEndpoint();
+        endpoints.MapUpdateProductDetailsEndpoint();
+        endpoints.MapChangeProductPriceEndpoint();
+        endpoints.MapAddProductImageEndpoint();
+        endpoints.MapSetDefaultProductImageEndpoint();
+        endpoints.MapRemoveProductImageEndpoint();
+        endpoints.MapAddDiscountPolicyEndpoint();
+        endpoints.MapRemoveDiscountPolicyEndpoint();
+        endpoints.MapPublishProductEndpoint();
+        endpoints.MapArchiveProductEndpoint();
+        endpoints.MapAddBundleItemEndpoint();
+        endpoints.MapChangeDiscountTiersEndpoint();
         return endpoints;
     }
 }

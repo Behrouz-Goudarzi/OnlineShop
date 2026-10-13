@@ -11,9 +11,8 @@ internal sealed class ProductImage : Entity<ProductImageId>
     {
         Url = Guard.NotEmpty(url, nameof(url));
         AlternativeText = Guard.NotEmpty(alternativeText, nameof(alternativeText));
-        DisplayOrder = displayOrder < 0
-            ? throw new ArgumentOutOfRangeException(nameof(displayOrder))
-            : displayOrder;
+        ArgumentOutOfRangeException.ThrowIfNegative(displayOrder);
+        DisplayOrder = displayOrder;
         IsDefault = isDefault;
     }
 

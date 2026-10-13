@@ -1,18 +1,22 @@
-using OnlineShop.Shared.Seedwork.Database;
+using Microsoft.AspNetCore.Http;
 using OnlineShop.Services.Catalog.Domain.Products;
 using OnlineShop.Services.Catalog.Domain.Products.Entities;
 using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
-using OnlineShop.Services.Catalog.Domain.Products.ValueObjects;
 using OnlineShop.Services.Catalog.Domain.Products.StronglyTypeds;
+using OnlineShop.Services.Catalog.Domain.Products.ValueObjects;
+using OnlineShop.Shared.Seedwork.Database;
 
 namespace OnlineShop.Services.Catalog.Features.Commands.CreateProduct;
 
-internal sealed class CreateProductHandler(IWriteDbContext db)
+internal static class CreateProductHandler
 {
-    internal async Task<CreateProductResponse> HandleAsync(CreateProductRequest request, CancellationToken cancellationToken)
+    internal static async Task<IResult> HandleAsync(
+        IWriteDbContext db,
+    CreateProductRequest request,
+    CancellationToken cancellationToken)
     {
         var tiers = request.QuantityDiscounts?.Select(tier =>
-            QuantityDiscountTier.Create(tier.MinimumQuantity, tier.Percentage));
+     QuantityDiscountTier.Create(tier.MinimumQuantity, tier.Percentage));
 
         Product product = request.SalesUnit switch
         {
@@ -27,6 +31,6 @@ internal sealed class CreateProductHandler(IWriteDbContext db)
 
         db.Set<Product>().Add(product);
         await db.SaveChangesAsync(cancellationToken);
-        return new CreateProductResponse(product.Id.Value, product.SalesUnit.Name);
+        return Results.Created($"/api/catalog/products/{product.Id.Value}", new CreateProductResponse(product.Id.Value, product.SalesUnit.Name));
     }
 }

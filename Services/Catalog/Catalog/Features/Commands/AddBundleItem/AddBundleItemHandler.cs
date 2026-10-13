@@ -1,0 +1,23 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using OnlineShop.Services.Catalog.Domain.Products;
+using OnlineShop.Services.Catalog.Domain.Products.StronglyTypeds;
+using OnlineShop.Shared.Seedwork.Database;
+
+namespace OnlineShop.Services.Catalog.Features.Commands.AddBundleItem;
+
+internal static class AddBundleItemHandler
+{
+    internal static async Task<IResult> HandleAsync(
+        Guid productId, AddBundleItemRequest request, IWriteDbContext db, CancellationToken cancellationToken)
+    {
+        var product = await db.Set<Product>()
+            .FirstOrDefaultAsync(item => item.Id == new ProductId(productId), cancellationToken)
+            ?? throw new KeyNotFoundException("محصول موردنظر پیدا نشد.");
+
+        product.AddBundleItem(new ProductId(request.ComponentProductId), request.Quantity);
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.Created($"/api/catalog/products/{productId}/bundle-items",
+            new AddBundleItemResponse(productId, request.ComponentProductId, request.Quantity));
+    }
+}

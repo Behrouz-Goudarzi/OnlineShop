@@ -1,0 +1,11 @@
+﻿using FluentValidation;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using OnlineShop.Services.Catalog.Domain.Products;
+using OnlineShop.Services.Catalog.Domain.Products.StronglyTypeds;
+using OnlineShop.Shared.Seedwork.Database;
+
+namespace OnlineShop.Services.Catalog.Features.Commands.ChangeProductPrice;
+
+
+internal sealed record ChangeProductPriceRequest(decimal Price, string? Reason = null);

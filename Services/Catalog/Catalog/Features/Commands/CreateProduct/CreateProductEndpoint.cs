@@ -1,28 +1,17 @@
-using FluentValidation;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using OnlineShop.Shared.Seedwork.Web;
 
 namespace OnlineShop.Services.Catalog.Features.Commands.CreateProduct;
 
 internal static class CreateProductEndpoint
 {
-    internal static async Task<IResult> HandleAsync(
-        CreateProductRequest request,
-        IValidator<CreateProductRequest> validator,
-        CreateProductHandler handler,
-        HttpContext httpContext,
-        CancellationToken cancellationToken)
+    internal static IEndpointRouteBuilder MapCreateProductEndpoint(this IEndpointRouteBuilder endpoints)
     {
-        var validation = await CommandEndpointHelpers.Validate(request, validator, cancellationToken);
-        if (validation is not null) return validation;
-
-        try
-        {
-            var response = await handler.HandleAsync(request, cancellationToken);
-            return Results.Created($"/api/catalog/products/{response.ProductId}", response);
-        }
-        catch (Exception exception)
-        {
-            return CommandEndpointHelpers.DomainError(exception);
-        }
+        endpoints.MapPost("/api/catalog/products", CreateProductHandler.HandleAsync)
+            .WithName("CreateCatalogProduct")
+            .AddEndpointFilter<ValidationEndpointFilter<CreateProductRequest>>();
+        return endpoints;
     }
 }
