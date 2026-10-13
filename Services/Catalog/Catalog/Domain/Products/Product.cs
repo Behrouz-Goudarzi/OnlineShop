@@ -1,0 +1,239 @@
+using OnlineShop.Shared.Kernel;
+using OnlineShop.Shared.Seedwork;
+using OnlineShop.Services.Catalog.Domain.Products.Entities;
+using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
+using OnlineShop.Services.Catalog.Domain.Products.Events;
+using OnlineShop.Services.Catalog.Domain.Products.StronglyTypeds;
+using OnlineShop.Services.Catalog.Domain.Products.ValueObjects;
+
+namespace OnlineShop.Services.Catalog.Domain.Products;
+
+internal sealed class Product : AggregateRoot<ProductId>
+{
+    private Product(ProductId id, string name, string description, QuantityPricingPolicy pricingPolicy,
+        IEnumerable<BundleItem>? bundleItems = null) : base(id)
+    {
+        Name = Guard.NotEmpty(name, nameof(name));
+        Description = Guard.NotEmpty(description, nameof(description));
+        PricingPolicy = pricingPolicy ?? throw new ArgumentNullException(nameof(pricingPolicy));
+        _bundleItems = bundleItems?.ToList() ?? [];
+        if (pricingPolicy.SalesUnit == SalesUnit.Bundle && _bundleItems.Count == 0)
+            throw new InvalidOperationException("A bundle must contain at least one item.");
+        _priceHistory.Add(ProductPriceHistory.Create(pricingPolicy, DateTimeOffset.UtcNow, "Initial price"));
+        Status = ProductStatus.Draft;
+        AddDomainEvent(new ProductCreatedDomainEvent(Id, DateTimeOffset.UtcNow));
+    }
+
+    // Required by persistence tools; all invariants are enforced by the factory and behavior methods.
+    private Product() : base(ProductId.Empty) { Status = ProductStatus.Draft; }
+
+    private readonly List<BundleItem> _bundleItems = [];
+    private readonly List<ProductImage> _images = [];
+    private readonly List<ProductPriceHistory> _priceHistory = [];
+    private readonly List<DiscountPolicy> _discountPolicies = [];
+
+    public string Name { get; private set; } = string.Empty;
+    public string Description { get; private set; } = string.Empty;
+    public QuantityPricingPolicy PricingPolicy { get; private set; } = null!;
+    public SalesUnit SalesUnit => PricingPolicy.SalesUnit;
+    public IReadOnlyCollection<BundleItem> BundleItems => _bundleItems.AsReadOnly();
+    public IReadOnlyCollection<ProductImage> Images => _images.AsReadOnly();
+    public ProductImage? DefaultImage => _images.FirstOrDefault(image => image.IsDefault);
+    public IReadOnlyCollection<ProductPriceHistory> PriceHistory => _priceHistory.AsReadOnly();
+    public IReadOnlyCollection<DiscountPolicy> DiscountPolicies => _discountPolicies.AsReadOnly();
+    public ProductStatus Status { get; private set; }
+
+    public static Product Create(
+        string name,
+        string description,
+        decimal pricePerKilogram,
+        decimal minimumOrderGrams = 100,
+        decimal orderIncrementGrams = 100) =>
+        new(ProductId.New(), name, description,
+            QuantityPricingPolicy.ByWeight(pricePerKilogram, minimumOrderGrams, orderIncrementGrams));
+
+    public static Product CreatePackaged(
+        string name,
+        string description,
+        decimal pricePerPackage,
+        IEnumerable<QuantityDiscountTier>? discountTiers = null) =>
+        new(ProductId.New(), name, description,
+            QuantityPricingPolicy.ByUnit(SalesUnit.Package, pricePerPackage, discountTiers: discountTiers));
+
+    public static Product CreateByPiece(
+        string name,
+        string description,
+        decimal pricePerPiece,
+        IEnumerable<QuantityDiscountTier>? discountTiers = null) =>
+        new(ProductId.New(), name, description,
+            QuantityPricingPolicy.ByUnit(SalesUnit.Piece, pricePerPiece, discountTiers: discountTiers));
+
+    public static Product CreateBundle(
+        string name,
+        string description,
+        decimal pricePerBundle,
+        IEnumerable<BundleItem> items,
+        IEnumerable<QuantityDiscountTier>? discountTiers = null) =>
+        new(ProductId.New(), name, description,
+            QuantityPricingPolicy.ByBundle(pricePerBundle, discountTiers), items);
+
+    public void UpdateDetails(string name, string description)
+    {
+        EnsureEditable();
+        Name = Guard.NotEmpty(name, nameof(name));
+        Description = Guard.NotEmpty(description, nameof(description));
+    }
+
+    public void ChangePricePerKilogram(decimal pricePerKilogram)
+    {
+        EnsureEditable();
+        if (SalesUnit != SalesUnit.Gram)
+            throw new InvalidOperationException("This product is not sold by weight.");
+
+        ChangePrice(pricePerKilogram);
+    }
+
+    public void ChangePrice(decimal price, string reason = "Price changed", DateTimeOffset? effectiveFrom = null)
+    {
+        EnsureEditable();
+        var changedAt = effectiveFrom ?? DateTimeOffset.UtcNow;
+        var currentPrice = _priceHistory.LastOrDefault(history => history.IsCurrent);
+        currentPrice?.Close(changedAt);
+        PricingPolicy = SalesUnit == SalesUnit.Gram
+            ? QuantityPricingPolicy.ByWeight(price, PricingPolicy.MinimumOrderQuantity,
+                PricingPolicy.OrderIncrement, PricingPolicy.DiscountTiers)
+            : SalesUnit == SalesUnit.Bundle
+                ? QuantityPricingPolicy.ByBundle(price, PricingPolicy.DiscountTiers)
+                : QuantityPricingPolicy.ByUnit(SalesUnit, price, PricingPolicy.MinimumOrderQuantity,
+                    PricingPolicy.OrderIncrement, PricingPolicy.DiscountTiers);
+        _priceHistory.Add(ProductPriceHistory.Create(PricingPolicy, changedAt, reason));
+    }
+
+    public void ChangeDiscountTiers(IEnumerable<QuantityDiscountTier> discountTiers)
+    {
+        EnsureEditable();
+        var tiers = discountTiers ?? throw new ArgumentNullException(nameof(discountTiers));
+        PricingPolicy = SalesUnit == SalesUnit.Gram
+            ? QuantityPricingPolicy.ByWeight(PricingPolicy.PricePerKilogram,
+                PricingPolicy.MinimumOrderQuantity, PricingPolicy.OrderIncrement, tiers)
+            : SalesUnit == SalesUnit.Bundle
+                ? QuantityPricingPolicy.ByBundle(PricingPolicy.PricePerUnit, tiers)
+                : QuantityPricingPolicy.ByUnit(SalesUnit, PricingPolicy.PricePerUnit,
+                    PricingPolicy.MinimumOrderQuantity, PricingPolicy.OrderIncrement, tiers);
+    }
+
+    public decimal CalculateBasePrice(decimal quantity) => PricingPolicy.PriceFor(quantity);
+
+    public decimal CalculatePrice(decimal quantity) => CalculatePrice(quantity, DateTimeOffset.UtcNow);
+
+    public decimal CalculatePrice(decimal quantity, DateTimeOffset at)
+    {
+        var amount = PricingPolicy.PriceFor(quantity);
+        var activePolicies = _discountPolicies
+            .Where(policy => policy.IsActiveAt(at, quantity))
+            .OrderByDescending(policy => policy.Priority)
+            .ToList();
+
+        var selectedNonStackable = activePolicies.FirstOrDefault(policy => !policy.IsStackable);
+        if (selectedNonStackable is not null)
+            return decimal.Round(selectedNonStackable.Apply(amount), 2, MidpointRounding.AwayFromZero);
+
+        foreach (var policy in activePolicies)
+            amount = policy.Apply(amount);
+
+        return decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
+    }
+
+    public DiscountPolicyId AddDiscountPolicy(string name, DiscountPolicyKind kind, DiscountType type,
+        decimal value, DateTimeOffset startsAt, DateTimeOffset? endsAt = null,
+        decimal? minimumQuantity = null, int priority = 0, bool isStackable = false)
+    {
+        EnsureEditable();
+        var policy = DiscountPolicy.Create(name, kind, type, value, startsAt, endsAt,
+            minimumQuantity, priority, isStackable);
+        _discountPolicies.Add(policy);
+        return policy.Id;
+    }
+
+    public void RemoveDiscountPolicy(DiscountPolicyId policyId)
+    {
+        EnsureEditable();
+        var policy = _discountPolicies.FirstOrDefault(item => item.Id == policyId)
+            ?? throw new InvalidOperationException("The specified discount policy does not exist.");
+        _discountPolicies.Remove(policy);
+    }
+
+    public void AddBundleItem(ProductId productId, decimal quantity)
+    {
+        EnsureEditable();
+        if (SalesUnit != SalesUnit.Bundle)
+            throw new InvalidOperationException("Only bundle products can contain bundle items.");
+
+        _bundleItems.Add(BundleItem.Create(productId, quantity));
+    }
+
+    public ProductImageId AddImage(string url, string? alternativeText = null, bool isDefault = false)
+    {
+        EnsureEditable();
+
+        var image = ProductImage.Create(
+            url,
+            string.IsNullOrWhiteSpace(alternativeText) ? Name : alternativeText,
+            _images.Count,
+            isDefault || _images.Count == 0);
+
+        if (image.IsDefault)
+            ClearDefaultImage();
+
+        _images.Add(image);
+        return image.Id;
+    }
+
+    public void SetDefaultImage(ProductImageId imageId)
+    {
+        EnsureEditable();
+        var image = FindImage(imageId);
+        ClearDefaultImage();
+        image.MarkAsDefault();
+    }
+
+    public void RemoveImage(ProductImageId imageId)
+    {
+        EnsureEditable();
+        var image = FindImage(imageId);
+        var wasDefault = image.IsDefault;
+        _images.Remove(image);
+
+        for (var index = 0; index < _images.Count; index++)
+            _images[index].ChangeDisplayOrder(index);
+
+        if (wasDefault && _images.Count > 0)
+            _images[0].MarkAsDefault();
+    }
+
+    private ProductImage FindImage(ProductImageId imageId) =>
+        _images.FirstOrDefault(image => image.Id == imageId)
+        ?? throw new InvalidOperationException("The specified product image does not exist.");
+
+    private void ClearDefaultImage()
+    {
+        foreach (var image in _images)
+            image.ClearDefault();
+    }
+
+    public void Publish()
+    {
+        if (Status == ProductStatus.Archived)
+            throw new InvalidOperationException("An archived product cannot be published.");
+
+        Status = ProductStatus.Published;
+    }
+
+    public void Archive() => Status = ProductStatus.Archived;
+
+    private void EnsureEditable()
+    {
+        if (Status == ProductStatus.Archived)
+            throw new InvalidOperationException("An archived product cannot be edited.");
+    }
+}
