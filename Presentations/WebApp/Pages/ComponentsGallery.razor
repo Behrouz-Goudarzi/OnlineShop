@@ -1,0 +1,167 @@
+@page "/components"
+@namespace WebApp.Pages
+@using System.ComponentModel.DataAnnotations
+<PageTitle>کامپوننت‌های گلس | Storefront UI</PageTitle>
+<div class="sf-gallery" dir="rtl" lang="fa">
+    <SfBreadcrumbs Label="مسیر" Items="@breadcrumbs" />
+    <SfAppBar><SfToolBar><SfAvatar Alt="کتابخانه">UI</SfAvatar><strong>Glass UI</strong><SfSpacer /><SfBadge Value="90" Label="۹۰ کامپوننت کتابخانه"><SfIcons Name="menu" /></SfBadge><SfTooltip Label="تغییر تم در هدر فروشگاه در دسترس است"><span>روشن · تاریک</span></SfTooltip></SfToolBar></SfAppBar>
+    <header class="page-heading"><p class="eyebrow">STOREFRONT / COMPONENTS</p><h1>جزئیات نرم، سطوح شیشه‌ای</h1><p>کامپوننت‌های مستقل، بدون بردر، با حرکت‌های آهسته. روی کنترل‌ها کلیک کنید یا با کیبورد حرکت کنید.</p></header>
+    <SfAlert Dismissible="true" CloseLabel="بستن">انتخاب‌ها با رنگ و عمق مشخص می‌شوند. حلقهٔ فوکوس تنها هنگام استفاده از کیبورد دیده می‌شود.</SfAlert>
+
+    <h2>دکمه‌ها و انتخاب‌ها</h2>
+    <SfCard><SfStack>
+        <SfButtonGroup><SfButton OnClick="() => toast = true">نمایش پیام</SfButton><SfButton Variant="secondary" OnClick="() => dialog = true">پنجره</SfButton><SfButton Disabled="true">غیرفعال</SfButton><SfButton Busy="true">در حال پردازش</SfButton></SfButtonGroup>
+        <div class="sf-gallery-controls"><SfIconButton Label="جست‌وجو"><SfIcons Name="search" /></SfIconButton><SfToggleIconButton Label="علاقه‌مندی" @bind-Value="favorite"><SfIcons Name="heart" /></SfToggleIconButton><SfButtonFab Label="افزودن" OnClick="() => drawer = true"><SfIcons Name="plus" /></SfButtonFab><SfButtonFabMenu Label="کارهای سریع"><SfButton Variant="secondary" OnClick="() => message = true">تأیید</SfButton><SfButton Variant="secondary" OnClick="() => overlay = true">پوشش</SfButton></SfButtonFabMenu>
+        <SfMenu Label="منو" Items="@options" OnSelect="v => selectedMenu = v" /><span>@selectedMenu</span></div>
+        <SfToggleGroup Label="نمایش" Options="@options" @bind-Value="choice" />
+        <SfChipSet Label="برچسب‌ها" Options="@options" @bind-Value="chips" />
+        @if (!chipRemoved) { <SfChips Removable="true" RemoveLabel="حذف برچسب" OnRemove="() => chipRemoved = true">برچسب قابل حذف</SfChips> }
+        <SfRating Label="امتیاز" @bind-Value="rating" />
+    </SfStack></SfCard>
+
+    <h2>آیکون‌ها</h2>
+    <SfCard>
+        <p>مجموعهٔ داخلی برای فروشگاه، مدیریت و انبارداری. روی هر مورد کلیک کنید تا نام قابل استفاده در کد را ببینید.</p>
+        <SfIconGallery Title="کتابخانهٔ آیکون" SearchLabel="جست‌وجوی آیکون" SearchPlaceholder="مثلاً cart یا warehouse" EmptyText="آیکونی پیدا نشد." @bind-Value="selectedIcon" />
+        <p class="sf-icon-preview" role="status"><SfIcons Name="@selectedIcon" Size="32" /> <code>&lt;SfIcons Name="@selectedIcon" /&gt;</code></p>
+    </SfCard>
+
+    <h2>فرم‌ها</h2>
+    <SfCard>
+        <SfForm Model="@form" OnValidSubmit="() => toast = true">
+            <SfGrid>
+                <SfTextField Label="نام" Help="حداقل دو حرف" @bind-Value="form.Name" />
+                <SfTextField Label="ایمیل" Type="email" @bind-Value="form.Email" />
+                <SfNumericField TValue="int" Label="تعداد" min="1" max="100" @bind-Value="form.Quantity" />
+                <SfSelect Label="انتخاب" Placeholder="یک مورد را انتخاب کنید" Options="@options" @bind-Value="form.Option" />
+                <SfDatePicker Label="تاریخ" @bind-Value="form.Date" />
+                <SfTimePicker Label="زمان" @bind-Value="time" />
+                <SfColorPicker Label="رنگ" @bind-Value="color" />
+                <SfAutocomplete Label="پیشنهاد خودکار" Options="@options" @bind-Value="autocomplete" />
+            </SfGrid>
+            <SfTextField Label="توضیحات" Multiline="true" @bind-Value="form.Notes" />
+            <SfGrid>
+                <SfRadio Label="نوع ارسال" Options="@options" @bind-Value="form.Delivery" />
+                <SfStack><SfCheckBox Label="پذیرش شرایط" @bind-Value="form.Accepted" /><SfSwitch Label="اعلان‌ها" @bind-Value="notifications" /><SfSlider Label="شدت" @bind-Value="intensity" /></SfStack>
+            </SfGrid>
+            <SfDateRangePicker Label="بازهٔ زمانی" StartLabel="از" EndLabel="تا" @bind-Start="rangeStart" @bind-End="rangeEnd" />
+            <SfField Label="یادداشت راهنما" For="sample-readonly" Help="Field برای ترکیب کنترل دلخواه و پیام راهنما"><input id="sample-readonly" class="sf-input" value="نمونه" readonly /></SfField>
+            <SfButton Type="submit">اعتبارسنجی فرم</SfButton>
+        </SfForm>
+        <SfDivider />
+        <SfFileUpload Label="انتخاب فایل" Multiple="true" OnChange="FilesChanged" />
+        <SfDropZone Label="فایل را رها کنید یا انتخاب کنید" Multiple="true" OnChange="FilesChanged"><small>فایل‌ها فقط انتخاب می‌شوند و خودکار ارسال نمی‌شوند.</small></SfDropZone>
+        <p role="status">@files</p>
+    </SfCard>
+
+    <h2>ناوبری و محتوا</h2>
+    <SfGrid>
+        <SfCard><h3>تب‌ها</h3><SfTabs Label="نمونهٔ تب" Items="@tabs" @bind-Index="tab" /></SfCard>
+        <SfCard><h3>پنل‌های بازشونده</h3><SfExpansionPanels><SfExpansionPanel Title="سطح شیشه‌ای" Open="true"><p>پس‌زمینه از میان سطح دیده می‌شود.</p></SfExpansionPanel><SfExpansionPanel Title="حرکت آرام"><p>زمان پیش‌فرض حرکت‌ها ۶۲۰ تا ۸۵۰ میلی‌ثانیه است.</p></SfExpansionPanel></SfExpansionPanels></SfCard>
+        <SfCard><h3>درخت</h3><SfTreeView Label="پوشه‌ها" Nodes="@tree" @bind-Selected="selectedNode" /><p>@selectedNode</p></SfCard>
+        <SfCard><h3>فهرست و مسیرها</h3><SfNavMenu Label="مسیرهای نمونه" Items="@navigation" /><SfList><li>آیتم اول</li><li>آیتم دوم</li></SfList></SfCard>
+    </SfGrid>
+    <SfPaper><SfStepper Label="مراحل نمونه" Steps="@steps" @bind-Index="step" BackLabel="قبلی" NextLabel="بعدی" /></SfPaper>
+    <SfGrid>
+        <SfCard><SfTimeline Items="@timeline" /></SfCard>
+        <SfCarousel Label="اسلایدر محصولات" Slides="@slides" PreviousLabel="تصویر قبلی" NextLabel="تصویر بعدی" />
+    </SfGrid>
+
+    <h2>جدول و داده</h2>
+    <SfDataGrid TItem="SampleRow" Items="@rows" Columns="@columns" Selectable="true" @bind-Selected="selectedRow" PageSize="3" Label="جدول دادهٔ نمونه" SearchLabel="جست‌وجو در ردیف‌ها" SelectLabel="انتخاب" EmptyText="نتیجه‌ای یافت نشد" PreviousLabel="قبلی" NextLabel="بعدی" />
+    <p role="status">انتخاب: @selectedRow?.Name</p>
+    <SfTable TItem="SampleRow" Items="@rows.Take(2).ToArray()" Columns="@columns" Searchable="false" Label="جدول ساده با ستون‌های تعریف‌شده" PreviousLabel="قبلی" NextLabel="بعدی" />
+    <SfSimpleTable><caption>Simple Table با محتوای دلخواه</caption><thead><tr><th scope="col">نام</th><th scope="col">وضعیت</th></tr></thead><tbody><tr><td>نمونه</td><td>فعال</td></tr></tbody></SfSimpleTable>
+    <SfPagination @bind-Page="page" TotalPages="8" Label="صفحه‌بندی مستقل" PreviousLabel="قبلی" NextLabel="بعدی" />
+
+    <h2>نمودارها</h2>
+    <p>داده‌ها نمونه‌اند. هر نمودار جدول دادهٔ قابل خواندن با صفحه‌خوان هم دارد.</p>
+    <div class="sf-grid">
+        <SfBarChart Title="Bar Chart" Series="@series" />
+        <SfDonutChart Title="Donut Chart" Series="@singleSeries" />
+        <SfHeatMapChart Title="Heat Map Chart" Series="@series" />
+        <SfLineChart Title="Line Chart" Series="@series" />
+        <SfPieChart Title="Pie Chart" Series="@singleSeries" />
+        <SfRadarChart Title="Radar Chart" Series="@series" />
+        <SfRoseChart Title="Rose Chart" Series="@singleSeries" />
+        <SfSankeyChart Title="Sankey Chart" Links="@links" />
+        <SfScatterPlotChart Title="Scatter Plot Chart" Series="@scatter" />
+        <SfStackedBarChart Title="Stacked Bar Chart" Series="@series" />
+        <SfTimeSeriesChart Title="Time Series Chart" Series="@timeSeries" />
+        <SfUniversalChart Title="Universal Chart" Kind="@chartKind" Series="@series" />
+    </div>
+    <SfToggleGroup Label="نوع نمودار عمومی" Options="@chartOptions" Value="@chartKind.ToString()" ValueChanged="SetChartKind" />
+
+    <h2>پنجره‌ها و لایه‌ها</h2>
+    <SfCard><div class="sf-gallery-controls">
+        <SfButton OnClick="() => dialog = true">Dialog + Focus Trap</SfButton>
+        <SfButton Variant="secondary" OnClick="() => drawer = true">Drawer</SfButton>
+        <SfButton Variant="secondary" OnClick="() => message = true">Message Box</SfButton>
+        <SfButton Variant="secondary" OnClick="() => toast = true">Snackbar</SfButton>
+        <SfButton Variant="secondary" OnClick="() => overlay = true">Overlay</SfButton>
+        <SfPopover><Activator>Popover</Activator><ChildContent><p>برای بستن بیرون کلیک کنید یا Escape بزنید.</p></ChildContent></SfPopover>
+    </div></SfCard>
+    <SfDialog @bind-Open="dialog" Title="پنجرهٔ شیشه‌ای" CloseLabel="بستن"><ChildContent><SfFocusTrap Active="@dialog"><p>Tab بین کنترل‌های این پنجره می‌چرخد.</p><SfButton OnClick="() => dialog = false">بستن پنجره</SfButton></SfFocusTrap></ChildContent></SfDialog>
+    <SfDrawer @bind-Open="drawer" Title="پنل کناری" CloseLabel="بستن"><SfNavMenu Label="ناوبری پنل" Items="@navigation" /></SfDrawer>
+    <SfMessageBox @bind-Open="message" Title="تأیید نمونه" Message="این دکمه فقط یک پیام نمایشی نشان می‌دهد." ConfirmLabel="تأیید" CancelLabel="انصراف" OnResult="MessageResult" />
+    <p role="status">@result</p>
+    <SfOverlay Open="@overlay" OnClick="() => overlay = false"><SfButton OnClick="() => overlay = false">بستن پوشش</SfButton></SfOverlay>
+    <SfSnackbar @bind-Open="toast" CloseLabel="بستن" Duration="7000">عملیات نمونه انجام شد.</SfSnackbar>
+
+    <h2>چیدمان، ابزارها و وضعیت</h2>
+    <SfContainer><SfGrid>
+        <SfPaper><SfTypography Tag="h3">Typography و Paper</SfTypography><SfElement Tag="p">Element با تگ معنایی</SfElement><SfHighlighter Value="Glassmorphism برای یک تجربهٔ آرام" Search="Glassmorphism" /><SfDivider /><SfImage Src="images/avocado.svg" Alt="آووکادو" /><SfLink Href="components">لینک به همین صفحه</SfLink></SfPaper>
+        <SfCard><h3>بارگذاری</h3><SfSkeleton Label="در حال بارگذاری" Height="100px" /><SfProgress Label="پیشرفت" Value="62" /><SfProgress Label="در انتظار پاسخ" Indeterminate="true" /></SfCard>
+        <SfCard><h3>نمایش واکنش‌گرا</h3><SfBreakpointProvider Context="viewport"><p>عرض: @viewport.Width / @viewport.Breakpoint</p></SfBreakpointProvider><SfHidden Below="SfBreakpoint.Md"><p>این متن از عرض ۹۶۰ پیکسل نمایش داده می‌شود.</p></SfHidden><SfSwipeArea OnSwipe="v => swipe = v"><SfPaper>در این محدوده افقی سوایپ کنید: @swipe</SfPaper></SfSwipeArea></SfCard>
+    </SfGrid></SfContainer>
+    <SfPaper><h3>Split Panel</h3><SfSplitPanel Label="تغییر اندازهٔ دو پنل" @bind-Value="split"><First><p>پنل اول</p></First><Second><p>پنل دوم؛ دستگیره با ماوس، لمس و کلیدهای جهت کار می‌کند.</p></Second></SfSplitPanel></SfPaper>
+    <SfCard><SfSwitch Label="فعال‌کردن هشدار خروج برای این نمونه" @bind-Value="exitPrompt" /><p>میانبر Ctrl+Shift+K پیام را باز می‌کند؛ داخل ورودی‌ها اجرا نمی‌شود.</p><SfButton Variant="secondary" OnClick="() => collapse = !collapse">Collapse</SfButton><SfCollapse Open="@collapse"><p>این محتوا به‌آرامی باز و بسته می‌شود.</p></SfCollapse></SfCard>
+    <SfExitPrompt Enabled="@exitPrompt" Message="از صفحهٔ نمونه خارج می‌شوید؟" />
+    <SfHotkey Key="k" Ctrl="true" Shift="true" OnPressed="() => toast = true" />
+    <SfScrollToTop Label="بازگشت به بالا" />
+</div>
+@code {
+    private bool favorite, chipRemoved, notifications = true, dialog, drawer, message, overlay, toast, exitPrompt, collapse;
+    private int rating = 3, tab, step, page = 1;
+    private double intensity = 40, split = 50;
+    private string? choice = "one", autocomplete, selectedNode;
+    private string selectedMenu = "", files = "", swipe = "", color = "#579881", result = "";
+    private string selectedIcon = "cart";
+    private TimeOnly? time = new(10, 30);
+    private DateTime? rangeStart, rangeEnd;
+    private IReadOnlyList<string> chips = ["one"];
+    private readonly SampleForm form = new();
+    private SampleRow? selectedRow;
+    private SfChartKind chartKind = SfChartKind.Line;
+    private static RenderFragment Content(string text) => b => b.AddContent(0, text);
+    private static readonly SfOption[] options = [new("one", "گزینهٔ اول"), new("two", "گزینهٔ دوم"), new("three", "گزینهٔ غیرفعال", true)];
+    private static readonly SfOption[] chartOptions = [new("Bar", "میله‌ای"), new("Line", "خطی"), new("Radar", "راداری")];
+    private static readonly SfNavItem[] breadcrumbs = [new("خانه", "/"), new("کامپوننت‌ها")];
+    private static readonly SfNavItem[] navigation = [new("خانه", "/", "home"), new("فروشگاه", "search", "search"), new("کامپوننت‌ها", "components")];
+    private static readonly SfTabItem[] tabs = [new("معرفی", Content("کامپوننت‌ها در هر دو تم از توکن‌های مشترک استفاده می‌کنند.")), new("جزئیات", Content("بدون وابستگی به کتابخانهٔ UI خارجی.")), new("غیرفعال", Content(""), true)];
+    private static readonly SfStepItem[] steps = [new("اطلاعات", Content("اطلاعات نمونه را بررسی کنید.")), new("بررسی", Content("نمایش مرحلهٔ دوم.")), new("پایان", Content("مرحلهٔ آخر؛ عملیاتی به سرور ارسال نمی‌شود."))];
+    private static readonly SfTreeNode[] tree = [new("root", "فریم‌ورک", [new("forms", "فرم‌ها", [new("input", "ورودی‌ها")]), new("charts", "نمودارها"), new("layout", "چیدمان")])];
+    private static readonly SfTimelineItem[] timeline = [new("شروع", "تعریف توکن‌های مشترک", "مرحلهٔ ۱"), new("ساخت", "ترکیب شیشه و عمق نرم", "مرحلهٔ ۲"), new("بررسی", "اعتبارسنجی رفتار و بیلد", "مرحلهٔ ۳")];
+    private static readonly SfSlide[] slides = [new("images/avocado.svg", "آووکادو", "اسلاید اول"), new("images/avocado.svg", "آووکادو", "اسلاید دوم")];
+    public record SampleRow(string Name, string Category, decimal Price);
+    private static readonly SampleRow[] rows = [new("آووکادو", "میوه", 120), new("سیب", "میوه", 45), new("شیر", "لبنیات", 60), new("نان", "نان", 25), new("پنیر", "لبنیات", 95)];
+    private static readonly SfColumn<SampleRow>[] columns = [new("نام", r => r.Name), new("دسته", r => r.Category), new("قیمت نمونه", r => r.Price)];
+    private static readonly SfChartSeries[] series = [new("امسال", [new("A", 25), new("B", 42), new("C", 30), new("D", 55), new("E", 38)]), new("پارسال", [new("A", 18), new("B", 30), new("C", 22), new("D", 40), new("E", 32)])];
+    private static readonly SfChartSeries[] singleSeries = [series[0]];
+    private static readonly SfChartSeries[] scatter = [new("نمونه‌ها", [new("A", 5, -2, 5), new("B", 12, 4, 12), new("C", -4, 7, -4), new("D", 8, 10, 8)])];
+    private static readonly SfChartSeries[] timeSeries = [new("روند", [new("2026-10-01", 20), new("2026-10-04", 35), new("2026-10-10", 25), new("2026-10-15", 50)])];
+    private static readonly SfSankeyLink[] links = [new("ورودی", "فروشگاه", 60), new("ورودی", "آنلاین", 40), new("فروشگاه", "خرید", 50), new("آنلاین", "خرید", 35)];
+    private void FilesChanged(InputFileChangeEventArgs e) => files = string.Join("، ", e.GetMultipleFiles(20).Select(f => f.Name));
+    private void SetChartKind(string value) { if (Enum.TryParse<SfChartKind>(value, out var kind)) chartKind = kind; }
+    private void MessageResult(bool value) => result = value ? "تأیید شد" : "لغو شد";
+    public sealed class SampleForm {
+        [Required(ErrorMessage = "نام را وارد کنید"), MinLength(2, ErrorMessage = "نام باید حداقل دو حرف داشته باشد")] public string? Name { get; set; }
+        [EmailAddress(ErrorMessage = "ایمیل معتبر نیست")] public string? Email { get; set; }
+        [Range(1, 100)] public int Quantity { get; set; } = 1;
+        public string? Option { get; set; }
+        public string Delivery { get; set; } = "one";
+        public DateTime? Date { get; set; }
+        public string? Notes { get; set; }
+        public bool Accepted { get; set; }
+    }
+}

@@ -1,0 +1,5 @@
+/* Host-owned presentation of the framework examples. */
+.sf-gallery { padding-block: 30px; }
+.sf-gallery h2 { margin-block: 30px 16px; }
+.sf-gallery .sf-card>h3 { margin-bottom: 16px; }
+.sf-gallery-controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }

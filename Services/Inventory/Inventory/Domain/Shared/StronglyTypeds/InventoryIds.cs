@@ -1,0 +1,28 @@
+using OnlineShop.Shared.Seedwork;
+
+namespace OnlineShop.Services.Inventory.Domain.Shared.StronglyTypeds;
+
+internal readonly record struct CatalogProductId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public bool IsEmpty => Value == Guid.Empty;
+    public static CatalogProductId From(Guid value) => value == Guid.Empty ? throw new ArgumentException("Catalog product ID is required.", nameof(value)) : new(value);
+}
+internal readonly record struct StockLocationId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static StockLocationId New() => new(Guid.NewGuid());
+    public bool IsEmpty => Value == Guid.Empty;
+}
+internal readonly record struct SupplierId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static SupplierId New() => new(Guid.NewGuid());
+    public bool IsEmpty => Value == Guid.Empty;
+}
+internal readonly record struct PurchaseReceiptId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static PurchaseReceiptId New() => new(Guid.NewGuid());
+    public bool IsEmpty => Value == Guid.Empty;
+}
+internal readonly record struct StockLedgerEntryId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static StockLedgerEntryId New() => new(Guid.NewGuid());
+}

@@ -1,0 +1,8 @@
+@inject UserPreferencesService Preferences
+<span class="price"><span>@Amount.ToString("N2", Preferences.Culture) <small>@Currency</small></span>
+@if (OriginalPrice > Amount) { <del>@OriginalPrice.Value.ToString("N2", Preferences.Culture)</del> }</span>
+@code {
+    [Parameter] public decimal Amount { get; set; }
+    [Parameter] public decimal? OriginalPrice { get; set; }
+    [Parameter] public string Currency { get; set; } = "USD";
+}

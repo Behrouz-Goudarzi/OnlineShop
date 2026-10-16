@@ -1,0 +1,31 @@
+﻿namespace OnlineShop.Storefront.Models;
+
+// Example storefront contracts. Map these to the actual backend before enabling live mode.
+public sealed record Product(string Id, string Name, string CategoryId, string Unit,
+    decimal Price, string Currency, string ImageUrl, string Description,
+    bool Available = true, decimal? OriginalPrice = null, string? Badge = null, ProductQuantityPolicy? QuantityPolicy = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public ProductQuantityPolicy Purchase => QuantityPolicy ?? ProductQuantityPolicy.Each;
+}
+public sealed record Category(string Id, string Name, string Symbol);
+public sealed record ProductQuery(string? Search = null, string? CategoryId = null,
+    string Collection = "all", string Sort = "name", int Page = 1, int PageSize = 12);
+public sealed record ProductPage(IReadOnlyList<Product> Items, int TotalCount);
+public sealed record CartLine(string Id, Product Product, int Quantity, decimal LineTotal, decimal Discount = 0, decimal DiscountPercent = 0, decimal? EffectiveUnitPrice = null);
+public sealed record CartSnapshot(IReadOnlyList<CartLine> Items, decimal Subtotal,
+    decimal DeliveryFee, decimal Discount, decimal Total, string Currency)
+{
+    public static CartSnapshot Empty { get; } = new([], 0, 0, 0, 0, "USD");
+    public int ItemCount => Items.Sum(x => x.Product.Purchase.ByWeight ? 1 : x.Quantity);
+}
+public sealed record CartItemRequest(string ProductId, int Quantity);
+public sealed record QuantityRequest(int Quantity);
+public sealed record Promotion(string Id, string Title, string Description, string? CategoryId);
+public sealed record Address(string Id, string Label, string Summary);
+public sealed record DeliverySlot(string Id, string Label);
+public sealed record OrderRequest(string AddressId, string DeliverySlotId, string CustomerName = "Online customer", string? PaymentChannelId = null, IReadOnlyList<OrderLineRequest>? Lines = null, bool Confirm = false);
+public sealed record OrderLineRequest(string ProductId, string ProductName, decimal UnitPrice, decimal Quantity);
+public sealed record OrderReceipt(string Id, string Status, decimal Total, string Currency = "USD");
+public sealed record AccountSummary(string DisplayName, string Email);
+public sealed record WishlistRequest(string ProductId);
+

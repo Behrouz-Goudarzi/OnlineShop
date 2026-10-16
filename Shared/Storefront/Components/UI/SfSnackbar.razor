@@ -1,0 +1,15 @@
+@inherits SfBrowserComponent
+<div @ref="Root" class="sf-snackbar" hidden="@(!Open)" role="status" aria-live="polite">
+    <div class="sf-surface sf-alert">@ChildContent<SfIconButton Label="@CloseLabel" OnClick="Close"><SfIcons Name="close" /></SfIconButton></div>
+</div>
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public int Duration { get; set; } = 6000;
+    [Parameter] public string CloseLabel { get; set; } = "Dismiss";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    protected override string Behavior => "snackbar";
+    protected override object Settings => new { open = Open, duration = Duration };
+    private async Task Close() { Open = false; await OpenChanged.InvokeAsync(false); }
+    protected override Task OnBrowserEvent(string value) => Close();
+}

@@ -1,0 +1,9 @@
+@typeparam TValue
+<label class="sf-field">@Label<InputNumber TValue="TValue" @attributes="AdditionalAttributes" class="sf-input" Value="@Value" ValueChanged="@ValueChanged" ValueExpression="@ValueExpression" /></label>
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public TValue? Value { get; set; }
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+    [Parameter] public System.Linq.Expressions.Expression<Func<TValue>>? ValueExpression { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+}

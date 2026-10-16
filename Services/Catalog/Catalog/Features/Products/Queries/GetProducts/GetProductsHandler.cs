@@ -1,0 +1,74 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
+using OnlineShop.Services.Catalog.Domain.Products;
+using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
+using OnlineShop.Shared.Seedwork;
+using OnlineShop.Shared.Seedwork.Database;
+
+namespace OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
+
+internal static class GetProductsHandler
+{
+    internal static async Task<IResult> HandleAsync(
+        [AsParameters] GetProductsRequest request,
+        ICatalogDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var query = db.Query<Product>().AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var search = request.Search.Trim();
+            query = query.Where(product => product.Name.Contains(search) || product.Description.Contains(search));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.SalesUnit))
+        {
+            var salesUnit = Enumeration.GetAll<SalesUnit>().SingleOrDefault(item => item.Name == request.SalesUnit);
+            if (salesUnit is not null) query = query.Where(product => product.SalesUnit == salesUnit);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Status))
+        {
+            var status = Enumeration.GetAll<ProductStatus>().SingleOrDefault(item => item.Name == request.Status);
+            if (status is not null) query = query.Where(product => product.Status == status);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderBy(product => product.Name)
+            .Skip((request.Page - 1) * request.PageSize)
+            .Take(request.PageSize)
+            .Select(product => new ProductListItem(
+                product.Id.Value,
+                product.Name,
+                product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
+                product.SalesUnit.Title,
+                 product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
+                "USD",
+                product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault() ?? "",
+                product.Description,
+                 product.Status == ProductStatus.Published,
+                null,
+                null,
+                new ProductQuantityData(
+                     product.SalesUnit == SalesUnit.Gram,
+                    (int)product.PricingPolicy.MinimumOrderQuantity,
+                    (int)product.PricingPolicy.OrderIncrement,
+                     product.SalesUnit == SalesUnit.Gram ? 100000 : 9999,
+                    product.PricingPolicy.DiscountTiers.Select(tier => new ProductDiscountData(
+                        (int)tier.MinimumQuantity, tier.Percentage)).ToArray()),
+                product.SalesUnit.Name,
+                product.SalesUnit.Title,
+                product.PricingPolicy.PricePerUnit,
+                 product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : null,
+                product.PricingPolicy.MinimumOrderQuantity,
+                product.PricingPolicy.OrderIncrement,
+                product.Status.Name,
+                product.Status.Title,
+                product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault()))
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(new GetProductsResponse(items, totalCount, request.Page, request.PageSize));
+    }
+}

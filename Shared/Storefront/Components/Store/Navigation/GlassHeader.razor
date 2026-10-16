@@ -1,0 +1,6 @@
+@inject StorefrontOptions Options
+@inject OnlineShop.Storefront.Application.State.AuthSession Session
+<header class="site-header glass"><div class="header-inner"><SfLink Class="brand" Href=""><span class="brand-mark" aria-hidden="true"><SfIcons Name="shop" /></span>@Options.BrandName<span class="brand-dot">.</span></SfLink>
+    <nav class="desktop-navigation" aria-label="Primary"><SfLink Href="">@Text["Home"]</SfLink><SfLink Href="categories">@Text["Explore"]</SfLink><SfLink Href="offers">@Text["Offers"]</SfLink><SfLink Href="wishlist">@Text["Saved"]</SfLink></nav>
+    <div class="header-actions"><SfLink Class="delivery-link" Href="checkout"><span aria-hidden="true"><SfIcons Name="location" /></span><span>@Text["Fresh to your door"]<small>@Text["Choose delivery location"]</small></span></SfLink><SfLink Class="account-link" Href="@(Session.IsAuthenticated ? "account" : "login")"><SfIcons Name="user" />@(Session.IsAuthenticated ? Text["Account"] : "ورود")</SfLink><ThemeSwitcher /><ShoppingCartSummary /><CartDrawer /></div>
+</div></header>

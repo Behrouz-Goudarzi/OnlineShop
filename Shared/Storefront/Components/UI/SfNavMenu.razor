@@ -1,0 +1,10 @@
+<nav aria-label="@Label"><ul class="sf-list sf-nav-menu">
+@foreach (var item in Items) {
+    <li>@if (item.Href is not null) { <NavLink href="@item.Href" Match="@(item.Href == "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)">@if (item.Icon is not null) { <SfIcons Name="@item.Icon" /> }@item.Label</NavLink> } else { <span>@item.Label</span> }
+    @if (item.Children is { Count: > 0 }) { <SfNavMenu Label="@item.Label" Items="@item.Children" /> }</li>
+}
+</ul></nav>
+@code {
+    [Parameter] public string Label { get; set; } = "Navigation";
+    [Parameter] public IReadOnlyList<SfNavItem> Items { get; set; } = [];
+}

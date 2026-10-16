@@ -1,0 +1,13 @@
+@inherits SfBrowserComponent
+<span @ref="Root" hidden></span>
+@code {
+    [Parameter] public string Key { get; set; } = "k";
+    [Parameter] public bool Ctrl { get; set; } = true;
+    [Parameter] public bool Alt { get; set; }
+    [Parameter] public bool Shift { get; set; }
+    [Parameter] public bool Enabled { get; set; } = true;
+    [Parameter] public EventCallback OnPressed { get; set; }
+    protected override string Behavior => "hotkey";
+    protected override object Settings => new { key = Key, ctrl = Ctrl, alt = Alt, shift = Shift, enabled = Enabled };
+    protected override Task OnBrowserEvent(string value) => OnPressed.InvokeAsync();
+}

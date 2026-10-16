@@ -1,0 +1,8 @@
+﻿@page "/not-found"
+@layout MainLayout
+
+<PageTitle>صفحه پیدا نشد</PageTitle>
+<AdminPageHeader Eyebrow="404 / NOT FOUND" Title="این صفحه پیدا نشد" />
+<AdminPanel><AdminEmptyState Title="مسیر مورد نظر در دسترس نیست" Description="برای ادامه به نمای کلی برگردید."><Actions><SfButton OnClick="Back">بازگشت به داشبورد</SfButton></Actions></AdminEmptyState></AdminPanel>
+@inject NavigationManager Navigation
+@code { private void Back()=>Navigation.NavigateTo(""); }

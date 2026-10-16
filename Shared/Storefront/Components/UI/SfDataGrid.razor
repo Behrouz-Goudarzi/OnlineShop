@@ -1,0 +1,47 @@
+@typeparam TItem
+<section class="sf-surface sf-data-grid" aria-label="@Label">
+@if (Searchable) { <label class="sf-field">@SearchLabel<input class="sf-input" type="search" value="@search" @oninput="Search" /></label> }
+<div class="sf-table-scroll"><table class="sf-table"><caption>@Label</caption><thead><tr>
+@if (Selectable) { <th scope="col">@SelectLabel</th> }
+@foreach (var column in Columns) { <th scope="col" aria-sort="@(sort == column ? descending ? "descending" : "ascending" : "none")">
+    @if (column.Sortable) { <button type="button" @onclick="() => Sort(column)">@column.Title @(sort == column ? descending ? "↓" : "↑" : "")</button> } else { @column.Title }
+</th> }
+</tr></thead><tbody>
+@foreach (var row in Visible) {
+<tr>
+@if (Selectable) { <td><button type="button" class="sf-button secondary" aria-pressed="@(EqualityComparer<TItem>.Default.Equals(Selected, row))" @onclick="() => Select(row)">@SelectLabel</button></td> }
+@foreach (var column in Columns) { <td>@if (column.Template is not null) { @column.Template(row) } else { @column.Value(row) }</td> }
+</tr>
+}
+@if (!Visible.Any()) { <tr><td colspan="@(Columns.Count + (Selectable ? 1 : 0))">@EmptyText</td></tr> }
+</tbody></table></div>
+<SfPagination Page="@(page)" PageChanged="SetPage" TotalPages="@TotalPages" PreviousLabel="@PreviousLabel" NextLabel="@NextLabel" />
+</section>
+@code {
+    [Parameter] public string Label { get; set; } = "Data";
+    [Parameter] public string SearchLabel { get; set; } = "Search";
+    [Parameter] public string SelectLabel { get; set; } = "Select row";
+    [Parameter] public string EmptyText { get; set; } = "No matching rows";
+    [Parameter] public string PreviousLabel { get; set; } = "Previous";
+    [Parameter] public string NextLabel { get; set; } = "Next";
+    [Parameter] public IReadOnlyList<TItem> Items { get; set; } = [];
+    [Parameter] public IReadOnlyList<SfColumn<TItem>> Columns { get; set; } = [];
+    [Parameter] public int PageSize { get; set; } = 10;
+    [Parameter] public bool Searchable { get; set; } = true;
+    [Parameter] public bool Selectable { get; set; }
+    [Parameter] public TItem? Selected { get; set; }
+    [Parameter] public EventCallback<TItem> SelectedChanged { get; set; }
+    private string search = "";
+    private int page = 1;
+    private SfColumn<TItem>? sort;
+    private bool descending;
+    private IReadOnlyList<TItem> filtered = [];
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(filtered.Count / (double)Math.Max(1, PageSize)));
+    private IEnumerable<TItem> Visible => filtered.Skip((page - 1) * Math.Max(1, PageSize)).Take(Math.Max(1, PageSize));
+    protected override void OnParametersSet() => Refresh();
+    private void Refresh() { filtered = SfDataQuery.Apply(Items, Columns, search, sort, descending); page = Math.Clamp(page, 1, TotalPages); }
+    private void Search(ChangeEventArgs e) { search = e.Value?.ToString() ?? ""; page = 1; Refresh(); }
+    private void Sort(SfColumn<TItem> column) { descending = sort == column && !descending; sort = column; Refresh(); }
+    private void SetPage(int value) => page = value;
+    private async Task Select(TItem row) { Selected = row; await SelectedChanged.InvokeAsync(row); }
+}

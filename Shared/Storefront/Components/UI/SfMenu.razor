@@ -1,0 +1,9 @@
+<SfPopover>
+    <Activator>@Label</Activator>
+    <ChildContent><div class="sf-stack" role="group" aria-label="@Label">@foreach (var item in Items) { <button class="sf-menu-item" data-sf-menu-item type="button" disabled="@item.Disabled" @onclick="() => OnSelect.InvokeAsync(item.Value)">@item.Label</button> }</div></ChildContent>
+</SfPopover>
+@code {
+    [Parameter] public string Label { get; set; } = "Menu";
+    [Parameter] public IReadOnlyList<SfOption> Items { get; set; } = [];
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+}

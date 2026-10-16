@@ -1,0 +1,49 @@
+@page "/orders"
+@inject IServiceProvider Services
+<PageTitle>سفارش‌ها | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="OPERATIONS / ORDERS" Title="مدیریت سفارش‌ها" Description="ثبت سفارش و مدیریت چرخهٔ وضعیت سفارش‌ها از طریق API."><Actions><SfButton Variant="secondary" OnClick="OpenChannelSettings"><SfIcons Name="settings" />روش‌های پرداخت</SfButton><SfButton OnClick="OpenCreate"><SfIcons Name="plus" />سفارش جدید</SfButton></Actions></AdminPageHeader>
+@if (loading) { <SfSkeleton Height="260px" Label="در حال دریافت سفارش‌ها" /> }
+else if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
+else { <AdminDataTable TItem="ApiOrder" Title="فهرست سفارش‌ها" Items="@orders" Columns="@columns" Searchable="false" Selectable="true" SelectedChanged="SelectOrder" /> }
+<SfDialog @bind-Open="createOpen" Title="سفارش جدید" CloseLabel="بستن"><SfForm Model="@draft" OnValidSubmit="CreateOrder"><SfTextField Label="نام مشتری" @bind-Value="draft.CustomerName" /><SfSelect Label="روش پرداخت" Placeholder="انتخاب روش پرداخت" Options="@channelOptions" @bind-Value="draft.PaymentChannelId" /><div class="sf-grid"><SfSelect Label="کالا" Placeholder="انتخاب کالا" Options="@productOptions" @bind-Value="line.ProductId" /><SfNumericField TValue="decimal" Label="تعداد/وزن" min="0.01" @bind-Value="line.Quantity" /></div><SfButton Variant="secondary" OnClick="AddLine">افزودن کالا / افزایش وزن</SfButton>@if(draft.Lines.Count>0){<div class="admin-local-note">@foreach(var item in draft.Lines){<p>@item.ProductName · @item.Quantity · @item.UnitPrice.ToString("N2")</p>}</div>}<div class="admin-form-actions"><SfButton Variant="secondary" OnClick="CloseCreate">انصراف</SfButton><SfButton Type="submit" Busy="@saving">ثبت سفارش</SfButton></div></SfForm></SfDialog>
+<SfDialog @bind-Open="channelSettingsOpen" Title="تنظیم روش پرداخت" CloseLabel="بستن"><SfForm Model="@channel" OnValidSubmit="SaveChannel"><SfTextField Label="عنوان روش" @bind-Value="channel.Name" /><SfSelect Label="نوع" Options="@channelKinds" @bind-Value="channel.Kind" /><SfTextField Label="درگاه/ارائه‌دهنده" @bind-Value="channel.Provider" /><SfTextField Label="نام پوز" @bind-Value="channel.TerminalName" /><SfSelect Label="سرفصل حسابداری" Placeholder="انتخاب سرفصل" Options="@accountOptions" @bind-Value="channel.AccountingAccountId" /><div class="admin-form-actions"><SfButton Variant="secondary" OnClick="CloseChannelSettings">انصراف</SfButton><SfButton Type="submit" Busy="@saving">ذخیره روش پرداخت</SfButton></div></SfForm><div class="admin-local-note">روش‌های ثبت‌شده: @string.Join("، ", channels.Select(x=>x.Name))</div></SfDialog>
+<SfDrawer @bind-Open="detailsOpen" Title="جزئیات سفارش" CloseLabel="بستن">@if(selected is not null){<h3 class="admin-detail-title">@selected.CustomerName</h3><dl class="admin-details"><dt>تاریخ</dt><dd>@selected.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</dd><dt>اقلام</dt><dd>@selected.LineCount</dd><dt>مبلغ</dt><dd>@selected.Total.ToString("N2")</dd></dl><SfSelect Label="وضعیت سفارش" Options="@statusOptions" @bind-Value="nextStatus" /><SfButton OnClick="SaveStatus">ثبت وضعیت</SfButton>}</SfDrawer>
+<SfSnackbar @bind-Open="saved">عملیات سفارش با موفقیت انجام شد.</SfSnackbar>
+@code {
+    private bool loading = true, createOpen, detailsOpen, channelSettingsOpen, saving, saved;
+    private string? error, nextStatus;
+    private List<ApiOrder> orders = [];
+    private CatalogProduct[] products = [];
+    private List<PaymentChannelItem> channels = [];
+    private List<AccountingAccount> accounts = [];
+    private ApiOrder? selected;
+    private OrderDraft draft = new();
+    private OrderLineEditor line = new();
+    private PaymentChannelEditor channel = new();
+    private static readonly SfOption[] statusOptions = [new("2", "تأیید شده"), new("3", "در حال پردازش"), new("4", "ارسال شده"), new("5", "تحویل شده"), new("6", "لغو شده")];
+    private static readonly SfOption[] channelKinds = [new("1", "درگاه آنلاین"), new("2", "پوز نقدی"), new("3", "کالابرگ")];
+    private IReadOnlyList<SfOption> productOptions => products.Select(x => new SfOption(x.Id.ToString(), x.Name)).ToArray();
+    private IReadOnlyList<SfOption> channelOptions => channels.Select(x => new SfOption(x.Id.ToString(), x.Name)).ToArray();
+    private IReadOnlyList<SfOption> accountOptions => accounts.Select(x => new SfOption(x.Id.ToString(), $"{x.Code} - {x.Name}")).ToArray();
+    private static readonly IReadOnlyList<SfColumn<ApiOrder>> columns = [new("مشتری", x=>x.CustomerName), new("تاریخ", x=>x.CreatedAt), new("وضعیت", x=>x.Status), new("اقلام", x=>x.LineCount), new("مبلغ", x=>x.Total, true, x=>b=>b.AddContent(0, x.Total.ToString("N2")))];
+    protected override async Task OnInitializedAsync() => await Load();
+    private OrdersApiClient? Api => Services.GetService<OrdersApiClient>();
+    private CatalogApiClient? CatalogApi => Services.GetService<CatalogApiClient>();
+    private PaymentsApiClient? PaymentsApi => Services.GetService<PaymentsApiClient>();
+    private AccountingApiClient? AccountingApi => Services.GetService<AccountingApiClient>();
+    private async Task Load() { loading=true;error=null;try{if(Api is not null)orders=(await Api.GetOrdersAsync()).ToList();if(CatalogApi is not null)products=(await CatalogApi.GetProductsAsync()).ToArray();if(PaymentsApi is not null)channels=(await PaymentsApi.GetChannelsAsync()).ToList();if(AccountingApi is not null)accounts=(await AccountingApi.GetAccountsAsync()).ToList();}catch(Exception ex){error=ex.Message;}finally{loading=false;} }
+    private void OpenCreate(){draft=new(){CustomerName="مشتری حضوری"};line=new();createOpen=true;error=null;}
+    private void CloseCreate(){createOpen=false;}
+    private void AddLine(){if(Guid.TryParse(line.ProductId,out var id)){var product=products.FirstOrDefault(x=>x.Id==id);if(product is not null){var step=product.SalesUnit=="Gram"?product.OrderIncrement:1;var quantity=line.Quantity>0?line.Quantity:step;var existing=draft.Lines.FirstOrDefault(x=>x.ProductId==id);if(existing is null)draft.Lines.Add(new(id,product.Name,product.Price,quantity));else existing.Quantity+=quantity;}line=new();}}
+    private async Task CreateOrder(){AddLine();if(Api is null){error="اتصال سفارش فعال نیست.";return;}if(draft.Lines.Count==0){error="حداقل یک کالا انتخاب کنید.";return;}if(!Guid.TryParse(draft.PaymentChannelId,out _)){error="روش پرداخت را انتخاب کنید.";return;}saving=true;try{await Api.CreateAsync(new(draft.CustomerName,Guid.Parse(draft.PaymentChannelId),draft.Lines.Select(x=>new CreateOrderLine(x.ProductId,x.ProductName,x.UnitPrice,x.Quantity)).ToArray()));CloseCreate();saved=true;await Load();}catch(Exception ex){error=ex.Message;}finally{saving=false;}}
+    private void OpenChannelSettings(){channel=new();channelSettingsOpen=true;error=null;}
+    private void CloseChannelSettings(){channelSettingsOpen=false;}
+    private async Task SaveChannel(){if(PaymentsApi is null){error="اتصال پرداخت فعال نیست.";return;}if(!Guid.TryParse(channel.AccountingAccountId,out var accountId)){error="سرفصل حسابداری را انتخاب کنید.";return;}saving=true;try{await PaymentsApi.CreateChannelAsync(new(channel.Name,int.Parse(channel.Kind),channel.Provider,channel.TerminalName,accountId));CloseChannelSettings();saved=true;await Load();}catch(Exception ex){error=ex.Message;}finally{saving=false;}}
+    private void SelectOrder(ApiOrder order){selected=order;nextStatus=StatusCode(order.Status);detailsOpen=true;}
+    private async Task SaveStatus(){if(Api is null||selected is null||!int.TryParse(nextStatus,out var status))return;try{await Api.ChangeStatusAsync(selected.Id,status);detailsOpen=false;saved=true;await Load();}catch(Exception ex){error=ex.Message;}}
+    private static string StatusCode(string status)=>status switch{"Confirmed"=>"2","Processing"=>"3","Shipped"=>"4","Delivered"=>"5","Cancelled"=>"6",_=>"2"};
+    private sealed class OrderDraft{public string CustomerName{get;set;}="";public string PaymentChannelId{get;set;}="";public List<DraftOrderLine> Lines{get;}=[];}
+    private sealed class DraftOrderLine{public DraftOrderLine(Guid productId,string productName,decimal unitPrice,decimal quantity){ProductId=productId;ProductName=productName;UnitPrice=unitPrice;Quantity=quantity;}public Guid ProductId{get;}public string ProductName{get;}public decimal UnitPrice{get;}public decimal Quantity{get;set;}}
+    private sealed class OrderLineEditor{public string ProductId{get;set;}="";public decimal Quantity{get;set;}=1;}
+    private sealed class PaymentChannelEditor{public string Name{get;set;}="";public string Kind{get;set;}="1";public string? Provider{get;set;}public string? TerminalName{get;set;}public string AccountingAccountId{get;set;}="";}
+}

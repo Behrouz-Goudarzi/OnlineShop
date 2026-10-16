@@ -1,0 +1,10 @@
+@implements IDisposable
+@inject WishlistStateService Wishlist
+<SfIconButton Class="favourite" Disabled="@Wishlist.Busy" Label="@($"Save {ProductId}")" aria-pressed="@Wishlist.Contains(ProductId)" OnClick="ToggleAsync"><SfIcons Name="heart" /></SfIconButton>
+@code {
+    [Parameter, EditorRequired] public string ProductId { get; set; } = "";
+    protected override void OnInitialized() => Wishlist.Changed += Changed;
+    private void Changed() => _ = InvokeAsync(StateHasChanged);
+    private Task ToggleAsync() => Wishlist.ToggleAsync(ProductId);
+    public void Dispose() => Wishlist.Changed -= Changed;
+}

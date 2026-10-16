@@ -1,0 +1,32 @@
+<div class="admin-root" dir="@Direction" lang="@Language">
+    <a class="skip-link" href="#admin-content">@SkipLabel</a>
+    <aside class="admin-desktop-sidebar"><AdminSidebar Brand="@Brand" Caption="@Caption" Items="@Navigation" Footer="@SidebarFooter" /></aside>
+    <div class="admin-workspace">
+        <header class="admin-shell-header">
+            <SfIconButton Class="admin-mobile-toggle" Label="@MenuLabel" OnClick="() => menuOpen = true"><SfIcons Name="menu" /></SfIconButton>
+            @HeaderContent
+        </header>
+        <main class="admin-content" id="admin-content" tabindex="-1">@ChildContent</main>
+        @if (Footer is not null) { <footer class="admin-footer">@Footer</footer> }
+    </div>
+    <SfDrawer @bind-Open="menuOpen" Title="@Brand" CloseLabel="@CloseLabel">
+        <div @onclick="() => menuOpen = false"><AdminSidebar Brand="@Brand" Caption="@Caption" Items="@Navigation" Footer="@SidebarFooter" /></div>
+    </SfDrawer>
+    <SfScrollToTop Label="@ScrollLabel" />
+</div>
+@code {
+    [Parameter] public string Brand { get; set; } = "Storefront Admin";
+    [Parameter] public string Caption { get; set; } = "";
+    [Parameter] public string Direction { get; set; } = "rtl";
+    [Parameter] public string Language { get; set; } = "fa";
+    [Parameter] public string MenuLabel { get; set; } = "باز کردن منو";
+    [Parameter] public string CloseLabel { get; set; } = "بستن";
+    [Parameter] public string SkipLabel { get; set; } = "رفتن به محتوا";
+    [Parameter] public string ScrollLabel { get; set; } = "بازگشت به بالا";
+    [Parameter] public IReadOnlyList<AdminNavItem> Navigation { get; set; } = [];
+    [Parameter] public RenderFragment? HeaderContent { get; set; }
+    [Parameter] public RenderFragment? SidebarFooter { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private bool menuOpen;
+}

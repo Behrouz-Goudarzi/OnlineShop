@@ -1,0 +1,7 @@
+<a @attributes="AdditionalAttributes" class="sf-link @Class" href="@Href">@ChildContent</a>
+@code {
+    [Parameter, EditorRequired] public string Href { get; set; } = "#";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+}

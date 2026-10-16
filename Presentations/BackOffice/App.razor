@@ -1,0 +1,14 @@
+﻿@inject OnlineShop.Storefront.Application.State.AuthSession Session
+<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        @if (routeData.PageType == typeof(Pages.Login) || Session.IsAuthenticated)
+        {
+            <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
+        }
+        else
+        {
+            <Login />
+        }
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+</Router>

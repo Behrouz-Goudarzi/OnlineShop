@@ -1,0 +1,7 @@
+<div class="filters glass"><SfSelect Label="@Text["Sort by"]" Value="@Value" ValueChanged="ChangedAsync" ValueExpression="@(() => Value)" Options="Options" /></div>
+@code {
+    private Task ChangedAsync(string? value) => ValueChanged.InvokeAsync(value ?? "name");
+    private IReadOnlyList<SfOption> Options => [new("name", Text["Name"]), new("price-asc", Text["Price: low to high"]), new("price-desc", Text["Price: high to low"])];
+    [Parameter] public string Value { get; set; } = "name";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+}

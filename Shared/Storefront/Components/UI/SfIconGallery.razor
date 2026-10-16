@@ -1,0 +1,26 @@
+<section class="sf-icon-gallery" aria-label="@Title">
+    <SfTextField Label="@SearchLabel" HideLabel="true" Placeholder="@SearchPlaceholder" @bind-Value="query" />
+    <div class="sf-icon-gallery-grid" role="listbox" aria-label="@Title">
+        @foreach (var name in FilteredNames)
+        {
+            <button type="button" class="sf-icon-choice @(name == Value ? "selected" : "")" role="option" aria-selected="@(name == Value)" title="@name" @onclick="() => Select(name)">
+                <SfIcons Name="@name" Size="28" />
+                <code>@name</code>
+            </button>
+        }
+    </div>
+    @if (FilteredNames.Count == 0) { <SfAlert Severity="info">@EmptyText</SfAlert> }
+</section>
+@code {
+    [Parameter] public string Title { get; set; } = "Icon catalog";
+    [Parameter] public string SearchLabel { get; set; } = "Search icons";
+    [Parameter] public string SearchPlaceholder { get; set; } = "Search by name…";
+    [Parameter] public string EmptyText { get; set; } = "No icons found.";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    private string? query;
+    private IReadOnlyList<string> FilteredNames => string.IsNullOrWhiteSpace(query)
+        ? SfIconCatalog.Names
+        : SfIconCatalog.Names.Where(x => x.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+    private Task Select(string name) => ValueChanged.InvokeAsync(name);
+}

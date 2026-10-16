@@ -1,0 +1,22 @@
+<div class="admin-sidebar">
+    <div class="admin-brand"><span class="admin-brand-symbol" aria-hidden="true"><SfIcons Name="dashboard" /></span><div><strong>@Brand</strong><small>@Caption</small></div></div>
+    <nav aria-label="@Label" class="admin-navigation">
+    @foreach (var group in Items.GroupBy(x => x.Group)) {
+        @if (!string.IsNullOrWhiteSpace(group.Key)) { <p class="admin-nav-group">@group.Key</p> }
+        @foreach (var item in group) {
+            <NavLink href="@item.Href" Match="@(item.Href is "" or "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)" class="admin-nav-item">
+                <span class="admin-nav-icon"><SfIcons Name="@item.Icon" /></span><span>@item.Label</span>
+                @if (item.Badge is not null) { <span class="admin-nav-badge">@item.Badge</span> }
+            </NavLink>
+        }
+    }
+    </nav>
+    @if (Footer is not null) { <div class="admin-sidebar-footer">@Footer</div> }
+</div>
+@code {
+    [Parameter] public string Brand { get; set; } = "Storefront";
+    [Parameter] public string Caption { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "منوی مدیریت";
+    [Parameter] public IReadOnlyList<AdminNavItem> Items { get; set; } = [];
+    [Parameter] public RenderFragment? Footer { get; set; }
+}

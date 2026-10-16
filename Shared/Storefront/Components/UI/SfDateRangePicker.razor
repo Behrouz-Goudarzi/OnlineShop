@@ -1,0 +1,18 @@
+<fieldset class="sf-fieldset sf-grid"><legend>@Label</legend>
+    <label class="sf-field">@StartLabel<input class="sf-input" type="date" value="@Format(Start)" max="@Format(End)" @onchange="StartChangedEvent" /></label>
+    <label class="sf-field">@EndLabel<input class="sf-input" type="date" value="@Format(End)" min="@Format(Start)" @onchange="EndChangedEvent" /></label>
+</fieldset>
+@code {
+    [Parameter] public string Label { get; set; } = "Date range";
+    [Parameter] public string StartLabel { get; set; } = "From";
+    [Parameter] public string EndLabel { get; set; } = "To";
+    [Parameter] public DateTime? Start { get; set; }
+    [Parameter] public DateTime? End { get; set; }
+    [Parameter] public EventCallback<DateTime?> StartChanged { get; set; }
+    [Parameter] public EventCallback<DateTime?> EndChanged { get; set; }
+    private static string? Format(DateTime? v) => v?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private async Task StartChangedHandler(DateTime? v) { if (End is not null && v > End) return; Start = v; await StartChanged.InvokeAsync(v); }
+    private async Task EndChangedHandler(DateTime? v) { if (Start is not null && v < Start) return; End = v; await EndChanged.InvokeAsync(v); }
+    private Task StartChangedEvent(ChangeEventArgs e) => StartChangedHandler(DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var v) ? v : null);
+    private Task EndChangedEvent(ChangeEventArgs e) => EndChangedHandler(DateTime.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var v) ? v : null);
+}

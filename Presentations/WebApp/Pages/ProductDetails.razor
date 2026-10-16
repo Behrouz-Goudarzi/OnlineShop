@@ -1,0 +1,13 @@
+@page "/products/{Id}"
+@using OnlineShop.Storefront.Components.Store.Common
+@inherits AsyncDataComponent<Product>
+@inject IProductApiClient Api
+<PageTitle>@(Data?.Name ?? "Product details")</PageTitle>
+@if (Loading) { <LoadingSkeleton Count="1" /> }
+else if (Error is not null) { <ErrorState Message="@Error" Retry="ReloadAsync" /> }
+else if (Data is not null) { <SfLink Class="text-link" Href="search"><SfIcons Name="arrow-left" /> Back to the store</SfLink><div class="product-detail"><ProductCard Product="Data" /><div><p class="eyebrow">Everyday goodness</p><h1>@Data.Name</h1><p>@Data.Description</p><p>@Data.Unit · @(Data.Available ? "Available" : "Unavailable")</p><PriceDisplay Amount="Data.Price" OriginalPrice="Data.OriginalPrice" Currency="@Data.Currency" /></div></div> }
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    protected override string LoadKey => Id;
+    protected override Task<Product> LoadAsync(CancellationToken ct) => Api.GetProductAsync(Id, ct);
+}

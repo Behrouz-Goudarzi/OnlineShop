@@ -1,0 +1,29 @@
+<div class="sf-tabs">
+    <div class="sf-tab-list" role="tablist" aria-label="@Label">
+    @for (var i = 0; i < Items.Count; i++) { var index = i;
+        <button @ref="buttons[index]" type="button" role="tab" id="@($"{id}-tab-{i}")" aria-controls="@($"{id}-panel-{i}")" aria-selected="@(Index == i)" tabindex="@(Index == i ? 0 : -1)" disabled="@Items[i].Disabled" @onclick="() => Select(index)" @onkeydown="e => KeyDown(e, index)">@Items[i].Label</button>
+    }
+    </div>
+    @if (Index >= 0 && Index < Items.Count) { <div class="sf-tab-panel" role="tabpanel" tabindex="0" id="@($"{id}-panel-{Index}")" aria-labelledby="@($"{id}-tab-{Index}")" @key="Index">@Items[Index].Content</div> }
+</div>
+@code {
+    [Parameter] public string Label { get; set; } = "Tabs";
+    [Parameter] public IReadOnlyList<SfTabItem> Items { get; set; } = [];
+    [Parameter] public int Index { get; set; }
+    [Parameter] public EventCallback<int> IndexChanged { get; set; }
+    private readonly string id = $"sf-tabs-{Guid.NewGuid():N}";
+    private ElementReference[] buttons = [];
+    protected override void OnParametersSet() {
+        if (buttons.Length != Items.Count) buttons = new ElementReference[Items.Count];
+        if (Items.Count > 0 && (Index < 0 || Index >= Items.Count || Items[Index].Disabled)) Index = Items.ToList().FindIndex(x => !x.Disabled);
+    }
+    private async Task Select(int i) { Index = i; await IndexChanged.InvokeAsync(i); }
+    private async Task KeyDown(KeyboardEventArgs e, int index) {
+        if (e.Key is not ("ArrowRight" or "ArrowLeft" or "Home" or "End")) return;
+        var step = e.Key == "ArrowLeft" ? -1 : 1;
+        var next = e.Key == "Home" ? 0 : e.Key == "End" ? Items.Count - 1 : (index + step + Items.Count) % Items.Count;
+        for (var n = 0; n < Items.Count && Items[next].Disabled; n++) next = (next + step + Items.Count) % Items.Count;
+        if (Items[next].Disabled) return;
+        await Select(next); await buttons[next].FocusAsync();
+    }
+}

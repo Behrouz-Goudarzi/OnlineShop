@@ -1,0 +1,12 @@
+<div class="admin-topbar">
+    <div class="admin-topbar-title"><span class="admin-live-dot" aria-hidden="true"></span><span>@Title</span><small>@Subtitle</small></div>
+    <div class="admin-topbar-actions">@ChildContent<AdminThemeSwitcher /><div class="admin-user"><SfAvatar Alt="@UserName">@Initials</SfAvatar><div><strong>@UserName</strong><small>@UserRole</small></div></div></div>
+</div>
+@code {
+    [Parameter] public string Title { get; set; } = "مرکز مدیریت";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string UserName { get; set; } = "کاربر";
+    [Parameter] public string UserRole { get; set; } = "";
+    [Parameter] public string Initials { get; set; } = "م";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,64 @@
+using OnlineShop.Services.Catalog;
+using OnlineShop.Services.Inventory;
+using OnlineShop.Services.Accounting;
+using OnlineShop.Services.Orders;
+using OnlineShop.Services.Payments;
+using OnlineShop.Services.Cart;
+using OnlineShop.Services.Identity;
+using OnlineShop.Services.Identity.Features.Auth;
+using OnlineShop.Api.Infrastructure.Exceptions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Routing;
+
+namespace OnlineShop.Api;
+
+public static class Registration
+{
+    public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Catalog")
+            ?? throw new InvalidOperationException("ConnectionStrings:Catalog تنظیم نشده است.");
+
+        services.AddCatalogPersistence(options => options.UseSqlServer(connectionString));
+        var inventoryConnectionString = configuration.GetConnectionString("Inventory")
+            ?? throw new InvalidOperationException("ConnectionStrings:Inventory تنظیم نشده است.");
+        services.AddInventoryPersistence(options => options.UseSqlServer(inventoryConnectionString));
+        var accountingConnectionString = configuration.GetConnectionString("Accounting")
+            ?? throw new InvalidOperationException("ConnectionStrings:Accounting تنظیم نشده است.");
+        services.AddAccountingPersistence(options => options.UseSqlServer(accountingConnectionString));
+        services.AddAccountingFeatures();
+        var ordersConnectionString = configuration.GetConnectionString("Orders")
+            ?? throw new InvalidOperationException("ConnectionStrings:Orders تنظیم نشده است.");
+        services.AddOrdersPersistence(options => options.UseSqlServer(ordersConnectionString));
+        services.AddOrdersFeatures();
+        var paymentsConnectionString = configuration.GetConnectionString("Payments")
+            ?? throw new InvalidOperationException("ConnectionStrings:Payments تنظیم نشده است.");
+        services.AddPaymentsPersistence(options => options.UseSqlServer(paymentsConnectionString));
+        services.AddPaymentsFeatures();
+        var cartConnectionString = configuration.GetConnectionString("Cart")
+            ?? throw new InvalidOperationException("ConnectionStrings:Cart تنظیم نشده است.");
+        services.AddCartPersistence(options => options.UseSqlServer(cartConnectionString));
+        services.AddIdentityService(configuration);
+        services.AddCatalogFeatures();
+        services.AddProblemDetails();
+        services.AddExceptionHandler<ApiExceptionHandler>();
+        services.AddCors(options => options.AddPolicy("WebApp", policy => policy
+            .WithOrigins("http://localhost:50001", "https://localhost:7049", "http://localhost:5091", "https://localhost:7081")
+            .AllowAnyHeader()
+            .AllowAnyMethod()));
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapApiEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapCatalogCommands();
+        endpoints.MapCatalogQueries();
+        endpoints.MapInventoryEndpoints();
+        endpoints.MapAccountingEndpoints();
+        endpoints.MapOrdersEndpoints();
+        endpoints.MapPaymentsEndpoints();
+        endpoints.MapCartServiceEndpoints();
+        endpoints.MapIdentityEndpoints();
+        return endpoints;
+    }
+}

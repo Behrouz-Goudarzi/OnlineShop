@@ -1,0 +1,20 @@
+@page "/categories"
+@inject CatalogApiClient Api
+<PageTitle>دسته‌بندی‌ها | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="CATALOG / CATEGORIES" Title="مدیریت دسته‌بندی‌ها" Description="نام، slug، آیکون، تصویر و ترتیب نمایش دسته‌ها."><Actions><SfButton OnClick="NewCategory"><SfIcons Name="plus" />دستهٔ جدید</SfButton></Actions></AdminPageHeader>
+@if (loading) { <SfSkeleton Height="220px" /> }
+else if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
+else { <AdminDataTable TItem="CatalogCategory" Title="دسته‌بندی‌ها" Items="@categories" Columns="@columns" Selectable="true" SelectedChanged="Edit" SelectLabel="ویرایش" /> }
+<SfDialog @bind-Open="editing" Title="@(editingId is null ? "دستهٔ جدید" : "ویرایش دسته")" CloseLabel="بستن">
+    <SfForm Model="@model" OnValidSubmit="Save"><SfTextField Label="نام" @bind-Value="model.Name" /><div class="sf-grid"><SfTextField Label="Slug" @bind-Value="model.Slug" /><SfTextField Label="Icon key" Help="مثلاً produce یا warehouse" @bind-Value="model.Icon" /><SfNumericField TValue="int" Label="ترتیب" min="0" @bind-Value="model.DisplayOrder" /><SfSelect Label="دستهٔ والد" Placeholder="بدون والد" Options="@parentOptions" @bind-Value="parentId" /></div><SfTextField Label="توضیحات" Multiline="true" @bind-Value="model.Description" /><SfTextField Label="URL تصویر" @bind-Value="model.ImageUrl" /><SfTextField Label="Alt تصویر" @bind-Value="model.ImageAlternativeText" /><SfCheckBox Label="فعال" @bind-Value="model.IsActive" />@if(error is not null){<SfAlert Severity="error">@error</SfAlert>}<div class="admin-form-actions"><SfButton Variant="secondary" OnClick="()=>editing=false">انصراف</SfButton><SfButton Type="submit" Busy="@saving">ذخیره</SfButton></div></SfForm>
+</SfDialog>
+@code {
+    private CatalogCategory[] categories = []; private bool loading = true, editing, saving; private string? error, parentId; private Guid? editingId; private CatalogCategoryEditor model = new("", "", "grid");
+    private IReadOnlyList<SfOption> parentOptions => categories.Where(x => x.Id != editingId).Select(x => new SfOption(x.Id.ToString(), x.Name)).ToArray();
+    private static readonly SfColumn<CatalogCategory>[] columns = [new("نام", x=>x.Name),new("Slug",x=>x.Slug),new("Icon",x=>x.Icon),new("ترتیب",x=>x.DisplayOrder),new("وضعیت",x=>x.IsActive)];
+    protected override async Task OnInitializedAsync()=>await Load();
+    private async Task Load(){loading=true;error=null;try{categories=(await Api.GetCategoriesAsync()).ToArray();}catch(Exception ex){error=ex.Message;}finally{loading=false;}}
+    private void NewCategory(){editingId=null;parentId=null;model=new("","","grid");error=null;editing=true;}
+    private void Edit(CatalogCategory item){editingId=item.Id;parentId=item.ParentId?.ToString();model=new(item.Name,item.Slug,item.Icon,item.ImageUrl,item.ImageAlternativeText,item.Description,item.ParentId,item.DisplayOrder,item.IsActive);error=null;editing=true;}
+    private async Task Save(){saving=true;error=null;try{model.ParentId=Guid.TryParse(parentId,out var id)?id:null;if(editingId is null)await Api.CreateCategoryAsync(model);else await Api.UpdateCategoryAsync(editingId.Value,model);editing=false;await Load();}catch(Exception ex){error=ex.Message;}finally{saving=false;}}
+}

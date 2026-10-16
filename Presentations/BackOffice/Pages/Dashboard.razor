@@ -1,0 +1,38 @@
+﻿@page "/"
+<PageTitle>نمای کلی | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="OVERVIEW / STORE PULSE" Title="نبض فروشگاه، در یک نگاه" Description="یک نمای شفاف از سفارش‌ها، محصولات و مسیر رشد فروشگاه.">
+    <Actions><SfToggleGroup Label="بازهٔ گزارش" Options="@periods" Value="@days.ToString()" ValueChanged="SetPeriod" /><SfLink Href="reports">گزارش کامل <SfIcons Name="arrow-right" /></SfLink></Actions>
+</AdminPageHeader>
+<div class="admin-metrics">
+    <AdminMetricCard Label="فروش نمونه" Value="@BackOfficeDemoStore.Money(visibleOrders.Where(o => o.Status != "لغو شده").Sum(o => o.Total))" Unit="تومان" Trend="دادهٔ نمایشی" Description="در بازهٔ انتخاب‌شده" Icon="chart" Sparkline="@spark" />
+    <AdminMetricCard Label="سفارش‌ها" Value="@visibleOrders.Length.ToString()" Trend="قابل بررسی" Description="جزئیات در بخش سفارش‌ها" Icon="receipt" Tone="violet" Sparkline="@spark.Reverse().ToArray()" />
+    <AdminMetricCard Label="مشتریان نمونه" Value="@Store.Customers.Count.ToString()" Trend="پروفایل نمایشی" Description="بدون اطلاعات واقعی" Icon="users" Tone="pink" Sparkline="@(new double[] { 2,4,3,6,5,8,10 })" />
+    <AdminMetricCard Label="محصولات کم‌موجودی" Value="@Store.LowStockCount.ToString()" Trend="نیازمند بررسی" Description="طبق آستانهٔ تنظیمات" Positive="false" Icon="package" Tone="lime" Sparkline="@(new double[] { 8,6,9,5,4,6,3 })" />
+</div>
+<div class="admin-chart-layout">
+    <AdminChartCard Title="روند فروش" Description="مبالغ نمونه بر حسب میلیون تومان" Kind="SfChartKind.Line" Series="@Store.RevenueSeries(days)" />
+    <AdminChartCard Title="ترکیب موجودی" Description="تعداد واحدها بر اساس دسته" Kind="SfChartKind.Donut" Series="@Store.CategorySeries" />
+</div>
+<div class="admin-content-grid">
+    <div><AdminDataTable TItem="OrderRow" Title="آخرین سفارش‌های نمونه" Items="@Store.Orders.Take(6).ToArray()" Columns="@orderColumns" Searchable="false" PageSize="6" /><SfLink Href="orders">مشاهدهٔ همهٔ سفارش‌ها <SfIcons Name="arrow-right" /></SfLink></div>
+    <AdminPanel Title="رویدادهای نمونه" Description="نمایش شکل رویدادها؛ فید زنده متصل نیست"><AdminActivityFeed Items="@Store.Activities" /></AdminPanel>
+</div>
+@if (Store.Settings.ShowStockAlerts) {
+<AdminPanel Title="ویترین فروشگاه" Description="محصولات نیازمند توجه">
+    <div class="admin-attention-grid">@foreach (var product in Store.Products.Where(p => p.Stock <= Store.Settings.LowStockThreshold).Take(4)) {
+        <a href="inventory" class="admin-attention-card"><span class="admin-product-symbol"><SfIcons Name="package" /></span><div><strong>@product.Name</strong><small>@product.Stock واحد باقی‌مانده</small></div><AdminStatusBadge Label="بررسی" Tone="warning" /></a>
+    }</div>
+</AdminPanel>
+}
+@code {
+    private int days = 7;
+    private OrderRow[] visibleOrders => Store.Orders.Where(o => o.Date >= Store.Today.AddDays(1-days)).ToArray();
+    private static readonly double[] spark = [5,8,6,11,9,15,19,17,23];
+    private static readonly SfOption[] periods = [new("7","۷ روز"),new("28","۲۸ روز")];
+    private static readonly SfColumn<OrderRow>[] orderColumns = [
+        new("سفارش",o=>o.Id),new("مشتری",o=>o.Customer),new("مبلغ",o=>o.Total,true,MoneyCell),new("وضعیت",o=>o.Status,true,StatusCell)];
+    private static RenderFragment<OrderRow> MoneyCell => o => b => b.AddContent(0,BackOfficeDemoStore.Money(o.Total));
+    private static RenderFragment<OrderRow> StatusCell => o => b => { b.OpenComponent<AdminStatusBadge>(0);b.AddAttribute(1,"Label",o.Status);b.AddAttribute(2,"Tone",BackOfficeDemoStore.Tone(o.Status));b.CloseComponent(); };
+    private void SetPeriod(string value) { if (int.TryParse(value,out var d) && d is 7 or 28) days=d; }
+}
+

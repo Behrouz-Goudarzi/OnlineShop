@@ -1,0 +1,126 @@
+/* Soft, opposing shadows over the existing frosted glass surfaces.
+   Change the --neu-* tokens to tune depth without changing components. */
+.neu-raised,
+.product-card,
+.category-card,
+.hero,
+.promotion,
+.cart-totals,
+.checkout-panel,
+.order-card,
+.cart-drawer,
+.bottom-navigation,
+.theme-menu {
+    --neu-raised-shadow:
+        var(--neu-distance) var(--neu-distance) var(--neu-blur) var(--neu-shadow-dark),
+        calc(0px - var(--neu-distance)) calc(0px - var(--neu-distance)) var(--neu-blur) var(--neu-shadow-light);
+    box-shadow: var(--neu-raised-shadow), inset 0 1px 0 var(--highlight);
+}
+.product-card,
+.category-card {
+    transition: box-shadow .2s ease, transform .2s ease;
+}
+.product-card:hover,
+.category-card:hover {
+    --neu-distance: 7px;
+    box-shadow: var(--neu-raised-shadow), inset 0 1px 0 var(--highlight);
+    transform: translateY(-2px);
+}
+.neu-convex,
+.button.secondary,
+.add-button,
+.theme-picker > summary,
+.category-card > span:first-child,
+.quantity button,
+.hero-sticker {
+    background: linear-gradient(145deg, var(--neu-material-high), var(--neu-material-low));
+    box-shadow: var(--neu-control-shadow), inset 0 1px 0 var(--highlight);
+    border: 1px solid var(--border);
+}
+.add-button,
+.quantity button,
+.theme-picker > summary,
+.button.secondary { color: var(--primary-dark); }
+.quantity { padding: 3px; gap: 2px; }
+.quantity button { border-radius: 9px; }
+.quantity output { min-width: 20px; }
+.neu-inset,
+.neu-concave,
+.search-bar,
+.filters,
+.field select,
+.site-footer select,
+.quantity {
+    background: var(--neu-well);
+    box-shadow: var(--neu-inset-shadow);
+    border: 1px solid var(--border);
+}
+.neu-concave {
+    background: linear-gradient(145deg, var(--neu-material-low), var(--neu-material-high));
+}
+.search-bar input { background: transparent; }
+.product-art {
+    margin: 10px 10px 0;
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    background: var(--neu-well);
+    box-shadow: var(--neu-inset-shadow);
+}
+.product-info { padding-top: 16px; }
+.button:not(.secondary),
+.search-bar button {
+    box-shadow: var(--neu-control-shadow), inset 0 1px 0 var(--highlight);
+}
+.theme-menu button[aria-pressed="true"],
+.bottom-navigation a.active,
+.favourite[aria-pressed="true"] {
+    box-shadow: var(--neu-inset-shadow);
+    background: var(--soft-green);
+    border: 1px solid var(--border);
+}
+.theme-menu button,
+.bottom-navigation a,
+.favourite { border: 1px solid transparent; }
+.button:not(:disabled):active,
+.add-button:not(:disabled):active,
+.quantity button:not(:disabled):active,
+.theme-picker[open] > summary {
+    box-shadow: var(--neu-inset-shadow);
+    transform: translateY(1px);
+}
+.button.secondary:not(:disabled):active,
+.add-button:not(:disabled):active,
+.quantity button:not(:disabled):active {
+    background: linear-gradient(145deg, var(--neu-material-low), var(--neu-material-high));
+}
+.button:disabled,
+.add-button:disabled,
+.quantity button:disabled {
+    box-shadow: none;
+    transform: none;
+}
+@supports ((backdrop-filter: blur(10px)) or (-webkit-backdrop-filter: blur(10px))) {
+    .button.secondary, .add-button, .theme-picker > summary, .quantity button {
+        -webkit-backdrop-filter: blur(16px) saturate(155%);
+        backdrop-filter: blur(16px) saturate(155%);
+        border-color: var(--glass-edge);
+    }
+}
+@media (max-width: 639px) {
+    /* Keep product controls within two-column grids at 320px. */
+    .product-card { --neu-distance: 5px; --neu-blur: 14px; }
+    .product-footer { flex-wrap: wrap; }
+    .product-art { margin: 7px 7px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .product-card:hover, .category-card:hover,
+    .button:not(:disabled):active, .add-button:not(:disabled):active,
+    .quantity button:not(:disabled):active { transform: none; }
+}
+@media print {
+    .neu-raised, .neu-inset, .neu-convex, .neu-concave,
+    .product-card, .category-card, .hero, .promotion,
+    .cart-totals, .checkout-panel, .order-card, .cart-drawer,
+    .bottom-navigation, .theme-menu, .search-bar, .filters,
+    .product-art, .quantity, .quantity button { box-shadow: none; }
+}

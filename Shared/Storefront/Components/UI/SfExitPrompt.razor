@@ -1,0 +1,9 @@
+@inject IJSRuntime Runtime
+<NavigationLock ConfirmExternalNavigation="@Enabled" OnBeforeInternalNavigation="Confirm" />
+@code {
+    [Parameter] public bool Enabled { get; set; }
+    [Parameter] public string Message { get; set; } = "Leave this page? Unsaved changes will be lost.";
+    private async Task Confirm(LocationChangingContext context) {
+        if (Enabled && !await Runtime.InvokeAsync<bool>("confirm", Message)) context.PreventNavigation();
+    }
+}

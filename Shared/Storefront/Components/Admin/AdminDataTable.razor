@@ -1,0 +1,19 @@
+@typeparam TItem
+<div class="admin-data-table">
+    <SfDataGrid TItem="TItem" Label="@Title" Items="@Items" Columns="@Columns" PageSize="@PageSize" Searchable="@Searchable" SearchLabel="@SearchLabel" Selectable="@Selectable" SelectLabel="@SelectLabel" Selected="@Selected" SelectedChanged="@SelectedChanged" EmptyText="@EmptyText" PreviousLabel="@PreviousLabel" NextLabel="@NextLabel" />
+</div>
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public IReadOnlyList<TItem> Items { get; set; } = [];
+    [Parameter] public IReadOnlyList<SfColumn<TItem>> Columns { get; set; } = [];
+    [Parameter] public int PageSize { get; set; } = 8;
+    [Parameter] public bool Searchable { get; set; } = true;
+    [Parameter] public bool Selectable { get; set; }
+    [Parameter] public TItem? Selected { get; set; }
+    [Parameter] public EventCallback<TItem> SelectedChanged { get; set; }
+    [Parameter] public string SearchLabel { get; set; } = "جست‌وجو";
+    [Parameter] public string SelectLabel { get; set; } = "جزئیات";
+    [Parameter] public string EmptyText { get; set; } = "موردی یافت نشد";
+    [Parameter] public string PreviousLabel { get; set; } = "قبلی";
+    [Parameter] public string NextLabel { get; set; } = "بعدی";
+}

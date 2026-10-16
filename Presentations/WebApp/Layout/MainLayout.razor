@@ -1,3 +1,10 @@
 ﻿@inherits LayoutComponentBase
+@inject WebAppOptions Options
 
-@Body
+<OnlineShop.Storefront.Components.Store.Navigation.StorefrontShell>
+    @if (Options.UseDemoApi)
+    {
+        <div class="demo-notice" role="note">Development demo · Example products and prices · Orders disabled</div>
+    }
+    @Body
+</OnlineShop.Storefront.Components.Store.Navigation.StorefrontShell>

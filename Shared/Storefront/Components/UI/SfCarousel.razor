@@ -1,0 +1,16 @@
+<section class="sf-surface sf-carousel" aria-roledescription="carousel" aria-label="@Label">
+@if (Slides.Count > 0) {
+    <SfSwipeArea OnSwipe="Swipe"><figure @key="index" class="sf-slide"><img src="@Slides[index].Image" alt="@Slides[index].Alt" /><figcaption>@Slides[index].Caption</figcaption></figure></SfSwipeArea>
+    <div class="sf-pagination"><SfIconButton Label="@PreviousLabel" OnClick="() => Move(-1)"><SfIcons Name="arrow-left" /></SfIconButton><span aria-live="polite">@(index + 1) / @Slides.Count</span><SfIconButton Label="@NextLabel" OnClick="() => Move(1)"><SfIcons Name="arrow-right" /></SfIconButton></div>
+}
+</section>
+@code {
+    [Parameter] public string Label { get; set; } = "Carousel";
+    [Parameter] public string PreviousLabel { get; set; } = "Previous slide";
+    [Parameter] public string NextLabel { get; set; } = "Next slide";
+    [Parameter] public IReadOnlyList<SfSlide> Slides { get; set; } = [];
+    private int index;
+    protected override void OnParametersSet() { if (index >= Slides.Count) index = 0; }
+    private void Move(int d) { if (Slides.Count > 0) index = (index + d + Slides.Count) % Slides.Count; }
+    private void Swipe(string direction) => Move(direction == "left" ? 1 : -1);
+}

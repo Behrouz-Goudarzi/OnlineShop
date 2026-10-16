@@ -1,0 +1,9 @@
+<div class="sf-surface admin-filter-bar"><label class="admin-search"><SfIcons Name="search" /><input type="search" aria-label="@SearchLabel" placeholder="@SearchLabel" value="@Search" @oninput="Changed" /></label><div class="admin-filter-options">@ChildContent</div><div class="admin-filter-actions">@Actions</div></div>
+@code {
+    [Parameter] public string SearchLabel { get; set; } = "جست‌وجو";
+    [Parameter] public string? Search { get; set; }
+    [Parameter] public EventCallback<string?> SearchChanged { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    private Task Changed(ChangeEventArgs e) => SearchChanged.InvokeAsync(e.Value?.ToString());
+}

@@ -1,0 +1,13 @@
+@page "/category/{Id}"
+<PageTitle>Category products</PageTitle><div class="page-heading"><p class="eyebrow">Thoughtfully selected</p><h1>Fresh from this aisle.</h1></div><ProductSearch />
+<div class="section-heading"><SfLink Class="text-link" Href="categories">@Text["All categories"]</SfLink><ProductFilters Value="sort" ValueChanged="SortChanged" /></div>
+<ProductGrid Query="@(new(CategoryId: Id, Sort: sort, Page: page))" PageChanged="PageChanged" />
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    private string sort = "name";
+    private string? previousId;
+    private int page = 1;
+    protected override void OnParametersSet() { if (previousId != Id) { page = 1; previousId = Id; } }
+    private void SortChanged(string value) { sort = value; page = 1; }
+    private void PageChanged(int value) => page = value;
+}

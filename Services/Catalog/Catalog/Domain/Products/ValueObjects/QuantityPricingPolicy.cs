@@ -7,20 +7,18 @@ namespace OnlineShop.Services.Catalog.Domain.Products.ValueObjects;
 /// <summary>Prices a product by weight, piece, package, or bundle with tiered discounts.</summary>
 internal sealed class QuantityPricingPolicy : ValueObject
 {
-    private readonly IReadOnlyCollection<QuantityDiscountTier> _discountTiers;
+    private readonly List<QuantityDiscountTier> _discountTiers = [];
 
     private QuantityPricingPolicy(
         SalesUnit salesUnit,
         decimal pricePerUnit,
         decimal minimumOrderQuantity,
-        decimal orderIncrement,
-        IEnumerable<QuantityDiscountTier> discountTiers)
+        decimal orderIncrement)
     {
         SalesUnit = salesUnit;
         PricePerUnit = Guard.Positive(pricePerUnit, nameof(pricePerUnit));
         MinimumOrderQuantity = Guard.Positive(minimumOrderQuantity, nameof(minimumOrderQuantity));
         OrderIncrement = Guard.Positive(orderIncrement, nameof(orderIncrement));
-        _discountTiers = discountTiers.OrderByDescending(tier => tier.MinimumQuantity).ToArray();
     }
 
     public SalesUnit SalesUnit { get; }
@@ -33,9 +31,14 @@ internal sealed class QuantityPricingPolicy : ValueObject
         decimal pricePerKilogram,
         decimal minimumOrderGrams = 100,
         decimal orderIncrementGrams = 100,
-        IEnumerable<QuantityDiscountTier>? discountTiers = null) =>
-        new(SalesUnit.Gram, Guard.Positive(pricePerKilogram, nameof(pricePerKilogram)) / 1000,
-            minimumOrderGrams, orderIncrementGrams, discountTiers ?? []);
+        IEnumerable<QuantityDiscountTier>? discountTiers = null)
+    {
+        var policy = new QuantityPricingPolicy(SalesUnit.Gram,
+            Guard.Positive(pricePerKilogram, nameof(pricePerKilogram)) / 1000,
+            minimumOrderGrams, orderIncrementGrams);
+        policy.AddDiscountTiers(discountTiers);
+        return policy;
+    }
 
     public static QuantityPricingPolicy ByUnit(
         SalesUnit salesUnit,
@@ -47,13 +50,22 @@ internal sealed class QuantityPricingPolicy : ValueObject
         if (salesUnit == SalesUnit.Gram || salesUnit == SalesUnit.Bundle)
             throw new ArgumentException("Use ByWeight for grams and ByBundle for bundles.", nameof(salesUnit));
 
-        return new(salesUnit, pricePerUnit, minimumOrderQuantity, orderIncrement, discountTiers ?? []);
+        var policy = new QuantityPricingPolicy(salesUnit, pricePerUnit, minimumOrderQuantity, orderIncrement);
+        policy.AddDiscountTiers(discountTiers);
+        return policy;
     }
 
     public static QuantityPricingPolicy ByBundle(
         decimal pricePerBundle,
-        IEnumerable<QuantityDiscountTier>? discountTiers = null) =>
-        new(SalesUnit.Bundle, pricePerBundle, 1, 1, discountTiers ?? []);
+        IEnumerable<QuantityDiscountTier>? discountTiers = null)
+    {
+        var policy = new QuantityPricingPolicy(SalesUnit.Bundle, pricePerBundle, 1, 1);
+        policy.AddDiscountTiers(discountTiers);
+        return policy;
+    }
+
+    private void AddDiscountTiers(IEnumerable<QuantityDiscountTier>? tiers) =>
+        _discountTiers.AddRange((tiers ?? []).OrderByDescending(tier => tier.MinimumQuantity));
 
     public decimal PriceFor(decimal quantity)
     {

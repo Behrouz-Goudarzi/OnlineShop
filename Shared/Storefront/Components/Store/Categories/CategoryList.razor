@@ -1,0 +1,8 @@
+@using OnlineShop.Storefront.Components.Store.Common
+@inherits AsyncDataComponent<IReadOnlyList<Category>>
+@inject ICategoryApiClient Api
+@if (Loading) { <LoadingSkeleton Count="2" /> }
+else if (Error is not null) { <ErrorState Message="@Error" Retry="ReloadAsync" /> }
+else if (Data is null || Data.Count == 0) { <EmptyState Title="Categories are coming soon" /> }
+else { <nav class="categories" aria-label="Shop by category">@foreach (var item in Data) { <CategoryCard Category="item" /> }</nav> }
+@code { protected override Task<IReadOnlyList<Category>> LoadAsync(CancellationToken ct) => Api.GetCategoriesAsync(ct); }

@@ -1,0 +1,8 @@
+<SfIconButton Class="basket-preview-toggle" Label="Open basket preview" OnClick="_ => open = true"><SfIcons Name="cart" /></SfIconButton>
+<SfDrawer Class="cart-drawer" @bind-Open="open" Title="@Text["Your basket"]" CloseLabel="@Text["Close"]">
+    <CartContents CheckoutClicked="CloseAsync" />
+</SfDrawer>
+@code {
+    private bool open;
+    private Task CloseAsync() { open = false; return Task.CompletedTask; }
+}

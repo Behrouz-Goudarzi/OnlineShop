@@ -1,0 +1,10 @@
+@inherits SfBrowserComponent
+<div class="sf-surface sf-drop-zone" @ref="Root"><SfFileUpload Label="@Label" Accept="@Accept" Multiple="@Multiple" OnChange="@OnChange" />@ChildContent</div>
+@code {
+    [Parameter] public string Label { get; set; } = "Drop files here or choose";
+    [Parameter] public string? Accept { get; set; }
+    [Parameter] public bool Multiple { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> OnChange { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    protected override string Behavior => "drop";
+}

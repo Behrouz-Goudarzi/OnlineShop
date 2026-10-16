@@ -1,0 +1,9 @@
+<SfDialog Open="@Open" OpenChanged="@OpenChanged" Title="@Title" CloseLabel="@CloseLabel" Class="@($"sf-drawer {Class}")">@ChildContent</SfDialog>
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string CloseLabel { get; set; } = "Close";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,25 @@
+.backoffice-quick-search { display:flex; align-items:center; border-radius:13px; padding:3px 6px 3px 12px; background:var(--neu-well); min-width:0; }
+.backoffice-quick-search input { background:transparent; border:0; width:150px; color:var(--text); font-size:.72rem; padding:6px; }
+.backoffice-quick-search button { display:grid; place-items:center; width:36px; min-height:36px; border:0; border-radius:10px; background:transparent; color:var(--secondary); }
+.backoffice-sidebar-note { padding:16px; margin:0; }
+.backoffice-sidebar-note p { font-size:.64rem; line-height:1.9; margin-top:10px; }
+.backoffice-portals { display:block; min-height:0; }
+.admin-metrics-three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.admin-attention-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.admin-attention-card { display:flex; align-items:center; gap:14px; padding:16px; background:var(--neu-well); border-radius:16px; transition:background-color var(--sf-motion) ease,transform var(--sf-motion) ease; }
+.admin-attention-card:hover { background:var(--soft-green); transform:translateY(-2px); }
+.admin-attention-card>div { flex:1; }
+.admin-attention-card strong { display:block; font-size:.77rem; font-weight:500; }
+.admin-attention-card small { color:var(--secondary); font-size:.65rem; }
+.admin-product-symbol { background:var(--soft-green); color:var(--primary); border-radius:13px; padding:10px; display:grid; }
+.admin-local-note { font-size:.72rem; margin-block:16px; line-height:1.9; }
+.admin-detail-title { margin-block:22px; }
+.admin-details { display:grid; grid-template-columns:1fr 1.4fr; gap:14px; font-size:.78rem; margin-block:24px; }
+.admin-details dt { color:var(--secondary); }.admin-details dd { margin:0; }
+@media(max-width:1199px){.backoffice-quick-search input{width:100px}}
+@media(max-width:959px){.admin-metrics-three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:599px){.backoffice-quick-search{display:none}.admin-attention-grid{grid-template-columns:minmax(0,1fr)}.admin-metrics-three{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.admin-attention-card:hover{transform:none}}
+/* Focus belongs to the whole search surface, including its icon. */
+.backoffice-quick-search:focus-within { box-shadow:0 0 14px color-mix(in srgb,var(--primary) 10%,transparent); }
+:root .backoffice-quick-search input:is(:focus,:focus-visible) { box-shadow:none; }

@@ -1,0 +1,7 @@
+<span class="admin-status admin-status-@ToneClass">@if (Dot) { <span aria-hidden="true"></span> }@Label</span>
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Tone { get; set; } = "neutral";
+    [Parameter] public bool Dot { get; set; } = true;
+    private string ToneClass => Tone is "success" or "warning" or "danger" or "info" ? Tone : "neutral";
+}

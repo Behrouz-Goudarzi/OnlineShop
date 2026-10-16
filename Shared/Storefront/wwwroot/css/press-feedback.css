@@ -1,0 +1,22 @@
+﻿/* Press inward while held. Native pointer click/activation is kept on release. */
+:root :is(button:not(.sf-input):not(.sf-select-option),summary,[role=button],input[type=button],input[type=submit],input[type=reset],a.button,a.sf-button,a.icon-button,a.sf-icon-button) {
+    scale: 1;
+    translate: 0 0;
+    transition: scale 520ms var(--sf-ease),translate 520ms var(--sf-ease),box-shadow 520ms var(--sf-ease),background-color var(--sf-motion) var(--sf-ease),transform var(--sf-motion) var(--sf-ease);
+}
+:root :is(button:not(.sf-input):not(.sf-select-option),summary,[role=button],input[type=button],input[type=submit],input[type=reset],a.button,a.sf-button,a.icon-button,a.sf-icon-button):is(:active,[data-sf-pressed=true]):not(:disabled):not([aria-disabled=true]):not(:has(input:disabled)) {
+    transform: none;
+    scale: .99;
+    translate: 0 1px;
+    box-shadow: inset 1px 1px 4px var(--neu-shadow-dark),inset -1px -1px 3px var(--neu-shadow-light);
+    transition: scale 160ms ease-out,translate 160ms ease-out,box-shadow 200ms ease-out;
+}
+/* Links need a transformable box; component layouts with flex/grid take precedence. */
+:where(a.button,a.sf-button,a.icon-button,a.sf-icon-button) { display: inline-block; }
+@media (prefers-reduced-motion: reduce) {
+    :root :is(button:not(.sf-input):not(.sf-select-option),summary,[role=button],input[type=button],input[type=submit],input[type=reset],a.button,a.sf-button,a.icon-button,a.sf-icon-button):is(:active,[data-sf-pressed=true]):not(:disabled):not([aria-disabled=true]) { scale: 1; translate: 0 0; transition: none; }
+}
+
+
+
+

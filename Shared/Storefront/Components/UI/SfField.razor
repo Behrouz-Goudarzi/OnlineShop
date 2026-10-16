@@ -1,0 +1,10 @@
+<div class="sf-field">@if (!string.IsNullOrWhiteSpace(Label)) { <label for="@For">@Label</label> } @ChildContent
+    @if (!string.IsNullOrWhiteSpace(Error)) { <span class="sf-field-error" role="alert">@Error</span> } else if (Help is not null) { <small>@Help</small> }
+</div>
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? For { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

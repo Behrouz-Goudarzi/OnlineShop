@@ -1,23 +1,30 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using FluentValidation;
-using OnlineShop.Services.Catalog.Features.Commands.CreateProduct;
-using OnlineShop.Services.Catalog.Features.Commands.UpdateProductDetails;
-using OnlineShop.Services.Catalog.Features.Commands.ChangeProductPrice;
-using OnlineShop.Services.Catalog.Features.Commands.AddProductImage;
-using OnlineShop.Services.Catalog.Features.Commands.SetDefaultProductImage;
-using OnlineShop.Services.Catalog.Features.Commands.RemoveProductImage;
-using OnlineShop.Services.Catalog.Features.Commands.AddDiscountPolicy;
-using OnlineShop.Services.Catalog.Features.Commands.RemoveDiscountPolicy;
-using OnlineShop.Services.Catalog.Features.Commands.PublishProduct;
-using OnlineShop.Services.Catalog.Features.Commands.ArchiveProduct;
-using OnlineShop.Services.Catalog.Features.Commands.AddBundleItem;
-using OnlineShop.Services.Catalog.Features.Commands.ChangeDiscountTiers;
-using OnlineShop.Shared.Seedwork.Web;
-using OnlineShop.Services.Catalog.Persistence;
-using OnlineShop.Shared.Seedwork.Database;
+using OnlineShop.Services.Catalog.Features.Products.Commands.CreateProduct;
+using OnlineShop.Services.Catalog.Features.Products.Commands.UpdateProductDetails;
+using OnlineShop.Services.Catalog.Features.Products.Commands.ChangeProductPrice;
+using OnlineShop.Services.Catalog.Features.Products.Commands.AddProductImage;
+using OnlineShop.Services.Catalog.Features.Products.Commands.SetDefaultProductImage;
+using OnlineShop.Services.Catalog.Features.Products.Commands.RemoveProductImage;
+using OnlineShop.Services.Catalog.Features.Products.Commands.AddDiscountPolicy;
+using OnlineShop.Services.Catalog.Features.Products.Commands.RemoveDiscountPolicy;
+using OnlineShop.Services.Catalog.Features.Products.Commands.PublishProduct;
+using OnlineShop.Services.Catalog.Features.Products.Commands.ArchiveProduct;
+using OnlineShop.Services.Catalog.Features.Products.Commands.AddBundleItem;
+using OnlineShop.Services.Catalog.Features.Products.Commands.ChangeDiscountTiers;
+using OnlineShop.Services.Catalog.Features.Categories.Commands.CreateCategory;
+using OnlineShop.Services.Catalog.Features.Categories.Commands.UpdateCategory;
+using OnlineShop.Services.Catalog.Features.Products.Commands.ReplaceProductTags;
+using OnlineShop.Services.Catalog.Features.Products.Commands.AddRelatedProduct;
+using OnlineShop.Services.Catalog.Features.Products.Commands.RemoveRelatedProduct;
+using OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
+using OnlineShop.Services.Catalog.Features.Products.Queries.GetProduct;
+using OnlineShop.Services.Catalog.Features.Categories.Queries.GetCategories;
+using OnlineShop.Shared.Contracts;
+using OnlineShop.Services.Catalog.Domain.Products;
+using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
 
 namespace OnlineShop.Services.Catalog;
 
@@ -25,18 +32,19 @@ public static class Registration
 {
     public static IServiceCollection AddCatalogPersistence(
         this IServiceCollection services,
-        Action<DbContextOptionsBuilder> configureOptions) =>
-        services.AddSeedworkDbContext<CatalogDbContext>(configureOptions);
+        Action<DbContextOptionsBuilder> configureOptions)
+    {
+        services.AddDbContext<CatalogDbContext>(configureOptions);
+        services.AddScoped<ICatalogDbContext>(provider => provider.GetRequiredService<CatalogDbContext>());
+        return services;
+    }
 
     public static IServiceCollection AddCatalogFeatures(this IServiceCollection services)
     {
         services.AddValidatorsFromAssembly(typeof(Registration).Assembly, includeInternalTypes: true);
-        services.AddCatalogExceptionHandling();
+        services.AddScoped<IProductSnapshotReader, CatalogProductSnapshotReader>();
         return services;
     }
-
-    public static IServiceCollection AddCatalogExceptionHandling(this IServiceCollection services) =>
-        services.AddSeedworkExceptionHandling();
 
     public static IEndpointRouteBuilder MapCatalogCommands(this IEndpointRouteBuilder endpoints)
     {
@@ -52,6 +60,33 @@ public static class Registration
         endpoints.MapArchiveProductEndpoint();
         endpoints.MapAddBundleItemEndpoint();
         endpoints.MapChangeDiscountTiersEndpoint();
+        endpoints.MapCreateCategoryEndpoint();
+        endpoints.MapUpdateCategoryEndpoint();
+        endpoints.MapReplaceProductTagsEndpoint();
+        endpoints.MapAddRelatedProductEndpoint();
+        endpoints.MapRemoveRelatedProductEndpoint();
         return endpoints;
+    }
+
+    public static IEndpointRouteBuilder MapCatalogQueries(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGetProductsEndpoint();
+        endpoints.MapGetProductEndpoint();
+        endpoints.MapGetCategoriesEndpoint();
+        return endpoints;
+    }
+}
+
+internal sealed class CatalogProductSnapshotReader(ICatalogDbContext db) : IProductSnapshotReader
+{
+    public async Task<CatalogProductSnapshot?> GetAsync(Guid productId, CancellationToken cancellationToken = default)
+    {
+        var product = await db.Query<Product>().Where(x => x.Id == new Domain.Products.StronglyTypeds.ProductId(productId) && x.Status == ProductStatus.Published).Select(x => new
+        {
+            ProductId = x.Id, x.Name, UnitPrice = x.PricingPolicy.PricePerUnit,
+            Minimum = x.PricingPolicy.MinimumOrderQuantity, Increment = x.PricingPolicy.OrderIncrement,
+            Maximum = x.SalesUnit == SalesUnit.Gram ? 100000m : 9999m, IsByWeight = x.SalesUnit == SalesUnit.Gram
+        }).FirstOrDefaultAsync(cancellationToken);
+        return product is null ? null : new(product.ProductId.Value, product.Name, product.UnitPrice, product.Minimum, product.Increment, product.Maximum, product.IsByWeight);
     }
 }

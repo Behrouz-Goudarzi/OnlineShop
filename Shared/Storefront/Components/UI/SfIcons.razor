@@ -1,0 +1,11 @@
+<svg class="sf-icon @Class" width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="@(string.IsNullOrWhiteSpace(Label) ? "true" : "false")" role="@(string.IsNullOrWhiteSpace(Label) ? null : "img")">
+    @if (!string.IsNullOrWhiteSpace(Label)) { <title>@Label</title> }
+    <path d="@(Data ?? SfIconCatalog.GetPath(Name))" />
+</svg>
+@code {
+    [Parameter] public string Name { get; set; } = "check";
+    [Parameter] public string? Data { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string Size { get; set; } = "24";
+    [Parameter] public string? Label { get; set; }
+}

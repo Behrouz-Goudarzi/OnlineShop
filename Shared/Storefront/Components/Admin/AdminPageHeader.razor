@@ -1,0 +1,10 @@
+<section class="admin-page-header">
+    <div><p class="admin-eyebrow">@Eyebrow</p><h1>@Title</h1>@if (!string.IsNullOrWhiteSpace(Description)) { <p class="admin-page-description">@Description</p> }</div>
+    @if (Actions is not null) { <div class="admin-page-actions">@Actions</div> }
+</section>
+@code {
+    [Parameter] public string Eyebrow { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

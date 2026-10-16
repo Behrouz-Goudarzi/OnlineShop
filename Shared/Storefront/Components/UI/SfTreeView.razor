@@ -1,0 +1,24 @@
+@inherits SfBrowserComponent
+<div @ref="Root" class="sf-tree" role="tree" aria-label="@Label">
+@foreach (var row in Rows) {
+    <button @key="row.Node.Id" type="button" class="sf-tree-node" role="treeitem" tabindex="@(Selected == row.Node.Id || (Selected is null && row.Node.Id == Nodes.FirstOrDefault()?.Id) ? 0 : -1)" aria-level="@row.Level" aria-expanded="@(row.Node.Children is { Count: > 0 } ? expanded.Contains(row.Node.Id) : (bool?)null)" aria-selected="@(Selected == row.Node.Id)" style="@($"padding-inline-start:{row.Level * 18}px")" @onclick="() => Choose(row.Node)" @onkeydown="e => KeyDown(e, row.Node)">
+    <span aria-hidden="true">@(row.Node.Children is { Count: > 0 } ? expanded.Contains(row.Node.Id) ? "−" : "+" : "·")</span>@row.Node.Label</button>
+}
+</div>
+@code {
+    [Parameter] public string Label { get; set; } = "Tree";
+    [Parameter] public IReadOnlyList<SfTreeNode> Nodes { get; set; } = [];
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public EventCallback<string> SelectedChanged { get; set; }
+    private readonly HashSet<string> expanded = [];
+    protected override string Behavior => "tree";
+    private IEnumerable<(SfTreeNode Node, int Level)> Rows => Flatten(Nodes, 1);
+    private IEnumerable<(SfTreeNode Node, int Level)> Flatten(IReadOnlyList<SfTreeNode> nodes, int level) {
+        foreach (var node in nodes) { yield return (node, level); if (expanded.Contains(node.Id) && node.Children is not null) foreach (var child in Flatten(node.Children, level + 1)) yield return child; }
+    }
+    private async Task Choose(SfTreeNode node) { if (!expanded.Remove(node.Id)) expanded.Add(node.Id); Selected = node.Id; await SelectedChanged.InvokeAsync(node.Id); }
+    private void KeyDown(KeyboardEventArgs e, SfTreeNode node) {
+        if (e.Key == "ArrowRight") expanded.Add(node.Id);
+        if (e.Key == "ArrowLeft") expanded.Remove(node.Id);
+    }
+}

@@ -1,6 +1,20 @@
-﻿<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+﻿@inject OnlineShop.Storefront.Application.State.AuthSession Session
+<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
+        @if (!IsProtected(routeData.PageType) || Session.IsAuthenticated)
+        {
+            <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
+        }
+        else
+        {
+            <Login />
+        }
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
 </Router>
+@code {
+    private static bool IsProtected(Type pageType) => pageType == typeof(Pages.Account)
+        || pageType == typeof(Pages.Orders)
+        || pageType == typeof(Pages.Checkout)
+        || pageType == typeof(Pages.Wishlist);
+}

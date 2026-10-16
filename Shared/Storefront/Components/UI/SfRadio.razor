@@ -1,0 +1,12 @@
+<fieldset class="sf-fieldset"><legend>@Label</legend>
+    <InputRadioGroup TValue="string" Value="@Value" ValueChanged="@ValueChanged" ValueExpression="@ValueExpression">
+        @foreach (var item in Options) { <label class="sf-choice"><InputRadio TValue="string" Value="@item.Value" disabled="@item.Disabled" />@item.Label</label> }
+    </InputRadioGroup>
+</fieldset>
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public System.Linq.Expressions.Expression<Func<string>>? ValueExpression { get; set; }
+    [Parameter] public IReadOnlyList<SfOption> Options { get; set; } = [];
+}

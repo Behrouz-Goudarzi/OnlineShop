@@ -1,0 +1,7 @@
+<label class="sf-progress">@Label<progress aria-label="@Label" max="@Max" value="@(Indeterminate ? null : Value)"></progress></label>
+@code {
+    [Parameter] public string Label { get; set; } = "Progress";
+    [Parameter] public double Value { get; set; }
+    [Parameter] public double Max { get; set; } = 100;
+    [Parameter] public bool Indeterminate { get; set; }
+}

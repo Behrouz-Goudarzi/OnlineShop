@@ -1,0 +1,25 @@
+@page "/settings"
+@inject AuthApiClient Auth
+<PageTitle>تنظیمات | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="WORKSPACE / SETTINGS" Title="فضای کاری شما" Description="تنظیمات این نمونه با بارگذاری مجدد صفحه به حالت اولیه برمی‌گردند." />
+<SfForm Model="@model" OnValidSubmit="Save">
+<AdminFormSection Title="هویت فروشگاه" Description="نمایش نام و عنوان در همین محیط نمونه">
+    <SfTextField Label="نام فروشگاه" @bind-Value="model.Name" /><SfTextField Label="عنوان پنل" @bind-Value="model.Caption" />
+</AdminFormSection>
+<AdminFormSection Title="پروفایل کاربری" Description="اطلاعات حساب ورود به پنل">
+    <SfTextField Label="نام نمایشی" @bind-Value="profileName" /><SfButton OnClick="SaveProfile">ذخیره پروفایل</SfButton>
+    <SfTextField Label="رمز فعلی" Type="password" @bind-Value="currentPassword" /><SfTextField Label="رمز جدید" Type="password" @bind-Value="newPassword" /><SfButton OnClick="ChangePassword">تغییر رمز</SfButton>
+</AdminFormSection>
+<AdminFormSection Title="هشدار موجودی" Description="این تنظیم روی شاخص‌ها و فهرست کم‌موجودی همین نمونه اثر می‌گذارد">
+    <SfNumericField TValue="int" Label="آستانهٔ کم‌موجودی" min="0" max="1000" @bind-Value="model.LowStockThreshold" /><SfCheckBox Label="نمایش هشدار در محیط نمونه" @bind-Value="model.ShowStockAlerts" />
+</AdminFormSection>
+<AdminPanel Title="ظاهر"><p>از کنترل ظاهر در هدر، حالت روشن، تاریک یا سیستم را انتخاب کنید.</p><p class="admin-local-note">فقط ترجیح تم در مرورگر ذخیره می‌شود؛ تنظیمات این فرم ذخیرهٔ دائمی ندارند.</p></AdminPanel>
+<SfButton Type="submit"><SfIcons Name="save" />اعمال در نمونه</SfButton>
+</SfForm><SfSnackbar @bind-Open="saved">تنظیمات در محیط نمونه اعمال شد.</SfSnackbar>@if(profileMessage is not null){<SfAlert Severity="info">@profileMessage</SfAlert>}
+@code{
+    private ShopSettings model=new();private bool saved;private string profileName="",currentPassword="",newPassword="";private string? profileMessage;
+    protected override void OnInitialized(){var s=Store.Settings;model=new(){Name=s.Name,Caption=s.Caption,LowStockThreshold=s.LowStockThreshold,ShowStockAlerts=s.ShowStockAlerts};}
+    private void Save(){Store.SaveSettings(model);saved=true;}
+    private async Task SaveProfile(){profileMessage=await Auth.UpdateProfileAsync(profileName)?"پروفایل ذخیره شد.":"ذخیره پروفایل ناموفق بود.";}
+    private async Task ChangePassword(){profileMessage=await Auth.ChangePasswordAsync(currentPassword,newPassword)?"رمز عبور تغییر کرد.":"تغییر رمز ناموفق بود.";}
+}

@@ -1,0 +1,14 @@
+@page "/login"
+@inject AuthApiClient Auth
+@inject NavigationManager Navigation
+<PageTitle>ورود</PageTitle>
+<div class="narrow-content"><h1>ورود به حساب</h1><SfTextField Label="ایمیل" @bind-Value="email" />
+@if (!otpMode) { <SfTextField Label="رمز عبور" @bind-Value="password" Type="password" /><SfButton OnClick="SignIn">ورود</SfButton><SfButton Class="secondary" OnClick="_ => otpMode = true">ورود با کد یک‌بارمصرف</SfButton> }
+else { <SfTextField Label="کد یک‌بارمصرف" @bind-Value="code" /><SfButton OnClick="VerifyOtp">تأیید کد</SfButton><SfButton Class="secondary" OnClick="RequestOtp">ارسال کد</SfButton> }
+@if(devCode is not null){<SfAlert Severity="info">کد آزمایشی: @devCode</SfAlert>}
+@if(error is not null){<SfAlert Severity="error">@error</SfAlert>}</div>
+@code { private string email="",password="",code=""; private string? error,devCode; private bool otpMode;
+    private async Task SignIn(){error=null;if(await Auth.LoginAsync(email,password)) Navigation.NavigateTo("/"); else error="ایمیل یا رمز عبور صحیح نیست.";}
+    private async Task RequestOtp(){error=null;devCode=await Auth.RequestOtpAsync(email);if(devCode is null) error="کد ارسال شد. کد را از پیامک یا ایمیل وارد کنید.";}
+    private async Task VerifyOtp(){error=null;if(await Auth.LoginWithOtpAsync(email,code)) Navigation.NavigateTo("/"); else error="کد واردشده صحیح یا منقضی شده است.";}
+}

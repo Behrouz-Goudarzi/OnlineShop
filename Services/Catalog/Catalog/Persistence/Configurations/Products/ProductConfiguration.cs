@@ -5,6 +5,7 @@ using OnlineShop.Services.Catalog.Domain.Products.Entities;
 using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
 using OnlineShop.Services.Catalog.Domain.Products.StronglyTypeds;
 using OnlineShop.Services.Catalog.Domain.Products.ValueObjects;
+using OnlineShop.Services.Catalog.Domain.Categories.StronglyTypeds;
 using OnlineShop.Shared.Seedwork;
 
 namespace OnlineShop.Services.Catalog.Persistence.Configurations.Products;
@@ -21,6 +22,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         builder.Property(product => product.Name).HasMaxLength(200).IsRequired();
         builder.Property(product => product.Description).HasMaxLength(4000).IsRequired();
+        builder.Property(product => product.CategoryId)
+            .HasConversion(id => id.HasValue ? id.Value.Value : (Guid?)null,
+                value => value.HasValue ? new CategoryId(value.Value) : null);
+        builder.HasIndex(product => product.CategoryId);
         builder.Property(product => product.Status)
             .HasConversion(status => status.Id, value => Enumeration.FromValue<ProductStatus>(value))
             .IsRequired();
@@ -38,6 +43,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             {
                 tier.ToTable("ProductQuantityDiscountTiers", "Catalog");
                 tier.WithOwner().HasForeignKey("ProductId");
+                tier.Property<ProductId>("ProductId")
+                    .HasConversion(id => id.Value, value => new ProductId(value));
                 tier.Property<int>("Id");
                 tier.HasKey("ProductId", "Id");
                 tier.Property(discount => discount.MinimumQuantity).HasPrecision(18, 4).IsRequired();
@@ -47,25 +54,43 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         builder.HasMany(product => product.Images)
             .WithOne()
-            .HasForeignKey("ProductId")
+            .HasForeignKey("CatalogProductId")
             .OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(product => product.BundleItems)
             .WithOne()
-            .HasForeignKey("ProductId")
+            .HasForeignKey("CatalogProductId")
             .OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(product => product.PriceHistory)
             .WithOne()
-            .HasForeignKey("ProductId")
+            .HasForeignKey("CatalogProductId")
             .OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(product => product.DiscountPolicies)
             .WithOne()
-            .HasForeignKey("ProductId")
+            .HasForeignKey("CatalogProductId")
             .OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(product => product.RelatedProducts)
+            .WithOne()
+            .HasForeignKey("CatalogProductId")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.OwnsMany(product => product.Tags, tag =>
+        {
+            tag.ToTable("ProductTags", "Catalog");
+            tag.WithOwner().HasForeignKey("ProductId");
+            tag.Property<ProductId>("ProductId")
+                .HasConversion(id => id.Value, value => new ProductId(value));
+            tag.Property<int>("Id");
+            tag.HasKey("ProductId", "Id");
+            tag.Property(value => value.Value).HasMaxLength(64).IsRequired();
+            tag.HasIndex("ProductId", nameof(ProductTag.Value)).IsUnique();
+        });
 
         builder.Navigation(product => product.Images).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(product => product.BundleItems).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(product => product.PriceHistory).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(product => product.DiscountPolicies).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(product => product.Tags).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(product => product.RelatedProducts).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 
@@ -82,7 +107,9 @@ internal sealed class ProductImageConfiguration : IEntityTypeConfiguration<Produ
         builder.Property(image => image.AlternativeText).HasMaxLength(500).IsRequired();
         builder.Property(image => image.DisplayOrder).IsRequired();
         builder.Property(image => image.IsDefault).IsRequired();
-        builder.HasIndex("ProductId", nameof(ProductImage.IsDefault));
+        builder.Property<ProductId>("CatalogProductId")
+            .HasConversion(id => id.Value, value => new ProductId(value));
+        builder.HasIndex("CatalogProductId", nameof(ProductImage.IsDefault));
     }
 }
 
@@ -98,6 +125,8 @@ internal sealed class BundleItemConfiguration : IEntityTypeConfiguration<BundleI
             .HasConversion(id => id.Value, value => new ProductId(value))
             .IsRequired();
         builder.Property(item => item.Quantity).HasPrecision(18, 4).IsRequired();
+        builder.Property<ProductId>("CatalogProductId")
+            .HasConversion(id => id.Value, value => new ProductId(value));
     }
 }
 
@@ -116,7 +145,9 @@ internal sealed class ProductPriceHistoryConfiguration : IEntityTypeConfiguratio
         builder.Property(history => history.PricePerUnit).HasPrecision(18, 4).IsRequired();
         builder.Property(history => history.EffectiveFrom).IsRequired();
         builder.Property(history => history.Reason).HasMaxLength(500).IsRequired();
-        builder.HasIndex("ProductId", nameof(ProductPriceHistory.EffectiveFrom));
+        builder.Property<ProductId>("CatalogProductId")
+            .HasConversion(id => id.Value, value => new ProductId(value));
+        builder.HasIndex("CatalogProductId", nameof(ProductPriceHistory.EffectiveFrom));
     }
 }
 
@@ -142,6 +173,29 @@ internal sealed class DiscountPolicyConfiguration : IEntityTypeConfiguration<Dis
         builder.Property(policy => policy.EndsAt);
         builder.Property(policy => policy.Priority).IsRequired();
         builder.Property(policy => policy.IsStackable).IsRequired();
-        builder.HasIndex("ProductId", nameof(DiscountPolicy.StartsAt), nameof(DiscountPolicy.EndsAt));
+        builder.Property<ProductId>("CatalogProductId")
+            .HasConversion(id => id.Value, value => new ProductId(value));
+        builder.HasIndex("CatalogProductId", nameof(DiscountPolicy.StartsAt), nameof(DiscountPolicy.EndsAt));
+    }
+}
+
+internal sealed class RelatedProductConfiguration : IEntityTypeConfiguration<RelatedProduct>
+{
+    public void Configure(EntityTypeBuilder<RelatedProduct> builder)
+    {
+        builder.ToTable("RelatedProducts", "Catalog");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Id).ValueGeneratedNever();
+        builder.Property(item => item.ProductId)
+            .HasConversion(id => id.Value, value => new ProductId(value))
+            .IsRequired();
+        builder.Property(item => item.Kind)
+            .HasConversion(kind => kind.Id, value => Enumeration.FromValue<RelatedProductKind>(value))
+            .IsRequired();
+        builder.Property(item => item.DisplayOrder).IsRequired();
+        builder.Property<ProductId>("CatalogProductId")
+            .HasConversion(id => id.Value, value => new ProductId(value));
+        builder.HasIndex("CatalogProductId", nameof(RelatedProduct.Kind), nameof(RelatedProduct.DisplayOrder));
+        builder.HasIndex("CatalogProductId", nameof(RelatedProduct.ProductId), nameof(RelatedProduct.Kind)).IsUnique();
     }
 }

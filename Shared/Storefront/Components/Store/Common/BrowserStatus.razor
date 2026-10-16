@@ -1,0 +1,26 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@if (!online) { <div class="notice" role="status">You’re offline. Previously loaded items may be visible; basket changes and checkout need a connection.</div> }
+@if (updateAvailable) { <div class="notice" role="status">A new version is ready. Finish your current changes, then close all store tabs and reopen to update.</div> }
+@if (installAvailable) { <SfButton Variant="text" OnClick="_ => InstallAsync()">Install the store on your device <SfIcons Name="download" /></SfButton> }
+@code {
+    private bool online = true, updateAvailable, installAvailable;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<BrowserStatus>? reference;
+    private string? subscription;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/OnlineShop.Storefront/js/storefront.js");
+        reference = DotNetObjectReference.Create(this);
+        subscription = await module.InvokeAsync<string>("watchBrowser", reference);
+    }
+    [JSInvokable] public Task BrowserChanged(bool isOnline, bool hasUpdate, bool canInstall)
+    { online = isOnline; updateAvailable = hasUpdate; installAvailable = canInstall; return InvokeAsync(StateHasChanged); }
+    private async Task InstallAsync() { if (module is not null) await module.InvokeVoidAsync("install"); }
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null) { if (subscription is not null) await module.InvokeVoidAsync("unwatchBrowser", subscription); await module.DisposeAsync(); }
+        reference?.Dispose();
+    }
+}

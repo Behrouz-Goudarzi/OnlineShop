@@ -1,0 +1,7 @@
+<img @attributes="AdditionalAttributes" class="sf-image @Class" src="@Src" alt="@Alt" loading="lazy" />
+@code {
+    [Parameter, EditorRequired] public string Src { get; set; } = "";
+    [Parameter, EditorRequired] public string Alt { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+}

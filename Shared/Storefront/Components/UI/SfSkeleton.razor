@@ -1,0 +1,6 @@
+<div class="sf-skeleton" style="@($"height:{Height};width:{Width}")" role="status" aria-label="@Label"><span class="sr-only">@Label</span></div>
+@code {
+    [Parameter] public string Height { get; set; } = "1.5rem";
+    [Parameter] public string Width { get; set; } = "100%";
+    [Parameter] public string Label { get; set; } = "Loading";
+}

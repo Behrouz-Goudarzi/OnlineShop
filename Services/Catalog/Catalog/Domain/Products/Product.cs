@@ -5,17 +5,19 @@ using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
 using OnlineShop.Services.Catalog.Domain.Products.Events;
 using OnlineShop.Services.Catalog.Domain.Products.StronglyTypeds;
 using OnlineShop.Services.Catalog.Domain.Products.ValueObjects;
+using OnlineShop.Services.Catalog.Domain.Categories.StronglyTypeds;
 
 namespace OnlineShop.Services.Catalog.Domain.Products;
 
 internal sealed class Product : AggregateRoot<ProductId>
 {
-    private Product(ProductId id, string name, string description, QuantityPricingPolicy pricingPolicy,
+    private Product(ProductId id, string name, string description, QuantityPricingPolicy pricingPolicy, CategoryId? categoryId = null,
         IEnumerable<BundleItem>? bundleItems = null) : base(id)
     {
         Name = Guard.NotEmpty(name, nameof(name));
         Description = Guard.NotEmpty(description, nameof(description));
         PricingPolicy = pricingPolicy ?? throw new ArgumentNullException(nameof(pricingPolicy));
+        CategoryId = categoryId;
         _bundleItems = bundleItems?.ToList() ?? [];
         if (pricingPolicy.SalesUnit == SalesUnit.Bundle && _bundleItems.Count == 0)
             throw new InvalidOperationException("A bundle must contain at least one item.");
@@ -31,16 +33,22 @@ internal sealed class Product : AggregateRoot<ProductId>
     private readonly List<ProductImage> _images = [];
     private readonly List<ProductPriceHistory> _priceHistory = [];
     private readonly List<DiscountPolicy> _discountPolicies = [];
+    private readonly List<ProductTag> _tags = [];
+    private readonly List<RelatedProduct> _relatedProducts = [];
 
     public string Name { get; private set; } = string.Empty;
     public string Description { get; private set; } = string.Empty;
     public QuantityPricingPolicy PricingPolicy { get; private set; } = null!;
+    /// <summary>Category aggregate reference; deliberately no navigation or database FK coupling.</summary>
+    public CategoryId? CategoryId { get; private set; }
     public SalesUnit SalesUnit => PricingPolicy.SalesUnit;
     public IReadOnlyCollection<BundleItem> BundleItems => _bundleItems.AsReadOnly();
     public IReadOnlyCollection<ProductImage> Images => _images.AsReadOnly();
     public ProductImage? DefaultImage => _images.FirstOrDefault(image => image.IsDefault);
     public IReadOnlyCollection<ProductPriceHistory> PriceHistory => _priceHistory.AsReadOnly();
     public IReadOnlyCollection<DiscountPolicy> DiscountPolicies => _discountPolicies.AsReadOnly();
+    public IReadOnlyCollection<ProductTag> Tags => _tags.AsReadOnly();
+    public IReadOnlyCollection<RelatedProduct> RelatedProducts => _relatedProducts.AsReadOnly();
     public ProductStatus Status { get; private set; }
 
     public static Product Create(
@@ -48,40 +56,54 @@ internal sealed class Product : AggregateRoot<ProductId>
         string description,
         decimal pricePerKilogram,
         decimal minimumOrderGrams = 100,
-        decimal orderIncrementGrams = 100) =>
+        decimal orderIncrementGrams = 100,
+        CategoryId? categoryId = null) =>
         new(ProductId.New(), name, description,
-            QuantityPricingPolicy.ByWeight(pricePerKilogram, minimumOrderGrams, orderIncrementGrams));
+            QuantityPricingPolicy.ByWeight(pricePerKilogram, minimumOrderGrams, orderIncrementGrams), categoryId);
 
     public static Product CreatePackaged(
         string name,
         string description,
         decimal pricePerPackage,
-        IEnumerable<QuantityDiscountTier>? discountTiers = null) =>
+        IEnumerable<QuantityDiscountTier>? discountTiers = null, CategoryId? categoryId = null) =>
         new(ProductId.New(), name, description,
-            QuantityPricingPolicy.ByUnit(SalesUnit.Package, pricePerPackage, discountTiers: discountTiers));
+            QuantityPricingPolicy.ByUnit(SalesUnit.Package, pricePerPackage, discountTiers: discountTiers), categoryId);
 
     public static Product CreateByPiece(
         string name,
         string description,
         decimal pricePerPiece,
-        IEnumerable<QuantityDiscountTier>? discountTiers = null) =>
+        IEnumerable<QuantityDiscountTier>? discountTiers = null, CategoryId? categoryId = null) =>
         new(ProductId.New(), name, description,
-            QuantityPricingPolicy.ByUnit(SalesUnit.Piece, pricePerPiece, discountTiers: discountTiers));
+            QuantityPricingPolicy.ByUnit(SalesUnit.Piece, pricePerPiece, discountTiers: discountTiers), categoryId);
 
     public static Product CreateBundle(
         string name,
         string description,
         decimal pricePerBundle,
         IEnumerable<BundleItem> items,
-        IEnumerable<QuantityDiscountTier>? discountTiers = null) =>
+        IEnumerable<QuantityDiscountTier>? discountTiers = null, CategoryId? categoryId = null) =>
         new(ProductId.New(), name, description,
-            QuantityPricingPolicy.ByBundle(pricePerBundle, discountTiers), items);
+            QuantityPricingPolicy.ByBundle(pricePerBundle, discountTiers), categoryId, items);
 
     public void UpdateDetails(string name, string description)
     {
         EnsureEditable();
         Name = Guard.NotEmpty(name, nameof(name));
         Description = Guard.NotEmpty(description, nameof(description));
+    }
+
+    public void ChangeCategory(CategoryId categoryId)
+    {
+        EnsureEditable();
+        if (categoryId.IsEmpty) throw new ArgumentException("A product category is required.", nameof(categoryId));
+        CategoryId = categoryId;
+    }
+
+    public void RemoveCategory()
+    {
+        EnsureEditable();
+        CategoryId = null;
     }
 
     public void ChangePricePerKilogram(decimal pricePerKilogram)
@@ -172,6 +194,60 @@ internal sealed class Product : AggregateRoot<ProductId>
         _bundleItems.Add(BundleItem.Create(productId, quantity));
     }
 
+    public void AddTag(string tag)
+    {
+        EnsureEditable();
+        var normalized = ProductTag.Create(tag);
+        if (_tags.Contains(normalized)) return;
+        if (_tags.Count >= 20) throw new InvalidOperationException("A product cannot have more than 20 tags.");
+        _tags.Add(normalized);
+    }
+
+    public void RemoveTag(string tag)
+    {
+        EnsureEditable();
+        var normalized = ProductTag.Create(tag);
+        _tags.RemoveAll(item => item.Equals(normalized));
+    }
+
+    public void ReplaceTags(IEnumerable<string> tags)
+    {
+        EnsureEditable();
+        var normalized = (tags ?? throw new ArgumentNullException(nameof(tags)))
+            .Select(ProductTag.Create).Distinct().ToArray();
+        if (normalized.Length > 20) throw new InvalidOperationException("A product cannot have more than 20 tags.");
+        _tags.Clear();
+        _tags.AddRange(normalized);
+    }
+
+    public Guid AddRelatedProduct(ProductId relatedProductId, RelatedProductKind kind, int? displayOrder = null)
+    {
+        EnsureEditable();
+        if (relatedProductId == Id) throw new InvalidOperationException("A product cannot be related to itself.");
+        if (_relatedProducts.Any(item => item.ProductId == relatedProductId && item.Kind == kind))
+            throw new InvalidOperationException("This related product already exists for the selected relationship kind.");
+        if (_relatedProducts.Count >= 24) throw new InvalidOperationException("A product cannot have more than 24 curated related products.");
+        var related = RelatedProduct.Create(relatedProductId, kind, displayOrder ?? _relatedProducts.Count);
+        _relatedProducts.Add(related);
+        return related.Id;
+    }
+
+    public void RemoveRelatedProduct(Guid relatedProductId)
+    {
+        EnsureEditable();
+        if (_relatedProducts.RemoveAll(item => item.Id == relatedProductId) == 0)
+            throw new InvalidOperationException("The specified related product does not exist.");
+        ReorderRelatedProducts();
+    }
+
+    public void ChangeRelatedProductOrder(Guid relatedProductId, int displayOrder)
+    {
+        EnsureEditable();
+        var related = _relatedProducts.FirstOrDefault(item => item.Id == relatedProductId)
+            ?? throw new InvalidOperationException("The specified related product does not exist.");
+        related.ChangeDisplayOrder(displayOrder);
+    }
+
     public ProductImageId AddImage(string url, string? alternativeText = null, bool isDefault = false)
     {
         EnsureEditable();
@@ -219,6 +295,12 @@ internal sealed class Product : AggregateRoot<ProductId>
     {
         foreach (var image in _images)
             image.ClearDefault();
+    }
+
+    private void ReorderRelatedProducts()
+    {
+        foreach (var item in _relatedProducts.OrderBy(item => item.DisplayOrder).ThenBy(item => item.Id).Select((item, index) => (item, index)))
+            item.item.ChangeDisplayOrder(item.index);
     }
 
     public void Publish()

@@ -1,0 +1,155 @@
+@page "/products"
+@inject CatalogApiClient Api
+<PageTitle>محصولات | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="CATALOG / PRODUCTS" Title="مدیریت محصولات" Description="مدیریت مستقیم محصولات Catalog از طریق API.">
+    <Actions><SfButton OnClick="NewProduct"><SfIcons Name="plus" />محصول جدید</SfButton></Actions>
+</AdminPageHeader>
+<AdminFilterBar SearchLabel="نام یا شناسهٔ محصول..." @bind-Search="search" />
+@if (loading) { <SfSkeleton Height="260px" Label="در حال دریافت محصولات" /> }
+else if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
+else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولات" Items="@filtered.ToArray()" Columns="@columns" Searchable="false" Selectable="true" SelectedChanged="Edit" SelectLabel="ویرایش" /> }
+
+<SfDialog @bind-Open="editing" Title="@(model.Id is null ? "محصول جدید" : "ویرایش محصول")" CloseLabel="بستن">
+    <SfForm @key="model" Model="@model" OnValidSubmit="Save">
+        <SfTextField Label="نام محصول" @bind-Value="model.Name" />
+        <SfTextField Label="توضیحات" Multiline="true" @bind-Value="model.Description" />
+        <SfSelect Label="دسته" Placeholder="انتخاب دسته" Options="@categoryOptions" @bind-Value="model.CategoryId" />
+        <div class="sf-grid">
+            <SfSelect Label="واحد فروش" Options="@salesUnits" @bind-Value="model.SalesUnit" />
+            <SfNumericField TValue="decimal" Label="قیمت" min="0" @bind-Value="model.Price" />
+            <SfNumericField TValue="decimal" Label="حداقل مقدار" min="1" @bind-Value="model.MinimumQuantity" />
+            <SfNumericField TValue="decimal" Label="گام سفارش" min="1" @bind-Value="model.QuantityIncrement" />
+        </div>
+        @if (model.Id is not null)
+        {
+            <SfDivider />
+            <h3>تخفیف مقداری</h3>
+            <div class="sf-grid">
+                <SfNumericField TValue="int" Label="حداقل مقدار tier" min="1" @bind-Value="tierMinimum" />
+                <SfNumericField TValue="decimal" Label="درصد تخفیف" min="0" max="100" @bind-Value="tierPercent" />
+            </div>
+            <SfButton Variant="secondary" OnClick="AddTier">افزودن tier تخفیف</SfButton>
+            @if (tiers.Count > 0) { <p class="admin-local-note">@string.Join(" · ", tiers.Select(t => $"{t.MinimumQuantity}: {t.Percentage}%"))</p> }
+            <h3>تصویر اصلی</h3>
+            <SfTextField Label="آدرس تصویر" @bind-Value="imageUrl" />
+            <SfTextField Label="متن جایگزین" @bind-Value="imageAlt" />
+            <SfButton Variant="secondary" OnClick="AddImage">افزودن تصویر</SfButton>
+            <h3>Tagها</h3>
+            <SfTextField Label="Tagها" Help="با کاما جدا کنید" @bind-Value="tagsText" />
+            <SfButton Variant="secondary" OnClick="SaveTags">ذخیرهٔ Tagها</SfButton>
+            <h3>محصولات مرتبط</h3>
+            <div class="sf-grid"><SfSelect Label="محصول مرتبط" Placeholder="انتخاب محصول" Options="@productOptions" @bind-Value="relatedProductId" /><SfSelect Label="نوع رابطه" Options="@relatedKinds" @bind-Value="relatedKind" /></div>
+            <SfButton Variant="secondary" OnClick="AddRelatedProduct">افزودن محصول مرتبط</SfButton>
+            @if (selectedProduct is not null) { @foreach (var related in selectedProduct.RelatedProducts) { <p class="admin-local-note">@ProductName(related.ProductId) · @related.Kind <SfButton Variant="text" OnClick="() => RemoveRelatedProduct(related.Id)"><SfIcons Name="trash" /></SfButton></p> } }
+            @if (selectedProduct is not null)
+            {
+                @foreach (var image in selectedProduct.Images)
+                {
+                    <p class="admin-local-note"><SfIcons Name="image" /> @image.AlternativeText <SfButton Variant="text" OnClick="() => SetDefaultImage(image.Id)">پیش‌فرض</SfButton><SfButton Variant="text" OnClick="() => RemoveImage(image.Id)"><SfIcons Name="trash" /></SfButton></p>
+                }
+            }
+            <h3>آیتم bundle</h3>
+            <div class="sf-grid"><SfSelect Label="محصول bundle" Placeholder="انتخاب محصول" Options="@productOptions" @bind-Value="bundleProductId" /><SfNumericField TValue="decimal" Label="تعداد" min="0.01" @bind-Value="bundleQuantity" /></div>
+            <SfButton Variant="secondary" OnClick="AddBundleItem">افزودن به bundle</SfButton>
+            <h3>سیاست تخفیف</h3>
+            <div class="sf-grid"><SfTextField Label="نام سیاست" @bind-Value="policyName" /><SfSelect Label="نوع" Options="@policyTypes" @bind-Value="policyType" /><SfNumericField TValue="decimal" Label="مقدار" min="0" @bind-Value="policyValue" /></div>
+            <SfButton Variant="secondary" OnClick="AddPolicy">افزودن سیاست تخفیف</SfButton>
+            @if (selectedProduct is not null) { @foreach (var policy in selectedProduct.DiscountPolicies) { <p class="admin-local-note">@policy.Name · @policy.Value @policy.Type <SfButton Variant="text" OnClick="() => RemovePolicy(policy.Id)"><SfIcons Name="trash" /></SfButton></p> } }
+            <div class="admin-form-actions">
+                <SfButton Variant="secondary" OnClick="Publish"> <SfIcons Name="check" />انتشار</SfButton>
+                <SfButton Variant="text" OnClick="Archive"><SfIcons Name="archive" />بایگانی</SfButton>
+            </div>
+        }
+        @if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
+        <p class="admin-local-note">فرمان‌ها مستقیماً به Catalog API ارسال می‌شوند.</p>
+        <div class="admin-form-actions"><SfButton Variant="secondary" OnClick="() => editing=false">انصراف</SfButton><SfButton Type="submit" Busy="@saving">ذخیره</SfButton></div>
+    </SfForm>
+</SfDialog>
+<SfSnackbar @bind-Open="saved">عملیات Catalog با موفقیت انجام شد.</SfSnackbar>
+@code {
+    [SupplyParameterFromQuery(Name="q")] public string? Query { get; set; }
+    private string? search, error;
+    private bool loading = true, editing, saving, saved;
+    private CatalogProduct[] products = [];
+    private CatalogCategory[] categories = [];
+    private CatalogProduct? selectedProduct;
+    private CatalogProductEditor model = new();
+    private int tierMinimum = 1;
+    private decimal tierPercent;
+    private string imageUrl = "", imageAlt = "";
+    private string tagsText = "", relatedProductId = "", relatedKind = "Similar";
+    private string? bundleProductId, policyName = "سیاست جدید", policyType = "Percentage";
+    private decimal bundleQuantity = 1, policyValue;
+    private readonly List<CatalogDiscountTier> tiers = [];
+    private static readonly SfOption[] salesUnits = [new("Gram", "گرم"), new("Piece", "عدد"), new("Package", "بسته"), new("Bundle", "پکیج")];
+    private static readonly SfOption[] policyTypes = [new("Percentage", "درصدی"), new("FixedAmount", "مبلغ ثابت")];
+    private static readonly SfOption[] relatedKinds = [new("Similar", "مشابه"), new("Complementary", "تکمیل‌کننده"), new("CrossSell", "فروش مکمل"), new("UpSell", "ارتقا")];
+    private IReadOnlyList<SfOption> categoryOptions => categories.Select(x => new SfOption(x.Id.ToString(), x.Name)).ToArray();
+    private IReadOnlyList<SfOption> productOptions => products.Where(x => model.Id is null || x.Id != model.Id).Select(x => new SfOption(x.Id.ToString(), x.Name)).ToArray();
+    private IEnumerable<CatalogProduct> filtered => products.Where(p => string.IsNullOrWhiteSpace(search) || p.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || p.Id.ToString().Contains(search, StringComparison.OrdinalIgnoreCase));
+    private IReadOnlyList<SfColumn<CatalogProduct>> columns => [
+        new("نام محصول", p => p.Name), new("دسته", p => CategoryName(p.CategoryId)), new("واحد", p => p.SalesUnitTitle),
+        new("قیمت", p => p.Price, true, p => b => b.AddContent(0, p.Price.ToString("N2"))),
+        new("وضعیت", p => p.StatusTitle, true, StatusCell)];
+    private static RenderFragment<CatalogProduct> StatusCell => p => b => { b.OpenComponent<AdminStatusBadge>(0); b.AddAttribute(1, "Label", p.StatusTitle); b.AddAttribute(2, "Tone", p.Status == "Published" ? "success" : "neutral"); b.CloseComponent(); };
+    private string CategoryName(string id) => categories.FirstOrDefault(x => x.Id.ToString() == id)?.Name ?? "بدون دسته";
+    private string ProductName(Guid id) => products.FirstOrDefault(x => x.Id == id)?.Name ?? "محصول نامشخص";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync()
+    {
+        loading = true; error = null;
+        try { products = (await Api.GetProductsAsync(Query)).ToArray(); categories = (await Api.GetCategoriesAsync()).ToArray(); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { loading = false; }
+    }
+    private void NewProduct() { model = new(); selectedProduct = null; tiers.Clear(); error = null; editing = true; }
+    private async Task Edit(CatalogProduct product)
+    {
+        selectedProduct = await Api.GetProductAsync(product.Id) ?? product;
+        product = selectedProduct;
+        model = new() { Id = product.Id, Name = product.Name, Description = product.Description, CategoryId = product.CategoryId, SalesUnit = product.SalesUnit, Price = product.PricePerKilogram ?? product.Price, MinimumQuantity = product.MinimumOrderQuantity, QuantityIncrement = product.OrderIncrement };
+        tiers.Clear(); tiers.AddRange(product.QuantityDiscounts ?? []); error = null; editing = true;
+        tagsText = string.Join(", ", product.Tags);
+    }
+    private async Task Save()
+    {
+        saving = true; error = null;
+        try
+        {
+            if (model.Id is null)
+            {
+                if (!Guid.TryParse(model.CategoryId, out var categoryId)) throw new InvalidOperationException("شناسهٔ معتبر دسته را وارد کنید.");
+                await Api.CreateProductAsync(new(model.Name, model.Description, categoryId, model.SalesUnit, model.Price, model.MinimumQuantity, model.QuantityIncrement, tiers));
+            }
+            else { await Api.UpdateDetailsAsync(model.Id.Value, model.Name, model.Description); await Api.ChangePriceAsync(model.Id.Value, model.Price, "BackOffice"); await Api.ChangeDiscountTiersAsync(model.Id.Value, tiers); }
+            editing = false; saved = true; await LoadAsync();
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { saving = false; }
+    }
+    private void AddTier() { if (tierMinimum > 0 && tierPercent is >= 0 and <= 100) tiers.Add(new(tierMinimum, tierPercent)); }
+    private async Task AddImage() { if (model.Id is null || string.IsNullOrWhiteSpace(imageUrl)) return; try { await Api.AddImageAsync(model.Id.Value, imageUrl, imageAlt, true); saved = true; await LoadAsync(); } catch (Exception ex) { error = ex.Message; } }
+    private async Task SaveTags() { if (model.Id is null) return; try { await Api.ReplaceTagsAsync(model.Id.Value, tagsText.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
+    private async Task AddRelatedProduct() { if (model.Id is null || !Guid.TryParse(relatedProductId, out var relatedId)) return; try { await Api.AddRelatedProductAsync(model.Id.Value, relatedId, relatedKind); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
+    private async Task RemoveRelatedProduct(Guid id) { if (model.Id is null) return; try { await Api.RemoveRelatedProductAsync(model.Id.Value, id); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
+    private async Task SetDefaultImage(Guid imageId) { if (model.Id is null) return; try { await Api.SetDefaultImageAsync(model.Id.Value, imageId); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
+    private async Task RemoveImage(Guid imageId) { if (model.Id is null) return; try { await Api.RemoveImageAsync(model.Id.Value, imageId); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
+    private async Task AddBundleItem() { if (model.Id is null || !Guid.TryParse(bundleProductId, out var productId)) return; try { await Api.AddBundleItemAsync(model.Id.Value, productId, bundleQuantity); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
+    private async Task AddPolicy() { if (model.Id is null || string.IsNullOrWhiteSpace(policyName)) return; try { await Api.AddDiscountPolicyAsync(model.Id.Value, new(policyName, "General", policyType ?? "Percentage", policyValue, DateTimeOffset.UtcNow)); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
+    private async Task RemovePolicy(Guid policyId) { if (model.Id is null) return; try { await Api.RemoveDiscountPolicyAsync(model.Id.Value, policyId); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
+    private async Task Publish() { if (model.Id is null) return; try { await Api.PublishAsync(model.Id.Value); saved = true; editing = false; await LoadAsync(); } catch (Exception ex) { error = ex.Message; } }
+    private async Task Archive() { if (model.Id is null) return; try { await Api.ArchiveAsync(model.Id.Value); saved = true; editing = false; await LoadAsync(); } catch (Exception ex) { error = ex.Message; } }
+
+    private sealed class CatalogProductEditor
+    {
+        public Guid? Id { get; set; }
+        [System.ComponentModel.DataAnnotations.Required] public string Name { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Required] public string Description { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Required] public string CategoryId { get; set; } = "";
+        public string SalesUnit { get; set; } = "Piece";
+        public decimal Price { get; set; }
+        public decimal MinimumQuantity { get; set; } = 1;
+        public decimal QuantityIncrement { get; set; } = 1;
+    }
+}

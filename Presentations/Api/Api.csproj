@@ -7,7 +7,23 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.13" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.13">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <ProjectReference Include="..\..\Services\Catalog\Catalog\Catalog.csproj" />
+    <ProjectReference Include="..\..\Services\Inventory\Inventory\Inventory.csproj" />
+    <ProjectReference Include="..\..\Services\Accounting\Accounting\Accounting.csproj" />
+    <ProjectReference Include="..\..\Services\Orders\Orders\Orders.csproj" />
+    <ProjectReference Include="..\..\Services\Payments\Payments\Payments.csproj" />
+    <ProjectReference Include="..\..\Services\Cart\Cart\Cart.csproj" />
+    <ProjectReference Include="..\..\Services\Identity\Identity\Identity.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,15 @@
+<SfDialog Open="@Open" OpenChanged="@OpenChanged" Title="@Title">
+    <ChildContent><p>@Message</p></ChildContent>
+    <Actions><SfButton Variant="secondary" OnClick="Cancel">@CancelLabel</SfButton><SfButton OnClick="Confirm">@ConfirmLabel</SfButton></Actions>
+</SfDialog>
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public string ConfirmLabel { get; set; } = "Confirm";
+    [Parameter] public string CancelLabel { get; set; } = "Cancel";
+    [Parameter] public EventCallback<bool> OnResult { get; set; }
+    private async Task Confirm() { await OnResult.InvokeAsync(true); await OpenChanged.InvokeAsync(false); }
+    private async Task Cancel() { await OnResult.InvokeAsync(false); await OpenChanged.InvokeAsync(false); }
+}

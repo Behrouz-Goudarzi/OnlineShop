@@ -1,0 +1,21 @@
+using Microsoft.EntityFrameworkCore;
+using OnlineShop.Shared.Seedwork.Database;
+using OnlineShop.Services.Inventory.Domain.Locations;
+using OnlineShop.Services.Inventory.Domain.Suppliers;
+using OnlineShop.Services.Inventory.Domain.Purchasing;
+using OnlineShop.Services.Inventory.Domain.Purchasing.Entities;
+using OnlineShop.Services.Inventory.Domain.Stock;
+
+namespace OnlineShop.Services.Inventory.Persistence;
+
+/// <summary>Inventory persistence boundary. Owned value objects (Money, InventoryQuantity) have no DbSet by EF rules.</summary>
+public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : EfDbContext(options), IInventoryDbContext
+{
+    internal DbSet<StockLocation> StockLocations => Set<StockLocation>();
+    internal DbSet<Supplier> Suppliers => Set<Supplier>();
+    internal DbSet<PurchaseReceipt> PurchaseReceipts => Set<PurchaseReceipt>();
+    internal DbSet<PurchaseReceiptLine> PurchaseReceiptLines => Set<PurchaseReceiptLine>();
+    internal DbSet<StockLedgerEntry> StockLedgerEntries => Set<StockLedgerEntry>();
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
+}

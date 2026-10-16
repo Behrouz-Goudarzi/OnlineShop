@@ -1,0 +1,52 @@
+@page "/accounting"
+@inject AccountingApiClient Api
+<PageTitle>حسابداری | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="FINANCE / ACCOUNTING" Title="حسابداری فروشگاه" Description="مدیریت سرفصل‌ها، اسناد دوطرفه و تراز آزمایشی.">
+    <Actions><SfButton OnClick="OpenAccount"><SfIcons Name="plus" />حساب جدید</SfButton><SfButton Variant="secondary" OnClick="OpenEntry"><SfIcons Name="receipt" />سند جدید</SfButton></Actions>
+</AdminPageHeader>
+@if (loading) { <SfSkeleton Height="280px" Label="در حال دریافت اطلاعات حسابداری" /> }
+else if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
+else {
+    <div class="admin-metrics admin-metrics-three"><AdminMetricCard Label="سرفصل‌های فعال" Value="@accounts.Count.ToString()" Icon="layers" /><AdminMetricCard Label="جمع بدهکار" Value="@TotalDebit.ToString("N2")" Unit="ریال" Icon="trending-up" Tone="violet" /><AdminMetricCard Label="جمع بستانکار" Value="@TotalCredit.ToString("N2")" Unit="ریال" Icon="trending-down" Tone="lime" /></div>
+    <SfGrid><SfCard><h3>سرفصل حساب‌ها</h3><AdminDataTable TItem="AccountingAccount" Title="حساب‌ها" Items="@accounts" Columns="@accountColumns" Searchable="false" /></SfCard><SfCard><h3>تراز آزمایشی</h3><AdminDataTable TItem="AccountingTrialBalanceItem" Title="تراز" Items="@trialBalance" Columns="@balanceColumns" Searchable="false" /></SfCard></SfGrid>
+}
+
+<SfDialog @bind-Open="accountOpen" Title="حساب جدید" CloseLabel="بستن"><SfForm Model="@account" OnValidSubmit="SaveAccount"><SfTextField Label="کد حساب" @bind-Value="account.Code" /><SfTextField Label="نام حساب" @bind-Value="account.Name" /><SfSelect Label="نوع حساب" Options="@accountTypes" @bind-Value="account.Type" /><div class="admin-form-actions"><SfButton Variant="secondary" OnClick="CloseDialogs">انصراف</SfButton><SfButton Type="submit" Busy="@saving">ذخیره</SfButton></div></SfForm></SfDialog>
+
+<SfDialog @bind-Open="entryOpen" Title="سند حسابداری جدید" CloseLabel="بستن"><SfForm Model="@entry" OnValidSubmit="SaveEntry"><SfTextField Label="شرح سند" @bind-Value="entry.Description" /><div class="sf-grid"><SfSelect Label="حساب" Placeholder="انتخاب حساب" Options="@accountOptions" @bind-Value="line.AccountId" /><SfNumericField TValue="decimal" Label="بدهکار" min="0" @bind-Value="line.Debit" /><SfNumericField TValue="decimal" Label="بستانکار" min="0" @bind-Value="line.Credit" /></div><SfButton Variant="secondary" OnClick="AddLine">افزودن ردیف</SfButton>@if(entry.Lines.Count>0){<div class="admin-local-note">@foreach(var item in entry.Lines){<p>@AccountName(item.AccountId) · بدهکار: @item.Debit.ToString("N2") · بستانکار: @item.Credit.ToString("N2")</p>}</div>}<div class="admin-form-actions"><SfButton Variant="secondary" OnClick="CloseDialogs">انصراف</SfButton><SfButton Type="submit" Busy="@saving">ثبت و ارسال سند</SfButton></div></SfForm></SfDialog>
+<SfSnackbar @bind-Open="saved">عملیات حسابداری با موفقیت انجام شد.</SfSnackbar>
+
+@code {
+    private bool loading = true, accountOpen, entryOpen, saving, saved;
+    private string? error;
+    private List<AccountingAccount> accounts = [];
+    private List<AccountingTrialBalanceItem> trialBalance = [];
+    private AccountEditor account = new();
+    private EntryEditor entry = new();
+    private EntryLineEditor line = new();
+    private static readonly SfOption[] accountTypes = [new("1", "دارایی"), new("2", "بدهی"), new("3", "سرمایه"), new("4", "درآمد"), new("5", "هزینه")];
+    private IReadOnlyList<SfOption> accountOptions => accounts.Select(x => new SfOption(x.Id.ToString(), $"{x.Code} - {x.Name}")).ToArray();
+    private IReadOnlyList<SfColumn<AccountingAccount>> accountColumns => [new("کد", x => x.Code), new("نام حساب", x => x.Name), new("نوع", x => x.Type)];
+    private IReadOnlyList<SfColumn<AccountingTrialBalanceItem>> balanceColumns => [new("کد", x => x.Code), new("حساب", x => x.Name), new("نوع", x => x.Type), new("بدهکار", x => x.Debit, true, x => b => b.AddContent(0, x.Debit.ToString("N2"))), new("بستانکار", x => x.Credit, true, x => b => b.AddContent(0, x.Credit.ToString("N2")))];
+    private decimal TotalDebit => trialBalance.Sum(x => x.Debit);
+    private decimal TotalCredit => trialBalance.Sum(x => x.Credit);
+
+    protected override async Task OnInitializedAsync() => await Load();
+    private async Task Load()
+    {
+        loading = true; error = null;
+        try { accounts = (await Api.GetAccountsAsync()).ToList(); trialBalance = (await Api.GetTrialBalanceAsync()).ToList(); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { loading = false; }
+    }
+    private void OpenAccount() { account = new(); accountOpen = true; error = null; }
+    private void OpenEntry() { entry = new(); line = new(); entryOpen = true; error = null; }
+    private void CloseDialogs() { accountOpen = false; entryOpen = false; }
+    private async Task SaveAccount() { saving = true; try { await Api.CreateAccountAsync(new(account.Code, account.Name, int.Parse(account.Type))); CloseDialogs(); saved = true; await Load(); } catch (Exception ex) { error = ex.Message; } finally { saving = false; } }
+    private void AddLine() { if (Guid.TryParse(line.AccountId, out _) && (line.Debit > 0 ^ line.Credit > 0)) { entry.Lines.Add(new() { AccountId = line.AccountId, Debit = line.Debit, Credit = line.Credit }); line = new(); } }
+    private async Task SaveEntry() { AddLine(); if (entry.Lines.Count == 0) { error = "حداقل یک ردیف برای سند وارد کنید."; return; } saving = true; try { await Api.CreateJournalEntryAsync(new(DateOnly.FromDateTime(DateTime.Today), entry.Description, entry.Lines.Select(x => new AccountingJournalLine(Guid.Parse(x.AccountId), x.Debit, x.Credit)).ToArray(), true)); CloseDialogs(); saved = true; await Load(); } catch (Exception ex) { error = ex.Message; } finally { saving = false; } }
+    private string AccountName(string id) => Guid.TryParse(id, out var value) ? accounts.FirstOrDefault(x => x.Id == value)?.Name ?? "حساب نامشخص" : "حساب نامشخص";
+    private sealed class AccountEditor { public string Code { get; set; } = ""; public string Name { get; set; } = ""; public string Type { get; set; } = "1"; }
+    private sealed class EntryEditor { public string Description { get; set; } = ""; public List<EntryLineEditor> Lines { get; } = []; }
+    private sealed class EntryLineEditor { public string AccountId { get; set; } = ""; public decimal Debit { get; set; } public decimal Credit { get; set; } }
+}

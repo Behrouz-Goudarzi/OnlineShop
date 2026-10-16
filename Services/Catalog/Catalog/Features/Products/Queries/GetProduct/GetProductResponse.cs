@@ -1,0 +1,40 @@
+using OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
+
+namespace OnlineShop.Services.Catalog.Features.Products.Queries.GetProduct;
+
+internal sealed record GetProductResponse(
+    Guid Id,
+    string Name,
+    string Description,
+    string CategoryId,
+    string Unit,
+    decimal Price,
+    string Currency,
+    string ImageUrl,
+    bool Available,
+    decimal? OriginalPrice,
+    string? Badge,
+    ProductQuantityData? QuantityPolicy,
+    string SalesUnit,
+    string SalesUnitTitle,
+    decimal PricePerUnit,
+    decimal? PricePerKilogram,
+    decimal MinimumOrderQuantity,
+    decimal OrderIncrement,
+    string Status,
+    string StatusTitle,
+    IReadOnlyList<DiscountTierItem> QuantityDiscounts,
+    IReadOnlyList<ProductImageItem> Images,
+    IReadOnlyList<BundleItemItem> BundleItems,
+    IReadOnlyList<string> Tags,
+    IReadOnlyList<RelatedProductItem> RelatedProducts,
+    IReadOnlyList<PriceHistoryItem> PriceHistory,
+    IReadOnlyList<DiscountPolicyItem> DiscountPolicies);
+
+internal sealed record DiscountTierItem(decimal MinimumQuantity, decimal Percentage);
+internal sealed record ProductImageItem(Guid Id, string Url, string AlternativeText, int DisplayOrder, bool IsDefault);
+internal sealed record BundleItemItem(Guid ProductId, decimal Quantity);
+internal sealed record RelatedProductItem(Guid Id, Guid ProductId, string Kind, int DisplayOrder);
+internal sealed record PriceHistoryItem(string SalesUnit, decimal PricePerUnit, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo, string Reason);
+internal sealed record DiscountPolicyItem(Guid Id, string Name, string Kind, string Type, decimal Value,
+    decimal? MinimumQuantity, DateTimeOffset StartsAt, DateTimeOffset? EndsAt, int Priority, bool IsStackable);

@@ -1,0 +1,8 @@
+@inherits SfBrowserComponent
+<button @ref="Root" class="sf-button sf-scroll-top" type="button" aria-label="@Label" hidden><SfIcons Name="chevron" /></button>
+@code {
+    [Parameter] public string Label { get; set; } = "Scroll to top";
+    [Parameter] public int Threshold { get; set; } = 400;
+    protected override string Behavior => "scroll";
+    protected override object Settings => new { threshold = Threshold };
+}

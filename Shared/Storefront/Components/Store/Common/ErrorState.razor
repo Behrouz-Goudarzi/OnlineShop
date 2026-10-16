@@ -1,0 +1,5 @@
+<SfAlert Severity="error"><p>@Message</p><SfButton Variant="secondary" OnClick="_ => Retry.InvokeAsync()">@Text["Try again"]</SfButton></SfAlert>
+@code {
+    [Parameter, EditorRequired] public string Message { get; set; } = "Something went wrong.";
+    [Parameter] public EventCallback Retry { get; set; }
+}

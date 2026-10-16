@@ -1,0 +1,19 @@
+@page "/components"
+<PageTitle>اجزای ادمین | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="DESIGN SYSTEM / ADMIN" Title="اجزای ادمین، آمادهٔ ترکیب" Description="کامپوننت‌ها در Storefront و این موارد مصرف در BackOffice قرار دارند." />
+<div class="admin-metrics">
+<AdminMetricCard Label="کارت آمار" Value="۱۲۸" Trend="+۸٪ نمونه" Icon="chart" Sparkline="@(new double[]{2,4,3,6,7})" />
+<AdminMetricCard Label="رنگ بنفش" Value="۴۲" Tone="violet" Icon="users" Sparkline="@(new double[]{3,2,4,5,8})" />
+<AdminMetricCard Label="رنگ صورتی" Value="۱۶" Tone="pink" Icon="heart" Sparkline="@(new double[]{8,6,7,4,5})" />
+<AdminMetricCard Label="رنگ سبز" Value="۹۶" Tone="lime" Icon="package" Sparkline="@(new double[]{1,3,4,2,7})" />
+</div>
+<div class="sf-grid">
+<AdminPanel Title="وضعیت‌ها"><div class="admin-page-actions"><AdminStatusBadge Label="تحویل شده" Tone="success" /><AdminStatusBadge Label="در انتظار" Tone="warning" /><AdminStatusBadge Label="لغو شده" Tone="danger" /><AdminStatusBadge Label="در حال ارسال" Tone="info" /></div></AdminPanel>
+<AdminPanel Title="دکمه‌ها و کنترل‌ها"><div class="admin-page-actions"><SfButton OnClick="()=>open=true">پنجرهٔ شیشه‌ای</SfButton><SfButton Variant="secondary" OnClick="()=>toast=true">پیام نئون</SfButton><SfButton Disabled="true">غیرفعال</SfButton></div></AdminPanel>
+<AdminPanel Title="وضعیت خالی"><AdminEmptyState Title="هنوز گزارشی وجود ندارد" Description="از این جزء برای حالت خالی داده‌ها استفاده کنید." /></AdminPanel>
+<AdminPanel Title="رویدادها"><AdminActivityFeed Items="@Store.Activities.Take(2).ToArray()" /></AdminPanel>
+</div>
+<AdminChartCard Title="نمایش نمودار مشترک" Series="@Store.RevenueSeries(7)" />
+<SfDialog @bind-Open="open" Title="پنجرهٔ نمونه" CloseLabel="بستن"><p>همهٔ پنجره‌ها از کامپوننت مشترک SfDialog استفاده می‌کنند.</p><div class="admin-form-actions"><SfButton OnClick="()=>open=false">بستن</SfButton></div></SfDialog>
+<SfSnackbar @bind-Open="toast">این یک پیام نمونه است.</SfSnackbar>
+@code{private bool open,toast;}

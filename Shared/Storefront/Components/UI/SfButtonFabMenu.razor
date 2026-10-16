@@ -1,0 +1,12 @@
+<div class="sf-fab-menu">
+    <SfButton Class="sf-fab" OnClick="Toggle" aria-label="@Label" aria-expanded="@open">@Icon</SfButton>
+    @if (open) { <div class="sf-surface sf-stack sf-fab-actions" @onkeydown="KeyDown">@ChildContent</div> }
+</div>
+@code {
+    [Parameter] public string Label { get; set; } = "Actions";
+    [Parameter] public string Icon { get; set; } = "+";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private bool open;
+    private void Toggle() => open = !open;
+    private void KeyDown(KeyboardEventArgs e) { if (e.Key == "Escape") open = false; }
+}

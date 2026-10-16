@@ -1,0 +1,3 @@
+using ShoppingCart = OnlineShop.Services.Cart.Domain.Carts.Cart;
+namespace OnlineShop.Services.Cart.Features.Cart;
+internal static class CartMapper{internal static CartSnapshotResponse Map(ShoppingCart cart){var lines=cart.Lines.Select(x=>new CartLineResponse(x.ProductId.ToString(),new CartProductResponse(x.ProductId.ToString(),x.ProductName,"","",x.UnitPrice,cart.Currency,"","",true,null,null,new(x.ByWeight,x.MinimumQuantity,x.Increment,x.MaximumQuantity,[])),x.Quantity,x.Gross,0,0,x.UnitPrice)).ToArray();var subtotal=lines.Sum(x=>x.LineTotal);return new(lines,subtotal,0,0,subtotal,cart.Currency);}}

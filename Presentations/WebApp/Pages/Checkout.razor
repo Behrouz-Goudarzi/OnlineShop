@@ -1,0 +1,37 @@
+@page "/checkout"
+@implements IDisposable
+@inject WebAppOptions Options
+@inject CartStateService Cart
+@inject IOrderApiClient Orders
+<PageTitle>Checkout</PageTitle><div class="page-heading"><p class="eyebrow">One last thing</p><h1>Make it a good delivery.</h1></div>
+<div class="checkout-grid"><section class="checkout-panel glass"><h2>@Text["Delivery details"]</h2><p class="muted">ثبت سفارش از طریق API فروشگاه انجام می‌شود.</p>
+    @if (Options.UseDemoApi) { <p class="notice">This is a development demo. Connect a verified ordering backend to place an order.</p> }
+    @if (error is not null) { <p class="error-state" role="alert">@error</p> }
+    @if (receipt is not null) { <div class="notice" role="status">Order @receipt.Id · @receipt.Status <PriceDisplay Amount="receipt.Total" Currency="@receipt.Currency" /></div> }
+    <SfButton Class="full-width" Disabled="@(Options.UseDemoApi || submitting || Cart.Busy || Cart.Error is not null || Cart.Cart.Items.Count == 0 || receipt is not null || submissionUncertain)" OnClick="_ => SubmitAsync()">@(submitting ? "Confirming with the store…" : "Place order")</SfButton>
+    <p class="muted">The store validates prices, availability and delivery before confirming your order.</p>
+</section><section><h2>@Text["Your basket"]</h2><CartContents ShowCheckoutLink="false" /></section></div>
+@code {
+    private string? error;
+    private OrderReceipt? receipt;
+    private bool submitting, submissionUncertain;
+    private readonly CancellationTokenSource lifetime = new();
+    private async Task SubmitAsync()
+    {
+        if (Options.UseDemoApi || submitting || Cart.Cart.Items.Count == 0) return;
+        submitting = true; error = null;
+        try
+        {
+            receipt = await Cart.PlaceOrderAsync(Orders, new("", ""), lifetime.Token);
+        }
+        catch (ApiException ex)
+        {
+            // A lost response may still mean the server created an order. Do not offer a blind retry.
+            submissionUncertain = true;
+            error = ex.Message + " Check your order history before submitting another order.";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { submitting = false; }
+    }
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

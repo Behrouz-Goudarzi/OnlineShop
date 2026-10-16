@@ -1,0 +1,10 @@
+@inject NavigationManager Navigation
+<form class="search-bar glass" role="search" @onsubmit="Search" @onsubmit:preventDefault>
+    <span aria-hidden="true"><SfIcons Name="search" /></span>
+    <SfTextField Class="search-field" HideLabel="true" Label="@Text["Search products"]" Type="search" @bind-Value="term" maxlength="150" placeholder="Search for your everyday favourites…" />
+    <SfButton Type="submit">Search <SfIcons Name="arrow-right" /></SfButton>
+</form>
+@code {
+    private string term = "";
+    private void Search() => Navigation.NavigateTo("search?q=" + Uri.EscapeDataString(term.Trim()));
+}

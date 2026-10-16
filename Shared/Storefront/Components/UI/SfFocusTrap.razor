@@ -1,0 +1,8 @@
+@inherits SfBrowserComponent
+<div @ref="Root" tabindex="-1">@ChildContent</div>
+@code {
+    [Parameter] public bool Active { get; set; } = true;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    protected override string Behavior => "focus";
+    protected override object Settings => new { active = Active };
+}

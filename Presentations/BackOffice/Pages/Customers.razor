@@ -1,0 +1,15 @@
+@page "/customers"
+<PageTitle>مشتریان | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="RELATIONSHIPS / CUSTOMERS" Title="مشتریان" Description="پروفایل‌ها و اعداد این صفحه ساختگی‌اند و دادهٔ شخصی واقعی ندارند." />
+<div class="admin-metrics admin-metrics-three">
+    <AdminMetricCard Label="پروفایل‌های نمونه" Value="@Store.Customers.Count.ToString()" Icon="users" />
+    <AdminMetricCard Label="مشتریان وفادار نمونه" Value="@Store.Customers.Count(c=>c.Segment=="وفادار").ToString()" Icon="heart" Tone="pink" />
+    <AdminMetricCard Label="سفارش‌های ثبت‌شده در پروفایل‌ها" Value="@Store.Customers.Sum(c=>c.Orders).ToString()" Icon="receipt" Tone="violet" />
+</div>
+<AdminDataTable TItem="CustomerRow" Title="فهرست مشتریان نمونه" Items="@Store.Customers" Columns="@columns" Selectable="true" SelectedChanged="Select" />
+<SfDrawer @bind-Open="open" Title="پروفایل نمونه" CloseLabel="بستن">@if(selected is not null){<AdminEmptyState Title="@selected.Name" Description="این کارت برای نمایش ساختار پروفایل ادمین است." Icon="user" /><dl class="admin-details"><dt>بخش</dt><dd>@selected.Segment</dd><dt>سفارش‌ها</dt><dd>@selected.Orders</dd><dt>خرید نمونه</dt><dd>@BackOfficeDemoStore.Money(selected.Spent) تومان</dd></dl>}</SfDrawer>
+@code {
+    private bool open; private CustomerRow? selected;
+    private static readonly SfColumn<CustomerRow>[] columns=[new("نام نمایشی",c=>c.Name),new("گروه",c=>c.Segment),new("سفارش",c=>c.Orders),new("خرید نمونه (تومان)",c=>c.Spent,true,c=>b=>b.AddContent(0,BackOfficeDemoStore.Money(c.Spent))),new("عضویت",c=>c.Joined)];
+    private void Select(CustomerRow row){selected=row;open=true;}
+}
