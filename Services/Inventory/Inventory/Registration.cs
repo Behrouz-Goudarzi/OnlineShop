@@ -8,6 +8,7 @@ using OnlineShop.Services.Inventory.Features.Locations.Queries;
 using OnlineShop.Services.Inventory.Features.Suppliers.Commands;
 using OnlineShop.Services.Inventory.Features.Suppliers.Queries;
 using OnlineShop.Services.Inventory.Features.Purchasing.Commands;
+using OnlineShop.Services.Inventory.Features.Purchasing.Commands.ReceivePurchaseReceipt;
 using OnlineShop.Services.Inventory.Features.Stock.Queries;
 using OnlineShop.Shared.Seedwork.Database;
 
@@ -26,7 +27,7 @@ public static class Registration
     public static IEndpointRouteBuilder MapInventoryEndpoints(this IEndpointRouteBuilder endpoints)
     {
         CreateStockLocation.Map(endpoints); GetStockLocations.Map(endpoints); CreateSupplier.Map(endpoints); GetSuppliers.Map(endpoints);
-        CreatePurchaseReceipt.Map(endpoints); AddPurchaseReceiptLine.Map(endpoints); ReceivePurchaseReceipt.Map(endpoints);
+        CreatePurchaseReceipt.Map(endpoints); AddPurchaseReceiptLine.Map(endpoints); ReceivePurchaseReceiptEndpoint.Map(endpoints);
         GetStockBalances.Map(endpoints); GetStockLedger.Map(endpoints); return endpoints;
     }
 }

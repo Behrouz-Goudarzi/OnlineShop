@@ -1,7 +1,7 @@
 @page "/search"
 @page "/offers"
 @inject NavigationManager Navigation
-<PageTitle>@Title · Daily &amp; Green</PageTitle><div class="page-heading"><p class="eyebrow">Thoughtfully selected</p><h1>@Title</h1></div><ProductSearch />
+<PageTitle>@Title · Daily &amp; Green</PageTitle><StorePageHeader Eyebrow="Thoughtfully selected" Title="@Title" /><ProductSearch />
 <div class="section-heading"><p>@(string.IsNullOrWhiteSpace(Search) ? "Something good for every day." : $"Results for “{Search}”")</p><ProductFilters Value="sort" ValueChanged="SortChanged" /></div>
 <ProductGrid Query="@(new(Search, Collection: IsOffers ? "offers" : "all", Sort: sort, Page: page))" PageChanged="PageChanged" />
 @code {

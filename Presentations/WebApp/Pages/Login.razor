@@ -1,14 +1,87 @@
 @page "/login"
 @inject AuthApiClient Auth
 @inject NavigationManager Navigation
+
 <PageTitle>ورود</PageTitle>
-<div class="narrow-content"><h1>ورود به حساب</h1><SfTextField Label="ایمیل" @bind-Value="email" />
-@if (!otpMode) { <SfTextField Label="رمز عبور" @bind-Value="password" Type="password" /><SfButton OnClick="SignIn">ورود</SfButton><SfButton Class="secondary" OnClick="_ => otpMode = true">ورود با کد یک‌بارمصرف</SfButton> }
-else { <SfTextField Label="کد یک‌بارمصرف" @bind-Value="code" /><SfButton OnClick="VerifyOtp">تأیید کد</SfButton><SfButton Class="secondary" OnClick="RequestOtp">ارسال کد</SfButton> }
-@if(devCode is not null){<SfAlert Severity="info">کد آزمایشی: @devCode</SfAlert>}
-@if(error is not null){<SfAlert Severity="error">@error</SfAlert>}</div>
-@code { private string email="",password="",code=""; private string? error,devCode; private bool otpMode;
-    private async Task SignIn(){error=null;if(await Auth.LoginAsync(email,password)) Navigation.NavigateTo("/"); else error="ایمیل یا رمز عبور صحیح نیست.";}
-    private async Task RequestOtp(){error=null;devCode=await Auth.RequestOtpAsync(email);if(devCode is null) error="کد ارسال شد. کد را از پیامک یا ایمیل وارد کنید.";}
-    private async Task VerifyOtp(){error=null;if(await Auth.LoginWithOtpAsync(email,code)) Navigation.NavigateTo("/"); else error="کد واردشده صحیح یا منقضی شده است.";}
+<div class="narrow-content auth-page">
+    <StorePageHeader Eyebrow="حساب کاربری" Title="ورود به حساب" Subtitle="برای ادامهٔ خرید وارد حساب خود شوید." />
+    <form class="checkout-panel glass auth-form" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+        <SfTextField Label="ایمیل" Type="email" @bind-Value="email" autocomplete="email" required />
+
+        @if (!otpMode)
+        {
+            <SfTextField Label="رمز عبور" Type="password" @bind-Value="password" autocomplete="current-password" required />
+            <SfButton Type="submit" Busy="@busy">@(busy ? "در حال ورود…" : "ورود")</SfButton>
+            <SfButton Type="button" Variant="secondary" Disabled="@busy" OnClick="_ => otpMode = true">ورود با کد یک‌بارمصرف</SfButton>
+        }
+        else
+        {
+            <SfTextField Label="کد یک‌بارمصرف" @bind-Value="code" autocomplete="one-time-code" inputmode="numeric" />
+            <SfButton Type="submit" Busy="@busy">@(busy ? "در حال بررسی…" : "تأیید کد")</SfButton>
+            <SfButton Type="button" Variant="secondary" Disabled="@busy" OnClick="RequestOtpAsync">ارسال کد</SfButton>
+            <SfButton Type="button" Variant="secondary" Disabled="@busy" OnClick="_ => otpMode = false">ورود با رمز عبور</SfButton>
+        }
+
+        @if (devCode is not null)
+        {
+            <SfAlert Severity="info">کد آزمایشی: @devCode</SfAlert>
+        }
+        @if (error is not null)
+        {
+            <SfAlert Severity="error">@error</SfAlert>
+        }
+    </form>
+</div>
+
+@code {
+    private string email = "";
+    private string password = "";
+    private string code = "";
+    private string? error;
+    private string? devCode;
+    private bool otpMode;
+    private bool busy;
+
+    private Task SubmitAsync() => otpMode
+        ? RunAsync(() => Auth.LoginWithOtpAsync(email, code), "کد واردشده صحیح یا منقضی شده است.")
+        : RunAsync(() => Auth.LoginAsync(email, password), "ایمیل یا رمز عبور صحیح نیست.");
+
+    private async Task RequestOtpAsync()
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            error = "ابتدا ایمیل خود را وارد کنید.";
+            return;
+        }
+
+        error = null;
+        devCode = null;
+        busy = true;
+        try
+        {
+            devCode = await Auth.RequestOtpAsync(email);
+            if (devCode is null) error = "کد ارسال شد. کد را از پیامک یا ایمیل وارد کنید.";
+        }
+        catch (HttpRequestException)
+        {
+            error = "ارتباط با سرویس ورود برقرار نشد.";
+        }
+        finally { busy = false; }
+    }
+
+    private async Task RunAsync(Func<Task<bool>> operation, string failure)
+    {
+        error = null;
+        busy = true;
+        try
+        {
+            if (await operation()) Navigation.NavigateTo("/", false);
+            else error = failure;
+        }
+        catch (HttpRequestException)
+        {
+            error = "ارتباط با سرویس ورود برقرار نشد.";
+        }
+        finally { busy = false; }
+    }
 }

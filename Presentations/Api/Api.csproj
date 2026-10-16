@@ -24,6 +24,8 @@
     <ProjectReference Include="..\..\Services\Payments\Payments\Payments.csproj" />
     <ProjectReference Include="..\..\Services\Cart\Cart\Cart.csproj" />
     <ProjectReference Include="..\..\Services\Identity\Identity\Identity.csproj" />
+    <ProjectReference Include="..\..\Services\Engagement\Engagement\Engagement.csproj" />
+    <ProjectReference Include="..\..\Services\Content\Content\Content.csproj" />
   </ItemGroup>
 
 </Project>

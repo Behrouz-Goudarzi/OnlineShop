@@ -32,7 +32,7 @@ public sealed class CartApiClient(HttpClient http, StorefrontOptions options) : 
     public Task<CartSnapshot> RemoveItemAsync(string lineId, CancellationToken cancellationToken = default) => SendAsync<CartSnapshot>(HttpMethod.Delete, IdPath(options.Endpoints.Cart + "/items", lineId), null, cancellationToken, CartHeader);
 }
 public sealed class CommerceApiClient(HttpClient http, StorefrontOptions options) : JsonApiClient(http),
-    IPromotionApiClient, IAddressApiClient, IDeliveryApiClient, IOrderApiClient, IAccountApiClient, IWishlistApiClient
+    IPromotionApiClient, IAddressApiClient, IDeliveryApiClient, IOrderApiClient, IAccountApiClient, IWishlistApiClient, IProductCommentApiClient
 {
     public Task<IReadOnlyList<Promotion>> GetPromotionsAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<Promotion>>(HttpMethod.Get, options.Endpoints.Promotions, null, cancellationToken);
     public Task<IReadOnlyList<Address>> GetAddressesAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<Address>>(HttpMethod.Get, options.Endpoints.Addresses, null, cancellationToken);
@@ -40,8 +40,9 @@ public sealed class CommerceApiClient(HttpClient http, StorefrontOptions options
     public Task<IReadOnlyList<OrderReceipt>> GetOrdersAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<OrderReceipt>>(HttpMethod.Get, options.Endpoints.Orders, null, cancellationToken);
     public Task<OrderReceipt> PlaceOrderAsync(OrderRequest request, CancellationToken cancellationToken = default) => SendAsync<OrderReceipt>(HttpMethod.Post, options.Endpoints.Orders, request, cancellationToken);
     public Task<AccountSummary> GetAccountAsync(CancellationToken cancellationToken = default) => SendAsync<AccountSummary>(HttpMethod.Get, options.Endpoints.Account, null, cancellationToken);
-    public Task<IReadOnlyList<Product>> GetWishlistAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<Product>>(HttpMethod.Get, options.Endpoints.Wishlist, null, cancellationToken);
-    public Task<IReadOnlyList<Product>> SetSavedAsync(string productId, bool saved, CancellationToken cancellationToken = default) =>
-        SendAsync<IReadOnlyList<Product>>(saved ? HttpMethod.Post : HttpMethod.Delete,
-            saved ? options.Endpoints.Wishlist : IdPath(options.Endpoints.Wishlist, productId), saved ? new WishlistRequest(productId) : null, cancellationToken);
+    public async Task<IReadOnlyList<Product>> GetWishlistAsync(CancellationToken cancellationToken = default) => await ProductsFromIds(await SendAsync<IReadOnlyList<string>>(HttpMethod.Get, options.Endpoints.Wishlist, null, cancellationToken), cancellationToken);
+    public async Task<IReadOnlyList<Product>> SetSavedAsync(string productId, bool saved, CancellationToken cancellationToken = default) => await ProductsFromIds(await SendAsync<IReadOnlyList<string>>(saved ? HttpMethod.Post : HttpMethod.Delete, saved ? options.Endpoints.Wishlist : IdPath(options.Endpoints.Wishlist, productId), saved ? new WishlistRequest(productId) : null, cancellationToken), cancellationToken);
+    private async Task<IReadOnlyList<Product>> ProductsFromIds(IReadOnlyList<string> ids, CancellationToken ct) => (await Task.WhenAll(ids.Select(id => SendAsync<Product>(HttpMethod.Get, IdPath("api/catalog/products", id), null, ct)))).ToArray();
+    public Task<IReadOnlyList<ProductComment>> GetCommentsAsync(string productId, CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<ProductComment>>(HttpMethod.Get, $"api/products/{Uri.EscapeDataString(productId)}/comments", null, cancellationToken);
+    public async Task AddCommentAsync(string productId, string text, CancellationToken cancellationToken = default) { await SendAsync<ProductComment>(HttpMethod.Post, $"api/products/{Uri.EscapeDataString(productId)}/comments", new CommentRequest(text), cancellationToken); }
 }

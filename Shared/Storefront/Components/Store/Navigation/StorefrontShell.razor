@@ -11,7 +11,7 @@
         @if (Cart.Error is not null) { <div class="error-state" role="alert">@Cart.Error</div> }
         @if (Wishlist.Error is not null) { <div class="error-state" role="alert">@Wishlist.Error</div> }
         <main id="main-content" tabindex="-1">@ChildContent</main>
-        <footer class="site-footer"><div><strong>@Options.BrandName</strong><p>A little goodness, every day.</p></div><nav aria-label="Customer"><SfLink Href="orders">@Text["Your orders"]</SfLink><SfLink Href="account">@Text["Your account"]</SfLink></nav><SfSelect Label="@Text["Language"]" Value="@Preferences.Culture.Name" ValueChanged="SetLanguage" ValueExpression="@(() => Preferences.Culture.Name)" Options="Languages" /></footer>
+        <footer class="site-footer"><div><strong>@Options.BrandName</strong><p>A little goodness, every day.</p></div><nav aria-label="Customer"><SfLink Href="/orders">@Text["Your orders"]</SfLink><SfLink Href="/account">@Text["Your account"]</SfLink></nav><SfSelect Label="@Text["Language"]" Value="@Preferences.Culture.Name" ValueChanged="SetLanguage" ValueExpression="@(() => Preferences.Culture.Name)" Options="Languages" /></footer>
     </div><BottomNavigation />
 </div>
 @code {
@@ -19,7 +19,6 @@
     protected override async Task OnInitializedAsync()
     {
         Cart.Changed += Changed; Wishlist.Changed += Changed; Preferences.Changed += Changed;
-        await Wishlist.LoadAsync();
     }
     private void SetLanguage(string? value) => Preferences.SetCulture(value ?? "fa-IR");
     private IReadOnlyList<SfOption> Languages => [new("fa-IR", "فارسی · RTL"), new("en-US", "English")];

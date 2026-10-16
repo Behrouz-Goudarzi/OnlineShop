@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>OnlineShop.Domain.Tests</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Services/Catalog/Catalog/Catalog.csproj" />
+    <ProjectReference Include="../../Services/Orders/Orders/Orders.csproj" />
+    <ProjectReference Include="../../Services/Cart/Cart/Cart.csproj" />
+    <ProjectReference Include="../../Services/Accounting/Accounting/Accounting.csproj" />
+    <ProjectReference Include="../../Services/Payments/Payments/Payments.csproj" />
+    <ProjectReference Include="../../Services/Engagement/Engagement/Engagement.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

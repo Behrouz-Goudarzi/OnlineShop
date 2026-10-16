@@ -6,7 +6,10 @@ using OnlineShop.Services.Payments;
 using OnlineShop.Services.Cart;
 using OnlineShop.Services.Identity;
 using OnlineShop.Services.Identity.Features.Auth;
+using OnlineShop.Services.Engagement;
+using OnlineShop.Services.Content;
 using OnlineShop.Api.Infrastructure.Exceptions;
+using OnlineShop.Shared.Seedwork.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Routing;
 
@@ -16,6 +19,7 @@ public static class Registration
 {
     public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
         var connectionString = configuration.GetConnectionString("Catalog")
             ?? throw new InvalidOperationException("ConnectionStrings:Catalog تنظیم نشده است.");
 
@@ -39,6 +43,12 @@ public static class Registration
             ?? throw new InvalidOperationException("ConnectionStrings:Cart تنظیم نشده است.");
         services.AddCartPersistence(options => options.UseSqlServer(cartConnectionString));
         services.AddIdentityService(configuration);
+        var engagementConnectionString = configuration.GetConnectionString("Engagement")
+            ?? throw new InvalidOperationException("ConnectionStrings:Engagement تنظیم نشده است.");
+        services.AddEngagementPersistence(options => options.UseSqlServer(engagementConnectionString));
+        var contentConnectionString = configuration.GetConnectionString("Content")
+            ?? throw new InvalidOperationException("ConnectionStrings:Content تنظیم نشده است.");
+        services.AddContentPersistence(options => options.UseSqlServer(contentConnectionString));
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
@@ -59,6 +69,8 @@ public static class Registration
         endpoints.MapPaymentsEndpoints();
         endpoints.MapCartServiceEndpoints();
         endpoints.MapIdentityEndpoints();
+        endpoints.MapEngagementEndpoints();
+        endpoints.MapContentEndpoints();
         return endpoints;
     }
 }

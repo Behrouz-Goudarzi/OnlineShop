@@ -1,6 +1,12 @@
 namespace OnlineShop.Shared.Seedwork;
 
-public abstract class Entity<TKey> where TKey : notnull
+public interface IHasDomainEvents
+{
+    IReadOnlyCollection<IDomainEvent> DomainEvents { get; }
+    void ClearDomainEvents();
+}
+
+public abstract class Entity<TKey> : IHasDomainEvents where TKey : notnull
 {
     private readonly List<IDomainEvent> _domainEvents = [];
 

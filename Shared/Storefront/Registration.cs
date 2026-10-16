@@ -49,6 +49,7 @@ public static class Registration
             services.AddScoped<IOrderApiClient>(s => s.GetRequiredService<CommerceApiClient>());
             services.AddScoped<IAccountApiClient>(s => s.GetRequiredService<CommerceApiClient>());
             services.AddScoped<IWishlistApiClient>(s => s.GetRequiredService<CommerceApiClient>());
+            services.AddScoped<IProductCommentApiClient>(s => s.GetRequiredService<CommerceApiClient>());
         }
         return services;
     }

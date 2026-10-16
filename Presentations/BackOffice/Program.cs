@@ -19,6 +19,8 @@ builder.Services.AddScoped<InventoryApiClient>();
 builder.Services.AddScoped<AccountingApiClient>();
 builder.Services.AddScoped<OrdersApiClient>();
 builder.Services.AddScoped<PaymentsApiClient>();
+builder.Services.AddScoped<EngagementApiClient>();
+builder.Services.AddScoped<ContentApiClient>();
 builder.Services.AddScoped<BackOfficeDemoStore>();
 
 await builder.Build().RunAsync();

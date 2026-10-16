@@ -1,4 +1,5 @@
-﻿@inject OnlineShop.Storefront.Application.State.AuthSession Session
+﻿@implements IDisposable
+@inject OnlineShop.Storefront.Application.State.AuthSession Session
 <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         @if (!IsProtected(routeData.PageType) || Session.IsAuthenticated)
@@ -17,4 +18,7 @@
         || pageType == typeof(Pages.Orders)
         || pageType == typeof(Pages.Checkout)
         || pageType == typeof(Pages.Wishlist);
+    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
+    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Session.Changed -= OnSessionChanged;
 }

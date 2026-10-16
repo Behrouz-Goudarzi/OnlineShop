@@ -13,4 +13,4 @@ public sealed class OrdersApiClient(HttpClient http)
 }
 public sealed record ApiOrder(Guid Id, string CustomerName, DateTimeOffset CreatedAt, string Status, decimal Total, int LineCount);
 public sealed record CreateOrderRequest(string CustomerName, Guid PaymentChannelId, IReadOnlyList<CreateOrderLine> Lines, bool Confirm = true);
-public sealed record CreateOrderLine(Guid ProductId, string ProductName, decimal UnitPrice, decimal Quantity);
+public sealed record CreateOrderLine(Guid ProductId, decimal Quantity);

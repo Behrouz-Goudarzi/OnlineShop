@@ -6,6 +6,7 @@ using OnlineShop.Services.Catalog.Domain.Products.StronglyTypeds;
 using OnlineShop.Services.Catalog.Domain.Products.ValueObjects;
 using OnlineShop.Services.Catalog.Domain.Categories.StronglyTypeds;
 using OnlineShop.Shared.Seedwork.Database;
+using OnlineShop.Shared.Seedwork;
 
 namespace OnlineShop.Services.Catalog.Features.Products.Commands.CreateProduct;
 
@@ -19,13 +20,14 @@ internal static class CreateProductHandler
         var tiers = request.QuantityDiscounts?.Select(tier =>
      QuantityDiscountTier.Create(tier.MinimumQuantity, tier.Percentage));
 
-        Product product = request.SalesUnit switch
+        var salesUnit = Enumeration.FromName<SalesUnit>(request.SalesUnit);
+        Product product = salesUnit switch
         {
-            "Gram" => Product.Create(request.Name, request.Description, request.Price,
+            _ when salesUnit == SalesUnit.Gram => Product.Create(request.Name, request.Description, request.Price,
                 request.MinimumQuantity, request.QuantityIncrement, new CategoryId(request.CategoryId)),
-            "Piece" => Product.CreateByPiece(request.Name, request.Description, request.Price, tiers, new CategoryId(request.CategoryId)),
-            "Package" => Product.CreatePackaged(request.Name, request.Description, request.Price, tiers, new CategoryId(request.CategoryId)),
-            "Bundle" => Product.CreateBundle(request.Name, request.Description, request.Price,
+            _ when salesUnit == SalesUnit.Piece => Product.CreateByPiece(request.Name, request.Description, request.Price, tiers, new CategoryId(request.CategoryId)),
+            _ when salesUnit == SalesUnit.Package => Product.CreatePackaged(request.Name, request.Description, request.Price, tiers, new CategoryId(request.CategoryId)),
+            _ when salesUnit == SalesUnit.Bundle => Product.CreateBundle(request.Name, request.Description, request.Price,
                 (request.BundleItems ?? []).Select(item => BundleItem.Create(new ProductId(item.ProductId), item.Quantity)), tiers, new CategoryId(request.CategoryId)),
             _ => throw new ArgumentException("Unsupported sales unit.", nameof(request.SalesUnit))
         };

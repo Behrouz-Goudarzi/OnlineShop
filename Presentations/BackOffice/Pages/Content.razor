@@ -1,0 +1,21 @@
+@page "/content"
+@inject ContentApiClient Api
+<PageTitle>محتوا و صفحات | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="CONTENT / CMS" Title="مدیریت محتوا" Description="صفحات ثابت، وبلاگ، اخبار و مجله را از یک محل مدیریت کنید."><Actions><SfButton OnClick="New"><SfIcons Name="plus" />صفحهٔ جدید</SfButton></Actions></AdminPageHeader>
+@if (loading) { <SfSkeleton Height="240px" /> } else if (error is not null) { <SfAlert Severity="error">@error</SfAlert> } else { <AdminPanel Title="صفحات و مطالب"><div class="sf-grid">@foreach (var item in pages) { <button class="admin-list-item" @onclick="() => Edit(item)"><strong>@item.Title</strong><small>/@item.Slug · @KindName(item.Kind) · @StatusName(item.Status)</small></button>}</div></AdminPanel> }
+<SfDialog @bind-Open="editing" Title="@(model.Id is null ? "صفحهٔ جدید" : "ویرایش محتوا")" CloseLabel="بستن">
+    <SfForm Model="@model" OnValidSubmit="Save"><SfTextField Label="عنوان" @bind-Value="model.Title" /><div class="sf-grid"><SfTextField Label="Slug" @bind-Value="model.Slug" /><SfSelect Label="نوع محتوا" Options="@kindOptions" @bind-Value="model.Kind" /></div><SfTextField Label="خلاصه" Multiline="true" @bind-Value="model.Summary" /><SfTextField Label="متن محتوا (HTML/Markdown)" Multiline="true" @bind-Value="model.Body" /><div class="sf-grid"><SfTextField Label="عنوان SEO" @bind-Value="model.SeoTitle" /><SfTextField Label="توضیحات SEO" @bind-Value="model.SeoDescription" /></div>@if(error is not null){<SfAlert Severity="error">@error</SfAlert>}<div class="admin-form-actions"><SfButton Variant="secondary" OnClick="()=>editing=false">انصراف</SfButton><SfButton Type="submit" Busy="@saving">ذخیره</SfButton>@if(model.Id is not null && model.Status != 2){<SfButton OnClick="Publish">انتشار</SfButton>}</div></SfForm>
+</SfDialog>
+@code {
+    private ContentPageModel[] pages = []; private bool loading = true, editing, saving; private string? error;
+    private Editor model = new();
+    private readonly SfOption[] kindOptions = [new("1", "صفحهٔ عادی"), new("2", "وبلاگ"), new("3", "خبر"), new("4", "مجله")];
+    protected override async Task OnInitializedAsync() => await Load();
+    private async Task Load(){ loading=true; try{ pages=(await Api.GetPagesAsync()).ToArray(); }catch(Exception ex){error=ex.Message;}finally{loading=false;} }
+    private void New(){error=null;model=new();editing=true;}
+    private void Edit(ContentPageModel item){error=null;model=new(item);editing=true;}
+    private async Task Save(){saving=true;error=null;try{var request=new ContentPageRequest(model.Title,model.Slug,int.Parse(model.Kind),model.Body,model.Summary,null,model.SeoTitle,model.SeoDescription);if(model.Id is null)await Api.CreateAsync(request);else await Api.UpdateAsync(model.Id.Value,request);editing=false;await Load();}catch(Exception ex){error=ex.Message;}finally{saving=false;}}
+    private async Task Publish(){if(model.Id is null)return;try{await Api.PublishAsync(model.Id.Value);editing=false;await Load();}catch(Exception ex){error=ex.Message;}}
+    private static string KindName(int value)=>value switch{2=>"وبلاگ",3=>"خبر",4=>"مجله",_=>"صفحه"}; private static string StatusName(int value)=>value switch{2=>"منتشرشده",3=>"بایگانی",_=>"پیش‌نویس"};
+    private sealed class Editor { public Guid? Id{get;set;} public string Title{get;set;}="";public string Slug{get;set;}="";public string Kind{get;set;}="1";public string Body{get;set;}="";public string? Summary{get;set;}public string? SeoTitle{get;set;}public string? SeoDescription{get;set;}public int Status{get;set;} public Editor(){} public Editor(ContentPageModel x){Id=x.Id;Title=x.Title;Slug=x.Slug;Kind=x.Kind.ToString();Body=x.Body;Summary=x.Summary;SeoTitle=x.SeoTitle;SeoDescription=x.SeoDescription;Status=x.Status;} }
+}

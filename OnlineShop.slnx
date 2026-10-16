@@ -26,12 +26,18 @@
   <Folder Name="/Services/Identity/">
     <Project Path="Services/Identity/Identity/Identity.csproj" />
   </Folder>
-  <Folder Name="/Services/Pages/" />
+  <Folder Name="/Services/Engagement/">
+    <Project Path="Services/Engagement/Engagement/Engagement.csproj" />
+  </Folder>
+  <Folder Name="/Services/Content/">
+    <Project Path="Services/Content/Content/Content.csproj" />
+  </Folder>
   <Folder Name="/Shared/">
     <Project Path="Shared/Shared/Shared.csproj" />
     <Project Path="Shared/Storefront/Storefront.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/Storefront.Tests/Storefront.Tests.csproj" />
+    <Project Path="Tests/Domain.Tests/Domain.Tests.csproj" />
   </Folder>
 </Solution>

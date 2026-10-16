@@ -4,6 +4,7 @@ using OnlineShop.Storefront;
 using OnlineShop.Storefront.Application.Interfaces;
 using OnlineShop.Storefront.Infrastructure.Api;
 using WebApp.Infrastructure.Demo;
+using WebApp.Infrastructure;
 
 namespace WebApp;
 
@@ -13,6 +14,7 @@ public static class Registration
     {
         var options = new WebAppOptions(configuration.GetValue<bool>("BackendApi:UseDemoApi"));
         services.AddSingleton(options);
+        services.AddHttpClient<ContentPageApiClient>(client => client.BaseAddress = new Uri(configuration["BackendApi:BaseUrl"] ?? "https://localhost:7126/"));
         return options.UseDemoApi
             ? services.AddStorefront(configuration, AddDemoClients)
             : services.AddStorefront(configuration);
@@ -31,5 +33,6 @@ public static class Registration
         services.AddScoped<IOrderApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
         services.AddScoped<IAccountApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
         services.AddScoped<IWishlistApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
+        services.AddScoped<IProductCommentApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
     }
 }

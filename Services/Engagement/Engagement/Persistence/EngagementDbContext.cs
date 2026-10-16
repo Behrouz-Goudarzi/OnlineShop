@@ -1,0 +1,16 @@
+using Microsoft.EntityFrameworkCore;
+using OnlineShop.Services.Engagement.Domain;
+using OnlineShop.Shared.Seedwork.Database;
+
+namespace OnlineShop.Services.Engagement.Persistence;
+
+public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> options) : EfDbContext(options), IEngagementDbContext
+{
+    internal DbSet<CustomerFavorite> Favorites => Set<CustomerFavorite>();
+    internal DbSet<ProductComment> Comments => Set<ProductComment>();
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<CustomerFavorite>(b => { b.ToTable("CustomerFavorites", "Engagement"); b.HasKey(x => x.Id); b.Property(x => x.Id).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.FavoriteId(x)).ValueGeneratedNever(); b.Property(x => x.UserId).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CustomerId(x)).IsRequired(); b.Property(x => x.ProductId).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CatalogProductId(x)).IsRequired(); b.HasIndex(x => new { x.UserId, x.ProductId }).IsUnique(); });
+        modelBuilder.Entity<ProductComment>(b => { b.ToTable("ProductComments", "Engagement"); b.HasKey(x => x.Id); b.Property(x => x.Id).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CommentId(x)).ValueGeneratedNever(); b.Property(x => x.UserId).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CustomerId(x)).IsRequired(); b.Property(x => x.ProductId).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CatalogProductId(x)).IsRequired(); b.Property(x => x.DisplayName).HasMaxLength(200).IsRequired(); b.Property(x => x.Text).HasMaxLength(2000).IsRequired(); b.HasIndex(x => new { x.ProductId, x.IsApproved, x.CreatedAt }); });
+    }
+}

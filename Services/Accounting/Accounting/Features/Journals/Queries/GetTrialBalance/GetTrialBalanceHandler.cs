@@ -19,6 +19,6 @@ internal static class GetTrialBalanceHandler
             .OrderBy(x => x.Code)
             .ToListAsync(cancellationToken);
 
-        return rows.Select(x => new TrialBalanceItem(x.AccountId, x.Code, x.Name, ((AccountType)x.Type).ToString(), x.Debit, x.Credit)).ToArray();
+        return rows.Select(x => new TrialBalanceItem(x.AccountId.Value, x.Code, x.Name, ((AccountType)x.Type).ToString(), x.Debit, x.Credit)).ToArray();
     }
 }

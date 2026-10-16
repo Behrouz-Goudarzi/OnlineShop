@@ -1,0 +1,17 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using OnlineShop.Services.Cart.Domain.Carts.StronglyTypeds;
+using OnlineShop.Services.Cart.Domain.Carts.Entities;
+using OnlineShop.Services.Cart.Features.Cart;
+
+namespace OnlineShop.Services.Cart.Features.Cart.Commands.RemoveCartItem;
+
+internal static class RemoveCartItemEndpoint
+{
+    internal static IEndpointRouteBuilder MapRemoveCartItemEndpoint(this IEndpointRouteBuilder endpoints) { endpoints.MapDelete("/api/cart/items/{productId:guid}", HandleAsync).AllowAnonymous(); return endpoints; }
+    private static async Task<IResult> HandleAsync(HttpRequest request, Guid productId, ICartDbContext db, CancellationToken ct)
+    {
+        var cart = await CartEndpointSupport.LoadAsync(request, db, ct); var removed = cart.Remove(CatalogProductId.From(productId)); if (removed is not null) db.Set<CartLine>().Remove(removed); return await CartEndpointSupport.SaveAsync(cart, db, ct);
+    }
+}

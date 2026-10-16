@@ -31,7 +31,7 @@ public sealed class CartStateService(ICartApiClient api)
             if (Cart.Items.Count == 0) throw new ApiException("Your basket is empty.");
             var orderRequest = request with
             {
-                Lines = Cart.Items.Select(line => new OrderLineRequest(line.Product.Id, line.Product.Name, line.Product.Price, line.Quantity)).ToArray()
+                Lines = Cart.Items.Select(line => new OrderLineRequest(line.Product.Id, line.Quantity)).ToArray()
             };
             var receipt = await orders.PlaceOrderAsync(orderRequest, ct);
             // A refresh failure must not hide a successfully received order confirmation.
@@ -50,7 +50,17 @@ public sealed class CartStateService(ICartApiClient api)
             if (onlyIfNeeded && loaded) return true;
             Busy = true; Error = null; Changed?.Invoke();
             // Commit only a successful server response. On failure the previous cart is retained.
-            Cart = await operation(); loaded = true;
+            try
+            {
+                Cart = await operation();
+            }
+            catch (ApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+            {
+                // Re-read the server version once before retrying a stale cart mutation.
+                Cart = await api.GetCartAsync(ct);
+                Cart = await operation();
+            }
+            loaded = true;
             return true;
         }
         catch (ApiException ex) { Error = ex.Message; return false; }

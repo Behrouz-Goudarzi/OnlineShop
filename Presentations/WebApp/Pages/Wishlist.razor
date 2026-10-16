@@ -4,7 +4,7 @@
 <PageTitle>Saved favourites</PageTitle><div class="page-heading"><p class="eyebrow">For another day</p><h1>Your little favourites.</h1></div>
 @if (State.Busy) { <LoadingSkeleton /> }
 else if (State.Error is not null) { <ErrorState Message="@State.Error" Retry="LoadAsync" /> }
-else if (State.Items.Count == 0) { <EmptyState Title="Keep your favourites close" Message="Tap the heart on any product to save it here."><SfLink Class="button" Href="search">Find a favourite <SfIcons Name="arrow-right" /></SfLink></EmptyState> }
+else if (State.Items.Count == 0) { <EmptyState Title="Keep your favourites close" Message="Tap the heart on any product to save it here."><SfLink Class="button" Href="/search">Find a favourite <SfIcons Name="arrow-right" /></SfLink></EmptyState> }
 else { <div class="product-grid">@foreach (var item in State.Items) { <ProductCard @key="item.Id" Product="item" /> }</div> }
 @code {
     protected override async Task OnInitializedAsync() { State.Changed += Changed; await State.LoadAsync(); }

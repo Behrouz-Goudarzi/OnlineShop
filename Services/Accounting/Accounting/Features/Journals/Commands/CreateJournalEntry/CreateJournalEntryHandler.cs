@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using OnlineShop.Services.Accounting.Domain.Journals;
+using OnlineShop.Services.Accounting.Domain.Shared.StronglyTypeds;
 
 namespace OnlineShop.Services.Accounting.Features.Journals.Commands.CreateJournalEntry;
 
@@ -9,10 +10,10 @@ internal static class CreateJournalEntryHandler
     {
         var entry = JournalEntry.Create(request.Date, request.Description);
         foreach (var line in request.Lines)
-            entry.AddLine(line.AccountId, line.Debit, line.Credit, line.Description);
+            entry.AddLine(AccountId.From(line.AccountId), line.Debit, line.Credit, line.Description);
         if (request.Post) entry.Post();
         db.Set<JournalEntry>().Add(entry);
         await db.SaveChangesAsync(cancellationToken);
-        return Results.Created($"/api/accounting/journal-entries/{entry.Id}", new CreateJournalEntryResponse(entry.Id, entry.Status.ToString()));
+        return Results.Created($"/api/accounting/journal-entries/{entry.Id.Value}", new CreateJournalEntryResponse(entry.Id.Value, entry.Status.ToString()));
     }
 }

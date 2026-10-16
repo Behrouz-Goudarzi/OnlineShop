@@ -24,8 +24,11 @@ public sealed record Promotion(string Id, string Title, string Description, stri
 public sealed record Address(string Id, string Label, string Summary);
 public sealed record DeliverySlot(string Id, string Label);
 public sealed record OrderRequest(string AddressId, string DeliverySlotId, string CustomerName = "Online customer", string? PaymentChannelId = null, IReadOnlyList<OrderLineRequest>? Lines = null, bool Confirm = false);
-public sealed record OrderLineRequest(string ProductId, string ProductName, decimal UnitPrice, decimal Quantity);
+public sealed record OrderLineRequest(string ProductId, decimal Quantity);
 public sealed record OrderReceipt(string Id, string Status, decimal Total, string Currency = "USD");
 public sealed record AccountSummary(string DisplayName, string Email);
 public sealed record WishlistRequest(string ProductId);
+public sealed record ProductComment(string Id, string ProductId, string DisplayName, string Text, DateTimeOffset CreatedAt, bool IsApproved = true);
+public sealed record CommentRequest(string Text);
+public sealed record ModerateCommentRequest(bool Approved);
 

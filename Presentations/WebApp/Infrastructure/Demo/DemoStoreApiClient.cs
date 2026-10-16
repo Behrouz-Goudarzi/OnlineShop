@@ -6,7 +6,7 @@ namespace WebApp.Infrastructure.Demo;
 
 // Explicit development fixtures. State is per DI scope, in memory only.
 public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, ICartApiClient,
-    IPromotionApiClient, IAddressApiClient, IDeliveryApiClient, IOrderApiClient, IAccountApiClient, IWishlistApiClient
+    IPromotionApiClient, IAddressApiClient, IDeliveryApiClient, IOrderApiClient, IAccountApiClient, IWishlistApiClient, IProductCommentApiClient
 {
     private static readonly Category[] Categories = [new("produce", "Fruit & vegetables", "◒"),
         new("dairy", "Dairy & eggs", "◉"), new("bakery", "Bakery", "▱"),
@@ -117,6 +117,8 @@ public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, 
         if (value) saved.Add(productId); else saved.Remove(productId);
         return GetWishlistAsync(cancellationToken);
     }
+    public Task<IReadOnlyList<ProductComment>> GetCommentsAsync(string productId, CancellationToken cancellationToken = default) => Result<IReadOnlyList<ProductComment>>([], cancellationToken);
+    public Task AddCommentAsync(string productId, string text, CancellationToken cancellationToken = default) => Task.CompletedTask;
     private static Task<T> Result<T>(T value, CancellationToken ct) { ct.ThrowIfCancellationRequested(); return Task.FromResult(value); }
 }
 

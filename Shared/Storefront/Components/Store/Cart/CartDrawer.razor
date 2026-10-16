@@ -1,8 +1,14 @@
-<SfIconButton Class="basket-preview-toggle" Label="Open basket preview" OnClick="_ => open = true"><SfIcons Name="cart" /></SfIconButton>
+@implements IDisposable
+@inject CartStateService Cart
+<SfIconButton Class="basket-preview-toggle" Label="Open basket preview" OnClick="_ => open = true"><span class="cart-drawer-icon"><SfIcons Name="cart" /><strong aria-live="polite">@Cart.Cart.ItemCount</strong></span></SfIconButton>
 <SfDrawer Class="cart-drawer" @bind-Open="open" Title="@Text["Your basket"]" CloseLabel="@Text["Close"]">
     <CartContents CheckoutClicked="CloseAsync" />
+    <SfLink Class="button secondary full-width cart-page-link" Href="/cart" @onclick="CloseAsync">مشاهدهٔ صفحهٔ سبد خرید <SfIcons Name="arrow-right" /></SfLink>
 </SfDrawer>
 @code {
     private bool open;
+    protected override void OnInitialized() => Cart.Changed += OnCartChanged;
+    private void OnCartChanged() => _ = InvokeAsync(StateHasChanged);
     private Task CloseAsync() { open = false; return Task.CompletedTask; }
+    public void Dispose() => Cart.Changed -= OnCartChanged;
 }

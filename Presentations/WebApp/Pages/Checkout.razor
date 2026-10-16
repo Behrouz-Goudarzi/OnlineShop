@@ -3,7 +3,7 @@
 @inject WebAppOptions Options
 @inject CartStateService Cart
 @inject IOrderApiClient Orders
-<PageTitle>Checkout</PageTitle><div class="page-heading"><p class="eyebrow">One last thing</p><h1>Make it a good delivery.</h1></div>
+<PageTitle>Checkout</PageTitle><StorePageHeader Eyebrow="One last thing" Title="Make it a good delivery." />
 <div class="checkout-grid"><section class="checkout-panel glass"><h2>@Text["Delivery details"]</h2><p class="muted">ثبت سفارش از طریق API فروشگاه انجام می‌شود.</p>
     @if (Options.UseDemoApi) { <p class="notice">This is a development demo. Connect a verified ordering backend to place an order.</p> }
     @if (error is not null) { <p class="error-state" role="alert">@error</p> }

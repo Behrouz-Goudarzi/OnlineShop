@@ -44,3 +44,8 @@ public interface IWishlistApiClient
     Task<IReadOnlyList<Product>> GetWishlistAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Product>> SetSavedAsync(string productId, bool saved, CancellationToken cancellationToken = default);
 }
+public interface IProductCommentApiClient
+{
+    Task<IReadOnlyList<ProductComment>> GetCommentsAsync(string productId, CancellationToken cancellationToken = default);
+    Task AddCommentAsync(string productId, string text, CancellationToken cancellationToken = default);
+}

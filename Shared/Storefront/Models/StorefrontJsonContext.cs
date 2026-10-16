@@ -20,4 +20,8 @@ namespace OnlineShop.Storefront.Models;
 [JsonSerializable(typeof(AccountSummary))]
 [JsonSerializable(typeof(IReadOnlyList<Product>))]
 [JsonSerializable(typeof(WishlistRequest))]
+[JsonSerializable(typeof(IReadOnlyList<string>))]
+[JsonSerializable(typeof(IReadOnlyList<ProductComment>))]
+[JsonSerializable(typeof(CommentRequest))]
+[JsonSerializable(typeof(ModerateCommentRequest))]
 internal partial class StorefrontJsonContext : JsonSerializerContext;

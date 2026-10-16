@@ -13,6 +13,6 @@ internal static class GetOrdersHandler
             query = query.Where(x => x.CustomerName == email);
         }
         var rows = await query.OrderByDescending(x => x.CreatedAt).Select(x => new { x.Id, x.CustomerName, x.CreatedAt, Type = (int)x.Status, Total = x.Lines.Sum(line => line.UnitPrice * line.Quantity), LineCount = x.Lines.Count, x.PaymentChannelId }).ToListAsync(cancellationToken);
-        return rows.Select(x => new OrderListItem(x.Id, x.CustomerName, x.CreatedAt, ((OrderStatus)x.Type).ToString(), x.Total, x.LineCount, x.PaymentChannelId)).ToArray();
+        return rows.Select(x => new OrderListItem(x.Id.Value, x.CustomerName, x.CreatedAt, ((OrderStatus)x.Type).ToString(), x.Total, x.LineCount, x.PaymentChannelId.HasValue ? x.PaymentChannelId.Value.Value : null)).ToArray();
     }
 }

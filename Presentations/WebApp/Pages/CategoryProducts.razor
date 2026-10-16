@@ -1,6 +1,6 @@
 @page "/category/{Id}"
-<PageTitle>Category products</PageTitle><div class="page-heading"><p class="eyebrow">Thoughtfully selected</p><h1>Fresh from this aisle.</h1></div><ProductSearch />
-<div class="section-heading"><SfLink Class="text-link" Href="categories">@Text["All categories"]</SfLink><ProductFilters Value="sort" ValueChanged="SortChanged" /></div>
+<PageTitle>Category products</PageTitle><StorePageHeader Eyebrow="Thoughtfully selected" Title="Fresh from this aisle." /><ProductSearch />
+<div class="section-heading"><SfLink Class="text-link" Href="/categories">@Text["All categories"]</SfLink><ProductFilters Value="sort" ValueChanged="SortChanged" /></div>
 <ProductGrid Query="@(new(CategoryId: Id, Sort: sort, Page: page))" PageChanged="PageChanged" />
 @code {
     [Parameter] public string Id { get; set; } = "";

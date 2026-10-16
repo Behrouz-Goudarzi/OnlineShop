@@ -7,6 +7,8 @@ public static class AdminNavigation {
         new("دسته‌بندی‌ها","categories","grid","فضای کار"),
         new("سفارش‌ها","orders","receipt","فضای کار"),
         new("مشتریان","customers","users","فضای کار"),
+        new("نظرات کاربران","comments","message","فضای کار"),
+        new("محتوا و صفحات","content","file-text","مدیریت"),
         new("موجودی انبار","inventory","warehouse","عملیات"),
         new("حسابداری","accounting","calculator","عملیات"),
         new("گزارش‌ها","reports","chart","عملیات"),

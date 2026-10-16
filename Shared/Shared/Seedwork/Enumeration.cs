@@ -42,4 +42,8 @@ public abstract class Enumeration : IComparable
         return GetAll<T>().SingleOrDefault(item => item.Id == value)
         ?? throw new InvalidOperationException($"'{value}' is not a valid {typeof(T).Name} value.");
     }
+
+    public static T FromName<T>(string name) where T : Enumeration =>
+        GetAll<T>().SingleOrDefault(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase))
+        ?? throw new InvalidOperationException($"'{name}' is not a valid {typeof(T).Name} name.");
 }

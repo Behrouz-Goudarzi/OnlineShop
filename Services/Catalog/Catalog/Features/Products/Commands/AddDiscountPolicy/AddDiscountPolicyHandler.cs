@@ -5,6 +5,7 @@ using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
 using OnlineShop.Services.Catalog.Domain.Products.StronglyTypeds;
 using OnlineShop.Services.Catalog.Features.Products.Commands.CreateProduct;
 using OnlineShop.Shared.Seedwork.Database;
+using OnlineShop.Shared.Seedwork;
 
 namespace OnlineShop.Services.Catalog.Features.Products.Commands.AddDiscountPolicy;
 
@@ -15,14 +16,8 @@ internal static class AddDiscountPolicyHandler
     {
         var product = await db.Set<Product>().FirstOrDefaultAsync(item => item.Id == new ProductId(productId), cancellationToken)
             ?? throw new KeyNotFoundException("محصول موردنظر پیدا نشد.");
-        var kind = request.Kind switch
-        {
-            "General" => DiscountPolicyKind.General,
-            "Campaign" => DiscountPolicyKind.Campaign,
-            "Seasonal" => DiscountPolicyKind.Seasonal,
-            _ => throw new ArgumentException("نوع تخفیف معتبر نیست.")
-        };
-        var type = request.Type == "Percentage" ? DiscountType.Percentage : DiscountType.FixedAmount;
+        var kind = Enumeration.FromName<DiscountPolicyKind>(request.Kind);
+        var type = Enumeration.FromName<DiscountType>(request.Type);
         var policyId = product.AddDiscountPolicy(request.Name, kind, type, request.Value, request.StartsAt,
             request.EndsAt, request.MinimumQuantity, request.Priority, request.IsStackable);
         await db.SaveChangesAsync(cancellationToken);

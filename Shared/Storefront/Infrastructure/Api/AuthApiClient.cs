@@ -5,7 +5,7 @@ public sealed class AuthApiClient(HttpClient http, AuthSession session)
 {
     public async Task<bool> LoginAsync(string email, string password, CancellationToken ct = default)
     {
-        var response = await http.PostAsJsonAsync("api/auth/login", new { email, password }, ct);
+        var response = await http.PostAsJsonAsync("api/auth/login", new { email = email.Trim(), password }, ct);
         if (!response.IsSuccessStatusCode) return false;
         var token = await response.Content.ReadFromJsonAsync<AuthToken>(cancellationToken: ct);
         if (token is null) return false;
@@ -13,14 +13,14 @@ public sealed class AuthApiClient(HttpClient http, AuthSession session)
     }
     public async Task<string?> RequestOtpAsync(string email, CancellationToken ct = default)
     {
-        using var response = await http.PostAsJsonAsync("api/auth/otp/request", new { email }, ct);
+        using var response = await http.PostAsJsonAsync("api/auth/otp/request", new { email = email.Trim() }, ct);
         if (!response.IsSuccessStatusCode) return null;
         var result = await response.Content.ReadFromJsonAsync<OtpResponse>(cancellationToken: ct);
         return result?.DevelopmentCode;
     }
     public async Task<bool> LoginWithOtpAsync(string email, string code, CancellationToken ct = default)
     {
-        using var response = await http.PostAsJsonAsync("api/auth/otp/verify", new { email, code }, ct);
+        using var response = await http.PostAsJsonAsync("api/auth/otp/verify", new { email = email.Trim(), code = code.Trim() }, ct);
         if (!response.IsSuccessStatusCode) return false;
         var token = await response.Content.ReadFromJsonAsync<AuthToken>(cancellationToken: ct);
         if (token is null) return false;

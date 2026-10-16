@@ -18,7 +18,7 @@ self.addEventListener('fetch', event => {
  if (request.method !== 'GET' || url.origin !== baseUrl.origin || request.headers.has('Authorization')) return;
  if (assetUrls.has(url.href)) { event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(request)) || fetch(request))); return; }
  const relative = url.pathname.slice(baseUrl.pathname.length).replace(/\/$/, '');
- const isAdminRoute = /^(|products|orders|customers|inventory|reports|settings|components|not-found)$/.test(relative);
+ const isAdminRoute = /^(|products|categories|orders|customers|comments|content|accounting|inventory|reports|settings|components|not-found)$/.test(relative);
  if (request.mode === 'navigate' && url.pathname.startsWith(baseUrl.pathname) && isAdminRoute) {
   event.respondWith((async () => {
    const cache = await caches.open(cacheName);
