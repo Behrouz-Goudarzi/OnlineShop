@@ -7,6 +7,6 @@ internal static class CreateOrderEndpoint
 {
     internal static IEndpointRouteBuilder MapCreateOrderEndpoint(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPost("/api/orders", CreateOrderHandler.HandleAsync).WithName("CreateOrder").RequireAuthorization().AddEndpointFilter<ValidationEndpointFilter<CreateOrderRequest>>(); return endpoints;
+        endpoints.MapPost("/api/orders", CreateOrderHandler.HandleAsync).WithName("CreateOrder").RequireAuthorization("CustomerOrBackOffice").AddEndpointFilter<ValidationEndpointFilter<CreateOrderRequest>>(); return endpoints;
     }
 }

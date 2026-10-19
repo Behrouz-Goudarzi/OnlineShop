@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using OnlineShop.Services.Identity.Domain;
 using OnlineShop.Services.Identity.Persistence;
@@ -13,10 +14,14 @@ namespace OnlineShop.Services.Identity;
 
 public static class IdentityRegistration
 {
-    public static IServiceCollection AddIdentityService(this IServiceCollection services, IConfiguration configuration)
+    private const string DevelopmentSigningKey = "development-only-signing-key-not-for-production";
+
+    public static IServiceCollection AddIdentityService(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var connection = configuration.GetConnectionString("Identity") ?? throw new InvalidOperationException("ConnectionStrings:Identity تنظیم نشده است.");
-        var signingKey = configuration["Authentication:SigningKey"] ?? throw new InvalidOperationException("Authentication:SigningKey تنظیم نشده است.");
+        var signingKey = GetSigningKey(configuration);
+        if (!environment.IsDevelopment() && signingKey == DevelopmentSigningKey)
+            throw new InvalidOperationException("Authentication:SigningKey باید در محیط‌های غیر Development از secret خارجی تأمین شود.");
         var issuer = configuration["Authentication:Issuer"] ?? "OnlineShop.Api";
         services.AddDbContext<IdentityDbContext>(options => options.UseSqlServer(connection));
         services.AddIdentityCore<ApplicationUser>(options =>
@@ -41,7 +46,14 @@ public static class IdentityRegistration
             options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
             options.AddPolicy("BackOffice", policy => policy.RequireRole("Admin", "BackOffice"));
             options.AddPolicy("Customer", policy => policy.RequireAuthenticatedUser());
+            options.AddPolicy("CustomerOrBackOffice", policy => policy.RequireRole("Customer", "Admin", "BackOffice"));
+            options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
         });
         return services;
     }
+
+    internal static string GetSigningKey(IConfiguration configuration) =>
+        configuration["Authentication:SigningKey"] is { Length: >= 32 } signingKey
+            ? signingKey
+            : throw new InvalidOperationException("Authentication:SigningKey باید از secret خارجی و حداقل ۳۲ کاراکتر تأمین شود.");
 }

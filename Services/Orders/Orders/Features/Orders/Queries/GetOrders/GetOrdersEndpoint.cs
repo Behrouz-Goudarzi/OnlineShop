@@ -6,6 +6,6 @@ internal static class GetOrdersEndpoint
 {
     internal static IEndpointRouteBuilder MapGetOrdersEndpoint(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/orders", async (IOrdersDbContext db, System.Security.Claims.ClaimsPrincipal principal, CancellationToken ct) => Results.Ok(await GetOrdersHandler.HandleAsync(db, principal, ct))).RequireAuthorization(); return endpoints;
+        endpoints.MapGet("/api/orders", async (IOrdersDbContext db, System.Security.Claims.ClaimsPrincipal principal, CancellationToken ct) => Results.Ok(await GetOrdersHandler.HandleAsync(db, principal, ct))).RequireAuthorization("CustomerOrBackOffice"); return endpoints;
     }
 }

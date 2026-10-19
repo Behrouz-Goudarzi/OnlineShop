@@ -9,6 +9,54 @@ namespace OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
 
 internal static class GetProductsHandler
 {
+    internal static async Task<IResult> HandlePublicAsync(
+        [AsParameters] GetProductsRequest request,
+        ICatalogDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var query = db.Query<Product>().AsNoTracking().Where(product => product.Status == ProductStatus.Published);
+
+        if (!string.IsNullOrWhiteSpace(request.Search))
+        {
+            var search = request.Search.Trim();
+            query = query.Where(product => product.Name.Contains(search) || product.Description.Contains(search));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.SalesUnit) && Enumeration.GetAll<SalesUnit>().SingleOrDefault(item => item.Name == request.SalesUnit) is { } salesUnit)
+            query = query.Where(product => product.SalesUnit == salesUnit);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderBy(product => product.Name)
+            .Skip((request.Page - 1) * request.PageSize)
+            .Take(request.PageSize)
+            .Select(product => new PublicProductListItem(
+                product.Id.Value,
+                product.Name,
+                product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
+                product.SalesUnit.Title,
+                product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
+                "USD",
+                product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault() ?? "",
+                product.Description,
+                new ProductQuantityData(
+                    product.SalesUnit == SalesUnit.Gram,
+                    (int)product.PricingPolicy.MinimumOrderQuantity,
+                    (int)product.PricingPolicy.OrderIncrement,
+                    product.SalesUnit == SalesUnit.Gram ? 100000 : 9999,
+                    product.PricingPolicy.DiscountTiers.Select(tier => new ProductDiscountData((int)tier.MinimumQuantity, tier.Percentage)).ToArray()),
+                product.SalesUnit.Name,
+                product.SalesUnit.Title,
+                product.PricingPolicy.PricePerUnit,
+                product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : null,
+                product.PricingPolicy.MinimumOrderQuantity,
+                product.PricingPolicy.OrderIncrement,
+                product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault()))
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(new PublicGetProductsResponse(items, totalCount, request.Page, request.PageSize));
+    }
+
     internal static async Task<IResult> HandleAsync(
         [AsParameters] GetProductsRequest request,
         ICatalogDbContext db,

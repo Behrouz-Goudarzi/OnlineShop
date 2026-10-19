@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\Services\Content\Content\Content.csproj" />
     <ProjectReference Include="..\..\Services\Advertising\Advertising\Advertising.csproj" />
     <ProjectReference Include="..\..\Services\Shipping\Shipping\Shipping.csproj" />
+    <ProjectReference Include="..\..\Services\SiteSettings\SiteSettings\SiteSettings.csproj" />
   </ItemGroup>
 
 </Project>

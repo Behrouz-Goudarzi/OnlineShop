@@ -7,6 +7,6 @@ internal static class ChangeOrderStatusEndpoint
 {
     internal static IEndpointRouteBuilder MapChangeOrderStatusEndpoint(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPut("/api/orders/{orderId:guid}/status", ChangeOrderStatusHandler.HandleAsync).WithName("ChangeOrderStatus").AddEndpointFilter<ValidationEndpointFilter<ChangeOrderStatusRequest>>(); return endpoints;
+        endpoints.MapPut("/api/orders/{orderId:guid}/status", ChangeOrderStatusHandler.HandleAsync).WithName("ChangeOrderStatus").RequireAuthorization("BackOffice").AddEndpointFilter<ValidationEndpointFilter<ChangeOrderStatusRequest>>(); return endpoints;
     }
 }

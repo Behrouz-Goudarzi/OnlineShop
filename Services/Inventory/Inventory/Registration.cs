@@ -26,8 +26,9 @@ public static class Registration
 
     public static IEndpointRouteBuilder MapInventoryEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        CreateStockLocation.Map(endpoints); GetStockLocations.Map(endpoints); CreateSupplier.Map(endpoints); GetSuppliers.Map(endpoints);
-        CreatePurchaseReceipt.Map(endpoints); AddPurchaseReceiptLine.Map(endpoints); ReceivePurchaseReceiptEndpoint.Map(endpoints);
-        GetStockBalances.Map(endpoints); GetStockLedger.Map(endpoints); return endpoints;
+        var admin = endpoints.MapGroup("").RequireAuthorization("BackOffice");
+        CreateStockLocation.Map(admin); GetStockLocations.Map(admin); CreateSupplier.Map(admin); GetSuppliers.Map(admin);
+        CreatePurchaseReceipt.Map(admin); AddPurchaseReceiptLine.Map(admin); ReceivePurchaseReceiptEndpoint.Map(admin);
+        GetStockBalances.Map(admin); GetStockLedger.Map(admin); return endpoints;
     }
 }

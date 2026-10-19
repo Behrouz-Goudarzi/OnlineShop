@@ -10,7 +10,14 @@ public static class IdentitySeeder
     {
         var roles = services.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         foreach (var role in new[] { "Customer", "BackOffice", "Admin" })
-            if (!await roles.RoleExistsAsync(role)) await roles.CreateAsync(new IdentityRole<Guid>(role));
+        {
+            if (await roles.RoleExistsAsync(role))
+                continue;
+
+            var result = await roles.CreateAsync(new IdentityRole<Guid>(role));
+            if (!result.Succeeded)
+                throw new InvalidOperationException($"Unable to seed identity role '{role}': {string.Join(", ", result.Errors.Select(x => x.Description))}");
+        }
 
         var users = services.GetRequiredService<UserManager<ApplicationUser>>();
         var accounts = new[]
@@ -42,7 +49,11 @@ public static class IdentitySeeder
 
             foreach (var role in account.Roles)
                 if (!await users.IsInRoleAsync(user, role))
-                    await users.AddToRoleAsync(user, role);
+                {
+                    var result = await users.AddToRoleAsync(user, role);
+                    if (!result.Succeeded)
+                        throw new InvalidOperationException($"Unable to assign identity role '{role}' to user '{account.Email}': {string.Join(", ", result.Errors.Select(x => x.Description))}");
+                }
         }
     }
 

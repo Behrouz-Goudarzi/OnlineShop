@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using FluentValidation;
@@ -26,10 +27,11 @@ public static class Registration
 
     public static IEndpointRouteBuilder MapAccountingEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapCreateAccountEndpoint();
-        endpoints.MapGetAccountsEndpoint();
-        endpoints.MapCreateJournalEntryEndpoint();
-        endpoints.MapGetTrialBalanceEndpoint();
+        var admin = endpoints.MapGroup("").RequireAuthorization("BackOffice");
+        admin.MapCreateAccountEndpoint();
+        admin.MapGetAccountsEndpoint();
+        admin.MapCreateJournalEntryEndpoint();
+        admin.MapGetTrialBalanceEndpoint();
         return endpoints;
     }
 }

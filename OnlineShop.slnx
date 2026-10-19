@@ -38,6 +38,9 @@
   <Folder Name="/Services/Shipping/">
     <Project Path="Services/Shipping/Shipping/Shipping.csproj" />
   </Folder>
+  <Folder Name="/Services/SiteSettings/">
+    <Project Path="Services/SiteSettings/SiteSettings/SiteSettings.csproj" />
+  </Folder>
   <Folder Name="/Shared/">
     <Project Path="Shared/Shared/Shared.csproj" />
     <Project Path="Shared/Storefront/Storefront.csproj" />

@@ -1,25 +1,34 @@
 @page "/settings"
 @inject AuthApiClient Auth
+@inject SiteSettingsApiClient SiteSettingsApi
 <PageTitle>تنظیمات | مدیریت فروشگاه</PageTitle>
-<AdminPageHeader Eyebrow="WORKSPACE / SETTINGS" Title="فضای کاری شما" Description="تنظیمات این نمونه با بارگذاری مجدد صفحه به حالت اولیه برمی‌گردند." />
+<AdminPageHeader Eyebrow="WORKSPACE / SETTINGS" Title="تنظیمات سایت" Description="هویت، SEO، ارتباط با مشتری و اسکریپت‌های سایت را از یکجا مدیریت کنید." />
+@if (loading) { <AdminPanel Title="در حال بارگذاری"><p>تنظیمات سایت در حال دریافت است...</p></AdminPanel> }
+else {
 <SfForm Model="@model" OnValidSubmit="Save">
-<AdminFormSection Title="هویت فروشگاه" Description="نمایش نام و عنوان در همین محیط نمونه">
-    <SfTextField Label="نام فروشگاه" @bind-Value="model.Name" /><SfTextField Label="عنوان پنل" @bind-Value="model.Caption" />
-</AdminFormSection>
-<AdminFormSection Title="پروفایل کاربری" Description="اطلاعات حساب ورود به پنل">
-    <SfTextField Label="نام نمایشی" @bind-Value="profileName" /><SfButton OnClick="SaveProfile">ذخیره پروفایل</SfButton>
-    <SfTextField Label="رمز فعلی" Type="password" @bind-Value="currentPassword" /><SfTextField Label="رمز جدید" Type="password" @bind-Value="newPassword" /><SfButton OnClick="ChangePassword">تغییر رمز</SfButton>
-</AdminFormSection>
-<AdminFormSection Title="هشدار موجودی" Description="این تنظیم روی شاخص‌ها و فهرست کم‌موجودی همین نمونه اثر می‌گذارد">
-    <SfNumericField TValue="int" Label="آستانهٔ کم‌موجودی" min="0" max="1000" @bind-Value="model.LowStockThreshold" /><SfCheckBox Label="نمایش هشدار در محیط نمونه" @bind-Value="model.ShowStockAlerts" />
-</AdminFormSection>
-<AdminPanel Title="ظاهر"><p>از کنترل ظاهر در هدر، حالت روشن، تاریک یا سیستم را انتخاب کنید.</p><p class="admin-local-note">فقط ترجیح تم در مرورگر ذخیره می‌شود؛ تنظیمات این فرم ذخیرهٔ دائمی ندارند.</p></AdminPanel>
-<SfButton Type="submit"><SfIcons Name="save" />اعمال در نمونه</SfButton>
-</SfForm><SfSnackbar @bind-Open="saved">تنظیمات در محیط نمونه اعمال شد.</SfSnackbar>@if(profileMessage is not null){<SfAlert Severity="info">@profileMessage</SfAlert>}
-@code{
-    private ShopSettings model=new();private bool saved;private string profileName="",currentPassword="",newPassword="";private string? profileMessage;
-    protected override void OnInitialized(){var s=Store.Settings;model=new(){Name=s.Name,Caption=s.Caption,LowStockThreshold=s.LowStockThreshold,ShowStockAlerts=s.ShowStockAlerts};}
-    private void Save(){Store.SaveSettings(model);saved=true;}
-    private async Task SaveProfile(){profileMessage=await Auth.UpdateProfileAsync(profileName)?"پروفایل ذخیره شد.":"ذخیره پروفایل ناموفق بود.";}
-    private async Task ChangePassword(){profileMessage=await Auth.ChangePasswordAsync(currentPassword,newPassword)?"رمز عبور تغییر کرد.":"تغییر رمز ناموفق بود.";}
+ <AdminFormSection Title="هویت سایت" Description="نام، توضیح و دارایی‌های اصلی ویترین">
+  <SfTextField Label="نام سایت" @bind-Value="model.SiteName" /><SfTextField Label="توضیح سایت" @bind-Value="model.SiteDescription" Multiline="true" />
+  <SfTextField Label="URL لوگو" @bind-Value="model.LogoUrl" /><SfTextField Label="URL فاوآیکن" @bind-Value="model.FaviconUrl" />
+ </AdminFormSection>
+ <AdminFormSection Title="SEO و متا" Description="مقادیر پیش‌فرض برای صفحات ویترین؛ صفحات محتوا می‌توانند مقدار اختصاصی داشته باشند.">
+  <SfTextField Label="عنوان پیش‌فرض" @bind-Value="model.DefaultTitle" /><SfTextField Label="توضیح متا" @bind-Value="model.DefaultMetaDescription" Multiline="true" /><SfTextField Label="کلمات کلیدی" @bind-Value="model.DefaultKeywords" /><SfTextField Label="URL canonical پایه" @bind-Value="model.CanonicalBaseUrl" /><SfTextField Label="تصویر Open Graph" @bind-Value="model.OpenGraphImageUrl" /><SfTextField Label="شناسه Twitter" @bind-Value="model.TwitterHandle" />
+ </AdminFormSection>
+ <AdminFormSection Title="ارتباط و شبکه‌های اجتماعی" Description="در اختیار ویترین و بخش‌های تماس قرار می‌گیرد.">
+  <SfTextField Label="تلفن پشتیبانی" @bind-Value="model.SupportPhone" /><SfTextField Label="ایمیل پشتیبانی" @bind-Value="model.SupportEmail" /><SfTextField Label="نشانی" @bind-Value="model.Address" Multiline="true" /><SfTextField Label="Instagram" @bind-Value="model.InstagramUrl" /><SfTextField Label="Telegram" @bind-Value="model.TelegramUrl" />
+ </AdminFormSection>
+ <AdminFormSection Title="اسکریپت‌ها" Description="فقط کد مورد اعتماد وارد کنید؛ این کد مستقیماً در سایت عمومی درج می‌شود.">
+  <SfTextField Label="اسکریپت head" @bind-Value="model.HeadScripts" Multiline="true" Rows="5" /><SfTextField Label="اسکریپت ابتدای body" @bind-Value="model.BodyStartScripts" Multiline="true" Rows="5" /><SfTextField Label="اسکریپت انتهای body" @bind-Value="model.BodyEndScripts" Multiline="true" Rows="5" />
+ </AdminFormSection>
+ <AdminFormSection Title="حالت نگهداری" Description="برای توقف موقت خرید یا اعلام عملیات فنی."><SfCheckBox Label="فعال‌سازی حالت نگهداری" @bind-Value="model.MaintenanceMode" /><SfTextField Label="پیام نگهداری" @bind-Value="model.MaintenanceMessage" Multiline="true" /></AdminFormSection>
+ <AdminFormSection Title="پروفایل کاربری" Description="اطلاعات حساب ورود به پنل."><SfTextField Label="نام نمایشی" @bind-Value="profileName" /><SfButton OnClick="SaveProfile">ذخیره پروفایل</SfButton><SfTextField Label="رمز فعلی" Type="password" @bind-Value="currentPassword" /><SfTextField Label="رمز جدید" Type="password" @bind-Value="newPassword" /><SfButton OnClick="ChangePassword">تغییر رمز</SfButton></AdminFormSection>
+ @if (profileMessage is not null) { <SfAlert Severity="info">@profileMessage</SfAlert> }
+ @if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }<SfButton Type="submit" Busy="@saving"><SfIcons Name="save" />ذخیره تنظیمات سایت</SfButton>
+</SfForm><SfSnackbar @bind-Open="saved">تنظیمات سایت ذخیره شد.</SfSnackbar>
+}
+@code {
+ private SiteSettingsModel model = new(); private bool loading=true, saving, saved; private string? error, profileMessage; private string profileName="", currentPassword="", newPassword="";
+ protected override async Task OnInitializedAsync() { try { model = await SiteSettingsApi.GetAsync() ?? new(); } catch(Exception ex) { error=ex.Message; } finally { loading=false; } }
+ private async Task Save() { saving=true; error=null; try { model=await SiteSettingsApi.SaveAsync(model); saved=true; } catch(Exception ex) { error=ex.Message; } finally { saving=false; } }
+ private async Task SaveProfile() => profileMessage = await Auth.UpdateProfileAsync(profileName) ? "پروفایل ذخیره شد." : "ذخیره پروفایل ناموفق بود.";
+ private async Task ChangePassword() => profileMessage = await Auth.ChangePasswordAsync(currentPassword, newPassword) ? "رمز عبور تغییر کرد." : "تغییر رمز ناموفق بود.";
 }

@@ -25,7 +25,6 @@ namespace OnlineShop.Services.Cart.Migrations
             modelBuilder.Entity("OnlineShop.Services.Cart.Domain.Carts.Cart", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Currency")
@@ -41,7 +40,6 @@ namespace OnlineShop.Services.Cart.Migrations
             modelBuilder.Entity("OnlineShop.Services.Cart.Domain.Carts.Entities.CartLine", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("ByWeight")
@@ -49,6 +47,10 @@ namespace OnlineShop.Services.Cart.Migrations
 
                     b.Property<Guid>("CartId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("DiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
 
                     b.Property<int>("Increment")
                         .HasColumnType("int");

@@ -9,6 +9,42 @@ namespace OnlineShop.Services.Catalog.Features.Products.Queries.GetProduct;
 
 internal static class GetProductHandler
 {
+    internal static async Task<IResult> HandlePublicAsync(
+        Guid productId,
+        ICatalogDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var product = await db.Query<Product>()
+            .AsNoTracking()
+            .Include(item => item.Images)
+            .FirstOrDefaultAsync(item => item.Id == new Domain.Products.StronglyTypeds.ProductId(productId) && item.Status == ProductStatus.Published, cancellationToken);
+
+        if (product is null) return Results.NotFound();
+
+        return Results.Ok(new PublicProductResponse(
+            product.Id.Value,
+            product.Name,
+            product.Description,
+            product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
+            product.SalesUnit.Title,
+            product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
+            "USD",
+            product.Images.OrderBy(image => image.DisplayOrder).Select(image => image.Url).FirstOrDefault() ?? "",
+            new ProductQuantityData(
+                product.SalesUnit == SalesUnit.Gram,
+                (int)product.PricingPolicy.MinimumOrderQuantity,
+                (int)product.PricingPolicy.OrderIncrement,
+                product.SalesUnit == SalesUnit.Gram ? 100000 : 9999,
+                product.PricingPolicy.DiscountTiers.Select(tier => new ProductDiscountData((int)tier.MinimumQuantity, tier.Percentage)).ToArray()),
+            product.SalesUnit.Name,
+            product.SalesUnit.Title,
+            product.PricingPolicy.PricePerUnit,
+            product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : null,
+            product.PricingPolicy.MinimumOrderQuantity,
+            product.PricingPolicy.OrderIncrement,
+            product.Images.OrderBy(image => image.DisplayOrder).Select(image => new ProductImageItem(image.Id.Value, image.Url, image.AlternativeText, image.DisplayOrder, image.IsDefault)).ToArray()));
+    }
+
     internal static async Task<IResult> HandleAsync(
         Guid productId,
         ICatalogDbContext db,

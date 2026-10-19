@@ -8,12 +8,16 @@ internal static class CreateOrderHandler
 {
     internal static async Task<IResult> HandleAsync(CreateOrderRequest request, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, CancellationToken cancellationToken)
     {
+        var customerId = Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedCustomerId)
+            ? parsedCustomerId
+            : (Guid?)null;
         var customerName = principal.FindFirstValue(ClaimTypes.Email) ?? request.CustomerName;
-        var order = Order.Create(customerName);
+        var order = Order.Create(customerId, customerName);
         foreach (var line in request.Lines)
         {
             var product = await products.GetAsync(line.ProductId, cancellationToken) ?? throw new KeyNotFoundException("Product not found or unavailable.");
-            order.AddLine(CatalogProductId.From(product.ProductId), product.Name, product.UnitPrice, line.Quantity);
+            var discount = (product.DiscountTiers ?? []).OrderByDescending(x => x.MinimumQuantity).FirstOrDefault(x => line.Quantity >= x.MinimumQuantity)?.Percentage ?? 0;
+            order.AddLine(CatalogProductId.From(product.ProductId), product.Name, product.UnitPrice, line.Quantity, discount);
         }
         if (request.PaymentChannelId.HasValue) order.SetPaymentChannel(PaymentChannelId.From(request.PaymentChannelId.Value));
         if (request.ShippingMethodId.HasValue || request.ShippingZoneId.HasValue || request.DeliverySlotId.HasValue || request.ShippingFee > 0)

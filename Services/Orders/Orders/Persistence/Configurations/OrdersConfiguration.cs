@@ -10,6 +10,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
     {
         builder.ToTable("Orders", "Orders"); builder.HasKey(x => x.Id); builder.Property(x => x.Id).HasConversion(x => x.Value, x => new OrderId(x)).ValueGeneratedNever();
         builder.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.CustomerId);
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.PaymentChannelId).HasConversion(x => x!.Value.Value, x => new PaymentChannelId(x));
@@ -20,6 +21,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasMany(x => x.Lines).WithOne().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasIndex(x => new { x.Status, x.CreatedAt });
+        builder.HasIndex(x => new { x.CustomerId, x.CreatedAt });
     }
 }
 internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLine>
@@ -28,7 +30,7 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
     {
         builder.ToTable("OrderLines", "Orders"); builder.HasKey(x => x.Id); builder.Property(x => x.Id).HasConversion(x => x.Value, x => new OrderLineId(x)).ValueGeneratedNever();
         builder.Property(x => x.ProductId).HasConversion(x => x.Value, x => new CatalogProductId(x)).IsRequired(); builder.Property(x => x.ProductName).HasMaxLength(200).IsRequired();
-        builder.Property(x => x.UnitPrice).HasPrecision(18, 2).IsRequired(); builder.Property(x => x.Quantity).HasPrecision(18, 4).IsRequired();
+        builder.Property(x => x.UnitPrice).HasPrecision(18, 2).IsRequired(); builder.Property(x => x.Quantity).HasPrecision(18, 4).IsRequired(); builder.Property(x => x.DiscountPercent).HasPrecision(5, 2).IsRequired();
         builder.Property<OrderId>("OrderId").HasConversion(x => x.Value, x => new OrderId(x)).IsRequired(); builder.HasIndex("OrderId", nameof(OrderLine.ProductId));
     }
 }

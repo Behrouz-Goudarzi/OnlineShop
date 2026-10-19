@@ -13,6 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OnlineShop.Services.Identity;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 
@@ -130,7 +131,7 @@ public static class AuthEndpoints
     private static async Task<TokenResponse> IssueAsync(ApplicationUser user, UserManager<ApplicationUser> users, IdentityDbContext db, IConfiguration configuration)
     {
         var issuer = configuration["Authentication:Issuer"] ?? "OnlineShop.Api";
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Authentication:SigningKey"]!));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(IdentityRegistration.GetSigningKey(configuration)));
         var roles = await users.GetRolesAsync(user);
         var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new(ClaimTypes.NameIdentifier, user.Id.ToString()), new(ClaimTypes.Email, user.Email!), new(ClaimTypes.Name, user.DisplayName) };
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));

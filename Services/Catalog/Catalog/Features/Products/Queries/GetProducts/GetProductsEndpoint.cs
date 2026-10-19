@@ -9,9 +9,13 @@ internal static class GetProductsEndpoint
 {
     internal static IEndpointRouteBuilder MapGetProductsEndpoint(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/catalog/products", GetProductsHandler.HandleAsync)
+        endpoints.MapGet("/api/catalog/products", GetProductsHandler.HandlePublicAsync)
             .WithName("GetCatalogProducts")
             .AllowAnonymous()
+            .AddEndpointFilter<ValidationEndpointFilter<GetProductsRequest>>();
+        endpoints.MapGet("/api/admin/catalog/products", GetProductsHandler.HandleAsync)
+            .WithName("GetAdminCatalogProducts")
+            .RequireAuthorization("BackOffice")
             .AddEndpointFilter<ValidationEndpointFilter<GetProductsRequest>>();
         return endpoints;
     }

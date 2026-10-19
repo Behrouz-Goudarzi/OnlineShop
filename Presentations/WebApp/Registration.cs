@@ -15,6 +15,7 @@ public static class Registration
         var options = new WebAppOptions(configuration.GetValue<bool>("BackendApi:UseDemoApi"));
         services.AddSingleton(options);
         services.AddHttpClient<ContentPageApiClient>(client => client.BaseAddress = new Uri(configuration["BackendApi:BaseUrl"] ?? "https://localhost:7126/"));
+        services.AddHttpClient<SiteSettingsApiClient>(client => client.BaseAddress = new Uri(configuration["BackendApi:BaseUrl"] ?? "https://localhost:7126/"));
         return options.UseDemoApi
             ? services.AddStorefront(configuration, AddDemoClients)
             : services.AddStorefront(configuration);

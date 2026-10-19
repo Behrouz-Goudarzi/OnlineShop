@@ -9,7 +9,7 @@ public sealed class CatalogApiClient(HttpClient http)
 
     public async Task<IReadOnlyList<CatalogProduct>> GetProductsAsync(string? search = null, CancellationToken ct = default)
     {
-        var path = "api/catalog/products?page=1&pageSize=100" + (string.IsNullOrWhiteSpace(search) ? "" : $"&search={Uri.EscapeDataString(search)}");
+        var path = "api/admin/catalog/products?page=1&pageSize=100" + (string.IsNullOrWhiteSpace(search) ? "" : $"&search={Uri.EscapeDataString(search)}");
         var response = await http.GetFromJsonAsync<CatalogProductsResponse>(path, Json, ct) ?? new([], 0, 1, 100);
         return response.Items.Select(item => new CatalogProduct(
                 item.Id, item.Name, item.Description, item.CategoryId, item.Unit, item.Price, item.Currency,
@@ -19,7 +19,7 @@ public sealed class CatalogApiClient(HttpClient http)
     }
 
     public Task<CatalogProduct?> GetProductAsync(Guid id, CancellationToken ct = default) =>
-        http.GetFromJsonAsync<CatalogProduct>($"api/catalog/products/{id}", Json, ct);
+        http.GetFromJsonAsync<CatalogProduct>($"api/admin/catalog/products/{id}", Json, ct);
 
     public async Task CreateProductAsync(CatalogCreateProduct request, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Post, "api/catalog/products", request, ct);

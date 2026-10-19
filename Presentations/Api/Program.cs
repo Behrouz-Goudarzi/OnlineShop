@@ -11,12 +11,15 @@ builder.Services.AddSwaggerGen();
 builder.Host.UseSerilog((_, _, loggerConfiguration) => loggerConfiguration
     .Enrich.FromLogContext()
     .WriteTo.Console());
-builder.Services.AddApiServices(builder.Configuration);
+builder.Services.AddApiServices(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
-using (var identityScope = app.Services.CreateScope())
+if (app.Environment.IsDevelopment())
+{
+    using var identityScope = app.Services.CreateScope();
     await IdentitySeeder.SeedAsync(identityScope.ServiceProvider);
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

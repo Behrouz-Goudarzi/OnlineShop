@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Builder;
 using FluentValidation;
 using OnlineShop.Services.Catalog.Features.Products.Commands.CreateProduct;
 using OnlineShop.Services.Catalog.Features.Products.Commands.UpdateProductDetails;
@@ -48,23 +49,24 @@ public static class Registration
 
     public static IEndpointRouteBuilder MapCatalogCommands(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapCreateProductEndpoint();
-        endpoints.MapUpdateProductDetailsEndpoint();
-        endpoints.MapChangeProductPriceEndpoint();
-        endpoints.MapAddProductImageEndpoint();
-        endpoints.MapSetDefaultProductImageEndpoint();
-        endpoints.MapRemoveProductImageEndpoint();
-        endpoints.MapAddDiscountPolicyEndpoint();
-        endpoints.MapRemoveDiscountPolicyEndpoint();
-        endpoints.MapPublishProductEndpoint();
-        endpoints.MapArchiveProductEndpoint();
-        endpoints.MapAddBundleItemEndpoint();
-        endpoints.MapChangeDiscountTiersEndpoint();
-        endpoints.MapCreateCategoryEndpoint();
-        endpoints.MapUpdateCategoryEndpoint();
-        endpoints.MapReplaceProductTagsEndpoint();
-        endpoints.MapAddRelatedProductEndpoint();
-        endpoints.MapRemoveRelatedProductEndpoint();
+        var admin = endpoints.MapGroup("").RequireAuthorization("BackOffice");
+        admin.MapCreateProductEndpoint();
+        admin.MapUpdateProductDetailsEndpoint();
+        admin.MapChangeProductPriceEndpoint();
+        admin.MapAddProductImageEndpoint();
+        admin.MapSetDefaultProductImageEndpoint();
+        admin.MapRemoveProductImageEndpoint();
+        admin.MapAddDiscountPolicyEndpoint();
+        admin.MapRemoveDiscountPolicyEndpoint();
+        admin.MapPublishProductEndpoint();
+        admin.MapArchiveProductEndpoint();
+        admin.MapAddBundleItemEndpoint();
+        admin.MapChangeDiscountTiersEndpoint();
+        admin.MapCreateCategoryEndpoint();
+        admin.MapUpdateCategoryEndpoint();
+        admin.MapReplaceProductTagsEndpoint();
+        admin.MapAddRelatedProductEndpoint();
+        admin.MapRemoveRelatedProductEndpoint();
         return endpoints;
     }
 
@@ -85,8 +87,9 @@ internal sealed class CatalogProductSnapshotReader(ICatalogDbContext db) : IProd
         {
             ProductId = x.Id, x.Name, UnitPrice = x.PricingPolicy.PricePerUnit,
             Minimum = x.PricingPolicy.MinimumOrderQuantity, Increment = x.PricingPolicy.OrderIncrement,
-            Maximum = x.SalesUnit == SalesUnit.Gram ? 100000m : 9999m, IsByWeight = x.SalesUnit == SalesUnit.Gram
+            Maximum = x.SalesUnit == SalesUnit.Gram ? 100000m : 9999m, IsByWeight = x.SalesUnit == SalesUnit.Gram,
+            Tiers = x.PricingPolicy.DiscountTiers.Select(tier => new CatalogQuantityDiscountTier(tier.MinimumQuantity, tier.Percentage)).ToArray()
         }).FirstOrDefaultAsync(cancellationToken);
-        return product is null ? null : new(product.ProductId.Value, product.Name, product.UnitPrice, product.Minimum, product.Increment, product.Maximum, product.IsByWeight);
+        return product is null ? null : new(product.ProductId.Value, product.Name, product.UnitPrice, product.Minimum, product.Increment, product.Maximum, product.IsByWeight, product.Tiers);
     }
 }

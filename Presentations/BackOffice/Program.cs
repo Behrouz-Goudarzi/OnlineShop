@@ -23,6 +23,7 @@ builder.Services.AddScoped<EngagementApiClient>();
     builder.Services.AddScoped<ContentApiClient>();
     builder.Services.AddScoped<AdvertisingApiClient>();
     builder.Services.AddScoped<ShippingApiClient>();
+    builder.Services.AddScoped<SiteSettingsApiClient>();
 builder.Services.AddScoped<BackOfficeDemoStore>();
 
 await builder.Build().RunAsync();

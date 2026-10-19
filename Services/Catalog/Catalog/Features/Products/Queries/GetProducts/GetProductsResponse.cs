@@ -37,3 +37,27 @@ internal sealed record ProductQuantityData(
     IReadOnlyList<ProductDiscountData> DiscountTiers);
 
 internal sealed record ProductDiscountData(int MinimumQuantity, decimal Percent);
+
+internal sealed record PublicGetProductsResponse(
+    IReadOnlyList<PublicProductListItem> Items,
+    int TotalCount,
+    int Page,
+    int PageSize);
+
+internal sealed record PublicProductListItem(
+    Guid Id,
+    string Name,
+    string CategoryId,
+    string Unit,
+    decimal Price,
+    string Currency,
+    string ImageUrl,
+    string Description,
+    ProductQuantityData? QuantityPolicy,
+    string SalesUnit,
+    string SalesUnitTitle,
+    decimal PricePerUnit,
+    decimal? PricePerKilogram,
+    decimal MinimumOrderQuantity,
+    decimal OrderIncrement,
+    string? DefaultImageUrl);

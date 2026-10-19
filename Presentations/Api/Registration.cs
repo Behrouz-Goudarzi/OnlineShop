@@ -10,16 +10,18 @@ using OnlineShop.Services.Engagement;
 using OnlineShop.Services.Content;
 using OnlineShop.Services.Advertising;
 using OnlineShop.Services.Shipping;
+using OnlineShop.Services.SiteSettings;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Shared.Seedwork.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Hosting;
 
 namespace OnlineShop.Api;
 
 public static class Registration
 {
-    public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
         var connectionString = configuration.GetConnectionString("Catalog")
@@ -44,7 +46,7 @@ public static class Registration
         var cartConnectionString = configuration.GetConnectionString("Cart")
             ?? throw new InvalidOperationException("ConnectionStrings:Cart تنظیم نشده است.");
         services.AddCartPersistence(options => options.UseSqlServer(cartConnectionString));
-        services.AddIdentityService(configuration);
+        services.AddIdentityService(configuration, environment);
         var engagementConnectionString = configuration.GetConnectionString("Engagement")
             ?? throw new InvalidOperationException("ConnectionStrings:Engagement تنظیم نشده است.");
         services.AddEngagementPersistence(options => options.UseSqlServer(engagementConnectionString));
@@ -60,6 +62,9 @@ public static class Registration
             ?? throw new InvalidOperationException("ConnectionStrings:Shipping تنظیم نشده است.");
         services.AddShippingPersistence(options => options.UseSqlServer(shippingConnectionString));
         services.AddShippingFeatures();
+        var siteSettingsConnectionString = configuration.GetConnectionString("SiteSettings")
+            ?? throw new InvalidOperationException("ConnectionStrings:SiteSettings تنظیم نشده است.");
+        services.AddSiteSettingsPersistence(options => options.UseSqlServer(siteSettingsConnectionString));
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
@@ -84,6 +89,7 @@ public static class Registration
         endpoints.MapContentEndpoints();
         endpoints.MapAdvertisingEndpoints();
         endpoints.MapShippingEndpoints();
+        endpoints.MapSiteSettingsEndpoints();
         return endpoints;
     }
 }

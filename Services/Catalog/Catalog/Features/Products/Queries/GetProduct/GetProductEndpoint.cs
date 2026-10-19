@@ -8,8 +8,10 @@ internal static class GetProductEndpoint
 {
     internal static IEndpointRouteBuilder MapGetProductEndpoint(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/catalog/products/{productId:guid}", GetProductHandler.HandleAsync)
+        endpoints.MapGet("/api/catalog/products/{productId:guid}", GetProductHandler.HandlePublicAsync)
             .WithName("GetCatalogProduct").AllowAnonymous();
+        endpoints.MapGet("/api/admin/catalog/products/{productId:guid}", GetProductHandler.HandleAsync)
+            .WithName("GetAdminCatalogProduct").RequireAuthorization("BackOffice");
         return endpoints;
     }
 }
