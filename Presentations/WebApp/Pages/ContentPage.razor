@@ -11,7 +11,8 @@ else if (notFound)
 }
 else if (content is not null)
 {
-    <StorePageHeader Eyebrow="@(KindName(content.Kind))" Title="@(content.Title)" Description="@(content.Summary)" />
+        <StorePageHeader Eyebrow="@(KindName(content.Kind))" Title="@(content.Title)" Description="@(content.Summary)" />
+        <AdBanner Placement="3" ContentPageId="@content.Id" />
     <article class="store-content-page">
         @if (!string.IsNullOrWhiteSpace(content.CoverImageUrl))
         {

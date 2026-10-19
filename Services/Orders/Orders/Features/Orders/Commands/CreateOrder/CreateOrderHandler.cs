@@ -16,8 +16,10 @@ internal static class CreateOrderHandler
             order.AddLine(CatalogProductId.From(product.ProductId), product.Name, product.UnitPrice, line.Quantity);
         }
         if (request.PaymentChannelId.HasValue) order.SetPaymentChannel(PaymentChannelId.From(request.PaymentChannelId.Value));
+        if (request.ShippingMethodId.HasValue || request.ShippingZoneId.HasValue || request.DeliverySlotId.HasValue || request.ShippingFee > 0)
+            order.SetShipping(request.ShippingMethodId, request.ShippingZoneId, request.DeliverySlotId, request.ShippingFee);
         if (request.Confirm) order.Confirm();
         db.Set<Order>().Add(order); await db.SaveChangesAsync(cancellationToken);
-        return Results.Created($"/api/orders/{order.Id.Value}", new CreateOrderResponse(order.Id.Value, order.Status.ToString(), order.Total));
+        return Results.Created($"/api/orders/{order.Id.Value}", new CreateOrderResponse(order.Id.Value, order.Status.ToString(), order.Total, order.ShippingFee));
     }
 }

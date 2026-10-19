@@ -1,0 +1,24 @@
+@inject IAdvertisingApiClient Api
+@if (ads is { Count: > 0 })
+{
+    var ad = ads[index];
+    <section class="ad-slider glass" aria-roledescription="carousel" aria-label="Featured advertising">
+        <div class="ad-slider-glow"></div>
+        <div class="ad-slider-art">@if (!string.IsNullOrWhiteSpace(ad.ImageUrl)) { <img src="@ad.ImageUrl" alt="@ad.Title" /> } else { <SfIcons Name="megaphone" /> }</div>
+        <div class="ad-slider-content"><span class="ad-slider-kicker"><SfIcons Name="sparkles" /> @((ad.RequireDisclosure ? "Sponsored" : "Featured"))</span><h2>@ad.Title</h2>@if (!string.IsNullOrWhiteSpace(ad.Description)) { <p>@ad.Description</p> }<SfLink Class="button" Href="@ad.TargetUrl" @onclick="_ => TrackClickAsync(ad.Id)">Discover now <SfIcons Name="arrow-right" /></SfLink></div>
+        <div class="ad-slider-controls"><SfIconButton Label="Previous advertisement" OnClick="_ => Move(-1)"><SfIcons Name="arrow-left" /></SfIconButton><span aria-live="polite">@(index + 1) / @ads.Count</span><SfIconButton Label="Next advertisement" OnClick="_ => Move(1)"><SfIcons Name="arrow-right" /></SfIconButton></div>
+    </section>
+}
+@code {
+    [Parameter] public int Placement { get; set; }
+    private IReadOnlyList<Advertisement>? ads;
+    private int index;
+    protected override async Task OnParametersSetAsync()
+    {
+        try { ads = await Api.GetAdvertisementsAsync(Placement); foreach (var ad in ads) _ = Api.TrackImpressionAsync(ad.Id); }
+        catch (ApiException) { ads = []; }
+        index = 0;
+    }
+    private void Move(int direction) { if (ads is not { Count: > 0 }) return; index = (index + direction + ads.Count) % ads.Count; }
+    private async Task TrackClickAsync(string id) { try { await Api.TrackClickAsync(id); } catch (ApiException) { } }
+}

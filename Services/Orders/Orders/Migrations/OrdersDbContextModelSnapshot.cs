@@ -25,7 +25,6 @@ namespace OnlineShop.Services.Orders.Migrations
             modelBuilder.Entity("OnlineShop.Services.Orders.Domain.Orders.Entities.OrderLine", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("OrderId")
@@ -57,7 +56,6 @@ namespace OnlineShop.Services.Orders.Migrations
             modelBuilder.Entity("OnlineShop.Services.Orders.Domain.Orders.Order", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -68,7 +66,20 @@ namespace OnlineShop.Services.Orders.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<Guid?>("DeliverySlotId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("PaymentChannelId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ShippingFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("ShippingMethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ShippingZoneId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Status")

@@ -3,33 +3,65 @@
 @inject WebAppOptions Options
 @inject CartStateService Cart
 @inject IOrderApiClient Orders
-<PageTitle>Checkout</PageTitle><StorePageHeader Eyebrow="One last thing" Title="Make it a good delivery." />
-<div class="checkout-grid"><section class="checkout-panel glass"><h2>@Text["Delivery details"]</h2><p class="muted">ثبت سفارش از طریق API فروشگاه انجام می‌شود.</p>
-    @if (Options.UseDemoApi) { <p class="notice">This is a development demo. Connect a verified ordering backend to place an order.</p> }
-    @if (error is not null) { <p class="error-state" role="alert">@error</p> }
-    @if (receipt is not null) { <div class="notice" role="status">Order @receipt.Id · @receipt.Status <PriceDisplay Amount="receipt.Total" Currency="@receipt.Currency" /></div> }
-    <SfButton Class="full-width" Disabled="@(Options.UseDemoApi || submitting || Cart.Busy || Cart.Error is not null || Cart.Cart.Items.Count == 0 || receipt is not null || submissionUncertain)" OnClick="_ => SubmitAsync()">@(submitting ? "Confirming with the store…" : "Place order")</SfButton>
-    <p class="muted">The store validates prices, availability and delivery before confirming your order.</p>
-</section><section><h2>@Text["Your basket"]</h2><CartContents ShowCheckoutLink="false" /></section></div>
+@inject IShippingApiClient Shipping
+
+<PageTitle>Checkout</PageTitle>
+<StorePageHeader Eyebrow="One last thing" Title="Make it a good delivery." Subtitle="Choose where, how and when your order should arrive." />
+<div class="checkout-grid">
+    <section class="checkout-panel glass shipping-checkout-panel">
+        <div class="checkout-section-heading"><div><p class="eyebrow">Delivery plan</p><h2>@Text["Delivery details"]</h2></div><span class="shipping-step">01 / 03</span></div>
+        @if (loadingShipping) { <LoadingSkeleton Count="2" /> }
+        else if (shippingError is not null) { <ErrorState Message="@shippingError" Retry="LoadShippingAsync" /> }
+        else if (methods.Count == 0 || zones.Count == 0)
+        {
+            <div class="notice">No delivery options are currently available for this basket.</div>
+        }
+        else
+        {
+            <div class="shipping-choice-group"><label>Delivery area</label><SfSelect Label="Delivery area" HideLabel="true" Options="@zoneOptions" Value="@selectedZoneId" ValueChanged="ZoneChangedAsync" Placeholder="Choose a delivery area" /></div>
+            <div class="shipping-choice-group"><label>How should we deliver?</label><div class="shipping-method-list">@foreach (var method in methods) { <button type="button" class="shipping-method-card @(selectedMethodId == method.Id ? "selected" : "")" @onclick="()=>MethodChangedAsync(method.Id)"><span class="shipping-method-icon"><SfIcons Name="@(method.DeliveryType == 3 ? "shop" : method.DeliveryType == 2 ? "package" : "truck")" /></span><span><strong>@method.Name</strong><small>@method.Description · @(method.EstimatedDays == 0 ? "Ready today" : $"{method.EstimatedDays} day delivery")</small></span><b>@(method.BaseFee == 0 ? "Free" : $"{method.BaseFee:N2} {Cart.Cart.Currency}")</b></button> }</div></div>
+            <div class="shipping-choice-group"><label>Preferred time</label><SfSelect Label="Delivery time" HideLabel="true" Options="@slotOptions" Value="@selectedSlotId" ValueChanged="SlotChanged" Placeholder="Choose a time" /></div>
+            @if (quote is not null) { <div class="shipping-quote"><span><SfIcons Name="truck" /> Delivery fee</span><strong>@(quote.Fee == 0 ? "Free" : $"{quote.Fee:N2} {Cart.Cart.Currency}")</strong></div> }
+        }
+        @if (Options.UseDemoApi) { <p class="notice">This is a development demo. Orders remain disabled until a verified ordering backend is connected.</p> }
+        @if (error is not null) { <p class="error-state" role="alert">@error</p> }
+        @if (receipt is not null) { <div class="notice" role="status">Order @receipt.Id · @receipt.Status <PriceDisplay Amount="receipt.Total" Currency="@receipt.Currency" /></div> }
+        <SfButton Class="full-width" Disabled="@(Options.UseDemoApi || submitting || loadingShipping || quote is null || string.IsNullOrWhiteSpace(selectedSlotId) || Cart.Busy || Cart.Error is not null || Cart.Cart.Items.Count == 0 || receipt is not null || submissionUncertain)" OnClick="_ => SubmitAsync()">@(submitting ? "Confirming with the store…" : "Place order")</SfButton>
+        <p class="muted">The final delivery fee is calculated by the server from the selected area, method and basket total.</p>
+    </section>
+    <section><h2>@Text["Your basket"]</h2><CartContents ShowCheckoutLink="false" />@if (quote is not null) { <div class="shipping-total glass"><span>Basket total</span><strong>@Cart.Cart.Subtotal.ToString("N2") @Cart.Cart.Currency</strong><span>Delivery</span><strong>@quote.Fee.ToString("N2") @Cart.Cart.Currency</strong><span class="shipping-total-final">Total</span><strong class="shipping-total-final">@((Cart.Cart.Subtotal + quote.Fee).ToString("N2")) @Cart.Cart.Currency</strong></div> }</section>
+</div>
+
 @code {
-    private string? error;
-    private OrderReceipt? receipt;
-    private bool submitting, submissionUncertain;
     private readonly CancellationTokenSource lifetime = new();
+    private List<ShippingMethod> methods = []; private List<ShippingZone> zones = []; private List<ShippingSlot> slots = [];
+    private string? selectedMethodId, selectedZoneId, selectedSlotId, shippingError, error; private ShippingQuote? quote; private OrderReceipt? receipt; private bool loadingShipping = true, submitting, submissionUncertain;
+    private IReadOnlyList<SfOption> zoneOptions => zones.Select(x => new SfOption(x.Id, $"{x.Name} · {x.City ?? x.Province ?? x.Code}")).ToArray();
+    private IReadOnlyList<SfOption> slotOptions => slots.Select(x => new SfOption(x.Id, $"{x.Name} · {x.StartTime[..5]}–{x.EndTime[..5]}")).ToArray();
+    protected override async Task OnInitializedAsync() => await LoadShippingAsync();
+    private async Task LoadShippingAsync()
+    {
+        loadingShipping = true; shippingError = null;
+        try { await Cart.EnsureLoadedAsync(lifetime.Token); methods = (await Shipping.GetShippingMethodsAsync(lifetime.Token)).ToList(); zones = (await Shipping.GetShippingZonesAsync(lifetime.Token)).ToList(); selectedMethodId ??= methods.FirstOrDefault()?.Id; selectedZoneId ??= zones.FirstOrDefault()?.Id; await RefreshShippingAsync(); }
+        catch (ApiException ex) { shippingError = ex.Message; }
+        finally { loadingShipping = false; }
+    }
+    private async Task MethodChangedAsync(string id) { selectedMethodId = id; await RefreshShippingAsync(); }
+    private async Task ZoneChangedAsync(string? id) { selectedZoneId = id; await RefreshShippingAsync(); }
+    private void SlotChanged(string? id) => selectedSlotId = id;
+    private async Task RefreshShippingAsync()
+    {
+        quote = null; selectedSlotId = null;
+        if (!Guid.TryParse(selectedZoneId, out var zone) || !Guid.TryParse(selectedMethodId, out var method)) return;
+        slots = (await Shipping.GetShippingSlotsAsync(selectedZoneId, selectedMethodId, lifetime.Token)).ToList(); selectedSlotId = slots.FirstOrDefault()?.Id;
+        quote = await Shipping.GetShippingQuoteAsync(new(Cart.Cart.Subtotal, zone, method), lifetime.Token);
+    }
     private async Task SubmitAsync()
     {
-        if (Options.UseDemoApi || submitting || Cart.Cart.Items.Count == 0) return;
+        if (Options.UseDemoApi || submitting || quote is null || Cart.Cart.Items.Count == 0) return;
         submitting = true; error = null;
-        try
-        {
-            receipt = await Cart.PlaceOrderAsync(Orders, new("", ""), lifetime.Token);
-        }
-        catch (ApiException ex)
-        {
-            // A lost response may still mean the server created an order. Do not offer a blind retry.
-            submissionUncertain = true;
-            error = ex.Message + " Check your order history before submitting another order.";
-        }
+        try { receipt = await Cart.PlaceOrderAsync(Orders, new("", selectedSlotId ?? "", ShippingMethodId: Guid.Parse(selectedMethodId!), ShippingZoneId: Guid.Parse(selectedZoneId!), ShippingFee: quote.Fee), lifetime.Token); }
+        catch (ApiException ex) { submissionUncertain = true; error = ex.Message + " Check your order history before submitting another order."; }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         finally { submitting = false; }
     }

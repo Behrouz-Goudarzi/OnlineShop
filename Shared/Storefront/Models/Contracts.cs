@@ -21,9 +21,15 @@ public sealed record CartSnapshot(IReadOnlyList<CartLine> Items, decimal Subtota
 public sealed record CartItemRequest(string ProductId, int Quantity);
 public sealed record QuantityRequest(int Quantity);
 public sealed record Promotion(string Id, string Title, string Description, string? CategoryId);
+public sealed record Advertisement(string Id, string Name, string Title, string? Description, string? ImageUrl, string TargetUrl, int Placement, Guid? ProductId, Guid? ContentPageId, bool RequireDisclosure = true);
 public sealed record Address(string Id, string Label, string Summary);
 public sealed record DeliverySlot(string Id, string Label);
-public sealed record OrderRequest(string AddressId, string DeliverySlotId, string CustomerName = "Online customer", string? PaymentChannelId = null, IReadOnlyList<OrderLineRequest>? Lines = null, bool Confirm = false);
+public sealed record ShippingMethod(string Id, string Name, string Code, string? Description, int DeliveryType, decimal BaseFee, decimal? FreeOverAmount, int EstimatedDays, bool Active = true);
+public sealed record ShippingZone(string Id, string Name, string Code, string? Province, string? City, bool Active = true);
+public sealed record ShippingSlot(string Id, string Name, int? DayOfWeek, string StartTime, string EndTime, int Capacity, bool Active = true);
+public sealed record ShippingQuote(string ZoneId, string MethodId, decimal Subtotal, decimal Fee);
+public sealed record ShippingQuoteRequest(decimal Subtotal, Guid ZoneId, Guid MethodId);
+public sealed record OrderRequest(string AddressId, string DeliverySlotId, string CustomerName = "Online customer", string? PaymentChannelId = null, IReadOnlyList<OrderLineRequest>? Lines = null, bool Confirm = false, Guid? ShippingMethodId = null, Guid? ShippingZoneId = null, decimal ShippingFee = 0);
 public sealed record OrderLineRequest(string ProductId, decimal Quantity);
 public sealed record OrderReceipt(string Id, string Status, decimal Total, string Currency = "USD");
 public sealed record AccountSummary(string DisplayName, string Email);

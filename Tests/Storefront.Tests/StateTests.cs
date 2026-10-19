@@ -120,6 +120,24 @@ public sealed class StateTests
     }
 
     [Fact]
+    public void Compare_state_keeps_at_most_two_products_and_toggles_items()
+    {
+        var state = new CompareStateService();
+        var first = new Product("one", "One", "cat", "each", 1, "USD", "one.jpg", "First");
+        var second = first with { Id = "two", Name = "Two" };
+        var third = first with { Id = "three", Name = "Three" };
+
+        Assert.True(state.Toggle(first));
+        Assert.True(state.Toggle(second));
+        Assert.False(state.Toggle(third));
+        Assert.Equal(2, state.Items.Count);
+        Assert.True(state.Contains("one"));
+        Assert.True(state.Toggle(first));
+        Assert.Single(state.Items);
+        Assert.DoesNotContain(state.Items, product => product.Id == "one");
+    }
+
+    [Fact]
     public async Task Demo_filters_and_paginates_without_claiming_real_orders()
     {
         var api = new DemoStoreApiClient();

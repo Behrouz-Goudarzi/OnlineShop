@@ -6,7 +6,7 @@ namespace WebApp.Infrastructure.Demo;
 
 // Explicit development fixtures. State is per DI scope, in memory only.
 public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, ICartApiClient,
-    IPromotionApiClient, IAddressApiClient, IDeliveryApiClient, IOrderApiClient, IAccountApiClient, IWishlistApiClient, IProductCommentApiClient
+    IPromotionApiClient, IAdvertisingApiClient, IAddressApiClient, IDeliveryApiClient, IShippingApiClient, IOrderApiClient, IAccountApiClient, IWishlistApiClient, IProductCommentApiClient
 {
     private static readonly Category[] Categories = [new("produce", "Fruit & vegetables", "◒"),
         new("dairy", "Dairy & eggs", "◉"), new("bakery", "Bakery", "▱"),
@@ -99,10 +99,22 @@ public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, 
     }
     public Task<IReadOnlyList<Promotion>> GetPromotionsAsync(CancellationToken cancellationToken = default) =>
         Result<IReadOnlyList<Promotion>>([new("seasonal", "A little fresher. A little less.", "Discover this week's example offers on everyday favourites.", "produce")], cancellationToken);
+    public Task<IReadOnlyList<Advertisement>> GetAdvertisementsAsync(int placement, string? productId = null, Guid? contentPageId = null, CancellationToken cancellationToken = default) =>
+        Result<IReadOnlyList<Advertisement>>([new("demo-ad", "Demo spotlight", "Fresh picks for your week", "A development advertising fixture.", "images/avocado.svg", "offers", placement, null, null, true)], cancellationToken);
+    public Task TrackImpressionAsync(string id, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task TrackClickAsync(string id, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task<IReadOnlyList<Address>> GetAddressesAsync(CancellationToken cancellationToken = default) =>
         Result<IReadOnlyList<Address>>([new("demo-home", "Example home", "Development delivery address")], cancellationToken);
     public Task<IReadOnlyList<DeliverySlot>> GetSlotsAsync(string addressId, CancellationToken cancellationToken = default) =>
         Result<IReadOnlyList<DeliverySlot>>([new("demo-morning", "Example morning · 09:00–12:00"), new("demo-evening", "Example evening · 18:00–21:00")], cancellationToken);
+    public Task<IReadOnlyList<ShippingMethod>> GetShippingMethodsAsync(CancellationToken cancellationToken = default) =>
+        Result<IReadOnlyList<ShippingMethod>>([new("00000000-0000-0000-0000-000000000101", "Example courier", "demo-courier", "Development delivery method", 1, 4.90m, 40m, 1), new("00000000-0000-0000-0000-000000000102", "Example pickup", "demo-pickup", "Collect from the store", 3, 0, null, 0)], cancellationToken);
+    public Task<IReadOnlyList<ShippingZone>> GetShippingZonesAsync(CancellationToken cancellationToken = default) =>
+        Result<IReadOnlyList<ShippingZone>>([new("00000000-0000-0000-0000-000000000201", "Example zone", "demo-zone", "Development", "Example city")], cancellationToken);
+    public Task<IReadOnlyList<ShippingSlot>> GetShippingSlotsAsync(string? zoneId = null, string? methodId = null, CancellationToken cancellationToken = default) =>
+        Result<IReadOnlyList<ShippingSlot>>([new("00000000-0000-0000-0000-000000000301", "Morning delivery", null, "09:00:00", "12:00:00", 20), new("00000000-0000-0000-0000-000000000302", "Evening delivery", null, "18:00:00", "21:00:00", 20)], cancellationToken);
+    public Task<ShippingQuote> GetShippingQuoteAsync(ShippingQuoteRequest request, CancellationToken cancellationToken = default) =>
+        Result(new ShippingQuote(request.ZoneId.ToString(), request.MethodId.ToString(), request.Subtotal, request.Subtotal >= 40 ? 0 : request.MethodId.ToString().EndsWith("102") ? 0 : 4.90m), cancellationToken);
     public Task<IReadOnlyList<OrderReceipt>> GetOrdersAsync(CancellationToken cancellationToken = default) => Result<IReadOnlyList<OrderReceipt>>([], cancellationToken);
     public Task<OrderReceipt> PlaceOrderAsync(OrderRequest request, CancellationToken cancellationToken = default) =>
         Task.FromException<OrderReceipt>(new ApiException("Orders cannot be placed in demonstration mode. Connect a verified backend first."));

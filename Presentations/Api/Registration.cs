@@ -8,6 +8,8 @@ using OnlineShop.Services.Identity;
 using OnlineShop.Services.Identity.Features.Auth;
 using OnlineShop.Services.Engagement;
 using OnlineShop.Services.Content;
+using OnlineShop.Services.Advertising;
+using OnlineShop.Services.Shipping;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Shared.Seedwork.Database;
 using Microsoft.EntityFrameworkCore;
@@ -50,6 +52,14 @@ public static class Registration
             ?? throw new InvalidOperationException("ConnectionStrings:Content تنظیم نشده است.");
         services.AddContentPersistence(options => options.UseSqlServer(contentConnectionString));
         services.AddContentFeatures();
+        var advertisingConnectionString = configuration.GetConnectionString("Advertising")
+            ?? throw new InvalidOperationException("ConnectionStrings:Advertising تنظیم نشده است.");
+        services.AddAdvertisingPersistence(options => options.UseSqlServer(advertisingConnectionString));
+        services.AddAdvertisingFeatures();
+        var shippingConnectionString = configuration.GetConnectionString("Shipping")
+            ?? throw new InvalidOperationException("ConnectionStrings:Shipping تنظیم نشده است.");
+        services.AddShippingPersistence(options => options.UseSqlServer(shippingConnectionString));
+        services.AddShippingFeatures();
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
@@ -72,6 +82,8 @@ public static class Registration
         endpoints.MapIdentityEndpoints();
         endpoints.MapEngagementEndpoints();
         endpoints.MapContentEndpoints();
+        endpoints.MapAdvertisingEndpoints();
+        endpoints.MapShippingEndpoints();
         return endpoints;
     }
 }

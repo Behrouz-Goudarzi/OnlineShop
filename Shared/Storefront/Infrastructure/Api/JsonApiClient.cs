@@ -45,5 +45,12 @@ public abstract class JsonApiClient(HttpClient http)
         { throw new ApiException("The store took too long to respond. Please retry.", inner: ex); }
     }
 
+    protected async Task SendNoContentAsync(HttpMethod method, string path, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode) throw new ApiException("The store could not complete this request.", response.StatusCode);
+    }
+
     protected static string IdPath(string path, string id) => $"{path.TrimEnd('/')}/{Uri.EscapeDataString(id)}";
 }

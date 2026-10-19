@@ -12,10 +12,16 @@ internal sealed class Order : AggregateRoot<OrderId>
     public DateTimeOffset CreatedAt { get; private set; }
     public OrderStatus Status { get; private set; } = OrderStatus.Draft;
     public PaymentChannelId? PaymentChannelId { get; private set; }
+    public Guid? ShippingMethodId { get; private set; }
+    public Guid? ShippingZoneId { get; private set; }
+    public Guid? DeliverySlotId { get; private set; }
+    public decimal ShippingFee { get; private set; }
     public IReadOnlyCollection<OrderLine> Lines => _lines.AsReadOnly();
-    public decimal Total => _lines.Sum(x => x.Total);
+    public decimal Total => _lines.Sum(x => x.Total) + ShippingFee;
     public static Order Create(string customerName) => new(OrderId.New(), customerName, DateTimeOffset.UtcNow);
     public void SetPaymentChannel(PaymentChannelId paymentChannelId) => PaymentChannelId = paymentChannelId.Value == Guid.Empty ? throw new ArgumentException("Payment channel is required.") : paymentChannelId;
+    public void SetShipping(Guid? shippingMethodId, Guid? shippingZoneId, Guid? deliverySlotId, decimal shippingFee)
+    { if (shippingFee < 0) throw new ArgumentOutOfRangeException(nameof(shippingFee)); ShippingMethodId = shippingMethodId; ShippingZoneId = shippingZoneId; DeliverySlotId = deliverySlotId; ShippingFee = shippingFee; }
     public void AddLine(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity)
     {
         if (Status != OrderStatus.Draft) throw new InvalidOperationException("Only draft orders can be changed.");

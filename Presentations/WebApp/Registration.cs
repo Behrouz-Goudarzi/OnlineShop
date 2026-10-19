@@ -28,8 +28,10 @@ public static class Registration
         services.AddScoped<ICategoryApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
         services.AddScoped<ICartApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
         services.AddScoped<IPromotionApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
+        services.AddScoped<IAdvertisingApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
         services.AddScoped<IAddressApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
         services.AddScoped<IDeliveryApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
+        services.AddScoped<IShippingApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
         services.AddScoped<IOrderApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
         services.AddScoped<IAccountApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());
         services.AddScoped<IWishlistApiClient>(s => s.GetRequiredService<DemoStoreApiClient>());

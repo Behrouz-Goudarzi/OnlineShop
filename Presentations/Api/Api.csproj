@@ -26,6 +26,8 @@
     <ProjectReference Include="..\..\Services\Identity\Identity\Identity.csproj" />
     <ProjectReference Include="..\..\Services\Engagement\Engagement\Engagement.csproj" />
     <ProjectReference Include="..\..\Services\Content\Content\Content.csproj" />
+    <ProjectReference Include="..\..\Services\Advertising\Advertising\Advertising.csproj" />
+    <ProjectReference Include="..\..\Services\Shipping\Shipping\Shipping.csproj" />
   </ItemGroup>
 
 </Project>

@@ -32,6 +32,12 @@
   <Folder Name="/Services/Content/">
     <Project Path="Services/Content/Content/Content.csproj" />
   </Folder>
+  <Folder Name="/Services/Advertising/">
+    <Project Path="Services/Advertising/Advertising/Advertising.csproj" />
+  </Folder>
+  <Folder Name="/Services/Shipping/">
+    <Project Path="Services/Shipping/Shipping/Shipping.csproj" />
+  </Folder>
   <Folder Name="/Shared/">
     <Project Path="Shared/Shared/Shared.csproj" />
     <Project Path="Shared/Storefront/Storefront.csproj" />

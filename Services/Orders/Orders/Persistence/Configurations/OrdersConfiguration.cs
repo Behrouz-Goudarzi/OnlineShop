@@ -13,6 +13,10 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.PaymentChannelId).HasConversion(x => x!.Value.Value, x => new PaymentChannelId(x));
+        builder.Property(x => x.ShippingMethodId);
+        builder.Property(x => x.ShippingZoneId);
+        builder.Property(x => x.DeliverySlotId);
+        builder.Property(x => x.ShippingFee).HasPrecision(18, 2).IsRequired();
         builder.HasMany(x => x.Lines).WithOne().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasIndex(x => new { x.Status, x.CreatedAt });

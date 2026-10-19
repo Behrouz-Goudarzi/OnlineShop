@@ -23,6 +23,7 @@ public static class Registration
         services.AddScoped<CartStateService>();
         services.AddScoped<AuthSession>();
         services.AddScoped<WishlistStateService>();
+        services.AddScoped<CompareStateService>();
         services.AddScoped<UserPreferencesService>();
         services.AddScoped<Application.Localization.StorefrontText>();
         services.AddScoped<DeliveryAddressStateService>();
@@ -44,12 +45,14 @@ public static class Registration
             services.AddHttpClient<ICartApiClient, CartApiClient>(Configure).AddHttpMessageHandler<BearerTokenHandler>();
             services.AddHttpClient<CommerceApiClient>(Configure).AddHttpMessageHandler<BearerTokenHandler>();
             services.AddScoped<IPromotionApiClient>(s => s.GetRequiredService<CommerceApiClient>());
+            services.AddScoped<IAdvertisingApiClient>(s => s.GetRequiredService<CommerceApiClient>());
             services.AddScoped<IAddressApiClient>(s => s.GetRequiredService<CommerceApiClient>());
             services.AddScoped<IDeliveryApiClient>(s => s.GetRequiredService<CommerceApiClient>());
             services.AddScoped<IOrderApiClient>(s => s.GetRequiredService<CommerceApiClient>());
             services.AddScoped<IAccountApiClient>(s => s.GetRequiredService<CommerceApiClient>());
             services.AddScoped<IWishlistApiClient>(s => s.GetRequiredService<CommerceApiClient>());
             services.AddScoped<IProductCommentApiClient>(s => s.GetRequiredService<CommerceApiClient>());
+            services.AddScoped<IShippingApiClient>(s => s.GetRequiredService<CommerceApiClient>());
         }
         return services;
     }

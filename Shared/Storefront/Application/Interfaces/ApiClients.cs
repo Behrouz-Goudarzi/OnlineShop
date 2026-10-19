@@ -22,6 +22,12 @@ public interface IPromotionApiClient
 {
     Task<IReadOnlyList<Promotion>> GetPromotionsAsync(CancellationToken cancellationToken = default);
 }
+public interface IAdvertisingApiClient
+{
+    Task<IReadOnlyList<Advertisement>> GetAdvertisementsAsync(int placement, string? productId = null, Guid? contentPageId = null, CancellationToken cancellationToken = default);
+    Task TrackImpressionAsync(string id, CancellationToken cancellationToken = default);
+    Task TrackClickAsync(string id, CancellationToken cancellationToken = default);
+}
 public interface IAddressApiClient
 {
     Task<IReadOnlyList<Address>> GetAddressesAsync(CancellationToken cancellationToken = default);
@@ -29,6 +35,13 @@ public interface IAddressApiClient
 public interface IDeliveryApiClient
 {
     Task<IReadOnlyList<DeliverySlot>> GetSlotsAsync(string addressId, CancellationToken cancellationToken = default);
+}
+public interface IShippingApiClient
+{
+    Task<IReadOnlyList<ShippingMethod>> GetShippingMethodsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ShippingZone>> GetShippingZonesAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ShippingSlot>> GetShippingSlotsAsync(string? zoneId = null, string? methodId = null, CancellationToken cancellationToken = default);
+    Task<ShippingQuote> GetShippingQuoteAsync(ShippingQuoteRequest request, CancellationToken cancellationToken = default);
 }
 public interface IOrderApiClient
 {

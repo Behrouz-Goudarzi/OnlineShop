@@ -1,3 +1,4 @@
 namespace OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
-internal sealed record CreateOrderRequest(string CustomerName, Guid? PaymentChannelId, IReadOnlyList<OrderLineRequest> Lines, bool Confirm = false);
+internal sealed record CreateOrderRequest(string CustomerName, Guid? PaymentChannelId, IReadOnlyList<OrderLineRequest> Lines, bool Confirm = false,
+    Guid? ShippingMethodId = null, Guid? ShippingZoneId = null, Guid? DeliverySlotId = null, decimal ShippingFee = 0);
 internal sealed record OrderLineRequest(Guid ProductId, decimal Quantity);

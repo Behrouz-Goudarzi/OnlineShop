@@ -32,11 +32,23 @@ public sealed class CartApiClient(HttpClient http, StorefrontOptions options) : 
     public Task<CartSnapshot> RemoveItemAsync(string lineId, CancellationToken cancellationToken = default) => SendAsync<CartSnapshot>(HttpMethod.Delete, IdPath(options.Endpoints.Cart + "/items", lineId), null, cancellationToken, CartHeader);
 }
 public sealed class CommerceApiClient(HttpClient http, StorefrontOptions options) : JsonApiClient(http),
-    IPromotionApiClient, IAddressApiClient, IDeliveryApiClient, IOrderApiClient, IAccountApiClient, IWishlistApiClient, IProductCommentApiClient
+    IPromotionApiClient, IAdvertisingApiClient, IAddressApiClient, IDeliveryApiClient, IOrderApiClient, IAccountApiClient, IWishlistApiClient, IProductCommentApiClient
+    , IShippingApiClient
 {
     public Task<IReadOnlyList<Promotion>> GetPromotionsAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<Promotion>>(HttpMethod.Get, options.Endpoints.Promotions, null, cancellationToken);
+    public Task<IReadOnlyList<Advertisement>> GetAdvertisementsAsync(int placement, string? productId = null, Guid? contentPageId = null, CancellationToken cancellationToken = default)
+    {
+        var query = $"?productId={Uri.EscapeDataString(productId ?? string.Empty)}" + (contentPageId is null ? "" : $"&contentPageId={contentPageId}");
+        return SendAsync<IReadOnlyList<Advertisement>>(HttpMethod.Get, $"{options.Endpoints.Advertising}/{placement}{query}", null, cancellationToken);
+    }
+    public Task TrackImpressionAsync(string id, CancellationToken cancellationToken = default) => SendNoContentAsync(HttpMethod.Post, $"api/advertising/campaigns/{Uri.EscapeDataString(id)}/impression", cancellationToken);
+    public Task TrackClickAsync(string id, CancellationToken cancellationToken = default) => SendNoContentAsync(HttpMethod.Post, $"api/advertising/campaigns/{Uri.EscapeDataString(id)}/click", cancellationToken);
     public Task<IReadOnlyList<Address>> GetAddressesAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<Address>>(HttpMethod.Get, options.Endpoints.Addresses, null, cancellationToken);
     public Task<IReadOnlyList<DeliverySlot>> GetSlotsAsync(string addressId, CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<DeliverySlot>>(HttpMethod.Get, options.Endpoints.DeliverySlots + "?addressId=" + Uri.EscapeDataString(addressId), null, cancellationToken);
+    public Task<IReadOnlyList<ShippingMethod>> GetShippingMethodsAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<ShippingMethod>>(HttpMethod.Get, options.Endpoints.Shipping + "/methods", null, cancellationToken);
+    public Task<IReadOnlyList<ShippingZone>> GetShippingZonesAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<ShippingZone>>(HttpMethod.Get, options.Endpoints.Shipping + "/zones", null, cancellationToken);
+    public Task<IReadOnlyList<ShippingSlot>> GetShippingSlotsAsync(string? zoneId = null, string? methodId = null, CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<ShippingSlot>>(HttpMethod.Get, options.Endpoints.Shipping + "/slots?zoneId=" + Uri.EscapeDataString(zoneId ?? "") + "&methodId=" + Uri.EscapeDataString(methodId ?? ""), null, cancellationToken);
+    public Task<ShippingQuote> GetShippingQuoteAsync(ShippingQuoteRequest request, CancellationToken cancellationToken = default) => SendAsync<ShippingQuote>(HttpMethod.Post, options.Endpoints.Shipping + "/quote", request, cancellationToken);
     public Task<IReadOnlyList<OrderReceipt>> GetOrdersAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<OrderReceipt>>(HttpMethod.Get, options.Endpoints.Orders, null, cancellationToken);
     public Task<OrderReceipt> PlaceOrderAsync(OrderRequest request, CancellationToken cancellationToken = default) => SendAsync<OrderReceipt>(HttpMethod.Post, options.Endpoints.Orders, request, cancellationToken);
     public Task<AccountSummary> GetAccountAsync(CancellationToken cancellationToken = default) => SendAsync<AccountSummary>(HttpMethod.Get, options.Endpoints.Account, null, cancellationToken);

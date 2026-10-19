@@ -19,4 +19,6 @@ public sealed class ApiEndpoints
     public string Orders { get; set; } = "api/orders";
     public string Account { get; set; } = "api/auth/me";
     public string Wishlist { get; set; } = "api/wishlist";
+    public string Advertising { get; set; } = "api/advertising/placements";
+    public string Shipping { get; set; } = "api/shipping";
 }

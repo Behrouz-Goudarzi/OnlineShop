@@ -1,0 +1,29 @@
+@inject IAdvertisingApiClient Api
+@if (ads is not null)
+{
+    @foreach (var ad in ads)
+    {
+        <aside class="ad-banner glass" aria-label="Advertisement">
+            <div class="ad-banner-ribbon"><SfIcons Name="megaphone" /> <span>@(ad.RequireDisclosure ? "Sponsored" : "Featured")</span></div>
+            @if (!string.IsNullOrWhiteSpace(ad.ImageUrl)) { <div class="ad-banner-art"><img src="@ad.ImageUrl" alt="@ad.Title" /></div> }
+            <div class="ad-banner-copy"><small class="ad-disclosure">Limited spotlight</small><h2>@ad.Title</h2>@if (!string.IsNullOrWhiteSpace(ad.Description)) { <p>@ad.Description</p> }<SfLink Class="button secondary" Href="@ad.TargetUrl" @onclick="_ => TrackClickAsync(ad.Id)">Discover <SfIcons Name="arrow-right" /></SfLink></div>
+        </aside>
+    }
+}
+@code {
+    [Parameter] public int Placement { get; set; }
+    [Parameter] public string? ProductId { get; set; }
+    [Parameter] public Guid? ContentPageId { get; set; }
+    private IReadOnlyList<Advertisement>? ads;
+    private string? loadKey;
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{Placement}:{ProductId}:{ContentPageId}";
+        if (key == loadKey) return;
+        loadKey = key; ads = null;
+        try { ads = await Api.GetAdvertisementsAsync(Placement, ProductId, ContentPageId); if (TrackImpressions) foreach (var ad in ads) _ = Api.TrackImpressionAsync(ad.Id); }
+        catch (ApiException) { ads = []; }
+    }
+    private async Task TrackClickAsync(string id) { try { await Api.TrackClickAsync(id); } catch (ApiException) { } }
+    [Parameter] public bool TrackImpressions { get; set; } = true;
+}
