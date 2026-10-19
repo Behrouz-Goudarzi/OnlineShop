@@ -49,6 +49,7 @@ public static class Registration
         var contentConnectionString = configuration.GetConnectionString("Content")
             ?? throw new InvalidOperationException("ConnectionStrings:Content تنظیم نشده است.");
         services.AddContentPersistence(options => options.UseSqlServer(contentConnectionString));
+        services.AddContentFeatures();
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
