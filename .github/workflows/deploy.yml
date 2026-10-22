@@ -176,6 +176,8 @@ jobs:
       # ── آپلود روی هاست با FTP (با lftp که روی runner نصب است) ──
       - name: Install lftp
         run: sudo apt-get update -qq && sudo apt-get install -y lftp
+
+      - name: Deploy Api (FTP)
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
