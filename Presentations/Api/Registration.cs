@@ -15,6 +15,7 @@ using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Shared.Seedwork.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
 namespace OnlineShop.Api;
@@ -68,8 +69,11 @@ public static class Registration
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
+        var demoOrigins = new[] { "http://localhost:50001", "https://localhost:7049", "http://localhost:5091", "https://localhost:7081" };
+        var configuredOrigins = configuration.GetSection("Cors:Origins").Get<string[]>();
+        var origins = configuredOrigins is { Length: > 0 } ? configuredOrigins : demoOrigins;
         services.AddCors(options => options.AddPolicy("WebApp", policy => policy
-            .WithOrigins("http://localhost:50001", "https://localhost:7049", "http://localhost:5091", "https://localhost:7081")
+            .WithOrigins(origins)
             .AllowAnyHeader()
             .AllowAnyMethod()));
         return services;

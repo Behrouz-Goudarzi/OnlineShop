@@ -46,7 +46,7 @@ public sealed class ComponentTests
         await renderer.Dispatcher.InvokeAsync(async () =>
         {
             var result = renderer.BeginRenderingComponent<ProductGrid>();
-            Assert.Contains("Loading, please wait", result.ToHtmlString());
+            Assert.Contains("role=\"status\"", result.ToHtmlString());
             completion.SetResult(new([], 0));
             await result.QuiescenceTask;
             Assert.Contains("empty-state", result.ToHtmlString());

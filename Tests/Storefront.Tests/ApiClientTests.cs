@@ -77,7 +77,7 @@ public sealed class ApiClientTests
     public async Task An_incomplete_successful_response_is_not_an_order_confirmation()
     {
         using var http = Client((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") }));
-        var api = new CommerceApiClient(http, new());
+        var api = new CommerceApiClient(http, new(), new OnlineShop.Storefront.Application.State.AuthSession());
         await Assert.ThrowsAsync<ApiException>(() => api.PlaceOrderAsync(new("home", "morning")));
     }
 

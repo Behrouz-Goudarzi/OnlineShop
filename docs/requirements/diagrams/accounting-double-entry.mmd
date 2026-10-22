@@ -1,0 +1,70 @@
+%% {init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#1f2937', 'primaryTextColor': '#fff', 'primaryBorderColor': '#7C3AED', 'lineColor': '#F43F5E' }}} %%
+classDiagram
+    class Account {
+        <<AggregateRoot>>
+        +AccountId Id
+        +string Code (unique)
+        +string Name
+        +AccountType Type
+        +AccountId? ParentId
+        +bool IsActive
+    }
+    class AccountType {
+        <<Enumeration>>
+        +Asset
+        +Liability
+        +Equity
+        +Revenue
+        +Expense
+    }
+    class JournalEntry {
+        <<AggregateRoot>>
+        +JournalEntryId Id
+        +DateOnly Date
+        +string Description
+        +JournalEntryStatus Status (Draft/Posted)
+        +IReadOnlyCollection<JournalLine> Lines
+        +AddLine(accountId, debit, credit)
+        +Post() //validate Debit == Credit
+    }
+    class JournalEntryStatus {
+        <<Enumeration>>
+        +Draft = 1
+        +Posted = 2
+    }
+    class JournalLine {
+        <<Entity>>
+        +JournalLineId Id
+        +JournalEntryId JournalEntryId
+        +AccountId AccountId
+        +decimal Debit
+        +decimal Credit
+        +string? Description
+    }
+    class Order {
+        <<AggregateRoot>>
+        +OrderId Id
+        +Guid? CustomerId
+        +string CustomerName
+        +OrderStatus Status
+        +PaymentChannelId? PaymentChannelId
+        +decimal ShippingFee
+        +decimal Total
+    }
+    class PaymentChannel {
+        <<AggregateRoot>>
+        +PaymentChannelId Id
+        +string Name
+        +PaymentChannelKind Kind
+        +AccountingAccountId AccountingAccountId
+    }
+
+    JournalEntry "1" *-- "*" JournalLine : cascade
+    JournalLine "1" -- "1" Account
+    Order "1" o-- "0..1" PaymentChannel
+    PaymentChannel "1" -- "1" Account : accountingAccountId
+    Account "1" o-- "0..*" Account : parentId
+
+    note right of JournalEntry: ⚠ Post() فقط وقتی مجاز است که<br/>مجموع Debit == مجموع Credit باشد
+    note right of Order: ⚠ لینک Order → JournalEntry / Invoice<br/>غایب است (GAP-003)
+    note right of PaymentChannel: ⚠ PaymentTransaction غایب است (GAP-001)

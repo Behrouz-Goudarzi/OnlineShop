@@ -1,0 +1,98 @@
+%% {init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#1f2937', 'primaryTextColor': '#fff', 'primaryBorderColor': '#7C3AED', 'lineColor': '#F43F5E', 'secondaryColor': '#006400', 'tertiaryColor': '#2E86AB' }}} %%
+flowchart TB
+    classDef service fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    classDef host fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    classDef external fill:#f3e5f5,stroke:#4a148c,stroke-width:2px,stroke-dasharray: 5 5
+    classDef shared fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    classDef ui fill:#fce4ec,stroke:#880e4f,stroke-width:2px
+
+    subgraph Presentations [" لایه نمایش (Presentations)"]
+        direction LR
+        WebApp[WebApp - فروشگاه مشتری<br/>Blazor WASM PWA]:::ui
+        BackOffice[BackOffice - پنل مدیریت<br/>Blazor WASM PWA]:::ui
+        Api[API -composition root<br/>Minimal API + Swagger]:::host
+    end
+
+    subgraph Shared [" لایه مشترک (Shared)"]
+        direction TB
+        Storefront[Storefront - کتابخانه UI مشترک<br/>Components + API Clients + State]:::shared
+        SharedKernel[Shared Kernel - Seedwork, Kernel, Contracts]:::shared
+    end
+
+    subgraph Services [" سرویس‌های Backend (Bounded Contexts)"]
+        direction TB
+        Catalog[Catalog - کالا، دسته‌بندی، قیمت، تخفیف]:::service
+        Inventory[Inventory - انبار، رسید خرید، دفتر حقوق انبار]:::service
+        Orders[Orders - سفارش، سطر سفارش، وضعیت]:::service
+        Payments[Payments - کانال پرداخت<br/>⚠ بدون Transaction]:::service
+        Cart[Cart - سبد خرید سرور-م kres authoritative]:::service
+        Accounting[Accounting - حساب، سند دوطرفه، تراز آزمایشی]:::service
+        Identity[Identity - کاربران، نقش‌ها، JWT، OTP]:::service
+        Engagement[Engagement - علاقه‌مندی، نظر محصول]:::service
+        Content[Content - صفحات CMS، slug، SEO]:::service
+        Advertising[Advertising - کمپین تبلیغاتی، بنر]:::service
+        Shipping[Shipping - روش ارسال، منطقه، بازه]:::service
+        SiteSettings[SiteSettings - تنظیمات سایت، متا]:::service
+    end
+
+    subgraph External [" سیستم‌های خارجی (External)"]
+        direction TB
+        PaymentGateway[درگاه پرداخت ایران<br/>⚠ تعریف نشده]:::external
+        SMSProvider[پیامک OTP و اعلان<br/>⚠ تعریف نشده]:::external
+        ShippingCarrier[شرکت حمل‌ونقل و رهگیری<br/>⚠ تعریف نشده]:::external
+        AccountingERP[نرم‌افزار حسابداری خارجی<br/>⚠ تعریف نشده]:::external
+        SQLServer[(SQL Server - دیتابیس جداگانه<br/>هر سرویس)]:::external
+    end
+
+    WebApp --> Api
+    BackOffice --> Api
+    Api --> Catalog
+    Api --> Inventory
+    Api --> Orders
+    Api --> Payments
+    Api --> Cart
+    Api --> Accounting
+    Api --> Identity
+    Api --> Engagement
+    Api --> Content
+    Api --> Advertising
+    Api --> Shipping
+    Api --> SiteSettings
+
+    Catalog -.-> SharedKernel
+    Inventory -.-> SharedKernel
+    Orders -.-> SharedKernel
+    Payments -.-> SharedKernel
+    Cart -.-> SharedKernel
+    Accounting -.-> SharedKernel
+    Identity -.-> SharedKernel
+    Engagement -.-> SharedKernel
+    Content -.-> SharedKernel
+    Advertising -.-> SharedKernel
+    Shipping -.-> SharedKernel
+    SiteSettings -.-> SharedKernel
+
+    Storefront -.-> WebApp
+    Storefront -.-> BackOffice
+    Storefront -.-> Api
+
+    Payments -.-> PaymentGateway
+    Identity -.-> SMSProvider
+    Shipping -.-> ShippingCarrier
+    Accounting -.-> AccountingERP
+
+    Catalog --> SQLServer
+    Inventory --> SQLServer
+    Orders --> SQLServer
+    Payments --> SQLServer
+    Cart --> SQLServer
+    Accounting --> SQLServer
+    Identity --> SQLServer
+    Engagement --> SQLServer
+    Content --> SQLServer
+    Advertising --> SQLServer
+    Shipping --> SQLServer
+    SiteSettings --> SQLServer
+
+    linkStyle default stroke-width:1.5px,fill:none,stroke:#999
+    linkStyle 22,23,24,25 stroke:#F43F5E,stroke-width:2px

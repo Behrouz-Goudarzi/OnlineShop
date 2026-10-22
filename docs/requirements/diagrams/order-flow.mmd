@@ -1,0 +1,36 @@
+%% {init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#1f2937', 'primaryTextColor': '#fff', 'primaryBorderColor': '#7C3AED', 'lineColor': '#F43F5E' }}} %%
+sequenceDiagram
+    participant C as مشتری (Customer)
+    participant W as WebApp (Storefront)
+    participant A as API (Minimal API)
+    participant O as سرویس Orders
+    participant Cg as سرویس Catalog
+    participant P as سرویس Payments
+    participant I as سرویس Inventory
+    participant Ac as سرویس Accounting
+
+    autonumber
+    C->>W: انتخاب محصول و مقدار در سبد
+    W->>A: POST /api/cart/items (هدر X-Cart-Id)
+    A->>Cg: خواندن CatalogProductSnapshot
+    Cg-->>A: قیمت، Min/Max/Increment, ByWeight
+    A-->>W: CartSnapshot (مجموع، تخفیف)
+    
+    C->>W: تایید سفارش (Confirm=true)
+    W->>A: POST /api/orders (CustomerName, Lines, PaymentChannelId, Shipping*)
+    
+    rect rgb(240, 248, 255)
+    note right of A: ⚠ واهمه: بررسی موجودی انجام نمی‌شود (GAP-002)
+    note right of A: ⚠ واهمه: Transaction پرداخت اجرا نمی‌شود (GAP-001)
+    end
+    
+    A->>Cg: خواندن قیمت لحظه‌ای (Snapshot) برای هر سطر
+    Cg-->>A: ProductSnapshot (UnitPrice, Tiers)
+    A->>O: ایجاد Order (Draft/Confirmed)
+    O->>O: ذخیره OrderLines
+    O-->>A: OrderId, Total, Status
+    A-->>W: 201 Created
+    W-->>C: نمایش رسید سفارش
+    
+    note right of O: ⚠ فاکتور فروش ایجاد نمی‌شود (GAP-003)
+    note right of O: ⚠ سند حسابداری خودکار ثبت نمی‌شود (GAP-003)

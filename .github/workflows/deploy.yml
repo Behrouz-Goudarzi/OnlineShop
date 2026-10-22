@@ -1,0 +1,212 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+env:
+  DOTNET_VERSION: "10.0.x"
+
+jobs:
+  # ─────────────────────────────────────────────────────────────
+  # ۱) بیلد و تست روی هر کامیت (برای pull request هم اجرا می‌شود)
+  # ─────────────────────────────────────────────────────────────
+  build-and-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore OnlineShop.slnx
+
+      - name: Build
+        run: dotnet build OnlineShop.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test OnlineShop.slnx -c Release --no-build --logger "console;verbosity=normal"
+
+  # ─────────────────────────────────────────────────────────────
+  # ۲) دیپلوی روی هاست اشتراکی Plesk (فقط بعد از push روی master)
+  # ─────────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy to Plesk
+    needs: build-and-test
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Publish Api
+        run: dotnet publish Presentations/Api/Api.csproj -c Release -o publish/api
+
+      - name: Publish WebApp
+        run: dotnet publish Presentations/WebApp/WebApp.csproj -c Release -o publish/webapp
+
+      - name: Publish BackOffice
+        run: dotnet publish Presentations/BackOffice/BackOffice.csproj -c Release -o publish/backoffice
+
+      # ── تنظیمات پروداکشن Api از روی Secrets ساخته می‌شود (هرگز کامیت نمی‌شود) ──
+      - name: Generate Api appsettings.Production.json
+        env:
+          DB_SERVER: ${{ secrets.DB_SERVER }}
+          DB_NAME_PREFIX: ${{ secrets.DB_NAME_PREFIX }}
+          DB_USER_PREFIX: ${{ secrets.DB_USER_PREFIX }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          AUTH_SIGNING_KEY: ${{ secrets.AUTH_SIGNING_KEY }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          WEBAPP_URL: ${{ vars.WEBAPP_URL }}
+          BACKOFFICE_URL: ${{ vars.BACKOFFICE_URL }}
+        run: |
+          set -euo pipefail
+
+          # رشته‌ی اتصال برای هر دیتابیس از الگوی مشترک ساخته می‌شود.
+          build_cs() {
+            printf 'Server=%s;Database=%s%s;User Id=%s%s;Password=%s;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true' \
+              "$DB_SERVER" "$DB_NAME_PREFIX" "$1" "$DB_USER_PREFIX" "$1" "$DB_PASSWORD"
+          }
+
+          jq -n \
+            --arg catalog "$(build_cs catalog)" \
+            --arg inventory "$(build_cs inventory)" \
+            --arg accounting "$(build_cs accounting)" \
+            --arg orders "$(build_cs orders)" \
+            --arg payments "$(build_cs payments)" \
+            --arg cart "$(build_cs cart)" \
+            --arg identity "$(build_cs identity)" \
+            --arg engagement "$(build_cs engagement)" \
+            --arg content "$(build_cs content)" \
+            --arg advertising "$(build_cs advertising)" \
+            --arg shipping "$(build_cs shipping)" \
+            --arg sitesettings "$(build_cs sitesettings)" \
+            --arg signingKey "$AUTH_SIGNING_KEY" \
+            --arg adminEmail "$ADMIN_EMAIL" \
+            --arg adminPassword "$ADMIN_PASSWORD" \
+            --arg webappUrl "$WEBAPP_URL" \
+            --arg backofficeUrl "$BACKOFFICE_URL" \
+            '{
+              ConnectionStrings: {
+                Catalog: $catalog,
+                Inventory: $inventory,
+                Accounting: $accounting,
+                Orders: $orders,
+                Payments: $payments,
+                Cart: $cart,
+                Identity: $identity,
+                Engagement: $engagement,
+                Content: $content,
+                Advertising: $advertising,
+                Shipping: $shipping,
+                SiteSettings: $sitesettings
+              },
+              Authentication: { Issuer: "OnlineShop.Api", SigningKey: $signingKey },
+              Cors: { Origins: [$webappUrl, $backofficeUrl] },
+              Database: { MigrateOnStartup: true },
+              Seed: {
+                CreateDemoUsers: false,
+                Admin: { Email: $adminEmail, Password: $adminPassword }
+              },
+              Logging: { LogLevel: { Default: "Information", "Microsoft.AspNetCore": "Warning" } },
+              AllowedHosts: "*"
+            }' > publish/api/appsettings.Production.json
+
+          echo "--- appsettings.Production.json ساخته شد (بدون نمایش مقادیر محرمانه) ---"
+
+      # ── آدرس Api را در کانفیگ دو اپ Blazor WASM ست می‌کنیم ──
+      - name: Point WebApp & BackOffice to production API
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          for app in webapp backoffice; do
+            f="publish/$app/wwwroot/appsettings.json"
+            jq --arg url "$API_BASE_URL" '.BackendApi.BaseUrl = $url | .BackendApi.UseDemoApi = false' "$f" > "$f.tmp"
+            mv "$f.tmp" "$f"
+          done
+          echo "BaseUrl هر دو اپ به $API_BASE_URL تغییر کرد."
+
+      # ── (اختیاری) ساخت خودکار ۱۲ دیتابیس روی Plesk با REST API ──
+      # برای فعال‌سازی: در Settings → Secrets and variables → Actions → Variables
+      # متغیر ENABLE_PLESK_DB_API را روی true بگذارید و PLESK_URL/PLESK_DOMAIN را تنظیم کنید.
+      - name: Ensure databases exist on Plesk
+        if: ${{ vars.ENABLE_PLESK_DB_API == 'true' }}
+        env:
+          PLESK_URL: ${{ vars.PLESK_URL }}
+          PLESK_DOMAIN: ${{ vars.PLESK_DOMAIN }}
+          PLESK_TOKEN: ${{ secrets.PLESK_API_TOKEN }}
+          DB_NAME_PREFIX: ${{ secrets.DB_NAME_PREFIX }}
+          DB_USER_PREFIX: ${{ secrets.DB_USER_PREFIX }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for key in catalog inventory accounting orders payments cart identity engagement content advertising shipping sitesettings; do
+            name="${DB_NAME_PREFIX}${key}"
+            user="${DB_USER_PREFIX}${key}"
+            echo ">> بررسی/ساخت دیتابیس $name"
+            resp=$(curl -sS -X POST "$PLESK_URL/api/v2/cli/database/create" \
+              -H "Authorization: Bearer $PLESK_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "{\"domain\":\"$PLESK_DOMAIN\",\"name\":\"$name\",\"type\":\"mssql\",\"user\":{\"login\":\"$user\",\"password\":\"$DB_PASSWORD\"}}" || true)
+            if echo "$resp" | grep -qiE '"status":\s*"error"|<error>'; then
+              if echo "$resp" | grep -qiE 'already exist|already in use|duplicate|exists'; then
+                echo "   از قبل موجود است — رد شد."
+              else
+                echo "$resp"
+                echo "ساخت دیتابیس $name ناموفق بود. در صورت نیاز دستی از پنل Plesk بسازید."
+                exit 1
+              fi
+            else
+              echo "   ساخته شد."
+            fi
+          done
+
+      # ── آپلود روی هاست با FTP ──
+      - name: Deploy Api (FTP)
+        uses: SamKirkland/FTP-Deploy-Action@v4.7.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./publish/api/
+          server-dir: ${{ vars.FTP_DIR_API }}
+          protocol: ftp
+          port: ${{ vars.FTP_PORT || 21 }}
+          dangerous-clean-slate: true
+
+      - name: Deploy WebApp (FTP)
+        uses: SamKirkland/FTP-Deploy-Action@v4.7.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./publish/webapp/
+          server-dir: ${{ vars.FTP_DIR_WEBAPP }}
+          protocol: ftp
+          port: ${{ vars.FTP_PORT || 21 }}
+          dangerous-clean-slate: true
+
+      - name: Deploy BackOffice (FTP)
+        uses: SamKirkland/FTP-Deploy-Action@v4.7.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./publish/backoffice/
+          server-dir: ${{ vars.FTP_DIR_BACKOFFICE }}
+          protocol: ftp
+          port: ${{ vars.FTP_PORT || 21 }}
+          dangerous-clean-slate: true
