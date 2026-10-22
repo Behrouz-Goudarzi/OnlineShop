@@ -41,7 +41,6 @@ jobs:
     needs: build-and-test
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    environment: production
     steps:
       - uses: actions/checkout@v4
 
@@ -174,39 +173,36 @@ jobs:
             fi
           done
 
-      # ── آپلود روی هاست با FTP ──
+      # ── آپلود روی هاست با FTP (با lftp که روی runner نصب است) ──
       - name: Deploy Api (FTP)
-        uses: SamKirkland/FTP-Deploy-Action@v4.7.0
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: ./publish/api/
-          server-dir: ${{ vars.FTP_DIR_API }}
-          protocol: ftp
-          port: ${{ vars.FTP_PORT || 21 }}
-          dangerous-clean-slate: true
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR_API: ${{ vars.FTP_DIR_API }}
+          FTP_PORT: ${{ vars.FTP_PORT }}
+        run: |
+          set -euo pipefail
+          lftp -e "set ftp:ssl-allow no; set net:max-retries 3; open -p ${FTP_PORT:-21} -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --parallel=4 --verbose publish/api/ $FTP_DIR_API/; bye"
 
       - name: Deploy WebApp (FTP)
-        uses: SamKirkland/FTP-Deploy-Action@v4.7.0
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: ./publish/webapp/
-          server-dir: ${{ vars.FTP_DIR_WEBAPP }}
-          protocol: ftp
-          port: ${{ vars.FTP_PORT || 21 }}
-          dangerous-clean-slate: true
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR_WEBAPP: ${{ vars.FTP_DIR_WEBAPP }}
+          FTP_PORT: ${{ vars.FTP_PORT }}
+        run: |
+          set -euo pipefail
+          lftp -e "set ftp:ssl-allow no; set net:max-retries 3; open -p ${FTP_PORT:-21} -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --parallel=4 --verbose publish/webapp/ $FTP_DIR_WEBAPP/; bye"
 
       - name: Deploy BackOffice (FTP)
-        uses: SamKirkland/FTP-Deploy-Action@v4.7.0
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: ./publish/backoffice/
-          server-dir: ${{ vars.FTP_DIR_BACKOFFICE }}
-          protocol: ftp
-          port: ${{ vars.FTP_PORT || 21 }}
-          dangerous-clean-slate: true
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR_BACKOFFICE: ${{ vars.FTP_DIR_BACKOFFICE }}
+          FTP_PORT: ${{ vars.FTP_PORT }}
+        run: |
+          set -euo pipefail
+          lftp -e "set ftp:ssl-allow no; set net:max-retries 3; open -p ${FTP_PORT:-21} -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --parallel=4 --verbose publish/backoffice/ $FTP_DIR_BACKOFFICE/; bye"
