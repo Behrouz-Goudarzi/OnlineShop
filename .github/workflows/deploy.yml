@@ -184,7 +184,7 @@ jobs:
           FTP_PORT: ${{ vars.FTP_PORT }}
         run: |
           set -euo pipefail
-          lftp -e "set ftp:ssl-allow no; set net:max-retries 3; open -p ${FTP_PORT:-21} -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --parallel=4 --verbose publish/api/ $FTP_DIR_API/; bye"
+          lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p ${FTP_PORT:-21} -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose publish/api/ $FTP_DIR_API/; bye"
 
       - name: Deploy WebApp (FTP)
         env:
@@ -195,7 +195,7 @@ jobs:
           FTP_PORT: ${{ vars.FTP_PORT }}
         run: |
           set -euo pipefail
-          lftp -e "set ftp:ssl-allow no; set net:max-retries 3; open -p ${FTP_PORT:-21} -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --parallel=4 --verbose publish/webapp/ $FTP_DIR_WEBAPP/; bye"
+          lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p ${FTP_PORT:-21} -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose publish/webapp/ $FTP_DIR_WEBAPP/; bye"
 
       - name: Deploy BackOffice (FTP)
         env:
@@ -206,4 +206,4 @@ jobs:
           FTP_PORT: ${{ vars.FTP_PORT }}
         run: |
           set -euo pipefail
-          lftp -e "set ftp:ssl-allow no; set net:max-retries 3; open -p ${FTP_PORT:-21} -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --parallel=4 --verbose publish/backoffice/ $FTP_DIR_BACKOFFICE/; bye"
+          lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p ${FTP_PORT:-21} -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose publish/backoffice/ $FTP_DIR_BACKOFFICE/; bye"
