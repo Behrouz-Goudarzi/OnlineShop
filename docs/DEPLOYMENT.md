@@ -154,6 +154,7 @@ origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن �
 |------|--------|
 | خطای `Authentication:SigningKey باید ... تأمین شود` | Secret `AUTH_SIGNING_KEY` تنظیم نشده یا کوتاه‌تر از ۳۲ کاراکتر است. |
 | خطای اتصال دیتابیس | `DB_SERVER`، نام دیتابیس‌ها و رمز را با پنل هاست تطبیق دهید. |
+| اپلود FTP ناموفق (SSL/TLS) | اگر هاست فقط FTPS را پشتیبانی می‌کند، در workflow خط `set ftp:ssl-allow no` را به `set ftp:ssl-allow yes` و `set ftp:ssl-force true` تغییر دهید. |
 | صفحه‌ی اصلی WebApp بالا نمی‌آید | MIME type `.wasm` و ماژول URL Rewrite را چک کنید؛ `web.config` باید در ریشه‌ی سایت باشد. |
 | بعد از دیپلوی، نسخه‌ی قدیمی دیده می‌شود | کش سرویس‌ورکر؛ در Plesk یا با Ctrl+F5 رفرش کنید. همچنین `service-worker.js` با `updateViaCache: 'none'` ثبت شده تا خودش را به‌روز کند. |
 | تست `Storefront.Tests` قبلاً fail می‌شد | دو تست قدیمی (متن انگلیسی loading و سازنده‌ی `CommerceApiClient`) اصلاح شدند. |
