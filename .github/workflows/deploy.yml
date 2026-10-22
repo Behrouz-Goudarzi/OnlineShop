@@ -48,8 +48,8 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Publish Api
-        run: dotnet publish Presentations/Api/Api.csproj -c Release -o publish/api
+      - name: Publish Api (self-contained)
+        run: dotnet publish Presentations/Api/Api.csproj -c Release -r win-x64 --self-contained true -o publish/api
 
       - name: Publish WebApp
         run: dotnet publish Presentations/WebApp/WebApp.csproj -c Release -o publish/webapp
