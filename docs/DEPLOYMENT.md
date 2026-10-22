@@ -81,9 +81,9 @@
 | `API_BASE_URL` | `https://api.myshop.ir/` (حتماً با `/` انتهایی) |
 | `WEBAPP_URL` | `https://shop.myshop.ir` |
 | `BACKOFFICE_URL` | `https://admin.myshop.ir` |
-| `FTP_DIR_API` | `/httpdocs/api/` یا `/api/` (مسیر آپلود Api روی هاست) |
-| `FTP_DIR_WEBAPP` | `/httpdocs/` |
-| `FTP_DIR_BACKOFFICE` | `/httpdocs/` |
+| `FTP_DIR_API` | `./Api.hobootein.ir/` |
+| `FTP_DIR_WEBAPP` | `./httpdocs/` |
+| `FTP_DIR_BACKOFFICE` | `./Admin.hobootein.ir/` |
 | `FTP_PORT` | `21` (اختیاری) |
 
 > مسیرهای `FTP_DIR_*` بسته به تنظیمات هاست متفاوت است. بعد از اولین اجرا، اگر فایل‌ها در جای درست نبود، مسیر را از پنل هاست پیدا و اصلاح کنید. هر ساب‌دامنه در Plesk معمولاً `httpdocs` خودش را دارد.
