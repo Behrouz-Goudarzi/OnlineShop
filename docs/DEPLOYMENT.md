@@ -44,6 +44,11 @@
 
 > **نکته:** می‌توانید برای همه یک رمز مشترک بگذارید. اگر هاست به شما `host:port` مخصوص SQL Server داد (مثلاً `sql.example.com,1433`) همان را یادداشت کنید.
 
+**نکتهٔ مهم دربارهٔ نسخهٔ نام‌دار SQL Server:** روی این سرور، SQL Server به صورت نسخهٔ نام‌دار `.\MSSQLSERVER2025` اجرا می‌شود. برای اتصال به آن:
+- در `DB_SERVER` مقدار `.\MSSQLSERVER2025` یا `localhost\MSSQLSERVER2025` را بگذارید.
+- مطمئن شوید سرویس **SQL Server Browser** روی پورت UDP 1434 فعال است (برای resolve کردن نام نسخه به پورت).
+- اگر Browser service غیرفعال است، باید پورت TCP مستقیم را پیدا کرده و در `DB_SERVER` به صورت `localhost,PORT` بگذارید (مثلاً `localhost,49217`).
+
 **جایگزین خودکار:** اگر Plesk شما REST API را فعال دارد، می‌توانید متغیر `ENABLE_PLESK_DB_API` را روی `true` بگذارید تا CI خودش دیتابیس‌ها را بسازد (بخش ۳).
 
 ### د) اطلاعات FTP
@@ -65,7 +70,7 @@
 | `FTP_SERVER` | `ftp://ftp.myshop.ir` یا `ftp://185.x.x.x` |
 | `FTP_USERNAME` | نام کاربر FTP |
 | `FTP_PASSWORD` | رمز عبور FTP |
-| `DB_SERVER` | آدرس SQL Server هاست، مثلاً `sql.example.com,1433` |
+| `DB_SERVER` | آدرس SQL Server هاست. چون روی سرور از نسخهٔ نام‌دار `.\MSSQLSERVER2025` استفاده می‌شود، این مقدار را بگذارید: `.\MSSQLSERVER2025` یا `localhost\MSSQLSERVER2025` |
 | `DB_PASSWORD` | رمز یکسان دیتابیس‌ها |
 | `DB_NAME_PREFIX` | `onlineshop_` |
 | `DB_USER_PREFIX` | `onlineshop_` |
@@ -164,7 +169,7 @@ origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن �
 | مشکل | راه‌حل |
 |------|--------|
 | خطای `Authentication:SigningKey باید ... تأمین شود` | Secret `AUTH_SIGNING_KEY` تنظیم نشده یا کوتاه‌تر از ۳۲ کاراکتر است. |
-| خطای اتصال دیتابیس | `DB_SERVER`، نام دیتابیس‌ها و رمز را با پنل هاست تطبیق دهید. |
+| خطای اتصال دیتابیس | `DB_SERVER`، نام دیتابیس‌ها و رمز را با پنل هاست تطبیق دهید. همچنین مطمئن شوید سرویس **SQL Server Browser** روی پورت UDP 1434 فعال است (برای نسخهٔ نام‌دار `.\MSSQLSERVER2025` ضروری است). |
 | اپلود FTP ناموفق (SSL/TLS) | اگر هاست فقط FTPS را پشتیبانی می‌کند، در workflow خط `set ftp:ssl-allow no` را به `set ftp:ssl-allow yes` و `set ftp:ssl-force true` تغییر دهید. |
 | صفحه‌ی اصلی WebApp بالا نمی‌آید | MIME type `.wasm` و ماژول URL Rewrite را چک کنید؛ `web.config` باید در ریشه‌ی سایت باشد. |
 | بعد از دیپلوی، نسخه‌ی قدیمی دیده می‌شود | کش سرویس‌ورکر؛ در Plesk یا با Ctrl+F5 رفرش کنید. همچنین `service-worker.js` با `updateViaCache: 'none'` ثبت شده تا خودش را به‌روز کند. |
