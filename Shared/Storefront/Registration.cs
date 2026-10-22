@@ -22,6 +22,8 @@ public static class Registration
         services.AddScoped<PublicDataCache>();
         services.AddScoped<CartStateService>();
         services.AddScoped<AuthSession>();
+        services.AddHttpClient();
+        services.AddScoped<SessionRenewalService>();
         services.AddScoped<WishlistStateService>();
         services.AddScoped<CompareStateService>();
         services.AddScoped<UserPreferencesService>();
@@ -38,6 +40,7 @@ public static class Registration
                 http.BaseAddress = new Uri(options.BaseUrl!.TrimEnd('/') + "/");
                 http.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
             }
+            services.AddHttpClient(SessionRenewalService.ClientName, Configure);
             services.AddTransient<BearerTokenHandler>();
             services.AddHttpClient<AuthApiClient>(Configure).AddHttpMessageHandler<BearerTokenHandler>();
             services.AddHttpClient<IProductApiClient, ProductApiClient>(Configure).AddHttpMessageHandler<BearerTokenHandler>();

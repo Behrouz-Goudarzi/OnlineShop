@@ -14,7 +14,7 @@ internal static class GetProductsHandler
         ICatalogDbContext db,
         CancellationToken cancellationToken)
     {
-        var query = db.Query<Product>().AsNoTracking().Where(product => product.Status == ProductStatus.Published);
+        var query = db.Query<Product>().AsNoTracking().AsSplitQuery().Where(product => product.Status == ProductStatus.Published);
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
@@ -22,12 +22,20 @@ internal static class GetProductsHandler
             query = query.Where(product => product.Name.Contains(search) || product.Description.Contains(search));
         }
 
+        if (Guid.TryParse(request.CategoryId, out var categoryId))
+            query = query.Where(product => product.CategoryId == new OnlineShop.Services.Catalog.Domain.Categories.StronglyTypeds.CategoryId(categoryId));
+
         if (!string.IsNullOrWhiteSpace(request.SalesUnit) && Enumeration.GetAll<SalesUnit>().SingleOrDefault(item => item.Name == request.SalesUnit) is { } salesUnit)
             query = query.Where(product => product.SalesUnit == salesUnit);
 
         var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .OrderBy(product => product.Name)
+        var ordered = request.Sort switch
+        {
+            "price-asc" => query.OrderBy(product => product.PricingPolicy.PricePerUnit),
+            "price-desc" => query.OrderByDescending(product => product.PricingPolicy.PricePerUnit),
+            _ => query.OrderBy(product => product.Name)
+        };
+        var items = await ordered
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
             .Select(product => new PublicProductListItem(
@@ -36,7 +44,7 @@ internal static class GetProductsHandler
                 product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
                 product.SalesUnit.Title,
                 product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
-                "USD",
+                 "تومان",
                 product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault() ?? "",
                 product.Description,
                 new ProductQuantityData(
@@ -62,13 +70,16 @@ internal static class GetProductsHandler
         ICatalogDbContext db,
         CancellationToken cancellationToken)
     {
-        var query = db.Query<Product>().AsNoTracking();
+        var query = db.Query<Product>().AsNoTracking().AsSplitQuery();
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var search = request.Search.Trim();
             query = query.Where(product => product.Name.Contains(search) || product.Description.Contains(search));
         }
+
+        if (Guid.TryParse(request.CategoryId, out var adminCategoryId))
+            query = query.Where(product => product.CategoryId == new OnlineShop.Services.Catalog.Domain.Categories.StronglyTypeds.CategoryId(adminCategoryId));
 
         if (!string.IsNullOrWhiteSpace(request.SalesUnit))
         {
@@ -83,8 +94,13 @@ internal static class GetProductsHandler
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .OrderBy(product => product.Name)
+        var ordered = request.Sort switch
+        {
+            "price-asc" => query.OrderBy(product => product.PricingPolicy.PricePerUnit),
+            "price-desc" => query.OrderByDescending(product => product.PricingPolicy.PricePerUnit),
+            _ => query.OrderBy(product => product.Name)
+        };
+        var items = await ordered
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
             .Select(product => new ProductListItem(
@@ -93,7 +109,7 @@ internal static class GetProductsHandler
                 product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
                 product.SalesUnit.Title,
                  product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
-                "USD",
+                 "تومان",
                 product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault() ?? "",
                 product.Description,
                  product.Status == ProductStatus.Published,

@@ -1,8 +1,15 @@
 @inject UserPreferencesService Preferences
-<span class="price"><span>@Amount.ToString("N2", Preferences.Culture) <small>@Currency</small></span>
-@if (OriginalPrice > Amount) { <del>@OriginalPrice.Value.ToString("N2", Preferences.Culture)</del> }</span>
+<span class="price"><span>@Preferences.FormatNumber(Amount) <small>@DisplayCurrency</small></span>
+@if (OriginalPrice > Amount) { <del>@Preferences.FormatNumber(OriginalPrice.Value)</del> }</span>
+@if (ByWeight && PricePerKilogram is { } basis)
+{
+    <small class="price-basis">قیمت هر ۱۰۰ گرم: @Preferences.FormatNumber(basis / 10m) @DisplayCurrency</small>
+}
 @code {
     [Parameter] public decimal Amount { get; set; }
     [Parameter] public decimal? OriginalPrice { get; set; }
     [Parameter] public string Currency { get; set; } = "USD";
+    [Parameter] public decimal? PricePerKilogram { get; set; }
+    [Parameter] public bool ByWeight { get; set; }
+    private string DisplayCurrency => Currency is "USD" or "IRR" ? "تومان" : Currency;
 }

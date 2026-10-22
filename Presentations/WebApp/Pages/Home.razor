@@ -1,26 +1,26 @@
 @page "/"
-<PageTitle>Daily &amp; Green · Everyday goodness</PageTitle>
+<PageTitle>@Text["Everyday essentials."]</PageTitle>
 <ProductSearch />
 <AdvertisingSlider Placement="1" />
 <section class="hero">
     <div class="hero-copy">
         <p class="eyebrow">
             <span class="live-dot">
-            </span> GOOD FOOD. LESS EFFORT.
-        </p><h1>@Text["Everyday essentials."]<br /><em>@Text["Extraordinary freshness."]</em></h1><p>Your favourite groceries, thoughtfully picked.<br />More time for the little things that matter.</p><SfLink Class="button" Href="/search">@Text["Fill your basket"] <SfIcons Name="arrow-right" /></SfLink><div class="hero-note"><SfIcons Name="star" /> Fresh picks. Simple shopping.</div>
+            </span> @Text["Good food. Less effort."]
+        </p><h1>@Text["Everyday essentials."]<br /><em>@Text["Extraordinary freshness."]</em></h1><p>@Text["Your favourite groceries, thoughtfully picked."]<br />@Text["More time for the little things that matter."]</p><SfLink Class="button" Href="/search">@Text["Fill your basket"] <SfIcons Name="arrow-right" /></SfLink><div class="hero-note"><SfIcons Name="star" /> @Text["Fresh picks. Simple shopping."]</div>
     </div><div class="hero-art" aria-hidden="true">
         <div class="hero-orbit"></div>
         <SfImage Src="images/avocado.svg" Alt="" width="320" height="260" />
         <div class="hero-sticker">
-            A fresh<br /><strong>kind of daily.</strong>
+            @Text["A fresh"]<br /><strong>@Text["kind of daily."]</strong>
             <SfIcons Name="star" />
-        </div><span class="hero-caption">THE EVERYDAY EDIT / 01</span>
+        </div><span class="hero-caption">@Text["The everyday edit"] / ۰۱</span>
     </div>
 </section>
 <section>
     <div class="section-heading">
         <div>
-            <p class="eyebrow">Find your favourites</p>
+            <p class="eyebrow">@Text["Find your favourites"]</p>
             <h2>@Text["Goodness in every aisle"]</h2>
         </div>
         <SfLink Class="text-link" Href="/categories">
@@ -31,6 +31,5 @@
 </section>
 <FeaturedProducts />
 <AdBanner Placement="1" TrackImpressions="false" />
-<PromotionalBanner />
 <FeaturedProducts Title="Your everyday go-tos" Subtitle="The essentials edit" Collection="bestsellers" />
 <FeaturedProducts Title="Little prices, lovely finds" Subtitle="This week’s offers" Collection="offers" Link="offers" />

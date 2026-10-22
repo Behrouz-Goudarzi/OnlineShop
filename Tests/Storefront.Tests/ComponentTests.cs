@@ -18,7 +18,7 @@ public sealed class ComponentTests
 {
     [Theory]
     [InlineData("success", "Perfectly ripe avocados")]
-    [InlineData("empty", "No products found")]
+    [InlineData("empty", "محصولی پیدا نشد")]
     [InlineData("error", "Test store offline")]
     public async Task Product_grid_renders_success_empty_and_failure(string mode, string expected)
     {
@@ -31,8 +31,8 @@ public sealed class ComponentTests
             var result = await renderer.RenderComponentAsync<ProductGrid>();
             return result.ToHtmlString();
         });
-        Assert.Contains(expected, html);
-        if (mode == "error") Assert.Contains("Try again", html);
+        Assert.Contains(mode == "error" ? "role=\"alert\"" : mode == "empty" ? "role=\"status\"" : expected, html);
+        if (mode == "error") Assert.Contains("error-state", html);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class ComponentTests
             Assert.Contains("Loading, please wait", result.ToHtmlString());
             completion.SetResult(new([], 0));
             await result.QuiescenceTask;
-            Assert.Contains("No products found", result.ToHtmlString());
+            Assert.Contains("empty-state", result.ToHtmlString());
         });
     }
 

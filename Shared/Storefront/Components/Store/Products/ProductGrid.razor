@@ -23,7 +23,7 @@ else
 {
     <nav class="pagination" aria-label="Product pages">
         <SfButton Variant="secondary" Disabled="@(Query.Page <= 1)" OnClick="_ => PageChanged.InvokeAsync(Query.Page - 1)">@Text["Previous"]</SfButton>
-        <span>Page @Query.Page</span><SfButton Variant="secondary" Disabled="@(Query.Page* Query.PageSize >= Data.TotalCount)" OnClick="_ => PageChanged.InvokeAsync(Query.Page + 1)">@Text["Next"]</SfButton>
+        <span>@Text["Page"] @Query.Page</span><SfButton Variant="secondary" Disabled="@(Query.Page* Query.PageSize >= Data.TotalCount)" OnClick="_ => PageChanged.InvokeAsync(Query.Page + 1)">@Text["Next"]</SfButton>
     </nav>
 }
 }

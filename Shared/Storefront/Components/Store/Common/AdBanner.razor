@@ -4,9 +4,9 @@
     @foreach (var ad in ads)
     {
         <aside class="ad-banner glass" aria-label="Advertisement">
-            <div class="ad-banner-ribbon"><SfIcons Name="megaphone" /> <span>@(ad.RequireDisclosure ? "Sponsored" : "Featured")</span></div>
+            <div class="ad-banner-ribbon"><SfIcons Name="megaphone" /> <span>@(ad.RequireDisclosure ? Text["Sponsored"] : Text["Featured"])</span></div>
             @if (!string.IsNullOrWhiteSpace(ad.ImageUrl)) { <div class="ad-banner-art"><img src="@ad.ImageUrl" alt="@ad.Title" /></div> }
-            <div class="ad-banner-copy"><small class="ad-disclosure">Limited spotlight</small><h2>@ad.Title</h2>@if (!string.IsNullOrWhiteSpace(ad.Description)) { <p>@ad.Description</p> }<SfLink Class="button secondary" Href="@ad.TargetUrl" @onclick="_ => TrackClickAsync(ad.Id)">Discover <SfIcons Name="arrow-right" /></SfLink></div>
+            <div class="ad-banner-copy"><small class="ad-disclosure">@Text["Limited spotlight"]</small><h2>@ad.Title</h2>@if (!string.IsNullOrWhiteSpace(ad.Description)) { <p>@ad.Description</p> }<SfLink Class="button secondary" Href="@ad.TargetUrl" @onclick="_ => TrackClickAsync(ad.Id)">@Text["Discover"] <SfIcons Name="arrow-right" /></SfLink></div>
         </aside>
     }
 }

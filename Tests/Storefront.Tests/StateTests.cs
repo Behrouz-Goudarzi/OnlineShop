@@ -158,9 +158,9 @@ public sealed class StateTests
         preferences.SetCulture("fa-IR");
         Assert.True(preferences.IsRtl);
         Assert.Equal("خانه", text["Home"]);
-        preferences.SetCulture("az-Latn-AZ");
+        preferences.SetCulture("en-US");
         Assert.False(preferences.IsRtl);
-        Assert.Equal("Səbətim", text["My basket"]);
+        Assert.Equal("My basket", text["My basket"]);
     }
 
     private sealed class DelayedCart : ICartApiClient

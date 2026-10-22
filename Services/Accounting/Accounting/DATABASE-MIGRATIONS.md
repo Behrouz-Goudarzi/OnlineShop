@@ -8,10 +8,7 @@ dotnet ef migrations add <Name> \
   --startup-project Presentations/Api/Api.csproj \
   --context AccountingDbContext
 
-dotnet ef database update \
-  --project Services/Accounting/Accounting/Accounting.csproj \
-  --startup-project Presentations/Api/Api.csproj \
-  --context AccountingDbContext
+dotnet ef database update --project Services/Accounting/Accounting/Accounting.csproj  --startup-project Presentations/Api/Api.csproj  --context AccountingDbContext
 ```
 
 Initial endpoints:

@@ -1,17 +1,19 @@
 @page "/search"
 @page "/offers"
 @inject NavigationManager Navigation
-<PageTitle>@Title · Daily &amp; Green</PageTitle><StorePageHeader Eyebrow="Thoughtfully selected" Title="@Title" /><ProductSearch />
-<div class="section-heading"><p>@(string.IsNullOrWhiteSpace(Search) ? "Something good for every day." : $"Results for “{Search}”")</p><ProductFilters Value="sort" ValueChanged="SortChanged" /></div>
-<ProductGrid Query="@(new(Search, Collection: IsOffers ? "offers" : "all", Sort: sort, Page: page))" PageChanged="PageChanged" />
+<PageTitle>@Text[Title] · @Text["Everyday essentials."]</PageTitle><StorePageHeader Eyebrow="@Text["Thoughtfully selected"]" Title="@Text[Title]" /><ProductSearch />
+<div class="section-heading"><p>@(string.IsNullOrWhiteSpace(Search) ? Text["Something good for every day."] : $"{Text["Results for"]} «{Search}»")</p><ProductFilters Value="sort" ValueChanged="SortChanged" SalesUnit="salesUnit" SalesUnitChanged="SalesUnitChanged" /></div>
+<ProductGrid Query="@(new(Search, Collection: IsOffers ? "offers" : "all", Sort: sort, SalesUnit: salesUnit, Page: page))" PageChanged="PageChanged" />
 @code {
     [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
     private string sort = "name";
+    private string salesUnit = "";
     private int page = 1;
     private string? lastKey;
     private bool IsOffers => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0] == "offers";
     private string Title => IsOffers ? "A little more for less." : "Find your favourites.";
     protected override void OnParametersSet() { var key = $"{Search}:{IsOffers}"; if (key != lastKey) { page = 1; lastKey = key; } }
     private void SortChanged(string value) { sort = value; page = 1; }
+    private void SalesUnitChanged(string value) { salesUnit = value; page = 1; }
     private void PageChanged(int value) => page = value;
 }

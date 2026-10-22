@@ -1,5 +1,6 @@
 @page "/login"
 @inject AuthApiClient Auth
+@inject AuthSession Session
 @inject NavigationManager Navigation
 
 <PageTitle>ورود</PageTitle>
@@ -34,6 +35,8 @@
 </div>
 
 @code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
     private string email = "";
     private string password = "";
     private string code = "";
@@ -41,6 +44,15 @@
     private string? devCode;
     private bool otpMode;
     private bool busy;
+
+    protected override void OnInitialized()
+    {
+        if (Session.IsAuthenticated) Navigation.NavigateTo(ReturnTarget(), replace: true);
+    }
+
+    private string ReturnTarget() => ReturnUrl is { Length: > 0 } url
+        && !url.StartsWith('/') && !url.StartsWith('\\') && !url.Contains(':')
+        && !url.StartsWith("login", StringComparison.OrdinalIgnoreCase) ? url : "";
 
     private Task SubmitAsync() => otpMode
         ? RunAsync(() => Auth.LoginWithOtpAsync(email, code), "کد واردشده صحیح یا منقضی شده است.")
@@ -75,7 +87,7 @@
         busy = true;
         try
         {
-            if (await operation()) Navigation.NavigateTo("/", false);
+            if (await operation()) Navigation.NavigateTo(ReturnTarget(), false);
             else error = failure;
         }
         catch (HttpRequestException)

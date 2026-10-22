@@ -2,7 +2,7 @@
 @inject CartStateService State
 @if (State.Error is not null) { <ErrorState Message="@State.Error" Retry="RefreshAsync" /> }
 @if (initialLoading) { <LoadingSkeleton Count="2" /> }
-else if (State.Cart.Items.Count == 0) { <EmptyState Title="Your basket is waiting" Message="Add a little everyday goodness to get started."><SfLink Class="button" Href="/search">Explore the store <SfIcons Name="arrow-right" /></SfLink></EmptyState> }
+else if (State.Cart.Items.Count == 0) { <EmptyState Title="Your basket is waiting" Message="Add a little everyday goodness to get started."><SfLink Class="button" Href="/search">@Text["Explore the store"] <SfIcons Name="arrow-right" /></SfLink></EmptyState> }
 else {
     <div aria-busy="@State.Busy">@foreach (var line in State.Cart.Items) { <CartItem @key="line.Id" Line="line" /> }</div>
     <div class="cart-totals glass"><dl><div><dt>@Text["Subtotal"]</dt><dd><PriceDisplay Amount="State.Cart.Subtotal" Currency="@State.Cart.Currency" /></dd></div><div><dt>@Text["Delivery"]</dt><dd><PriceDisplay Amount="State.Cart.DeliveryFee" Currency="@State.Cart.Currency" /></dd></div><div><dt>@Text["Discount"]</dt><dd><PriceDisplay Amount="State.Cart.Discount" Currency="@State.Cart.Currency" /></dd></div><div class="total"><dt>@Text["Total"]</dt><dd><PriceDisplay Amount="State.Cart.Total" Currency="@State.Cart.Currency" /></dd></div></dl>

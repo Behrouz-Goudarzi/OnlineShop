@@ -33,7 +33,7 @@ internal sealed record GetProductResponse(
 
 internal sealed record DiscountTierItem(decimal MinimumQuantity, decimal Percentage);
 internal sealed record ProductImageItem(Guid Id, string Url, string AlternativeText, int DisplayOrder, bool IsDefault);
-internal sealed record BundleItemItem(Guid ProductId, decimal Quantity);
+internal sealed record BundleItemItem(Guid ProductId, decimal Quantity, string? Name = null, string? Unit = null);
 internal sealed record RelatedProductItem(Guid Id, Guid ProductId, string Kind, int DisplayOrder);
 internal sealed record PriceHistoryItem(string SalesUnit, decimal PricePerUnit, DateTimeOffset EffectiveFrom, DateTimeOffset? EffectiveTo, string Reason);
 internal sealed record DiscountPolicyItem(Guid Id, string Name, string Kind, string Type, decimal Value,
@@ -55,4 +55,5 @@ internal sealed record PublicProductResponse(
     decimal? PricePerKilogram,
     decimal MinimumOrderQuantity,
     decimal OrderIncrement,
-    IReadOnlyList<ProductImageItem> Images);
+    IReadOnlyList<ProductImageItem> Images,
+    IReadOnlyList<BundleItemItem> BundleItems);

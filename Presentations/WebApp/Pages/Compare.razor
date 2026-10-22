@@ -1,17 +1,17 @@
 @page "/compare"
 @inject CompareStateService Comparison
-<PageTitle>Compare products</PageTitle>
-<StorePageHeader Eyebrow="Choose with confidence" Title="Compare products" Subtitle="See the details side by side before you decide." />
+<PageTitle>@Text["Compare products"]</PageTitle>
+<StorePageHeader Eyebrow="@Text["Choose with confidence"]" Title="@Text["Compare products"]" Subtitle="@Text["See the details side by side before you decide."]" />
 @if (Comparison.Items.Count == 0)
 {
     <EmptyState Title="No products to compare" Message="Choose up to two products from the product cards, then return here." />
 }
 else
 {
-    <section class="compare-panel glass" aria-label="Product comparison">
-        <div class="compare-heading"><div><p class="eyebrow">Side by side</p><h2>@Comparison.Items.Count of 2 products selected</h2></div><SfLink Class="text-link" Href="/search">Continue shopping <SfIcons Name="arrow-right" /></SfLink></div>
+    <section class="compare-panel glass" aria-label="@Text["Product comparison"]">
+        <div class="compare-heading"><div><p class="eyebrow">@Text["Side by side"]</p><h2>@Comparison.Items.Count از ۲ محصول انتخاب شده</h2></div><SfLink Class="text-link" Href="/search">@Text["Continue shopping"] <SfIcons Name="arrow-right" /></SfLink></div>
         <div class="compare-grid" style="--compare-columns: @Comparison.Items.Count">
-            <div class="compare-labels" aria-hidden="true"><span></span><strong>Price</strong><strong>Unit</strong><strong>Availability</strong><strong>Details</strong></div>
+            <div class="compare-labels" aria-hidden="true"><span></span><strong>@Text["Price"]</strong><strong>@Text["Unit"]</strong><strong>@Text["Availability"]</strong><strong>@Text["Details"]</strong></div>
             @foreach (var product in Comparison.Items)
             {
                 <article class="compare-product" @key="product.Id">
@@ -20,9 +20,9 @@ else
                     <h3>@product.Name</h3>
                     <strong class="compare-value">@product.Price.ToString("N2") @product.Currency</strong>
                     <span class="compare-value">@product.Unit</span>
-                    <span class="compare-value">@(product.Available ? "Available" : "Unavailable")</span>
+                    <span class="compare-value">@(product.Available ? Text["Available"] : Text["Unavailable"])</span>
                     <p class="compare-description">@product.Description</p>
-                    <SfLink Class="text-link" Href="@($"/products/{Uri.EscapeDataString(product.Id)}")">View product</SfLink>
+                    <SfLink Class="text-link" Href="@($"/products/{Uri.EscapeDataString(product.Id)}")">@Text["View product"]</SfLink>
                 </article>
             }
         </div>

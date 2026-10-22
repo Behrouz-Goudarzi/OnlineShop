@@ -1,8 +1,8 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
-@if (!online) { <div class="notice" role="status">You’re offline. Previously loaded items may be visible; basket changes and checkout need a connection.</div> }
-@if (updateAvailable) { <div class="notice" role="status">A new version is ready. Finish your current changes, then close all store tabs and reopen to update.</div> }
-@if (installAvailable) { <SfButton Variant="text" OnClick="_ => InstallAsync()">Install the store on your device <SfIcons Name="download" /></SfButton> }
+@if (!online) { <div class="notice" role="status">@Text["You’re offline. Previously loaded items may be visible; basket changes and checkout need a connection."]</div> }
+@if (updateAvailable) { <div class="notice" role="status">@Text["A new version is ready. Finish your current changes, then close all store tabs and reopen to update."]</div> }
+@if (installAvailable) { <SfButton Variant="text" OnClick="_ => InstallAsync()">@Text["Install the store on your device"] <SfIcons Name="download" /></SfButton> }
 @code {
     private bool online = true, updateAvailable, installAvailable;
     private IJSObjectReference? module;

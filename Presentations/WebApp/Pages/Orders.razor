@@ -1,10 +1,11 @@
 @page "/orders"
+@attribute [Authorize]
 @using OnlineShop.Storefront.Components.Store.Common
 @inherits AsyncDataComponent<IReadOnlyList<OrderReceipt>>
 @inject IOrderApiClient Api
-<PageTitle>@Text["Your orders"]</PageTitle><div class="page-heading"><p class="eyebrow">From us to you</p><h1>Your orders.</h1></div>
+<PageTitle>@Text["Your orders"]</PageTitle><div class="page-heading"><p class="eyebrow">@Text["From us to you"]</p><h1>@Text["Your orders."]</h1></div>
 @if (Loading) { <LoadingSkeleton Count="2" /> }
 else if (Error is not null) { <ErrorState Message="@Error" Retry="ReloadAsync" /> }
 else if (Data is null || Data.Count == 0) { <EmptyState Title="Your first good delivery awaits" Message="Confirmed orders from the store will appear here." /> }
-else { @foreach (var order in Data) { <article class="order-card glass"><h2>Order @order.Id</h2><p>@order.Status</p><PriceDisplay Amount="order.Total" Currency="@order.Currency" /></article> } }
+else { @foreach (var order in Data) { <article class="order-card glass"><h2>@Text["Order"] @order.Id</h2><p>@order.Status</p><PriceDisplay Amount="order.Total" Currency="@order.Currency" /></article> } }
 @code { protected override Task<IReadOnlyList<OrderReceipt>> LoadAsync(CancellationToken ct) => Api.GetOrdersAsync(ct); }

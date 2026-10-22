@@ -17,9 +17,17 @@ internal static class GetProductHandler
         var product = await db.Query<Product>()
             .AsNoTracking()
             .Include(item => item.Images)
+            .Include(item => item.BundleItems)
             .FirstOrDefaultAsync(item => item.Id == new Domain.Products.StronglyTypeds.ProductId(productId) && item.Status == ProductStatus.Published, cancellationToken);
 
         if (product is null) return Results.NotFound();
+
+        var bundleIds = product.BundleItems.Select(item => item.ProductId.Value).ToArray();
+        var bundleProducts = (await db.Query<Product>().AsNoTracking()
+            .Select(item => new { Id = item.Id.Value, item.Name, Unit = item.SalesUnit.Title })
+            .ToListAsync(cancellationToken))
+            .Where(item => bundleIds.Contains(item.Id))
+            .ToDictionary(item => item.Id);
 
         return Results.Ok(new PublicProductResponse(
             product.Id.Value,
@@ -28,7 +36,7 @@ internal static class GetProductHandler
             product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
             product.SalesUnit.Title,
             product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
-            "USD",
+             "تومان",
             product.Images.OrderBy(image => image.DisplayOrder).Select(image => image.Url).FirstOrDefault() ?? "",
             new ProductQuantityData(
                 product.SalesUnit == SalesUnit.Gram,
@@ -41,8 +49,11 @@ internal static class GetProductHandler
             product.PricingPolicy.PricePerUnit,
             product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : null,
             product.PricingPolicy.MinimumOrderQuantity,
-            product.PricingPolicy.OrderIncrement,
-            product.Images.OrderBy(image => image.DisplayOrder).Select(image => new ProductImageItem(image.Id.Value, image.Url, image.AlternativeText, image.DisplayOrder, image.IsDefault)).ToArray()));
+             product.PricingPolicy.OrderIncrement,
+             product.Images.OrderBy(image => image.DisplayOrder).Select(image => new ProductImageItem(image.Id.Value, image.Url, image.AlternativeText, image.DisplayOrder, image.IsDefault)).ToArray(),
+             product.BundleItems.Select(item => bundleProducts.TryGetValue(item.ProductId.Value, out var component)
+                 ? new BundleItemItem(item.ProductId.Value, item.Quantity, component.Name, component.Unit)
+                 : new BundleItemItem(item.ProductId.Value, item.Quantity)).ToArray()));
     }
 
     internal static async Task<IResult> HandleAsync(

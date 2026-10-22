@@ -2,7 +2,16 @@
 @inject CartStateService Cart
 <article class="product-card">
     <div class="product-art">
-        <SfLink Href="@($"products/{Uri.EscapeDataString(Product.Id)}")" aria-label="@Product.Name"><SfImage Src="@Product.ImageUrl" Alt="@Product.Name" width="320" height="260" /></SfLink>
+        <SfLink Href="@($"products/{Uri.EscapeDataString(Product.Id)}")" aria-label="@Product.Name">
+            @if (string.IsNullOrWhiteSpace(Product.ImageUrl))
+            {
+                <span class="product-image-placeholder" role="img" aria-label="@Product.Name"><SfIcons Name="package" /></span>
+            }
+            else
+            {
+                <SfImage Src="@Product.ImageUrl" Alt="@Product.Name" width="320" height="260" />
+            }
+        </SfLink>
         @if (Product.Badge is not null) { <SfBadge Class="badge" Value="@Product.Badge" Label="@Product.Badge" /> }
          <WishlistButton ProductId="@Product.Id" />
          <CompareButton Product="Product" />
@@ -10,19 +19,19 @@
     <div class="product-info"><p class="eyebrow">@Product.Unit</p><h3><SfLink Href="@($"products/{Uri.EscapeDataString(Product.Id)}")">@Product.Name</SfLink></h3>
         <div class="product-footer">
         @if (Line is { } line) {
-            <PriceDisplay Amount="line.LineTotal" OriginalPrice="@(line.Discount > 0 ? line.LineTotal + line.Discount : null)" Currency="@Product.Currency" />
-            <QuantitySelector Value="line.Quantity" Policy="Product.Purchase" UnitPrice="Product.Price" Disabled="Cart.Busy" ValueChanged="q => ChangeQuantityAsync(line.Id, q)" />
+            <div class="card-price"><PriceDisplay Amount="line.LineTotal" OriginalPrice="@(line.Discount > 0 ? line.LineTotal + line.Discount : null)" Currency="@Product.Currency" PricePerKilogram="Product.PricePerKilogram" ByWeight="Product.Purchase.ByWeight" /></div>
+            <div class="card-quantity"><QuantitySelector Value="line.Quantity" Policy="Product.Purchase" UnitPrice="Product.Price" Disabled="Cart.Busy" ValueChanged="q => ChangeQuantityAsync(line.Id, q)" /></div>
         } else {
-            <PriceDisplay Amount="Product.Price" OriginalPrice="Product.OriginalPrice" Currency="@Product.Currency" />
+            <div class="card-price"><PriceDisplay Amount="Product.Price" OriginalPrice="Product.OriginalPrice" Currency="@Product.Currency" PricePerKilogram="Product.PricePerKilogram" ByWeight="Product.Purchase.ByWeight" /></div>
             <SfButton Class="add-button" Disabled="@(Cart.Busy || !Product.Available)" aria-label="@($"Add {Product.Name} to cart")" OnClick="_ => AddAsync()"><SfIcons Name="@(Product.Available ? "plus" : "close")" /></SfButton>
         }</div>
         @if (Line is { } pricedLine && pricedLine.Discount > 0)
         {
             <small class="product-discount">@pricedLine.DiscountPercent.ToString("0.#")% off · @pricedLine.Discount.ToString("N2") @Product.Currency</small>
         }
-        @if (Product.Purchase.ByWeight) { <small class="product-unit-price">Price per kg</small> }
-        @if (!Product.Available) { <small>Currently unavailable</small> }
-    </div>
+         @if (!Product.Available) { <small>@Text["Unavailable"]</small> }
+         <BundleBreakdown Items="Product.BundleItems" />
+     </div>
 </article>
 @code {
     [Parameter, EditorRequired] public Product Product { get; set; } = default!;

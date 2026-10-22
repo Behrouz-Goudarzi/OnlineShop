@@ -80,6 +80,13 @@
 - `.ai/conversations/2026-10-15-stronger-glass.md`: Glass now dominates the hybrid theme: lower surface opacity in light/dark, 30px panel blur (22px cards), translucent sheen and rim, softer neumorphic shadows. Release WebApp build passed with zero warnings/errors.
 
 
+## Authentication/Authorization WebApp (۲۰۲۶-۱۰-۲۲)
+
+- WebApp از `AuthenticationStateProvider` مبتنی بر JWT (`SessionAuthenticationStateProvider`) و `AuthorizeRouteView` استفاده می‌کند؛ صفحات Account/Orders/Checkout/Wishlist با `[Authorize]` محافظت می‌شوند و کاربر به `/login?returnUrl=` هدایت می‌شود.
+- تمدید access token با `SessionRenewalService` (refresh token، بدون bearer handler برای جلوگیری از حلقه) انجام می‌شود؛ `AuthSession` انقضا را نگه می‌دارد. پکیج `Microsoft.AspNetCore.Components.Authorization` به WebApp.csproj اضافه شد.
+- محدودیت‌ها: توکن در storage نوشته نمی‌شود، endpoint logout/revoke در بک‌اند نیست، و retry خودکار پس از 401 وجود ندارد. جزئیات: `.ai/conversations/2026-10-22-webapp-auth-authorization.md`.
+- فیلتر `categoryId` در Query محصولات Catalog اصلاح شد: مقایسهٔ nested primitive با Guid در EF ترجمه نمی‌شد و به 409 می‌رسید؛ اکنون query با strongly-typed `CategoryId` مقایسه می‌شود و endpoint پس از restart با 200 پاسخ می‌دهد. Build API صفر error دارد؛ ۴۰ warning موجود مربوط به آسیب‌پذیری package `System.Security.Cryptography.Pkcs` است.
+
 ## جداسازی میزبان‌ها و قالب ادمین (۲۰۲۶-۱۰-۱۵)
 
 - Storefront هیچ route یا demo provider ندارد؛ `Presentations/WebApp/Pages` مالک صفحات فروشگاه و گالری است. کلاینت نمایشی در `WebApp/Infrastructure/Demo` و تصویرهای نمونه در `WebApp/wwwroot/images` هستند. CSS گالری در میزبان است. `UseDemoApi` در `WebAppOptions` قرار دارد؛ AddStorefront فقط clientهای واقعی یا callback معرفی‌شدهٔ میزبان را ثبت می‌کند.
@@ -154,3 +161,11 @@
 ## آخرین ممیزی معماری DDD (۲۰۲۶-۱۰-۱۶)
 
 - Catalog الگوی مرجع Rich Domain پروژه است؛ ممیزی کل solution نشان داد Engagement، سفارش‌گذاری client-trusted و dispatch رویدادهای دامنه نیازمند اصلاح معماری هستند و Cart/Orders/Accounting/Payments نیز هنوز از نظر strongly-typed ID و یکدستی feature slice با Catalog فاصله دارند. جزئیات: `.ai/conversations/2026-10-16-ddd-rich-domain-audit.md`.
+
+## BlendFront production-readiness implementation (2026-10-21)
+
+- Catalog public queries now accept category and sort parameters, and storefront product queries forward `SalesUnit`; changes are in `Services/Catalog/Catalog/Features/Products/Queries/GetProducts` and `Shared/Storefront/Models/Contracts.cs`/`Infrastructure/Api/StoreApiClients.cs`.
+- Public Catalog responses use Toman text and product details expose bundle item metadata; storefront pricing displays a 100g basis for weight products through `Shared/Storefront/Components/Store/Common/PriceDisplay.razor`.
+- `ProductSearch.razor` now debounces two-character input and renders up to five API suggestions; `ProductFilters.razor` exposes sales-unit filtering.
+- `BundleBreakdown.razor` renders bundle contents when metadata is present. WebApp/API builds pass; Storefront tests retain five existing failures involving stale localization/test service assumptions and rendered alert assertions. Details: `.ai/conversations/2026-10-21-blendfront-production-readiness.md`.
+- Gate 2 completion added mobile filter-drawer behavior, category-page sales-unit filtering, dynamic quantity total feedback, one-query bundle component-name resolution, explicit async empty/error markup, and test fixtures. Verification now passes Storefront 59/59, Domain 8/8, and complete solution build; Node-based browser tests remain unrun because Node is unavailable.

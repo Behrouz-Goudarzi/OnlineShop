@@ -70,6 +70,9 @@ public sealed class BackOfficeTests
             services.AddScoped<BackOfficeDemoStore>();
             services.AddScoped<CatalogApiClient>(_ => new CatalogApiClient(new HttpClient(new CatalogStubHandler()) { BaseAddress = new Uri("http://catalog.test/") }));
             services.AddScoped<InventoryApiClient>(_ => new InventoryApiClient(new HttpClient(new InventoryStubHandler()) { BaseAddress = new Uri("http://inventory.test/") }));
+            services.AddScoped<SiteSettingsApiClient>(_ => new SiteSettingsApiClient(new HttpClient(new InventoryStubHandler()) { BaseAddress = new Uri("http://settings.test/") }));
+            services.AddScoped<OnlineShop.Storefront.Application.State.AuthSession>();
+            services.AddScoped<AuthApiClient>(provider => new AuthApiClient(new HttpClient(new InventoryStubHandler()) { BaseAddress = new Uri("http://auth.test/") }, provider.GetRequiredService<OnlineShop.Storefront.Application.State.AuthSession>()));
         }
         await using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider,provider.GetRequiredService<ILoggerFactory>());

@@ -3,13 +3,16 @@
 // Example storefront contracts. Map these to the actual backend before enabling live mode.
 public sealed record Product(string Id, string Name, string CategoryId, string Unit,
     decimal Price, string Currency, string ImageUrl, string Description,
-    bool Available = true, decimal? OriginalPrice = null, string? Badge = null, ProductQuantityPolicy? QuantityPolicy = null)
+    bool Available = true, decimal? OriginalPrice = null, string? Badge = null, ProductQuantityPolicy? QuantityPolicy = null,
+    string? SalesUnit = null, decimal? PricePerUnit = null, decimal? PricePerKilogram = null,
+    IReadOnlyList<BundleItem>? BundleItems = null)
 {
     [System.Text.Json.Serialization.JsonIgnore] public ProductQuantityPolicy Purchase => QuantityPolicy ?? ProductQuantityPolicy.Each;
 }
+public sealed record BundleItem(string ProductId, decimal Quantity, string? Name = null, string? Unit = null);
 public sealed record Category(string Id, string Name, string Symbol);
 public sealed record ProductQuery(string? Search = null, string? CategoryId = null,
-    string Collection = "all", string Sort = "name", int Page = 1, int PageSize = 12);
+    string Collection = "all", string Sort = "name", string? SalesUnit = null, int Page = 1, int PageSize = 12);
 public sealed record ProductPage(IReadOnlyList<Product> Items, int TotalCount);
 public sealed record CartLine(string Id, Product Product, int Quantity, decimal LineTotal, decimal Discount = 0, decimal DiscountPercent = 0, decimal? EffectiveUnitPrice = null);
 public sealed record CartSnapshot(IReadOnlyList<CartLine> Items, decimal Subtotal,

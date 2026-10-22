@@ -6,7 +6,11 @@
 </div>
 @if (Discount is { Percent: > 0 })
 {
-    <small class="quantity-discount">@Discount.Percent.ToString("0.#", Preferences.Culture)% off</small>
+    <small class="quantity-discount">@Preferences.FormatNumber(Discount.Percent, "0.#")٪ تخفیف</small>
+}
+@if (UnitPrice > 0 && Value > 0)
+{
+    <small class="quantity-total" aria-live="polite">جمع تقریبی: @Preferences.FormatNumber(Policy.Quote(UnitPrice, Value).Total) تومان</small>
 }
 @code {
     [Parameter] public int Value { get; set; }
@@ -18,8 +22,8 @@
     private bool CanIncrease => Value < Policy.MaximumQuantity;
     private ProductPriceQuote? Discount => Policy.Tiers.Count == 0 ? null : Policy.Quote(UnitPrice, Value);
     private string DisplayQuantity => Policy.ByWeight
-        ? Value % 1000 == 0 ? $"{(Value / 1000m).ToString("0.#", Preferences.Culture)} kg" : $"{Value.ToString("N0", Preferences.Culture)} g"
-        : Value.ToString("N0", Preferences.Culture);
+        ? Value % 1000 == 0 ? $"{Preferences.FormatNumber(Value / 1000m, "0.#")} کیلوگرم" : $"{Preferences.FormatNumber(Value)} گرم"
+        : Preferences.FormatNumber(Value);
     private Task DecreaseAsync() => ValueChanged.InvokeAsync(Value <= Policy.MinimumQuantity ? 0 : Math.Max(Policy.MinimumQuantity, Value - Policy.Step));
     private Task IncreaseAsync() => ValueChanged.InvokeAsync(Math.Min(Policy.MaximumQuantity, Value + Policy.Step));
 }

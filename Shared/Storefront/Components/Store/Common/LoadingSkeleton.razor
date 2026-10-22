@@ -1,5 +1,5 @@
-<div class="skeleton-grid" role="status" aria-label="Loading">
+<div class="skeleton-grid" role="status" aria-label="@Text["Loading"]">
     @for (var i = 0; i < Count; i++) { <div class="skeleton"><SfSkeleton Height="8rem" /><SfSkeleton Width="70%" /><SfSkeleton Width="45%" /></div> }
-    <span class="sr-only">Loading, please wait.</span>
+    <span class="sr-only">@Text["Loading, please wait."]</span>
 </div>
 @code { [Parameter] public int Count { get; set; } = 4; }

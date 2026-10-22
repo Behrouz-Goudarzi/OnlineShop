@@ -1,13 +1,14 @@
 @page "/account"
+@attribute [Authorize]
 @using OnlineShop.Storefront.Components.Store.Common
 @inherits AsyncDataComponent<AccountSummary>
 @inject IAccountApiClient Api
 @inject AuthApiClient Auth
 @inject NavigationManager Navigation
-<PageTitle>@Text["Your account"]</PageTitle><div class="page-heading"><p class="eyebrow">Your little corner</p><h1>Your account.</h1></div>
+<PageTitle>@Text["Your account"]</PageTitle><div class="page-heading"><p class="eyebrow">@Text["Your little corner"]</p><h1>@Text["Your account."]</h1></div>
 @if (Loading) { <LoadingSkeleton Count="1" /> }
 else if (Error is not null) { <ErrorState Message="@Error" Retry="ReloadAsync" /> }
-else if (Data is not null) { <section class="checkout-panel glass"><h2>@Data.DisplayName</h2><p>@Data.Email</p><SfLink Class="button secondary" Href="/orders">View orders <SfIcons Name="arrow-right" /></SfLink><SfLink Class="button secondary" Href="/wishlist">علاقه‌مندی‌ها</SfLink>
+else if (Data is not null) { <section class="checkout-panel glass"><h2>@Data.DisplayName</h2><p>@Data.Email</p><SfLink Class="button secondary" Href="/orders">@Text["View orders"] <SfIcons Name="arrow-right" /></SfLink><SfLink Class="button secondary" Href="/wishlist">علاقه‌مندی‌ها</SfLink>
 <h2>ویرایش پروفایل</h2><SfTextField Label="نام نمایشی" @bind-Value="displayName" /><SfButton OnClick="SaveProfile">ذخیره پروفایل</SfButton>
 <h2>تغییر رمز عبور</h2><SfTextField Label="رمز فعلی" Type="password" @bind-Value="currentPassword" /><SfTextField Label="رمز جدید" Type="password" @bind-Value="newPassword" /><SfButton OnClick="ChangePassword">تغییر رمز</SfButton><SfButton Class="secondary" OnClick="Logout">خروج</SfButton>@if(message is not null){<SfAlert Severity="info">@message</SfAlert>}</section> }
 @code { private string displayName="",currentPassword="",newPassword=""; private string? message;

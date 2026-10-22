@@ -48,10 +48,7 @@ dotnet ef database update PreviousMigrationName `
 ## به‌روزرسانی دیتابیس
 
 ```powershell
-dotnet ef database update `
-  --project Services/Inventory/Inventory/Inventory.csproj `
-  --startup-project Presentations/Api/Api.csproj `
-  --context InventoryDbContext
+dotnet ef database update   --project Services/Inventory/Inventory/Inventory.csproj  --startup-project Presentations/Api/Api.csproj   --context InventoryDbContext
 ```
 
 دیتابیس `OnlineShopInventory` روی `(localdb)\MSSQLLocalDB` قرار دارد و migration

@@ -1,24 +1,11 @@
-﻿@implements IDisposable
-@inject OnlineShop.Storefront.Application.State.AuthSession Session
-<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
-    <Found Context="routeData">
-        @if (!IsProtected(routeData.PageType) || Session.IsAuthenticated)
-        {
-            <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
-        }
-        else
-        {
-            <Login />
-        }
-        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
-    </Found>
-</Router>
-@code {
-    private static bool IsProtected(Type pageType) => pageType == typeof(Pages.Account)
-        || pageType == typeof(Pages.Orders)
-        || pageType == typeof(Pages.Checkout)
-        || pageType == typeof(Pages.Wishlist);
-    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
-    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
-    public void Dispose() => Session.Changed -= OnSessionChanged;
-}
+﻿<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                <Authorizing><LoadingSkeleton Count="1" /></Authorizing>
+                <NotAuthorized><RedirectToLogin /></NotAuthorized>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+        </Found>
+    </Router>
+</CascadingAuthenticationState>
