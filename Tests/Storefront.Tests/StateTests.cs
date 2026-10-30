@@ -10,6 +10,15 @@ namespace Storefront.Tests;
 
 public sealed class StateTests
 {
+    [Theory]
+    [InlineData(999, "999 گرم")]
+    [InlineData(1000, "1 کیلوگرم")]
+    [InlineData(1500, "1.5 کیلوگرم")]
+    public void Weight_formatter_uses_gram_threshold(int grams, string expected)
+    {
+        Assert.Equal(expected, WeightFormatter.FormatGrams(grams, value => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
     [Fact]
     public void Theme_changes_are_validated_and_do_not_change_the_language()
     {

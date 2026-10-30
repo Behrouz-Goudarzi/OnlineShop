@@ -15,7 +15,15 @@ public sealed class CartStateService(ICartApiClient api)
     public Task<bool> EnsureLoadedAsync(CancellationToken ct = default) => ExecuteAsync(() => api.GetCartAsync(ct), true, ct);
     public Task<bool> RefreshAsync(CancellationToken ct = default) => ExecuteAsync(() => api.GetCartAsync(ct), false, ct);
     public Task<bool> AddAsync(string productId, CancellationToken ct = default) => ExecuteAsync(() => api.AddItemAsync(new(productId, 1), ct), false, ct);
-    public Task<bool> AddAsync(Product product, CancellationToken ct = default) => ExecuteAsync(() => api.AddItemAsync(new(product.Id, product.Purchase.ByWeight ? product.Purchase.Step : 1), ct), false, ct);
+    public async Task<bool> AddAsync(Product product, CancellationToken ct = default)
+    {
+        if (!await EnsureLoadedAsync(ct)) return false;
+        var line = Cart.Items.FirstOrDefault(item => item.Product.Id == product.Id);
+        var amount = product.Purchase.ByWeight
+            ? line is null ? product.Purchase.MinimumQuantity : product.Purchase.Step
+            : 1;
+        return await ExecuteAsync(() => api.AddItemAsync(new(product.Id, amount), ct), false, ct);
+    }
     public Task<bool> SetQuantityAsync(string lineId, int quantity, CancellationToken ct = default) => quantity < 1
         ? RemoveAsync(lineId, ct) : ExecuteAsync(() => api.SetQuantityAsync(lineId, quantity, ct), false, ct);
     public Task<bool> RemoveAsync(string lineId, CancellationToken ct = default) => ExecuteAsync(() => api.RemoveItemAsync(lineId, ct), false, ct);

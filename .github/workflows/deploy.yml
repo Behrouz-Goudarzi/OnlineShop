@@ -60,9 +60,9 @@ jobs:
       # ── تنظیمات پروداکشن Api از روی Secrets ساخته می‌شود (هرگز کامیت نمی‌شود) ──
       - name: Generate Api appsettings.Production.json
         env:
-          DB_SERVER: ${{ secrets.DB_SERVER }}
-          DB_NAME_PREFIX: ${{ secrets.DB_NAME_PREFIX }}
-          DB_USER_PREFIX: ${{ secrets.DB_USER_PREFIX }}
+          DB_SERVER: '.\MSSQLSERVER2025'
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           AUTH_SIGNING_KEY: ${{ secrets.AUTH_SIGNING_KEY }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
@@ -72,26 +72,30 @@ jobs:
           BACKOFFICE_URL: ${{ vars.BACKOFFICE_URL }}
         run: |
           set -euo pipefail
+          : "${DB_NAME:?Set the DB_NAME GitHub secret}"
+          : "${DB_USER:?Set the DB_USER GitHub secret}"
+          : "${DB_PASSWORD:?Set the DB_PASSWORD GitHub secret}"
 
           # رشته‌ی اتصال برای هر دیتابیس از الگوی مشترک ساخته می‌شود.
           build_cs() {
-            printf 'Server=%s;Database=%s%s;User Id=%s%s;Password=%s;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true' \
-              "$DB_SERVER" "$DB_NAME_PREFIX" "$1" "$DB_USER_PREFIX" "$1" "$DB_PASSWORD"
+            printf 'Server=%s;Database=%s;User Id=%s;Password=%s;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true' \
+              "$DB_SERVER" "$DB_NAME" "$DB_USER" "$DB_PASSWORD"
           }
+          connection_string="$(build_cs)"
 
           jq -n \
-            --arg catalog "$(build_cs catalog)" \
-            --arg inventory "$(build_cs inventory)" \
-            --arg accounting "$(build_cs accounting)" \
-            --arg orders "$(build_cs orders)" \
-            --arg payments "$(build_cs payments)" \
-            --arg cart "$(build_cs cart)" \
-            --arg identity "$(build_cs identity)" \
-            --arg engagement "$(build_cs engagement)" \
-            --arg content "$(build_cs content)" \
-            --arg advertising "$(build_cs advertising)" \
-            --arg shipping "$(build_cs shipping)" \
-            --arg sitesettings "$(build_cs sitesettings)" \
+            --arg catalog "$connection_string" \
+            --arg inventory "$connection_string" \
+            --arg accounting "$connection_string" \
+            --arg orders "$connection_string" \
+            --arg payments "$connection_string" \
+            --arg cart "$connection_string" \
+            --arg identity "$connection_string" \
+            --arg engagement "$connection_string" \
+            --arg content "$connection_string" \
+            --arg advertising "$connection_string" \
+            --arg shipping "$connection_string" \
+            --arg sitesettings "$connection_string" \
             --arg signingKey "$AUTH_SIGNING_KEY" \
             --arg adminEmail "$ADMIN_EMAIL" \
             --arg adminPassword "$ADMIN_PASSWORD" \
@@ -138,40 +142,36 @@ jobs:
           done
           echo "BaseUrl هر دو اپ به $API_BASE_URL تغییر کرد."
 
-      # ── (اختیاری) ساخت خودکار ۱۲ دیتابیس روی Plesk با REST API ──
+      # ── (اختیاری) ساخت دیتابیس مشترک روی Plesk با REST API ──
       # برای فعال‌سازی: در Settings → Secrets and variables → Actions → Variables
       # متغیر ENABLE_PLESK_DB_API را روی true بگذارید و PLESK_URL/PLESK_DOMAIN را تنظیم کنید.
-      - name: Ensure databases exist on Plesk
+      - name: Ensure shared database exists on Plesk
         if: ${{ vars.ENABLE_PLESK_DB_API == 'true' }}
         env:
           PLESK_URL: ${{ vars.PLESK_URL }}
           PLESK_DOMAIN: ${{ vars.PLESK_DOMAIN }}
           PLESK_TOKEN: ${{ secrets.PLESK_API_TOKEN }}
-          DB_NAME_PREFIX: ${{ secrets.DB_NAME_PREFIX }}
-          DB_USER_PREFIX: ${{ secrets.DB_USER_PREFIX }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
           set -euo pipefail
-          for key in catalog inventory accounting orders payments cart identity engagement content advertising shipping sitesettings; do
-            name="${DB_NAME_PREFIX}${key}"
-            user="${DB_USER_PREFIX}${key}"
-            echo ">> بررسی/ساخت دیتابیس $name"
-            resp=$(curl -sS -X POST "$PLESK_URL/api/v2/cli/database/create" \
-              -H "Authorization: Bearer $PLESK_TOKEN" \
-              -H "Content-Type: application/json" \
-              -d "{\"domain\":\"$PLESK_DOMAIN\",\"name\":\"$name\",\"type\":\"mssql\",\"user\":{\"login\":\"$user\",\"password\":\"$DB_PASSWORD\"}}" || true)
-            if echo "$resp" | grep -qiE '"status":\s*"error"|<error>'; then
-              if echo "$resp" | grep -qiE 'already exist|already in use|duplicate|exists'; then
-                echo "   از قبل موجود است — رد شد."
-              else
-                echo "$resp"
-                echo "ساخت دیتابیس $name ناموفق بود. در صورت نیاز دستی از پنل Plesk بسازید."
-                exit 1
-              fi
+          echo ">> بررسی/ساخت دیتابیس مشترک $DB_NAME"
+          resp=$(curl -sS -X POST "$PLESK_URL/api/v2/cli/database/create" \
+            -H "Authorization: Bearer $PLESK_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"domain\":\"$PLESK_DOMAIN\",\"name\":\"$DB_NAME\",\"type\":\"mssql\",\"user\":{\"login\":\"$DB_USER\",\"password\":\"$DB_PASSWORD\"}}" || true)
+          if echo "$resp" | grep -qiE '"status":\s*"error"|<error>'; then
+            if echo "$resp" | grep -qiE 'already exist|already in use|duplicate|exists'; then
+              echo "   از قبل موجود است — رد شد."
             else
-              echo "   ساخته شد."
+              echo "$resp"
+              echo "ساخت دیتابیس $DB_NAME ناموفق بود. در صورت نیاز دستی از پنل Plesk بسازید."
+              exit 1
             fi
-          done
+          else
+            echo "   ساخته شد."
+          fi
 
       # ── آپلود روی هاست با FTP (با lftp که روی runner نصب است) ──
       - name: Install lftp

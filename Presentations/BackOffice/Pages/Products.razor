@@ -17,8 +17,11 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
         <div class="sf-grid">
             <SfSelect Label="واحد فروش" Options="@salesUnits" @bind-Value="model.SalesUnit" />
             <SfNumericField TValue="decimal" Label="قیمت" min="0" @bind-Value="model.Price" />
-            <SfNumericField TValue="decimal" Label="حداقل مقدار" min="1" @bind-Value="model.MinimumQuantity" />
-            <SfNumericField TValue="decimal" Label="گام سفارش" min="1" @bind-Value="model.QuantityIncrement" />
+            @if (model.SalesUnit == "Gram")
+            {
+                <SfNumericField TValue="decimal" Label="وزن پیش‌فرض خرید (گرم)" min="1" @bind-Value="model.MinimumQuantity" />
+                <SfNumericField TValue="decimal" Label="گام افزایش/کاهش وزن (گرم)" min="1" @bind-Value="model.QuantityIncrement" />
+            }
         </div>
         @if (model.Id is not null)
         {
@@ -117,12 +120,26 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
         saving = true; error = null;
         try
         {
+            if (model.SalesUnit == "Gram" && (model.MinimumQuantity <= 0 || model.MinimumQuantity != decimal.Truncate(model.MinimumQuantity) ||
+                model.QuantityIncrement <= 0 || model.QuantityIncrement != decimal.Truncate(model.QuantityIncrement) ||
+                model.MinimumQuantity + model.QuantityIncrement > 100000))
+                throw new InvalidOperationException("وزن پیش‌فرض و گام باید گرم صحیح و مثبت باشند و مجموعشان از ۱۰۰۰۰۰ گرم بیشتر نشود.");
+
             if (model.Id is null)
             {
                 if (!Guid.TryParse(model.CategoryId, out var categoryId)) throw new InvalidOperationException("شناسهٔ معتبر دسته را وارد کنید.");
                 await Api.CreateProductAsync(new(model.Name, model.Description, categoryId, model.SalesUnit, model.Price, model.MinimumQuantity, model.QuantityIncrement, tiers));
             }
-            else { await Api.UpdateDetailsAsync(model.Id.Value, model.Name, model.Description); await Api.ChangePriceAsync(model.Id.Value, model.Price, "BackOffice"); await Api.ChangeDiscountTiersAsync(model.Id.Value, tiers); }
+            else
+            {
+                await Api.UpdateDetailsAsync(model.Id.Value, model.Name, model.Description);
+                await Api.ChangePriceAsync(model.Id.Value, model.Price, "BackOffice");
+                if (model.SalesUnit == "Gram")
+                {
+                    await Api.ChangeWeightQuantityPolicyAsync(model.Id.Value, decimal.ToInt32(model.MinimumQuantity), decimal.ToInt32(model.QuantityIncrement));
+                }
+                await Api.ChangeDiscountTiersAsync(model.Id.Value, tiers);
+            }
             editing = false; saved = true; await LoadAsync();
         }
         catch (Exception ex) { error = ex.Message; }
@@ -149,7 +166,7 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
         [System.ComponentModel.DataAnnotations.Required] public string CategoryId { get; set; } = "";
         public string SalesUnit { get; set; } = "Piece";
         public decimal Price { get; set; }
-        public decimal MinimumQuantity { get; set; } = 1;
-        public decimal QuantityIncrement { get; set; } = 1;
+        public decimal MinimumQuantity { get; set; } = 100;
+        public decimal QuantityIncrement { get; set; } = 100;
     }
 }

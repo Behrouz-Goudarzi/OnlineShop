@@ -10,7 +10,7 @@ internal static class CartMapper
             new CartProductResponse(
                 x.ProductId.Value.ToString(),
             x.ProductName, "", "",
-            x.UnitPrice, currency,
+            x.ByWeight ? x.UnitPrice * 1000m : x.UnitPrice, currency,
             "", "", true, null, null,
             new(x.ByWeight, x.MinimumQuantity, x.Increment, x.MaximumQuantity, [])),
             x.Quantity, x.Total, x.Gross - x.Total, x.DiscountPercent, x.Total / x.Quantity)).ToArray();

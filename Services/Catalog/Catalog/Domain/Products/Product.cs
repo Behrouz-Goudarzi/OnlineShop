@@ -115,6 +115,16 @@ internal sealed class Product : AggregateRoot<ProductId>
         ChangePrice(pricePerKilogram);
     }
 
+    public void ChangeWeightQuantityPolicy(int defaultWeightGrams, int weightStepGrams)
+    {
+        EnsureEditable();
+        if (SalesUnit != SalesUnit.Gram)
+            throw new InvalidOperationException("Weight quantities can only be changed for products sold by weight.");
+
+        PricingPolicy = QuantityPricingPolicy.ByWeight(PricingPolicy.PricePerKilogram,
+            defaultWeightGrams, weightStepGrams, PricingPolicy.DiscountTiers);
+    }
+
     public void ChangePrice(decimal price, string reason = "Price changed", DateTimeOffset? effectiveFrom = null)
     {
         EnsureEditable();

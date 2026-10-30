@@ -18,8 +18,11 @@ internal static class SetCartItemQuantityEndpoint
         else
         {
             var product = await products.GetAsync(productId, ct) ?? throw new KeyNotFoundException("Product not found.");
-            var discount = (product.DiscountTiers ?? []).OrderByDescending(x => x.MinimumQuantity).FirstOrDefault(x => body.Quantity >= x.MinimumQuantity)?.Percentage ?? 0;
-            cart.Set(typed, body.Quantity, discount);
+            try { cart.Set(product, body.Quantity); }
+            catch (Exception ex) when (ex is ArgumentOutOfRangeException or OverflowException)
+            {
+                return Results.Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest);
+            }
         }
         return await CartEndpointSupport.SaveAsync(cart, db, ct);
     }

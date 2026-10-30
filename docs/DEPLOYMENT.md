@@ -2,7 +2,7 @@
 
 این پروژه با یک workflow خودکار (`.github/workflows/deploy.yml`) روی هاست اشتراکی دیپلوی می‌شود:
 
-- **Api** → ساب‌دامنه `api.example.com` (برنامه‌ی ASP.NET Core با ۱۲ دیتابیس SQL Server)
+- **Api** → ساب‌دامنه `api.example.com` (برنامه‌ی ASP.NET Core با یک دیتابیس مشترک SQL Server)
 - **WebApp** → ساب‌دامنه `shop.example.com` (فایل‌های استاتیک Blazor WASM)
 - **BackOffice** → ساب‌دامنه `admin.example.com` (فایل‌های استاتیک Blazor WASM)
 
@@ -24,30 +24,19 @@
 3. **Application path** را روی پوشه‌ای که فایل‌های Api آپلود می‌شود تنظیم کنید (پیشنهاد: `httpdocs/api`).
 4. مطمئن شوید پوشه‌ی `httpdocs` ساب‌دامنه‌های `shop` و `admin` خالی است (فایل‌ها توسط CI آپلود می‌شوند).
 
-### ج) ساخت ۱۲ دیتابیس SQL Server
-روی هاست Plesk به **Databases → Add Database** بروید و این ۱۲ دیتابیس را بسازید (نام‌ها باید دقیقاً با همین الگو باشند):
+### ج) ساخت دیتابیس مشترک SQL Server
+روی هاست Plesk به **Databases → Add Database** بروید و یک دیتابیس و یک کاربر SQL بسازید. هر ۱۲ ماژول از همین دیتابیس و login استفاده می‌کنند؛ جداول ماژول‌ها در schemaهای جدا نگهداری می‌شوند.
 
 | # | نام دیتابیس | نام کاربر پیشنهادی |
 |---|------------|-------------------|
-| 1 | `onlineshop_catalog` | `onlineshop_catalog` |
-| 2 | `onlineshop_inventory` | `onlineshop_inventory` |
-| 3 | `onlineshop_accounting` | `onlineshop_accounting` |
-| 4 | `onlineshop_orders` | `onlineshop_orders` |
-| 5 | `onlineshop_payments` | `onlineshop_payments` |
-| 6 | `onlineshop_cart` | `onlineshop_cart` |
-| 7 | `onlineshop_identity` | `onlineshop_identity` |
-| 8 | `onlineshop_engagement` | `onlineshop_engagement` |
-| 9 | `onlineshop_content` | `onlineshop_content` |
-| 10 | `onlineshop_advertising` | `onlineshop_advertising` |
-| 11 | `onlineshop_shipping` | `onlineshop_shipping` |
-| 12 | `onlineshop_sitesettings` | `onlineshop_sitesettings` |
+| 1 | مقدار secret `DB_NAME` | مقدار secret `DB_USER` |
 
 > **نکته:** می‌توانید برای همه یک رمز مشترک بگذارید. اگر هاست به شما `host:port` مخصوص SQL Server داد (مثلاً `sql.example.com,1433`) همان را یادداشت کنید.
 
 **نکتهٔ مهم دربارهٔ نسخهٔ نام‌دار SQL Server:** روی این سرور، SQL Server به صورت نسخهٔ نام‌دار `.\MSSQLSERVER2025` اجرا می‌شود. برای اتصال به آن:
-- در `DB_SERVER` مقدار `.\MSSQLSERVER2025` یا `localhost\MSSQLSERVER2025` را بگذارید.
+- workflow برای Production از `Server=.\MSSQLSERVER2025` استفاده می‌کند؛ API باید روی همان host دیتابیس اجرا شود.
 - مطمئن شوید سرویس **SQL Server Browser** روی پورت UDP 1434 فعال است (برای resolve کردن نام نسخه به پورت).
-- اگر Browser service غیرفعال است، باید پورت TCP مستقیم را پیدا کرده و در `DB_SERVER` به صورت `localhost,PORT` بگذارید (مثلاً `localhost,49217`).
+- اگر Browser service غیرفعال است، پورت TCP ثابت SQL Server را تنظیم کنید و مقدار `Server` در `.github/workflows/deploy.yml` را متناسب با آن تغییر دهید.
 
 **جایگزین خودکار:** اگر Plesk شما REST API را فعال دارد، می‌توانید متغیر `ENABLE_PLESK_DB_API` را روی `true` بگذارید تا CI خودش دیتابیس‌ها را بسازد (بخش ۳).
 
@@ -70,10 +59,9 @@
 | `FTP_SERVER` | `ftp://ftp.myshop.ir` یا `ftp://185.x.x.x` |
 | `FTP_USERNAME` | نام کاربر FTP |
 | `FTP_PASSWORD` | رمز عبور FTP |
-| `DB_SERVER` | آدرس SQL Server هاست. چون روی سرور از نسخهٔ نام‌دار `.\MSSQLSERVER2025` استفاده می‌شود، این مقدار را بگذارید: `.\MSSQLSERVER2025` یا `localhost\MSSQLSERVER2025` |
-| `DB_PASSWORD` | رمز یکسان دیتابیس‌ها |
-| `DB_NAME_PREFIX` | `onlineshop_` |
-| `DB_USER_PREFIX` | `onlineshop_` |
+| `DB_NAME` | نام دیتابیس مشترکی که در Plesk ساخته‌اید |
+| `DB_USER` | login SQL دارای دسترسی به دیتابیس مشترک |
+| `DB_PASSWORD` | رمز login مشترک |
 | `AUTH_SIGNING_KEY` | یک رشته تصادفی **حداقل ۳۲ کاراکتری** (مثلاً خروجی `openssl rand -base64 48`) |
 | `ADMIN_EMAIL` | ایمیل ادمین پروداکشن، مثلاً `admin@myshop.ir` |
 | `ADMIN_PASSWORD` | رمز ادمین پروداکشن (حداقل ۸ کاراکتر، شامل حروف بزرگ، عدد و نویسه‌ی خاص) |
@@ -97,7 +85,7 @@
 
 ## ۳) ساخت خودکار دیتابیس‌ها با Plesk REST API (اختیاری)
 
-اگر می‌خواهید CI خودش ۱۲ دیتابیس را بسازد:
+اگر می‌خواهید CI خودش دیتابیس مشترک را بسازد:
 
 1. در پنل Plesk به **Tools & Settings → API → Enable API** بروید و یک **API Access Key** بسازید.
 2. در GitHub این متغیرها/سکرت را تنظیم کنید:

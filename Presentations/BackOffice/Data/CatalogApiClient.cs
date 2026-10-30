@@ -30,6 +30,9 @@ public sealed class CatalogApiClient(HttpClient http)
     public async Task ChangePriceAsync(Guid id, decimal price, string? reason, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/price", new { price, reason }, ct);
 
+    public Task ChangeWeightQuantityPolicyAsync(Guid id, int defaultWeightGrams, int weightStepGrams, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/weight-quantity-policy", new { defaultWeightGrams, weightStepGrams }, ct);
+
     public async Task ChangeDiscountTiersAsync(Guid id, IReadOnlyList<CatalogDiscountTier> tiers, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/quantity-discounts", new { tiers }, ct);
 

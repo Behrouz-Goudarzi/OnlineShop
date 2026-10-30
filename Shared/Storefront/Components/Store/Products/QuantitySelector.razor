@@ -20,11 +20,11 @@
     [Parameter] public decimal UnitPrice { get; set; }
     [Parameter] public string Currency { get; set; } = "TOM";
     private bool CanDecrease => Value > 0;
-    private bool CanIncrease => Value < Policy.MaximumQuantity;
+    private bool CanIncrease => Value <= Policy.MaximumQuantity - Policy.Step;
     private ProductPriceQuote? Discount => Policy.Tiers.Count == 0 ? null : Policy.Quote(UnitPrice, Value);
     private string DisplayQuantity => Policy.ByWeight
-        ? Value % 1000 == 0 ? $"{Preferences.FormatNumber(Value / 1000m, "0.#")} کیلوگرم" : $"{Preferences.FormatNumber(Value)} گرم"
+        ? WeightFormatter.FormatGrams(Value, value => Preferences.FormatNumber(value, "0.#"))
         : Preferences.FormatNumber(Value);
     private Task DecreaseAsync() => ValueChanged.InvokeAsync(Value <= Policy.MinimumQuantity ? 0 : Math.Max(Policy.MinimumQuantity, Value - Policy.Step));
-    private Task IncreaseAsync() => ValueChanged.InvokeAsync(Math.Min(Policy.MaximumQuantity, Value + Policy.Step));
+    private Task IncreaseAsync() => ValueChanged.InvokeAsync(Value + Policy.Step);
 }

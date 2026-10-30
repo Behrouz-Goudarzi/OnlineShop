@@ -32,6 +32,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         builder.OwnsOne(product => product.PricingPolicy, pricing =>
         {
+            pricing.Ignore(policy => policy.DefaultWeightGrams);
+            pricing.Ignore(policy => policy.WeightStepGrams);
             pricing.Property(policy => policy.SalesUnit)
                 .HasConversion(unit => unit.Id, value => Enumeration.FromValue<SalesUnit>(value))
                 .IsRequired();

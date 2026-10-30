@@ -1,9 +1,14 @@
+@using OnlineShop.Storefront.Application.Localization
 @inject CartStateService State
-<article class="cart-item"><SfImage Src="@Line.Product.ImageUrl" Alt="@Line.Product.Name" width="88" height="88" /><div><h3>@Line.Product.Name</h3><p>@Line.Product.Unit · @(Line.Product.Purchase.ByWeight ? $"{Line.Quantity:N0} g" : $"{Line.Quantity:N0} items")</p><PriceDisplay Amount="Line.LineTotal" OriginalPrice="@(Line.Discount > 0 ? Line.LineTotal + Line.Discount : null)" Currency="@Line.Product.Currency" /></div>
+@inject UserPreferencesService Preferences
+<article class="cart-item"><SfImage Src="@Line.Product.ImageUrl" Alt="@Line.Product.Name" width="88" height="88" /><div><h3>@Line.Product.Name</h3><p>@Line.Product.Unit · @QuantityLabel</p><PriceDisplay Amount="Line.LineTotal" OriginalPrice="@(Line.Discount > 0 ? Line.LineTotal + Line.Discount : null)" Currency="@Line.Product.Currency" /></div>
     <div><QuantitySelector Value="Line.Quantity" Policy="Line.Product.Purchase" UnitPrice="Line.Product.Price" Currency="@Line.Product.Currency" Disabled="State.Busy" ValueChanged="SetQuantityAsync" /><SfButton Variant="text" Disabled="@State.Busy" OnClick="_ => RemoveAsync()" aria-label="@($"Remove {Line.Product.Name}")">@Text["Remove"]</SfButton></div>
 </article>
 @code {
     [Parameter, EditorRequired] public CartLine Line { get; set; } = default!;
+    private string QuantityLabel => Line.Product.Purchase.ByWeight
+        ? WeightFormatter.FormatGrams(Line.Quantity, value => Preferences.FormatNumber(value, "0.#"))
+        : Preferences.FormatNumber(Line.Quantity) + " items";
     private async Task SetQuantityAsync(int q) => await State.SetQuantityAsync(Line.Id, q);
     private async Task RemoveAsync() => await State.RemoveAsync(Line.Id);
 }

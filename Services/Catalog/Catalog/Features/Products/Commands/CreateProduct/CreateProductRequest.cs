@@ -8,8 +8,8 @@ internal sealed record CreateProductRequest(
     Guid CategoryId,
     string SalesUnit,
     decimal Price,
-    decimal MinimumQuantity = 1,
-    decimal QuantityIncrement = 1,
+    decimal MinimumQuantity = 100,
+    decimal QuantityIncrement = 100,
     IReadOnlyCollection<DiscountTierRequest>? QuantityDiscounts = null,
     IReadOnlyCollection<BundleItemRequest>? BundleItems = null);
 

@@ -48,12 +48,25 @@ public sealed class AggregateInvariantTests
     }
 
     [Fact]
-    public void Cart_rejects_quantity_outside_policy()
+    public void Cart_uses_weight_default_step_limits_and_server_price()
     {
         var cart = Cart.Create(new OnlineShop.Services.Cart.Domain.Carts.StronglyTypeds.CartId(Guid.NewGuid()));
-        var product = new CatalogProductSnapshot(Guid.NewGuid(), "Weighted", 0.01m, 100, 100, 1000, true);
-        cart.Add(product, 100);
-        Assert.Throws<ArgumentOutOfRangeException>(() => cart.Set(OnlineShop.Services.Cart.Domain.Carts.StronglyTypeds.CatalogProductId.From(product.ProductId), 150));
+        var product = new CatalogProductSnapshot(Guid.NewGuid(), "Weighted", 8m, 75, 500, 1000, true);
+        var line = cart.Add(product, 75);
+        Assert.Equal(75, line.Quantity);
+        Assert.Equal(600m, line.Total);
+        line = cart.Add(product, 500);
+        Assert.Equal(575, line.Quantity);
+        Assert.Equal(4600m, line.Total);
+        Assert.Throws<ArgumentOutOfRangeException>(() => cart.Set(product, 576));
+        Assert.Throws<ArgumentOutOfRangeException>(() => cart.Add(product, 1000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => cart.Add(product, 1));
+        var emptyCart = Cart.Create(new OnlineShop.Services.Cart.Domain.Carts.StronglyTypeds.CartId(Guid.NewGuid()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => emptyCart.Add(product, 1));
+        var seventyFiveStepProduct = product with { ProductId = Guid.NewGuid(), MinimumQuantity = 500, Increment = 75 };
+        var secondCart = Cart.Create(new OnlineShop.Services.Cart.Domain.Carts.StronglyTypeds.CartId(Guid.NewGuid()));
+        Assert.Equal(500, secondCart.Add(seventyFiveStepProduct, 500).Quantity);
+        Assert.Equal(575, secondCart.Add(seventyFiveStepProduct, 75).Quantity);
     }
 
     [Fact]

@@ -13,8 +13,15 @@ internal static class AddCartItemEndpoint
     internal static IEndpointRouteBuilder MapAddCartItemEndpoint(this IEndpointRouteBuilder endpoints) { endpoints.MapPost("/api/cart/items", HandleAsync).AllowAnonymous(); return endpoints; }
     private static async Task<IResult> HandleAsync(HttpRequest request, CartItemRequest body, ICartDbContext db, IProductSnapshotReader products, Currency currency, CancellationToken ct)
     {
-        if (!Guid.TryParse(body.ProductId, out var productId) || body.Quantity < 1) return Results.BadRequest();
+        if (!Guid.TryParse(body.ProductId, out var productId) || body.Quantity < 1)
+            return Results.Problem("شناسه محصول یا مقدار درخواستی معتبر نیست.", statusCode: StatusCodes.Status400BadRequest);
         var snapshot = await products.GetAsync(productId, ct) ?? throw new KeyNotFoundException("Product not found.");
-        var cart = await CartEndpointSupport.LoadAsync(request, db, currency, ct); cart.Add(snapshot, body.Quantity); return await CartEndpointSupport.SaveAsync(cart, db, ct);
+        var cart = await CartEndpointSupport.LoadAsync(request, db, currency, ct);
+        try { cart.Add(snapshot, body.Quantity); }
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or OverflowException)
+        {
+            return Results.Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+        return await CartEndpointSupport.SaveAsync(cart, db, ct);
     }
 }

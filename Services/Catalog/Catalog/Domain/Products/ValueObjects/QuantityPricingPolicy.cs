@@ -25,6 +25,8 @@ internal sealed class QuantityPricingPolicy : ValueObject
     public decimal PricePerUnit { get; }
     public decimal MinimumOrderQuantity { get; }
     public decimal OrderIncrement { get; }
+    public int? DefaultWeightGrams => SalesUnit == SalesUnit.Gram ? decimal.ToInt32(MinimumOrderQuantity) : null;
+    public int? WeightStepGrams => SalesUnit == SalesUnit.Gram ? decimal.ToInt32(OrderIncrement) : null;
     public IReadOnlyCollection<QuantityDiscountTier> DiscountTiers => _discountTiers;
 
     public static QuantityPricingPolicy ByWeight(
@@ -33,6 +35,13 @@ internal sealed class QuantityPricingPolicy : ValueObject
         decimal orderIncrementGrams = 100,
         IEnumerable<QuantityDiscountTier>? discountTiers = null)
     {
+        if (minimumOrderGrams != decimal.Truncate(minimumOrderGrams))
+            throw new ArgumentOutOfRangeException(nameof(minimumOrderGrams), "Default weight must be a whole number of grams.");
+        if (orderIncrementGrams != decimal.Truncate(orderIncrementGrams))
+            throw new ArgumentOutOfRangeException(nameof(orderIncrementGrams), "Weight step must be a whole number of grams.");
+        if (minimumOrderGrams + orderIncrementGrams > 100000)
+            throw new ArgumentOutOfRangeException(nameof(orderIncrementGrams), "Default weight plus one step must not exceed 100000 grams.");
+
         var policy = new QuantityPricingPolicy(SalesUnit.Gram,
             Guard.Positive(pricePerKilogram, nameof(pricePerKilogram)) / 1000,
             minimumOrderGrams, orderIncrementGrams);

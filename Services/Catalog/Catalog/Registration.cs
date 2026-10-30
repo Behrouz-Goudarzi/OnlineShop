@@ -6,6 +6,7 @@ using FluentValidation;
 using OnlineShop.Services.Catalog.Features.Products.Commands.CreateProduct;
 using OnlineShop.Services.Catalog.Features.Products.Commands.UpdateProductDetails;
 using OnlineShop.Services.Catalog.Features.Products.Commands.ChangeProductPrice;
+using OnlineShop.Services.Catalog.Features.Products.Commands.ChangeWeightQuantityPolicy;
 using OnlineShop.Services.Catalog.Features.Products.Commands.AddProductImage;
 using OnlineShop.Services.Catalog.Features.Products.Commands.SetDefaultProductImage;
 using OnlineShop.Services.Catalog.Features.Products.Commands.RemoveProductImage;
@@ -53,6 +54,7 @@ public static class Registration
         admin.MapCreateProductEndpoint();
         admin.MapUpdateProductDetailsEndpoint();
         admin.MapChangeProductPriceEndpoint();
+        admin.MapChangeWeightQuantityPolicyEndpoint();
         admin.MapAddProductImageEndpoint();
         admin.MapSetDefaultProductImageEndpoint();
         admin.MapRemoveProductImageEndpoint();
