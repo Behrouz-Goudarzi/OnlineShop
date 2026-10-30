@@ -13,6 +13,8 @@ using OnlineShop.Services.Shipping;
 using OnlineShop.Services.SiteSettings;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Shared.Seedwork.Database;
+using OnlineShop.Shared.Seedwork;
+using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -25,6 +27,8 @@ public static class Registration
     public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
+        services.Configure<CurrencyOptions>(configuration.GetSection(CurrencyOptions.SectionName));
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<CurrencyOptions>>().Value.DisplayCurrency);
         var connectionString = configuration.GetConnectionString("Catalog")
             ?? throw new InvalidOperationException("ConnectionStrings:Catalog تنظیم نشده است.");
 

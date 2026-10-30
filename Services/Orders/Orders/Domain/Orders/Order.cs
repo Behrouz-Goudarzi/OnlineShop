@@ -1,4 +1,5 @@
 using OnlineShop.Shared.Seedwork;
+using OnlineShop.Shared.Seedwork.ValueObjects;
 using OnlineShop.Services.Orders.Domain.Orders.Entities;
 using OnlineShop.Services.Orders.Domain.Orders.Enumerations;
 using OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds;
@@ -11,6 +12,7 @@ internal sealed class Order : AggregateRoot<OrderId>
     public string CustomerName { get; private set; }
     public Guid? CustomerId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public Currency Currency { get; private set; } = Currency.IRR;
     public OrderStatus Status { get; private set; } = OrderStatus.Draft;
     public PaymentChannelId? PaymentChannelId { get; private set; }
     public Guid? ShippingMethodId { get; private set; }
@@ -20,6 +22,7 @@ internal sealed class Order : AggregateRoot<OrderId>
     public IReadOnlyCollection<OrderLine> Lines => _lines.AsReadOnly();
     public decimal Total => _lines.Sum(x => x.Total) + ShippingFee;
     public static Order Create(Guid? customerId, string customerName) => new(OrderId.New(), customerId, customerName, DateTimeOffset.UtcNow);
+    public static Order Create(Guid? customerId, string customerName, Currency currency) => new(OrderId.New(), customerId, customerName, DateTimeOffset.UtcNow) { Currency = currency };
     public static Order Create(string customerName) => Create(null, customerName);
     public void SetPaymentChannel(PaymentChannelId paymentChannelId) => PaymentChannelId = paymentChannelId.Value == Guid.Empty ? throw new ArgumentException("Payment channel is required.") : paymentChannelId;
     public void SetShipping(Guid? shippingMethodId, Guid? shippingZoneId, Guid? deliverySlotId, decimal shippingFee)

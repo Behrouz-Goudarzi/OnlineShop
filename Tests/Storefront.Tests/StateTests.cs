@@ -78,7 +78,7 @@ public sealed class StateTests
         Assert.True(state.Busy);
         var change = state.AddAsync("milk");
         Assert.False(change.IsCompleted);
-        confirmation.SetResult(new("server-order", "Confirmed", 3.80m, "USD"));
+        confirmation.SetResult(new("server-order", "Confirmed", 3.80m, "TOM"));
         Assert.Equal("server-order", (await checkout).Id);
         Assert.True(await change);
         Assert.False(state.Busy);
@@ -89,7 +89,7 @@ public sealed class StateTests
     {
         var state = new CartStateService(new DemoStoreApiClient());
         var called = false;
-        var orders = new StubOrders(() => { called = true; return Task.FromResult(new OrderReceipt("unexpected", "Confirmed", 0, "USD")); });
+        var orders = new StubOrders(() => { called = true; return Task.FromResult(new OrderReceipt("unexpected", "Confirmed", 0, "TOM")); });
         await Assert.ThrowsAsync<ApiException>(() => state.PlaceOrderAsync(orders, new("home", "morning")));
         Assert.False(called);
         Assert.False(state.Busy);
@@ -101,7 +101,7 @@ public sealed class StateTests
         var api = new DelayedCart();
         var state = new CartStateService(api);
         await state.AddAsync("avocado");
-        var orders = new StubOrders(() => { api.FailReads = true; return Task.FromResult(new OrderReceipt("confirmed", "Confirmed", 3.80m, "USD")); });
+        var orders = new StubOrders(() => { api.FailReads = true; return Task.FromResult(new OrderReceipt("confirmed", "Confirmed", 3.80m, "TOM")); });
         Assert.Equal("confirmed", (await state.PlaceOrderAsync(orders, new("home", "morning"))).Id);
         Assert.NotNull(state.Error);
     }
@@ -123,7 +123,7 @@ public sealed class StateTests
     public void Compare_state_keeps_at_most_two_products_and_toggles_items()
     {
         var state = new CompareStateService();
-        var first = new Product("one", "One", "cat", "each", 1, "USD", "one.jpg", "First");
+        var first = new Product("one", "One", "cat", "each", 1, "TOM", "one.jpg", "First");
         var second = first with { Id = "two", Name = "Two" };
         var third = first with { Id = "three", Name = "Three" };
 

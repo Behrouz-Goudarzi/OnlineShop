@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using OnlineShop.Services.Catalog.Domain.Products;
 using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
 using OnlineShop.Shared.Seedwork;
+using OnlineShop.Shared.Seedwork.ValueObjects;
 using OnlineShop.Shared.Seedwork.Database;
 
 namespace OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
@@ -44,7 +45,7 @@ internal static class GetProductsHandler
                 product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
                 product.SalesUnit.Title,
                 product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
-                 "تومان",
+                 Currency.TOM.Code,
                 product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault() ?? "",
                 product.Description,
                 new ProductQuantityData(
@@ -109,7 +110,7 @@ internal static class GetProductsHandler
                 product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
                 product.SalesUnit.Title,
                  product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
-                 "تومان",
+                 Currency.TOM.Code,
                 product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault() ?? "",
                 product.Description,
                  product.Status == ProductStatus.Published,

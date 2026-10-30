@@ -20,7 +20,7 @@
         <div class="product-footer">
         @if (Line is { } line) {
             <div class="card-price"><PriceDisplay Amount="line.LineTotal" OriginalPrice="@(line.Discount > 0 ? line.LineTotal + line.Discount : null)" Currency="@Product.Currency" PricePerKilogram="Product.PricePerKilogram" ByWeight="Product.Purchase.ByWeight" /></div>
-            <div class="card-quantity"><QuantitySelector Value="line.Quantity" Policy="Product.Purchase" UnitPrice="Product.Price" Disabled="Cart.Busy" ValueChanged="q => ChangeQuantityAsync(line.Id, q)" /></div>
+            <div class="card-quantity"><QuantitySelector Value="line.Quantity" Policy="Product.Purchase" UnitPrice="Product.Price" Currency="@Product.Currency" Disabled="Cart.Busy" ValueChanged="q => ChangeQuantityAsync(line.Id, q)" /></div>
         } else {
             <div class="card-price"><PriceDisplay Amount="Product.Price" OriginalPrice="Product.OriginalPrice" Currency="@Product.Currency" PricePerKilogram="Product.PricePerKilogram" ByWeight="Product.Purchase.ByWeight" /></div>
             <SfButton Class="add-button" Disabled="@(Cart.Busy || !Product.Available)" aria-label="@($"Add {Product.Name} to cart")" OnClick="_ => AddAsync()"><SfIcons Name="@(Product.Available ? "plus" : "close")" /></SfButton>

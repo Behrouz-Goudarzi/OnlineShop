@@ -8,8 +8,8 @@
 @code {
     [Parameter] public decimal Amount { get; set; }
     [Parameter] public decimal? OriginalPrice { get; set; }
-    [Parameter] public string Currency { get; set; } = "USD";
+    [Parameter] public string Currency { get; set; } = "TOM";
     [Parameter] public decimal? PricePerKilogram { get; set; }
     [Parameter] public bool ByWeight { get; set; }
-    private string DisplayCurrency => Currency is "USD" or "IRR" ? "تومان" : Currency;
+    private string DisplayCurrency => CurrencyDisplay.Label(Currency);
 }

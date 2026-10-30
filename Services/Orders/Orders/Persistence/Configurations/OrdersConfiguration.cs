@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OnlineShop.Services.Orders.Domain.Orders;
 using OnlineShop.Services.Orders.Domain.Orders.Entities;
 using OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds;
+using OnlineShop.Shared.Seedwork.ValueObjects;
 namespace OnlineShop.Services.Orders.Persistence.Configurations;
 internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 {
@@ -18,6 +19,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.ShippingZoneId);
         builder.Property(x => x.DeliverySlotId);
         builder.Property(x => x.ShippingFee).HasPrecision(18, 2).IsRequired();
+        builder.Property(x => x.Currency).HasConversion(x => x.Code, x => Currency.FromCode(x)).HasMaxLength(3).IsRequired().HasDefaultValue(Currency.IRR);
         builder.HasMany(x => x.Lines).WithOne().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasIndex(x => new { x.Status, x.CreatedAt });

@@ -3,16 +3,17 @@ using OnlineShop.Services.Orders.Domain.Orders;
 using System.Security.Claims;
 using OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds;
 using OnlineShop.Shared.Contracts;
+using OnlineShop.Shared.Seedwork.ValueObjects;
 namespace OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
 internal static class CreateOrderHandler
 {
-    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, CancellationToken cancellationToken)
+    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, Currency currency, CancellationToken cancellationToken)
     {
         var customerId = Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedCustomerId)
             ? parsedCustomerId
             : (Guid?)null;
         var customerName = principal.FindFirstValue(ClaimTypes.Email) ?? request.CustomerName;
-        var order = Order.Create(customerId, customerName);
+        var order = Order.Create(customerId, customerName, currency);
         foreach (var line in request.Lines)
         {
             var product = await products.GetAsync(line.ProductId, cancellationToken) ?? throw new KeyNotFoundException("Product not found or unavailable.");
@@ -24,6 +25,6 @@ internal static class CreateOrderHandler
             order.SetShipping(request.ShippingMethodId, request.ShippingZoneId, request.DeliverySlotId, request.ShippingFee);
         if (request.Confirm) order.Confirm();
         db.Set<Order>().Add(order); await db.SaveChangesAsync(cancellationToken);
-        return Results.Created($"/api/orders/{order.Id.Value}", new CreateOrderResponse(order.Id.Value, order.Status.ToString(), order.Total, order.ShippingFee));
+        return Results.Created($"/api/orders/{order.Id.Value}", new CreateOrderResponse(order.Id.Value, order.Status.ToString(), order.Total, order.ShippingFee, order.Currency.Code));
     }
 }

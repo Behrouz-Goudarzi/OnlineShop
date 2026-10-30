@@ -23,7 +23,7 @@ public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, 
     private readonly Dictionary<string, int> quantities = [];
     private readonly HashSet<string> saved = [];
     private static Product Item(string id, string name, string category, string unit, decimal price, decimal? original, string? badge) =>
-        new(id, name, category, unit, price, "USD", $"images/{id}.svg",
+        new(id, name, category, unit, price, "TOM", $"images/{id}.svg",
             "Carefully selected everyday goodness. This is a development fixture; prices and availability are examples.", true, original, badge, id is "tomato" or "orange"
                 ? new(ByWeight: true, MinimumQuantity: 250, Step: 250, MaximumQuantity: 10000,
                     DiscountTiers: [new(1000, 5), new(2000, 10)])
@@ -95,7 +95,7 @@ public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, 
         }).ToArray();
         var subtotal = lines.Sum(l => l.LineTotal + l.Discount);
         var discount = lines.Sum(l => l.Discount);
-        return new(lines, subtotal, 0, discount, subtotal - discount, "USD");
+        return new(lines, subtotal, 0, discount, subtotal - discount, "TOM");
     }
     public Task<IReadOnlyList<Promotion>> GetPromotionsAsync(CancellationToken cancellationToken = default) =>
         Result<IReadOnlyList<Promotion>>([new("seasonal", "A little fresher. A little less.", "Discover this week's example offers on everyday favourites.", "produce")], cancellationToken);

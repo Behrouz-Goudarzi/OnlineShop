@@ -10,7 +10,7 @@
 }
 @if (UnitPrice > 0 && Value > 0)
 {
-    <small class="quantity-total" aria-live="polite">جمع تقریبی: @Preferences.FormatNumber(Policy.Quote(UnitPrice, Value).Total) تومان</small>
+    <small class="quantity-total" aria-live="polite">جمع تقریبی: @Preferences.FormatNumber(Policy.Quote(UnitPrice, Value).Total) @CurrencyDisplay.Label(Currency)</small>
 }
 @code {
     [Parameter] public int Value { get; set; }
@@ -18,6 +18,7 @@
     [Parameter] public EventCallback<int> ValueChanged { get; set; }
     [Parameter] public ProductQuantityPolicy Policy { get; set; } = ProductQuantityPolicy.Each;
     [Parameter] public decimal UnitPrice { get; set; }
+    [Parameter] public string Currency { get; set; } = "TOM";
     private bool CanDecrease => Value > 0;
     private bool CanIncrease => Value < Policy.MaximumQuantity;
     private ProductPriceQuote? Discount => Policy.Tiers.Count == 0 ? null : Policy.Quote(UnitPrice, Value);

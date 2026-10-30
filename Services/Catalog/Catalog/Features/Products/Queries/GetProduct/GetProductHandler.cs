@@ -4,6 +4,7 @@ using OnlineShop.Services.Catalog.Domain.Products;
 using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
 using OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
 using OnlineShop.Shared.Seedwork.Database;
+using OnlineShop.Shared.Seedwork.ValueObjects;
 
 namespace OnlineShop.Services.Catalog.Features.Products.Queries.GetProduct;
 
@@ -36,7 +37,7 @@ internal static class GetProductHandler
             product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
             product.SalesUnit.Title,
             product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
-             "تومان",
+             Currency.TOM.Code,
             product.Images.OrderBy(image => image.DisplayOrder).Select(image => image.Url).FirstOrDefault() ?? "",
             new ProductQuantityData(
                 product.SalesUnit == SalesUnit.Gram,
@@ -79,7 +80,7 @@ internal static class GetProductHandler
             product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
             product.SalesUnit.Title,
              product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
-            "USD",
+            Currency.TOM.Code,
             product.Images.OrderBy(image => image.DisplayOrder).Select(image => image.Url).FirstOrDefault() ?? "",
              product.Status == ProductStatus.Published,
             null,
