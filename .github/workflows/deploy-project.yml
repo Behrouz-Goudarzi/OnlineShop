@@ -1,0 +1,203 @@
+name: Reusable project deployment
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: Fixed by the calling project workflow.
+        required: true
+        type: string
+
+jobs:
+  build:
+    name: Build ${{ inputs.project }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build project
+        env:
+          PROJECT: ${{ inputs.project }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$PROJECT" in
+            api) project_file=Presentations/Api/Api.csproj ;;
+            webapp) project_file=Presentations/WebApp/WebApp.csproj ;;
+            backoffice) project_file=Presentations/BackOffice/BackOffice.csproj ;;
+            *) echo "Unsupported project: $PROJECT"; exit 1 ;;
+          esac
+          dotnet build "$project_file" -c Release
+
+  publish:
+    name: Publish ${{ inputs.project }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Set public API URL before publish
+        if: ${{ inputs.project == 'webapp' || inputs.project == 'backoffice' }}
+        env:
+          PROJECT: ${{ inputs.project }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.hobootein.ir/' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$PROJECT" in
+            webapp) app_settings=Presentations/WebApp/wwwroot/appsettings.json ;;
+            backoffice) app_settings=Presentations/BackOffice/wwwroot/appsettings.json ;;
+            *) echo "Unsupported frontend: $PROJECT"; exit 1 ;;
+          esac
+          jq --arg url "$API_BASE_URL" '.BackendApi.BaseUrl = $url | .BackendApi.UseDemoApi = false' "$app_settings" > "$app_settings.tmp"
+          mv "$app_settings.tmp" "$app_settings"
+
+      - name: Publish project
+        env:
+          PROJECT: ${{ inputs.project }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p publish/output
+          case "$PROJECT" in
+            api)
+              dotnet publish Presentations/Api/Api.csproj -c Release -r win-x64 --self-contained true -o publish/output
+              ;;
+            webapp)
+              dotnet publish Presentations/WebApp/WebApp.csproj -c Release -o publish/output
+              ;;
+            backoffice)
+              dotnet publish Presentations/BackOffice/BackOffice.csproj -c Release -o publish/output
+              ;;
+            *) echo "Unsupported project: $PROJECT"; exit 1 ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.project }}-publish
+          path: publish/output/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy ${{ inputs.project }}
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.project }}-publish
+          path: publish/output
+
+      - name: Generate API production settings
+        if: ${{ inputs.project == 'api' }}
+        env:
+          DB_SERVER: '.\MSSQLSERVER2025'
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          AUTH_SIGNING_KEY: ${{ secrets.AUTH_SIGNING_KEY }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          WEBAPP_URL: ${{ vars.WEBAPP_URL || 'https://hobootein.ir' }}
+          BACKOFFICE_URL: ${{ vars.BACKOFFICE_URL || 'https://admin.hobootein.ir' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${DB_NAME:?Set the DB_NAME GitHub secret}"
+          : "${DB_USER:?Set the DB_USER GitHub secret}"
+          : "${DB_PASSWORD:?Set the DB_PASSWORD GitHub secret}"
+          : "${AUTH_SIGNING_KEY:?Set the AUTH_SIGNING_KEY GitHub secret}"
+          : "${ADMIN_EMAIL:?Set the ADMIN_EMAIL GitHub secret}"
+          : "${ADMIN_PASSWORD:?Set the ADMIN_PASSWORD GitHub secret}"
+          build_cs() {
+            printf 'Server=%s;Database=%s;User Id=%s;Password=%s;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true' \
+              "$DB_SERVER" "$DB_NAME" "$DB_USER" "$DB_PASSWORD"
+          }
+          connection_string="$(build_cs)"
+          jq -n \
+            --arg cs "$connection_string" \
+            --arg signingKey "$AUTH_SIGNING_KEY" \
+            --arg adminEmail "$ADMIN_EMAIL" \
+            --arg adminPassword "$ADMIN_PASSWORD" \
+            --arg webappUrl "$WEBAPP_URL" \
+            --arg backofficeUrl "$BACKOFFICE_URL" \
+            '{
+              ConnectionStrings: {
+                Catalog: $cs, Inventory: $cs, Accounting: $cs, Orders: $cs,
+                Payments: $cs, Cart: $cs, Identity: $cs, Engagement: $cs,
+                Content: $cs, Advertising: $cs, Shipping: $cs, SiteSettings: $cs
+              },
+              Authentication: { Issuer: "OnlineShop.Api", SigningKey: $signingKey },
+              Cors: { Origins: [$webappUrl, $backofficeUrl] },
+              Database: { MigrateOnStartup: true },
+              Seed: { CreateDemoUsers: false, Admin: { Email: $adminEmail, Password: $adminPassword } },
+              Logging: { LogLevel: { Default: "Information", "Microsoft.AspNetCore": "Warning" } },
+              AllowedHosts: "*"
+            }' > publish/output/appsettings.Production.json
+
+      - name: Ensure shared database exists on Plesk
+        if: ${{ inputs.project == 'api' && vars.ENABLE_PLESK_DB_API == 'true' }}
+        env:
+          PLESK_URL: ${{ vars.PLESK_URL }}
+          PLESK_DOMAIN: ${{ vars.PLESK_DOMAIN }}
+          PLESK_TOKEN: ${{ secrets.PLESK_API_TOKEN }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          payload="$(jq -n \
+            --arg domain "$PLESK_DOMAIN" \
+            --arg name "$DB_NAME" \
+            --arg login "$DB_USER" \
+            --arg password "$DB_PASSWORD" \
+            '{domain:$domain,name:$name,type:"mssql",user:{login:$login,password:$password}}')"
+          response="$(curl -sS -X POST "$PLESK_URL/api/v2/cli/database/create" \
+            -H "Authorization: Bearer $PLESK_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "$payload" || true)"
+          if printf '%s' "$response" | grep -qiE '"status":\s*"error"|<error>'; then
+            if printf '%s' "$response" | grep -qiE 'already exist|already in use|duplicate|exists'; then
+              echo 'Database already exists.'
+            else
+              echo 'Plesk database creation failed.'
+              exit 1
+            fi
+          fi
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y lftp
+
+      - name: Deploy project over FTP
+        env:
+          PROJECT: ${{ inputs.project }}
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PORT: ${{ vars.FTP_PORT || '21' }}
+          FTP_DIR_API: ${{ vars.FTP_DIR_API || './Api.hobootein.ir/' }}
+          FTP_DIR_WEBAPP: ${{ vars.FTP_DIR_WEBAPP || './httpdocs/' }}
+          FTP_DIR_BACKOFFICE: ${{ vars.FTP_DIR_BACKOFFICE || './Admin.hobootein.ir/' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${FTP_SERVER:?Set the FTP_SERVER GitHub secret}"
+          : "${FTP_USERNAME:?Set the FTP_USERNAME GitHub secret}"
+          : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
+          case "$PROJECT" in
+            api) source_dir=publish/output; remote_dir="$FTP_DIR_API" ;;
+            webapp) source_dir=publish/output/wwwroot; remote_dir="$FTP_DIR_WEBAPP" ;;
+            backoffice) source_dir=publish/output/wwwroot; remote_dir="$FTP_DIR_BACKOFFICE" ;;
+            *) echo "Unsupported project: $PROJECT"; exit 1 ;;
+          esac
+          lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose $source_dir $remote_dir; bye"

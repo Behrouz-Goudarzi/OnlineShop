@@ -1,12 +1,12 @@
 # راه‌اندازی CI/CD روی هاست اشتراکی Plesk (ویندوز + SQL Server + FTP)
 
-این پروژه با یک workflow خودکار (`.github/workflows/deploy.yml`) روی هاست اشتراکی دیپلوی می‌شود:
+این مخزن CI خودکار و سه workflow دیپلوی دستی دارد. برای هر پروژه، workflow جداگانهٔ **Deploy API**، **Deploy WebApp** یا **Deploy BackOffice** را از تب Actions اجرا کنید:
 
 - **Api** → ساب‌دامنه `api.example.com` (برنامه‌ی ASP.NET Core با یک دیتابیس مشترک SQL Server)
 - **WebApp** → ساب‌دامنه `shop.example.com` (فایل‌های استاتیک Blazor WASM)
 - **BackOffice** → ساب‌دامنه `admin.example.com` (فایل‌های استاتیک Blazor WASM)
 
-در هر push به `master`، ابتدا بیلد و تست اجرا می‌شود و در صورت موفقیت، خروجی publish شده با FTP روی هاست آپلود می‌شود. دیتابیس‌ها در اولین استارت Api به‌صورت خودکار مایگریت می‌شوند.
+در push و pull request به `master` فقط build و test اجرا می‌شود؛ دیپلوی فقط با اجرای دستی workflow همان پروژه انجام می‌شود. دیتابیس‌ها در اولین استارت Api به‌صورت خودکار مایگریت می‌شوند.
 
 ---
 
@@ -71,7 +71,7 @@
 
 | نام Variable | مثال |
 |-------------|------|
-| `API_BASE_URL` | `https://api.myshop.ir/` (حتماً با `/` انتهایی) |
+| `API_BASE_URL` | Optional override; defaults to `https://api.hobootein.ir/` |
 | `WEBAPP_URL` | `https://shop.myshop.ir` |
 | `BACKOFFICE_URL` | `https://admin.myshop.ir` |
 | `FTP_DIR_API` | `./Api.hobootein.ir/` |
@@ -100,14 +100,9 @@
 
 ## ۴) اجرای اولین دیپلوی
 
-1. تغییرات را commit و push کنید:
-   ```bash
-   git add .
-   git commit -m "ci: add plesk deployment pipeline"
-   git push origin master
-   ```
-2. در تب **Actions** گیت‌هاب، workflow با نام `CI/CD` را دنبال کنید.
-3. مراحل: `Build & Test` → `Publish` → `Generate appsettings.Production.json` → `Deploy (FTP)` برای هر سه اپ.
+1. تغییرات را commit و push کنید تا CI اجرا شود.
+2. در تب **Actions**، workflow پروژهٔ موردنظر را انتخاب کنید: **Deploy API**، **Deploy WebApp** یا **Deploy BackOffice**.
+3. روی **Run workflow** بزنید. همان پروژه به‌ترتیب Build، Publish و Deploy می‌شود.
 4. بعد از آپلود Api، در پنل Plesk روی ساب‌دامنه‌ی `api` گزینه‌ی **Restart Application** (یا Recycle App Pool) را بزنید تا مایگریشن‌ها اجرا شوند.
 
 ### بررسی سلامت
@@ -165,8 +160,8 @@ origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن �
 
 ## Project selection and static configuration
 
-On the **Actions → CI/CD → Run workflow** form, `build_projects`, `publish_projects`, and `deploy_projects` each accept comma-separated names: `api`, `webapp`, and `backoffice` (for example, `webapp,backoffice`). The deploy list must be a subset of the publish list. Pushes to `master` continue to select all three; tests run when all three are selected for build. The local publishing script accepts a comma-separated selection with `-Projects`, for example `./publish-self-contained.ps1 -Projects "webapp,backoffice"`.
+Deploy manually from **Actions** by selecting **Deploy API**, **Deploy WebApp**, or **Deploy BackOffice**, then clicking **Run workflow**. Each workflow runs three ordered jobs: Build, Publish, and Deploy for that project only. Pushes and pull requests to `master` run CI without deploying. The local publishing script accepts a comma-separated selection with `-Projects`, for example `./publish-self-contained.ps1 -Projects "webapp,backoffice"`.
 
-Blazor's public runtime configuration belongs in `Presentations/WebApp/wwwroot/appsettings.json` (and the corresponding BackOffice `wwwroot` file). CI sets the production API URL before `dotnet publish`, so both the Blazor boot manifest and service-worker manifest contain the correct integrity hash. FTP uploads the contents of `publish/webapp/wwwroot` and `publish/backoffice/wwwroot` directly to the static site document root, placing `appsettings.json` at `/appsettings.json`. This file is downloadable by design: keep only public values such as the API base URL there. Put database credentials, signing keys, and other secrets in server-side API configuration; never put them in either Blazor `wwwroot` appsettings file.
+Blazor's public runtime configuration belongs in `Presentations/WebApp/wwwroot/appsettings.json` (and the corresponding BackOffice `wwwroot` file). The deploy workflows set the production API URL before `dotnet publish`, so both Blazor's boot manifest and service-worker manifest contain the correct integrity hash. FTP uploads the contents of `publish/webapp/wwwroot` and `publish/backoffice/wwwroot` directly to the static site document root, placing `appsettings.json` at `/appsettings.json`. This file is downloadable by design: keep only public values such as the API base URL there. The API URL defaults to `https://api.hobootein.ir/`; override it with the repository variable `API_BASE_URL` if the Plesk API subdomain differs. Put database credentials, signing keys, and other secrets in server-side API configuration; never put them in either Blazor `wwwroot` appsettings file.
 
 The API's checked-in `appsettings.json` files contain defaults only. For local development, store database connection strings and `Authentication:SigningKey` with .NET User Secrets (the API project has a `UserSecretsId`) or environment variables. Production continues to receive API-only settings from GitHub Actions secrets. Because sensitive values were previously present in tracked API settings, rotate the affected database password(s) and signing key; removing them from the current files does not erase prior Git history.
