@@ -118,6 +118,18 @@ jobs:
           : "${AUTH_SIGNING_KEY:?Set the AUTH_SIGNING_KEY GitHub secret}"
           : "${ADMIN_EMAIL:?Set the ADMIN_EMAIL GitHub secret}"
           : "${ADMIN_PASSWORD:?Set the ADMIN_PASSWORD GitHub secret}"
+          WEBAPP_URL="$(printf '%s' "$WEBAPP_URL" | xargs)"
+          BACKOFFICE_URL="$(printf '%s' "$BACKOFFICE_URL" | xargs)"
+          WEBAPP_URL="${WEBAPP_URL%/}"
+          BACKOFFICE_URL="${BACKOFFICE_URL%/}"
+          if [[ ! "$WEBAPP_URL" =~ ^https://[^/]+$ ]]; then
+            echo 'WEBAPP_URL must be a non-empty HTTPS origin, e.g. https://hobootein.ir'
+            exit 1
+          fi
+          if [[ ! "$BACKOFFICE_URL" =~ ^https://[^/]+$ ]]; then
+            echo 'BACKOFFICE_URL must be a non-empty HTTPS origin, e.g. https://admin.hobootein.ir'
+            exit 1
+          fi
           build_cs() {
             printf 'Server=%s;Database=%s;User Id=%s;Password=%s;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true' \
               "$DB_SERVER" "$DB_NAME" "$DB_USER" "$DB_PASSWORD"
