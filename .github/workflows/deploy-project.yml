@@ -200,4 +200,5 @@ jobs:
             backoffice) source_dir=publish/output/wwwroot; remote_dir="$FTP_DIR_BACKOFFICE" ;;
             *) echo "Unsupported project: $PROJECT"; exit 1 ;;
           esac
+          # Keep lftp's default comparison: it checks both size and modification time.
           lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose $source_dir $remote_dir; bye"

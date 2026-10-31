@@ -3,9 +3,10 @@ self.importScripts('./service-worker-assets.js');
 const prefix = 'daily-green-shell-';
 const cacheName = prefix + self.assetsManifest.version;
 const baseUrl = new URL('./', self.location.href);
-const assetUrls = new Set(self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href));
+const isCacheableAsset = asset => !/^service-worker(?:-assets)?\.js$/i.test(asset.url) && !/^web\.config$/i.test(asset.url);
+const assetUrls = new Set(self.assetsManifest.assets.filter(isCacheableAsset).map(asset => new URL(asset.url, baseUrl).href));
 self.addEventListener('install', event => event.waitUntil((async () => {
- const requests = self.assetsManifest.assets.filter(asset => !/^service-worker(?:-assets)?\.js$/.test(asset.url)).map(asset => new Request(new URL(asset.url, baseUrl), { integrity: asset.hash, cache: 'no-cache' }));
+ const requests = self.assetsManifest.assets.filter(isCacheableAsset).map(asset => new Request(new URL(asset.url, baseUrl), { integrity: asset.hash, cache: 'no-cache' }));
  await (await caches.open(cacheName)).addAll(requests);
 })()));
 self.addEventListener('activate', event => event.waitUntil((async () => {

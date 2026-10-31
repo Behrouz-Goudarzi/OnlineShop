@@ -127,6 +127,8 @@ Set the GitHub Actions Variables `WEBAPP_URL=https://hobootein.ir` and `BACKOFFI
 
 Blazor WebAssembly loads ICU files from `/_framework/*.dat`. OWASP CRS rule `920440` blocks `.dat` URLs under its restricted-extension policy. In Plesk, open **Domains > hobootein.ir > Web Application Firewall (ModSecurity) > Switch off security rules**, add rule ID `920440`, and apply. Repeat for the admin domain if it serves its own WebAssembly app. This disables rule `920440` for that domain; keep ModSecurity enabled. If the admin app is hosted under another Plesk domain, apply the exception there instead.
 
+Keep rule `930130` enabled: it correctly blocks direct requests for `web.config`. The WebApp and BackOffice published service workers now omit `web.config` from their precache requests; deploy both frontends to publish this fix.
+
 ### CORS
 origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن را با `WEBAPP_URL` و `BACKOFFICE_URL` پر می‌کند.
 
@@ -167,6 +169,8 @@ origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن �
 ## Project selection and static configuration
 
 Deploy manually from **Actions** by selecting **Deploy API**, **Deploy WebApp**, or **Deploy BackOffice**, then clicking **Run workflow**. Each workflow runs three ordered jobs: Build, Publish, and Deploy for that project only. Pushes and pull requests to `master` run CI without deploying. The local publishing script accepts a comma-separated selection with `-Projects`, for example `./publish-self-contained.ps1 -Projects "webapp,backoffice"`.
+
+FTP deployment uses `lftp mirror --delete` with its default file comparison, which considers file size and modification time. Files that differ by size or timestamp are uploaded; files removed from the publish output are removed from the destination. FTP mirror does not compare file contents directly.
 
 Blazor's public runtime configuration belongs in `Presentations/WebApp/wwwroot/appsettings.json` (and the corresponding BackOffice `wwwroot` file). The deploy workflows set the production API URL before `dotnet publish`, so both Blazor's boot manifest and service-worker manifest contain the correct integrity hash. FTP uploads the contents of `publish/webapp/wwwroot` and `publish/backoffice/wwwroot` directly to the static site document root, placing `appsettings.json` at `/appsettings.json`. This file is downloadable by design: keep only public values such as the API base URL there. The API URL defaults to `https://api.hobootein.ir/`; override it with the repository variable `API_BASE_URL` if the Plesk API subdomain differs. Put database credentials, signing keys, and other secrets in server-side API configuration; never put them in either Blazor `wwwroot` appsettings file.
 
