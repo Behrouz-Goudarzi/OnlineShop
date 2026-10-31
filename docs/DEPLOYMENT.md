@@ -162,3 +162,11 @@ origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن �
 | صفحه‌ی اصلی WebApp بالا نمی‌آید | MIME type `.wasm` و ماژول URL Rewrite را چک کنید؛ `web.config` باید در ریشه‌ی سایت باشد. |
 | بعد از دیپلوی، نسخه‌ی قدیمی دیده می‌شود | کش سرویس‌ورکر؛ در Plesk یا با Ctrl+F5 رفرش کنید. همچنین `service-worker.js` با `updateViaCache: 'none'` ثبت شده تا خودش را به‌روز کند. |
 | تست `Storefront.Tests` قبلاً fail می‌شد | دو تست قدیمی (متن انگلیسی loading و سازنده‌ی `CommerceApiClient`) اصلاح شدند. |
+
+## Project selection and static configuration
+
+On the **Actions → CI/CD → Run workflow** form, `build_projects`, `publish_projects`, and `deploy_projects` each accept comma-separated names: `api`, `webapp`, and `backoffice` (for example, `webapp,backoffice`). The deploy list must be a subset of the publish list. Pushes to `master` continue to select all three; tests run when all three are selected for build. The local publishing script accepts a comma-separated selection with `-Projects`, for example `./publish-self-contained.ps1 -Projects "webapp,backoffice"`.
+
+Blazor's public runtime configuration belongs in `Presentations/WebApp/wwwroot/appsettings.json` (and the corresponding BackOffice `wwwroot` file). CI sets the production API URL before `dotnet publish`, so both the Blazor boot manifest and service-worker manifest contain the correct integrity hash. FTP uploads the contents of `publish/webapp/wwwroot` and `publish/backoffice/wwwroot` directly to the static site document root, placing `appsettings.json` at `/appsettings.json`. This file is downloadable by design: keep only public values such as the API base URL there. Put database credentials, signing keys, and other secrets in server-side API configuration; never put them in either Blazor `wwwroot` appsettings file.
+
+The API's checked-in `appsettings.json` files contain defaults only. For local development, store database connection strings and `Authentication:SigningKey` with .NET User Secrets (the API project has a `UserSecretsId`) or environment variables. Production continues to receive API-only settings from GitHub Actions secrets. Because sensitive values were previously present in tracked API settings, rotate the affected database password(s) and signing key; removing them from the current files does not erase prior Git history.
