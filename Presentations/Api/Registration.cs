@@ -73,9 +73,14 @@ public static class Registration
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
-        var demoOrigins = new[] { "http://localhost:50001", "https://localhost:7049", "http://localhost:5091", "https://localhost:7081" };
         var configuredOrigins = configuration.GetSection("Cors:Origins").Get<string[]>();
-        var origins = configuredOrigins is { Length: > 0 } ? configuredOrigins : demoOrigins;
+        var origins = (configuredOrigins is { Length: > 0 }
+                ? configuredOrigins
+                : new[] { "http://localhost:50001", "https://localhost:7049", "http://localhost:5091", "https://localhost:7081" })
+            .Where(origin => !string.IsNullOrWhiteSpace(origin))
+            .Select(origin => origin.Trim().TrimEnd('/'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         services.AddCors(options => options.AddPolicy("WebApp", policy => policy
             .WithOrigins(origins)
             .AllowAnyHeader()

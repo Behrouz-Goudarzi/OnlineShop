@@ -121,6 +121,12 @@
 - کاربر ادمین پروداکشن از `Seed:Admin:Email` و `Seed:Admin:Password` ساخته می‌شود.
 - نقش‌ها (`Admin`, `BackOffice`, `Customer`) همیشه ساخته می‌شوند.
 
+### Production frontend origins and ModSecurity
+
+Set the GitHub Actions Variables `WEBAPP_URL=https://hobootein.ir` and `BACKOFFICE_URL=https://admin.hobootein.ir`. The API deployment writes both origins to `Cors:Origins`. After changing either value, run the manual **Deploy API** workflow so CORS is enabled for both the WebApp and BackOffice.
+
+Blazor WebAssembly loads ICU files from `/_framework/*.dat`. OWASP CRS rule `920440` blocks `.dat` URLs under its restricted-extension policy. In Plesk, open **Domains > hobootein.ir > Web Application Firewall (ModSecurity) > Switch off security rules**, add rule ID `920440`, and apply. Repeat for the admin domain if it serves its own WebAssembly app. This disables rule `920440` for that domain; keep ModSecurity enabled. If the admin app is hosted under another Plesk domain, apply the exception there instead.
+
 ### CORS
 origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن را با `WEBAPP_URL` و `BACKOFFICE_URL` پر می‌کند.
 
