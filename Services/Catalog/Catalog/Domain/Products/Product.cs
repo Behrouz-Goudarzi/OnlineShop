@@ -317,6 +317,16 @@ internal sealed class Product : AggregateRoot<ProductId>
     {
         if (Status == ProductStatus.Archived)
             throw new InvalidOperationException("An archived product cannot be published.");
+        if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Description))
+            throw new InvalidOperationException("A product needs a name and description before publication.");
+        if (CategoryId is null || CategoryId.Value.IsEmpty)
+            throw new InvalidOperationException("A product must belong to a category before publication.");
+        if (PricingPolicy.PricePerUnit <= 0 || PricingPolicy.MinimumOrderQuantity <= 0 || PricingPolicy.OrderIncrement <= 0)
+            throw new InvalidOperationException("A product needs a valid price and order quantity policy before publication.");
+        if (!_images.Any(image => image.IsDefault && !string.IsNullOrWhiteSpace(image.AlternativeText)))
+            throw new InvalidOperationException("A product needs a default image with alternative text before publication.");
+        if (SalesUnit == SalesUnit.Bundle && _bundleItems.Count == 0)
+            throw new InvalidOperationException("A bundle must contain at least one item before publication.");
 
         Status = ProductStatus.Published;
     }

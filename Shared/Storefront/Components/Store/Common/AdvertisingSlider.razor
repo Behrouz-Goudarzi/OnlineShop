@@ -4,7 +4,7 @@
     var ad = ads[index];
     <section class="ad-slider glass" aria-roledescription="carousel" aria-label="Featured advertising">
         <div class="ad-slider-glow"></div>
-        <div class="ad-slider-art">@if (!string.IsNullOrWhiteSpace(ad.ImageUrl)) { <img src="@ad.ImageUrl" alt="@ad.Title" /> } else { <SfIcons Name="megaphone" /> }</div>
+        <div class="ad-slider-art">@if (!string.IsNullOrWhiteSpace(ad.ImageUrl)) { <SfImage Src="@ad.ImageUrl" Alt="@ad.Title" /> } else { <SfIcons Name="megaphone" /> }</div>
         <div class="ad-slider-content"><span class="ad-slider-kicker"><SfIcons Name="sparkles" /> @((ad.RequireDisclosure ? Text["Sponsored"] : Text["Featured"]))</span><h2>@ad.Title</h2>@if (!string.IsNullOrWhiteSpace(ad.Description)) { <p>@ad.Description</p> }<SfLink Class="button" Href="@ad.TargetUrl" @onclick="_ => TrackClickAsync(ad.Id)">@Text["Discover now"] <SfIcons Name="arrow-right" /></SfLink></div>
         <div class="ad-slider-controls"><SfIconButton Label="@Text["Previous advertisement"]" OnClick="_ => Move(-1)"><SfIcons Name="arrow-left" /></SfIconButton><span aria-live="polite">@(index + 1) / @ads.Count</span><SfIconButton Label="@Text["Next advertisement"]" OnClick="_ => Move(1)"><SfIcons Name="arrow-right" /></SfIconButton></div>
     </section>

@@ -48,6 +48,26 @@ public sealed class AggregateInvariantTests
     }
 
     [Fact]
+    public void Order_payment_lifecycle_guards_illegal_transitions_and_expires_only_after_deadline()
+    {
+        var order = Order.Create("customer@example.com");
+        order.AddLine(OrderCatalogProductId.From(Guid.NewGuid()), "Product", 10, 1);
+        order.BeginPayment(DateTimeOffset.UtcNow.AddMinutes(5));
+        Assert.Equal(OrderStatus.PendingPayment, order.Status);
+        Assert.Throws<InvalidOperationException>(() => order.Expire(DateTimeOffset.UtcNow));
+        order.Expire(DateTimeOffset.UtcNow.AddMinutes(6));
+        Assert.Equal(OrderStatus.Expired, order.Status);
+        Assert.Throws<InvalidOperationException>(order.MarkPaid);
+
+        var paid = Order.Create("customer@example.com");
+        paid.AddLine(OrderCatalogProductId.From(Guid.NewGuid()), "Product", 10, 1);
+        paid.BeginPayment(DateTimeOffset.UtcNow.AddMinutes(5));
+        paid.MarkPaid();
+        paid.Refund();
+        Assert.Equal(OrderStatus.Refunded, paid.Status);
+    }
+
+    [Fact]
     public void Cart_uses_weight_default_step_limits_and_server_price()
     {
         var cart = Cart.Create(new OnlineShop.Services.Cart.Domain.Carts.StronglyTypeds.CartId(Guid.NewGuid()));

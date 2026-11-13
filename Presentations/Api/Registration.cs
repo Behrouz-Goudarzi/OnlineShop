@@ -70,6 +70,7 @@ public static class Registration
         var siteSettingsConnectionString = configuration.GetConnectionString("SiteSettings")
             ?? throw new InvalidOperationException("ConnectionStrings:SiteSettings تنظیم نشده است.");
         services.AddSiteSettingsPersistence(options => options.UseSqlServer(siteSettingsConnectionString));
+        services.AddSiteSettingsFeatures();
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();

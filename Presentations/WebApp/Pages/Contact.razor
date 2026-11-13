@@ -1,0 +1,22 @@
+@page "/contact"
+@inject SiteSettingsApiClient Api
+<PageTitle>@settings?.ContactPageTitle</PageTitle>
+@if (loading)
+{
+    <SfSkeleton Height="320px" />
+}
+else if (settings is null || string.IsNullOrWhiteSpace(settings.ContactPageContent))
+{
+    <NotFound />
+}
+else
+{
+    <StorePageHeader Title="@(settings.ContactPageTitle ?? string.Empty)" />
+    <article class="store-content-page">
+        <div class="store-content-body">@((MarkupString)settings.ContactPageContent)</div>
+    </article>
+}
+@code {
+    private PublicSiteSettings? settings; private bool loading = true;
+    protected override async Task OnInitializedAsync() { try { settings = await Api.GetAsync(); } catch { settings = null; } finally { loading = false; } }
+}

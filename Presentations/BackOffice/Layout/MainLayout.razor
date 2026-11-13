@@ -1,29 +1,26 @@
-﻿@inherits LayoutComponentBase
-
-@implements IDisposable
-@inject BackOfficeDemoStore Store
+@inherits LayoutComponentBase
 @inject NavigationManager Navigation
 @inject OnlineShop.Storefront.Application.State.AuthSession Session
 
-<AdminShell Brand="@Store.Settings.Name" Caption="@Store.Settings.Caption" Navigation="@AdminNavigation.Items">
+<AdminShell Brand="مدیریت فروشگاه" Caption="پنل عملیات" Navigation="@AdminNavigation.Items">
     <HeaderContent>
-        <AdminTopBar Title="@Store.Settings.Caption" Subtitle="WORKSPACE / 01" UserName="مدیر نمونه" UserRole="محیط نمایشی" Initials="ن">
-            <form class="backoffice-quick-search" @onsubmit="Search" @onsubmit:preventDefault><input type="search" aria-label="جست‌وجوی محصولات" placeholder="جست‌وجو..." @bind="query" /><button type="submit" aria-label="جست‌وجو"><SfIcons Name="search" /></button></form><SfButton Variant="text" OnClick="Logout">خروج</SfButton>
-            <SfBadge Value="4" Label="۴ رویداد نمونه"><SfIconButton Label="رویدادهای نمونه" OnClick="()=>notifications=true"><SfIcons Name="bell" /></SfIconButton></SfBadge>
+        <AdminTopBar Title="پنل عملیات" Subtitle="مدیریت فروش" UserName="حساب واردشده" UserRole="مدیر فروشگاه" Initials="م">
+            <form class="backoffice-quick-search" @onsubmit="Search" @onsubmit:preventDefault>
+                <input type="search" aria-label="جست‌وجوی محصولات" placeholder="جست‌وجو..." @bind="query" />
+                <button type="submit" aria-label="جست‌وجو"><SfIcons Name="search" /></button>
+            </form>
+            <SfButton Variant="text" OnClick="Logout">خروج</SfButton>
         </AdminTopBar>
     </HeaderContent>
-    <SidebarFooter><AdminPanel Class="backoffice-sidebar-note"><AdminStatusBadge Label="محیط نمایشی" Tone="success" /><p>فضایی برای تجربهٔ قالب مدیریت فروشگاه</p></AdminPanel></SidebarFooter>
-    <ChildContent><div class="admin-demo-notice"><SfIcons Name="info" /><span>محیط نمایشی · داده‌ها ساختگی‌اند و تغییرات با بارگذاری مجدد پاک می‌شوند.</span></div>@Body</ChildContent>
-    <Footer><span>نوا / قالب مدیریت فروشگاه</span><span>Storefront · Glass &amp; Neon</span></Footer>
+    <SidebarFooter>
+        <AdminPanel Class="backoffice-sidebar-note"><AdminStatusBadge Label="متصل به سامانه" Tone="success" /><p>مدیریت کاتالوگ و عملیات فروش</p></AdminPanel>
+    </SidebarFooter>
+    <ChildContent>@Body</ChildContent>
+    <Footer><span>پنل مدیریت فروشگاه</span><span>Catalog · Orders · Inventory</span></Footer>
 </AdminShell>
-<div class="admin-root backoffice-portals" dir="rtl" lang="fa"><SfDrawer @bind-Open="notifications" Title="رویدادهای نمونه" CloseLabel="بستن"><AdminActivityFeed Items="@Store.Activities" /></SfDrawer></div>
-@code {
-    private bool notifications;
-    private string? query;
-    protected override void OnInitialized()=>Store.Changed+=Changed;
-    private void Changed()=>_ = InvokeAsync(StateHasChanged);
-    private void Search()=>Navigation.NavigateTo("products?q="+Uri.EscapeDataString(query??""));
-    private void Logout(){Session.Clear();Navigation.NavigateTo("login");}
-    public void Dispose()=>Store.Changed-=Changed;
-}
 
+@code {
+    private string? query;
+    private void Search() => Navigation.NavigateTo("products?q=" + Uri.EscapeDataString(query ?? ""));
+    private void Logout() { Session.Clear(); Navigation.NavigateTo("login"); }
+}

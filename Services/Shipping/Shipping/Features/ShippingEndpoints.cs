@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using OnlineShop.Services.Shipping.Domain;
 using OnlineShop.Services.Shipping.Persistence;
 using OnlineShop.Shared.Seedwork.Web;
+using OnlineShop.Shared.Contracts;
 
 namespace OnlineShop.Services.Shipping.Features;
 
@@ -42,7 +43,13 @@ internal static class ShippingEndpoints
     private static Task<List<ShippingMethodResponse>> ListMethods(IShippingDbContext db, CancellationToken ct) => db.Methods.AsNoTracking().Where(x => x.Active).OrderBy(x => x.SortOrder).ThenBy(x => x.Name).Select(x => x.ToResponse()).ToListAsync(ct);
     private static Task<List<ShippingZoneResponse>> ListZones(IShippingDbContext db, CancellationToken ct) => db.Zones.AsNoTracking().Where(x => x.Active).OrderBy(x => x.Name).Select(x => x.ToResponse()).ToListAsync(ct);
     private static async Task<IResult> ListSlots(Guid? zoneId, Guid? methodId, IShippingDbContext db, CancellationToken ct) { if (zoneId.HasValue && !await db.Zones.AnyAsync(x => x.Id == zoneId && x.Active, ct) || methodId.HasValue && !await db.Methods.AnyAsync(x => x.Id == methodId && x.Active, ct)) return Results.NotFound(); return Results.Ok(await db.Slots.AsNoTracking().Where(x => x.Active).OrderBy(x => x.StartTime).Select(x => x.ToResponse()).ToListAsync(ct)); }
-    private static async Task<IResult> QuoteAsync(ShippingQuoteRequest request, IShippingDbContext db, CancellationToken ct) { var zone = await db.Zones.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.ZoneId && x.Active, ct); var method = await db.Methods.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.MethodId && x.Active, ct); if (zone is null || method is null) return Results.NotFound(); var fee = method.FreeOverAmount.HasValue && request.Subtotal >= method.FreeOverAmount.Value ? 0 : method.BaseFee; return Results.Ok(new ShippingQuoteResponse(zone.Id, method.Id, request.Subtotal, fee)); }
+    private static async Task<IResult> QuoteAsync(ShippingQuoteRequest request, IShippingQuoteReader quotes, CancellationToken ct)
+    {
+        var fee = await quotes.GetFeeAsync(request.Subtotal, request.ZoneId, request.MethodId, null, ct);
+        return fee.HasValue
+            ? Results.Ok(new ShippingQuoteResponse(request.ZoneId, request.MethodId, request.Subtotal, fee.Value))
+            : Results.NotFound();
+    }
     private static async Task<IResult> CreateMethod(ShippingMethodRequest r, IShippingDbContext db, CancellationToken ct) { var x = ShippingMethod.Create(r.Name, r.Code, r.Description, r.DeliveryType, r.BaseFee, r.FreeOverAmount, r.EstimatedDays, r.SortOrder); db.Methods.Add(x); await db.SaveChangesAsync(ct); return Results.Created($"/api/admin/shipping/methods/{x.Id}", x.ToResponse()); }
     private static async Task<IResult> UpdateMethod(Guid id, ShippingMethodRequest r, IShippingDbContext db, CancellationToken ct) { var x = await db.Methods.SingleOrDefaultAsync(x => x.Id == id, ct); if (x is null) return Results.NotFound(); x.Update(r.Name, r.Code, r.Description, r.DeliveryType, r.BaseFee, r.FreeOverAmount, r.EstimatedDays, r.SortOrder); await db.SaveChangesAsync(ct); return Results.Ok(x.ToResponse()); }
     private static async Task<IResult> ChangeMethod(Guid id, IShippingDbContext db, CancellationToken ct, Action<ShippingMethod> change) { var x = await db.Methods.SingleOrDefaultAsync(x => x.Id == id, ct); if (x is null) return Results.NotFound(); change(x); await db.SaveChangesAsync(ct); return Results.Ok(x.ToResponse()); }

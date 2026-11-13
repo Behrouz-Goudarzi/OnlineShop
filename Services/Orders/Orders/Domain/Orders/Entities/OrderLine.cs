@@ -10,6 +10,6 @@ internal sealed class OrderLine : Entity<OrderLineId>
     public decimal UnitPrice { get; private set; }
     public decimal Quantity { get; private set; }
     public decimal DiscountPercent { get; private set; }
-    public decimal Total => decimal.Round(UnitPrice * Quantity * (1 - DiscountPercent / 100), 2);
+    public decimal Total => decimal.Round(UnitPrice * Quantity * (1 - DiscountPercent / 100), 2, MidpointRounding.AwayFromZero);
     internal static OrderLine Create(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity, decimal discountPercent = 0) => new(productId, productName, unitPrice, quantity, discountPercent);
 }

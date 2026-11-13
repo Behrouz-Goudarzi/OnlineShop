@@ -1,0 +1,22 @@
+@page "/rules"
+@inject SiteSettingsApiClient Api
+<PageTitle>@settings?.RulesPageTitle</PageTitle>
+@if (loading)
+{
+    <SfSkeleton Height="320px" />
+}
+else if (settings is null || string.IsNullOrWhiteSpace(settings.RulesPageContent))
+{
+    <NotFound />
+}
+else
+{
+    <StorePageHeader Title="@(settings.RulesPageTitle ?? string.Empty)" />
+    <article class="store-content-page">
+        <div class="store-content-body">@((MarkupString)settings.RulesPageContent)</div>
+    </article>
+}
+@code {
+    private PublicSiteSettings? settings; private bool loading = true;
+    protected override async Task OnInitializedAsync() { try { settings = await Api.GetAsync(); } catch { settings = null; } finally { loading = false; } }
+}

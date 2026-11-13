@@ -4,3 +4,4 @@
 @media(max-width:639px){.filter-toggle{display:inline-flex}.filters-desktop{display:none}.mobile-filter-drawer .filters-mobile{display:grid}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}.product-card:hover,.button:hover{transform:none}}
 @media print{.site-header,.bottom-navigation,.demo-notice,.site-footer{display:none}.glass{background:white;box-shadow:none}}
+@media(min-width:640px){.about-identity{grid-template-columns:1fr 1fr}.about-sections{gap:22px}}

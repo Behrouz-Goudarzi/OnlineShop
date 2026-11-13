@@ -7,4 +7,11 @@ public sealed record CatalogQuantityDiscountTier(decimal MinimumQuantity, decima
 public interface IProductSnapshotReader
 {
     Task<CatalogProductSnapshot?> GetAsync(Guid productId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CatalogProductSnapshot>> GetManyAsync(IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default);
+}
+
+public interface IShippingQuoteReader
+{
+    Task<decimal?> GetFeeAsync(decimal subtotal, Guid zoneId, Guid methodId, Guid? deliverySlotId = null,
+        CancellationToken cancellationToken = default);
 }

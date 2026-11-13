@@ -83,8 +83,15 @@ namespace OnlineShop.Services.Orders.Migrations
                     b.Property<Guid?>("DeliverySlotId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<Guid?>("PaymentChannelId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("PaymentExpiresAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<decimal>("ShippingFee")
                         .HasPrecision(18, 2)
@@ -100,6 +107,10 @@ namespace OnlineShop.Services.Orders.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
 
                     b.HasIndex("CustomerId", "CreatedAt");
 

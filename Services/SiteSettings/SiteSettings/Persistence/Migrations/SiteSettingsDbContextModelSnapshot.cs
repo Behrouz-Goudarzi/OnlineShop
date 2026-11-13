@@ -25,7 +25,6 @@ namespace OnlineShop.Services.SiteSettings.Persistence.Migrations
             modelBuilder.Entity("OnlineShop.Services.SiteSettings.Domain.SiteSetting", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Address")
@@ -43,6 +42,14 @@ namespace OnlineShop.Services.SiteSettings.Persistence.Migrations
                     b.Property<string>("CanonicalBaseUrl")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("ContactPageContent")
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ContactPageTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("DefaultKeywords")
                         .HasMaxLength(2000)
@@ -82,6 +89,14 @@ namespace OnlineShop.Services.SiteSettings.Persistence.Migrations
                     b.Property<string>("OpenGraphImageUrl")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("RulesPageContent")
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RulesPageTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<DateTimeOffset?>("ScriptsUpdatedAt")
                         .HasColumnType("datetimeoffset");
@@ -126,10 +141,14 @@ namespace OnlineShop.Services.SiteSettings.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000000001"),
-                            DefaultTitle = "نوا استور",
+                            ContactPageContent = "<p>این متن جایگزین است و باید از طریق تنظیمات سایت ویرایش شود.</p>\n<p>برای ارتباط با پشتیبانی از راه‌های ارتباطی اعلام‌شده در همین صفحه استفاده کنید.</p>",
+                            ContactPageTitle = "تماس با ما",
+                            DefaultTitle = "فروشگاه حبوتئین",
                             MaintenanceMode = false,
+                            RulesPageContent = "<p>این متن جایگزین است و باید از طریق تنظیمات سایت ویرایش شود.</p>\n<ul>\n<li>شرایط ثبت سفارش و پرداخت در این بخش نوشته می‌شود.</li>\n<li>شرایط ارسال و بازگشت کالا در این بخش نوشته می‌شود.</li>\n</ul>",
+                            RulesPageTitle = "قوانین و مقررات",
                             SiteDescription = "فروشگاه آنلاین شما",
-                            SiteName = "نوا استور",
+                            SiteName = "فروشگاه حبوتئین",
                             UpdatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });
                 });

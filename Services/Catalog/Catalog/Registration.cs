@@ -83,15 +83,21 @@ public static class Registration
 
 internal sealed class CatalogProductSnapshotReader(ICatalogDbContext db) : IProductSnapshotReader
 {
-    public async Task<CatalogProductSnapshot?> GetAsync(Guid productId, CancellationToken cancellationToken = default)
+    public async Task<CatalogProductSnapshot?> GetAsync(Guid productId, CancellationToken cancellationToken = default) =>
+        (await GetManyAsync([productId], cancellationToken)).FirstOrDefault();
+
+    public async Task<IReadOnlyList<CatalogProductSnapshot>> GetManyAsync(IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default)
     {
-        var product = await db.Query<Product>().Where(x => x.Id == new Domain.Products.StronglyTypeds.ProductId(productId) && x.Status == ProductStatus.Published).Select(x => new
+        if (productIds.Count == 0) return [];
+        var ids = productIds.Distinct().Select(id => new Domain.Products.StronglyTypeds.ProductId(id)).ToArray();
+        var rows = await db.Query<Product>().Where(x => ids.Contains(x.Id) && x.Status == ProductStatus.Published).Select(x => new
         {
             ProductId = x.Id, x.Name, UnitPrice = x.PricingPolicy.PricePerUnit,
             Minimum = x.PricingPolicy.MinimumOrderQuantity, Increment = x.PricingPolicy.OrderIncrement,
             Maximum = x.SalesUnit == SalesUnit.Gram ? 100000m : 9999m, IsByWeight = x.SalesUnit == SalesUnit.Gram,
             Tiers = x.PricingPolicy.DiscountTiers.Select(tier => new CatalogQuantityDiscountTier(tier.MinimumQuantity, tier.Percentage)).ToArray()
-        }).FirstOrDefaultAsync(cancellationToken);
-        return product is null ? null : new(product.ProductId.Value, product.Name, product.UnitPrice, product.Minimum, product.Increment, product.Maximum, product.IsByWeight, product.Tiers);
+        }).ToListAsync(cancellationToken);
+        return rows.Select(product => new CatalogProductSnapshot(product.ProductId.Value, product.Name, product.UnitPrice,
+            product.Minimum, product.Increment, product.Maximum, product.IsByWeight, product.Tiers)).ToArray();
     }
 }

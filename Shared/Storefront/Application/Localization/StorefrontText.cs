@@ -152,6 +152,16 @@ public sealed class StorefrontText(UserPreferencesService preferences)
         , ["Your little corner"] = ["گوشه کوچک شما", "Kiçik küncünüz"]
         , ["Your account."] = ["حساب کاربری شما.", "Hesabınız."]
         , ["Saved favourites"] = ["محبوب‌های ذخیره‌شده", "Saxlanılan sevimlilər"]
+        , ["About us"] = ["درباره ما", "Haqqımızda"]
+        , ["Our story"] = ["داستان ما", "Hekayəmiz"]
+        , ["What we offer"] = ["آنچه ارائه می‌دهیم", "Təqdim etdiklərimiz"]
+        , ["Get in touch"] = ["با ما در ارتباط باشید", "Bizimlə əlaqə saxlayın"]
+        , ["Phone"] = ["تلفن", "Telefon"]
+        , ["Email"] = ["ایمیل", "E-poçt"]
+        , ["Address"] = ["نشانی", "Ünvan"]
+        , ["Follow us"] = ["ما را دنبال کنید", "Bizi izləyin"]
+        , ["The story of this store is being written."] = ["داستان این فروشگاه در حال نوشته‌شدن است.", "Bu mağazanın hekayəsi yazılır."]
+        , ["More about us is on the way."] = ["اطلاعات بیشتر دربارهٔ ما به‌زودی اضافه می‌شود.", "Haqqımızda daha çox məlumat tezliklə əlavə olunacaq."]
     };
     public string this[string key] => Translations.TryGetValue(key, out var values)
         ? preferences.Culture.TwoLetterISOLanguageName switch { "fa" => values[0], "en" => key, _ => key }

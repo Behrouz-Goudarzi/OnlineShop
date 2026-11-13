@@ -2,6 +2,7 @@ using OnlineShop.Services.Catalog.Domain.Products;
 using OnlineShop.Services.Catalog.Domain.Products.ValueObjects;
 using OnlineShop.Services.Catalog.Features.Products.Commands.CreateProduct;
 using OnlineShop.Services.Catalog.Features.Products.Commands.ChangeWeightQuantityPolicy;
+using OnlineShop.Services.Catalog.Domain.Categories.StronglyTypeds;
 using Xunit;
 
 namespace OnlineShop.Domain.Tests;
@@ -66,5 +67,45 @@ public sealed class WeightQuantityPolicyTests
     public void Weight_policy_update_validator_rejects_a_step_that_exceeds_maximum_weight()
     {
         Assert.False(new ChangeWeightQuantityPolicyValidator().Validate(new ChangeWeightQuantityPolicyRequest(99750, 500)).IsValid);
+    }
+
+    [Fact]
+    public void Quantity_pricing_rejects_duplicate_or_below_minimum_discount_tiers()
+    {
+        var duplicate = new[] { QuantityDiscountTier.Create(10, 5), QuantityDiscountTier.Create(10, 10) };
+        var belowMinimum = new[] { QuantityDiscountTier.Create(5, 5) };
+
+        Assert.Throws<ArgumentException>(() => QuantityPricingPolicy.ByUnit(
+            OnlineShop.Services.Catalog.Domain.Products.Enumerations.SalesUnit.Piece, 100, 10, 1, duplicate));
+        Assert.Throws<ArgumentException>(() => QuantityPricingPolicy.ByUnit(
+            OnlineShop.Services.Catalog.Domain.Products.Enumerations.SalesUnit.Piece, 100, 10, 1, belowMinimum));
+    }
+
+    [Fact]
+    public void Quantity_pricing_rejects_lower_discount_at_higher_quantity()
+    {
+        var tiers = new[] { QuantityDiscountTier.Create(10, 10), QuantityDiscountTier.Create(20, 5) };
+
+        Assert.Throws<ArgumentException>(() => QuantityPricingPolicy.ByUnit(
+            OnlineShop.Services.Catalog.Domain.Products.Enumerations.SalesUnit.Piece, 100, 1, 1, tiers));
+    }
+
+    [Fact]
+    public void Product_cannot_be_published_without_a_default_image()
+    {
+        var product = Product.CreateByPiece("Product", "Description", 100m, categoryId: CategoryId.New());
+
+        Assert.Throws<InvalidOperationException>(() => product.Publish());
+    }
+
+    [Fact]
+    public void Product_can_be_published_when_basic_catalog_requirements_are_met()
+    {
+        var product = Product.CreateByPiece("Product", "Description", 100m, categoryId: CategoryId.New());
+        product.AddImage("https://example.test/product.jpg", "Product image", true);
+
+        product.Publish();
+
+        Assert.Equal("Published", product.Status.Name);
     }
 }

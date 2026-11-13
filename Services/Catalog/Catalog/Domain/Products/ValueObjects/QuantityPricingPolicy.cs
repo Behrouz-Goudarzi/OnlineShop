@@ -73,8 +73,22 @@ internal sealed class QuantityPricingPolicy : ValueObject
         return policy;
     }
 
-    private void AddDiscountTiers(IEnumerable<QuantityDiscountTier>? tiers) =>
-        _discountTiers.AddRange((tiers ?? []).OrderByDescending(tier => tier.MinimumQuantity));
+    private void AddDiscountTiers(IEnumerable<QuantityDiscountTier>? tiers)
+    {
+        var ordered = (tiers ?? []).OrderBy(tier => tier.MinimumQuantity).ToArray();
+        if (ordered.Any(tier => tier.MinimumQuantity < MinimumOrderQuantity))
+            throw new ArgumentException("A quantity discount cannot start below the minimum order quantity.", nameof(tiers));
+        if (ordered.Select(tier => tier.MinimumQuantity).Distinct().Count() != ordered.Length)
+            throw new ArgumentException("Quantity discount thresholds must be unique.", nameof(tiers));
+
+        for (var index = 1; index < ordered.Length; index++)
+        {
+            if (ordered[index].Percentage < ordered[index - 1].Percentage)
+                throw new ArgumentException("A larger quantity cannot receive a smaller discount.", nameof(tiers));
+        }
+
+        _discountTiers.AddRange(ordered.OrderByDescending(tier => tier.MinimumQuantity));
+    }
 
     public decimal PriceFor(decimal quantity)
     {
