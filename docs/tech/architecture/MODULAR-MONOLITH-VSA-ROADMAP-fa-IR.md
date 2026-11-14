@@ -465,14 +465,13 @@ src/Modules/Cart/Features/Cart/AddCartItem/
 
 #### شرح و زمینه فنی
 
-فایل `ShippingEndpoints.cs` به Sliceهای Methods، Zones، Slots و Quote تقسیم شود. `PaymentChannel.AccountingAccountId` فقط ID باقی بماند و Payments هرگز `AccountingDbContext` را دریافت نکند.
+فایل `ShippingEndpoints.cs` به Sliceهای Methods، Zones، DeliverySlots و Quotes تقسیم شد. `PaymentChannel.AccountingAccountId` فقط ID باقی بماند و Payments هرگز `AccountingDbContext` را دریافت نکند.
 
 برای ارتباط بین Orders و Shipping، سرویس strongly typed مانند `IShippingQuoteService` تعریف شود. اعتبارسنجی حسابداری و Payment نیز از طریق Contract انجام شود، نه EF Join.
 
 #### فایل‌ها و کامپوننت‌های درگیر
 
-- `Services/Shipping/Shipping/Features/ShippingEndpoints.cs`
-- `Services/Shipping/Shipping/Features/ShippingContracts.cs`
+- `Services/Shipping/Shipping/Features/{Methods,Zones,DeliverySlots,Quotes}/**`
 - `Services/Shipping/Shipping/Persistence/ShippingDbContext.cs`
 - `Services/Payments/Payments/Features/Channels/**`
 - `Services/Payments/Payments/Domain/Channels/PaymentChannel.cs`
@@ -488,8 +487,8 @@ src/Modules/Cart/Features/Cart/AddCartItem/
 
 #### مراحل پیاده‌سازی فنی
 
-- [ ] مرحله ۱: ایجاد Sliceهای مدیریت Method، Zone و Slot.
-- [ ] مرحله ۲: ایجاد Slice عمومی `GetShippingQuote`.
+- [x] مرحله ۱: ایجاد Sliceهای مدیریت Method، Zone و Slot.
+- [x] مرحله ۲: ایجاد Slice عمومی `GetShippingQuote`.
 - [ ] مرحله ۳: تعریف و ثبت `IShippingQuoteService`.
 - [ ] مرحله ۴: انتقال Payment Channel به Sliceهای مستقل.
 - [ ] مرحله ۵: انتقال Account و Journal Entry به Sliceهای مستقل.
@@ -632,7 +631,7 @@ src/Modules/
 
 #### شرح و زمینه فنی
 
-تمام DTOها، Handlerها، Validatorها و Endpointهای هر عملیات باید در یک پوشه Feature قرار گیرند. فایل‌های تجمیعی مانند `ShippingEndpoints.cs`، `AdvertisingEndpoints.cs` و `AuthEndpoints.cs` حذف یا به Sliceهای کوچک تقسیم می‌شوند.
+تمام DTOها، Handlerها، Validatorها و Endpointهای هر عملیات باید در یک پوشه Feature قرار گیرند. فایل‌های تجمیعی مانند `AdvertisingEndpoints.cs` و `AuthEndpoints.cs` حذف یا به Sliceهای کوچک تقسیم می‌شوند.
 
 Minimal API Endpoint فقط مسئول Binding، Authorization و فراخوانی Handler همان Slice خواهد بود.
 

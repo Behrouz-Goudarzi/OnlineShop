@@ -86,9 +86,9 @@
 
 | شناسه | منبع | قابلیت/فرآیند | مسیر فایل یا شواهد | معیار پذیرش | وضعیت پوشش | شکاف | وابستگی‌ها |
 |---|---|---|---|---|---|---|---|
-| FR-SHP-001 | Existing | تعریف روش ارسال | `ShippingMethod`, `ShippingEndpoints` | Courier/Post/Pickup، BaseFee، FreeOverAmount | Implemented | — | — |
+| FR-SHP-001 | Existing | تعریف روش ارسال | `ShippingMethod`, `Features/Methods` | Courier/Post/Pickup، BaseFee، FreeOverAmount | Implemented | — | — |
 | FR-SHP-002 | Existing | منطقه و بازه تحویل | `ShippingZone`, `DeliverySlot` | استان/شهر، روز، ساعت، ظرفیت | Implemented | — | — |
-| FR-SHP-003 | Existing | قیمت‌نامه ارسال | `QuoteAsync`, `/api/shipping/quote` | FreeOverAmount ⇒ ۰،infty BaseFee | Implemented | — | — |
+| FR-SHP-003 | Existing | قیمت‌نامه ارسال | `Features/Quotes/Queries/GetShippingQuote`, `/api/shipping/quote` | FreeOverAmount ⇒ ۰،infty BaseFee | Implemented | — | — |
 | FR-SHP-004 | Missing | مرسوله و رهگیری | — | Shipment Entity با TrackId | Missing | GAP-SHIPMENT | Carrier خارجی |
 
 ---
@@ -201,7 +201,7 @@
 | BR-ACC-002 | Existing | Post: Sum Debit == Sum Credit | `JournalEntry.Post` | Implemented |
 | BR-ACC-003 | Existing | Post شده قابل تغییر نیست | `JournalEntry.AddLine` | Implemented |
 | BR-PAY-001 | Existing | ChannelKind ∈ ۳ نوع | `PaymentChannelKind` | Implemented |
-| BR-SHP-001 | Existing | Subtotal ≥ FreeOverAmount ⇒ Fee=۰ | `QuoteAsync` | Implemented |
+| BR-SHP-001 | Existing | Subtotal ≥ FreeOverAmount ⇒ Fee=۰ | `ShippingMethod.CalculateFee` | Implemented |
 | BR-SHP-002 | Existing | Slot end > start | `DeliverySlot.Update` | Implemented |
 | BR-IDN-001 | Existing | رمز ۸ کاراکتر+پیچیدگی | `IdentityRegistration` | Implemented |
 | BR-IDN-002 | Existing | OTP ۶ رقمی/۵ دقیقه/۵ تلاش | `AuthEndpoints` | Implemented |

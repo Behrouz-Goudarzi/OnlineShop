@@ -25,7 +25,7 @@ namespace OnlineShop.Services.Shipping.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.DeliverySlot", b =>
+            modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.DeliverySlots.DeliverySlot", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -56,7 +56,7 @@ namespace OnlineShop.Services.Shipping.Persistence.Migrations
                     b.ToTable("DeliverySlots", "Shipping");
                 });
 
-            modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.ShippingMethod", b =>
+            modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.Methods.ShippingMethod", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -104,7 +104,7 @@ namespace OnlineShop.Services.Shipping.Persistence.Migrations
                     b.ToTable("ShippingMethods", "Shipping");
                 });
 
-            modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.ShippingZone", b =>
+            modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.Zones.ShippingZone", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()

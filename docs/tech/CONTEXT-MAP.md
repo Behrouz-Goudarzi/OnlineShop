@@ -21,7 +21,7 @@
 | **Engagement** | علاقه‌مندی/wishlist کاربر و نظرات محصول | `CustomerFavorite`, `ProductComment` | `EngagementDbContext` + `Migrations` | `Services/Engagement/Engagement/Domain/…`, `Features/Favorites/FavoriteEndpoints.cs`, `Features/Comments/CommentEndpoints.cs` |
 | **Content** | صفحات CMS، مقالات، slug/SEO، placement عمومی | `ContentPage` | `ContentDbContext` (پوشهٔ Migrations دیده نشد) | `Services/Content/Content/Domain/ContentPage.cs`, `Features/Pages/…` |
 | **Advertising** | کمپین‌های تبلیغاتی بنر + policy + tracking impression/click | `Campaign`, `AdvertisingPolicy` | `AdvertisingDbContext` (پوشهٔ Migrations دیده نشد) | `Services/Advertising/Advertising/Domain/Campaign.cs`, `Features/AdvertisingEndpoints.cs` |
-| **Shipping** | روش‌های ارسال، مناطق، بازهٔ تحویل، محاسبهٔ هزینهٔ ارسال | `ShippingMethod`, `ShippingZone`, `DeliverySlot` (در `Domain/ShippingEntities.cs`) | `ShippingDbContext` (پوشهٔ Migrations دیده نشد) | `Services/Shipping/Shipping/Domain/ShippingEntities.cs`, `Features/ShippingEndpoints.cs`, `Features/ShippingQuoteReader.cs` |
+| **Shipping** | روش‌های ارسال، مناطق، بازهٔ تحویل، محاسبهٔ هزینهٔ ارسال | `ShippingMethod`, `ShippingZone`, `DeliverySlot` در `Domain/Methods`, `Domain/Zones`, `Domain/DeliverySlots` | `ShippingDbContext : EfDbContext`، `IShippingDbContext` محلی و Migrations موجود | `Services/Shipping/Shipping/Domain`, `Services/Shipping/Shipping/Features`, `Services/Shipping/Shipping/Persistence` |
 | **SiteSettings** | تنظیمات یک‌رشته‌ای سایت (متا، برند، فوتر، maintenance، اسکریپت‌ها) | `SiteSetting` | `SiteSettingsDbContext` (پوشهٔ Migrations دیده نشد) | `Services/SiteSettings/SiteSettings/Domain/SiteSetting.cs`, `Features/SiteSettingsEndpoints.cs` |
 
 ### کتابخانه‌ها/میزبان‌ها (context تجاری مستقل نیستند)

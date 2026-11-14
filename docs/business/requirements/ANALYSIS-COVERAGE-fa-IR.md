@@ -64,7 +64,7 @@
 | Content Domain | `Services/Content/Content/Domain/ContentPage.cs` | بررسی شده |
 | Content Features | `.../Features/Pages/Commands/{CreatePage, UpdatePage, ChangePageStatus}`, `Queries/{GetPage, GetPlacement}` | بررسی شده |
 | Advertising Domain | `Services/Advertising/Advertising/Domain/{Campaign, AdvertisingPolicy}` | بررسی شده |
-| Shipping Domain | `Services/Shipping/Shipping/Domain/ShippingEntities.cs` | بررسی شده |
+| Shipping Domain | `Services/Shipping/Shipping/Domain/{Methods,Zones,DeliverySlots}` | بررسی شده |
 | SiteSettings Domain | `Services/SiteSettings/SiteSettings/Domain/SiteSetting.cs` | بررسی شده |
 | Storefront Models | `Shared/Storefront/Models/Contracts.cs` | بررسی شده |
 | Storefront State | `Shared/Storefront/Application/State/{CartStateService, AuthSession, DeliveryAddressStateService}` | بررسی شده |
