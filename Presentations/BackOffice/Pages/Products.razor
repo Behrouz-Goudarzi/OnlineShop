@@ -1,5 +1,7 @@
 @page "/products"
 @inject CatalogApiClient Api
+@inject UploadsApiClient Uploads
+@using Microsoft.AspNetCore.Components.Forms
 <PageTitle>محصولات | مدیریت فروشگاه</PageTitle>
 <AdminPageHeader Eyebrow="CATALOG / PRODUCTS" Title="مدیریت محصولات" Description="مدیریت مستقیم محصولات Catalog از طریق API.">
     <Actions><SfButton OnClick="NewProduct"><SfIcons Name="plus" />محصول جدید</SfButton></Actions>
@@ -34,8 +36,9 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
             <SfButton Variant="secondary" OnClick="AddTier">افزودن tier تخفیف</SfButton>
             @if (tiers.Count > 0) { <p class="admin-local-note">@string.Join(" · ", tiers.Select(t => $"{t.MinimumQuantity}: {t.Percentage}%"))</p> }
             <h3>تصویر اصلی</h3>
-            <SfTextField Label="آدرس تصویر" @bind-Value="imageUrl" />
-            <SfTextField Label="متن جایگزین" @bind-Value="imageAlt" />
+            <SfImageUploader @bind-Value="imageUrl" @bind-Alt="imageAlt" Upload="UploadImageAsync" />
+            <SfImageHints Kind="product" />
+            <SfImageHints Kind="catalog" />
             <SfButton Variant="secondary" OnClick="AddImage">افزودن تصویر</SfButton>
             <h3>Tagها</h3>
             <SfTextField Label="Tagها" Help="با کاما جدا کنید" @bind-Value="tagsText" />
@@ -147,6 +150,7 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
     }
     private void AddTier() { if (tierMinimum > 0 && tierPercent is >= 0 and <= 100) tiers.Add(new(tierMinimum, tierPercent)); }
     private async Task AddImage() { if (model.Id is null || string.IsNullOrWhiteSpace(imageUrl)) return; try { await Api.AddImageAsync(model.Id.Value, imageUrl, imageAlt, true); saved = true; await LoadAsync(); } catch (Exception ex) { error = ex.Message; } }
+    private async Task<string> UploadImageAsync(IBrowserFile file, CancellationToken ct) => (await Uploads.UploadImageAsync(file, ct)).Url;
     private async Task SaveTags() { if (model.Id is null) return; try { await Api.ReplaceTagsAsync(model.Id.Value, tagsText.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
     private async Task AddRelatedProduct() { if (model.Id is null || !Guid.TryParse(relatedProductId, out var relatedId)) return; try { await Api.AddRelatedProductAsync(model.Id.Value, relatedId, relatedKind); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
     private async Task RemoveRelatedProduct(Guid id) { if (model.Id is null) return; try { await Api.RemoveRelatedProductAsync(model.Id.Value, id); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }

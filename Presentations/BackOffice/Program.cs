@@ -15,6 +15,7 @@ builder.Services.AddScoped(_ => new BackOfficeBearerHandler(_.GetRequiredService
 builder.Services.AddScoped(_ => new HttpClient(_.GetRequiredService<BackOfficeBearerHandler>()) { BaseAddress = new Uri(apiBaseUrl), DefaultRequestHeaders = { Accept = { new MediaTypeWithQualityHeaderValue("application/json") } } });
 builder.Services.AddScoped<AuthApiClient>();
 builder.Services.AddScoped<CatalogApiClient>();
+builder.Services.AddScoped<UploadsApiClient>();
 builder.Services.AddScoped<InventoryApiClient>();
 builder.Services.AddScoped<AccountingApiClient>();
 builder.Services.AddScoped<OrdersApiClient>();

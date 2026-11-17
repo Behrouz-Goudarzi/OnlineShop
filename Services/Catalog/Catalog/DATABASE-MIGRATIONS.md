@@ -90,8 +90,7 @@ dotnet ef database update PreviousMigrationName `
 
 اعمال همهٔ migrationهای موجود و ایجاد دیتابیس در صورت نبودن:
 
-```powershell
-dotnet ef database update   --project Services/Catalog/Catalog/Catalog.csproj --startup-project Presentations/Api/Api.csproj   --context CatalogDbContext
+```powershell dotnet ef database update   --project Services/Catalog/Catalog/Catalog.csproj --startup-project Presentations/Api/Api.csproj   --context CatalogDbContext
 ```
 
 در وضعیت فعلی، این دستور دیتابیس `OnlineShopCatalog` را روی

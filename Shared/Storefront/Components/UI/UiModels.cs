@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components;
 namespace OnlineShop.Storefront.Components.UI;
 
 public record SfOption(string Value, string Label, bool Disabled = false);
+public record SfIconItem(string Key, string Label, string Group);
 public record SfNavItem(string Label, string? Href = null, string? Icon = null, IReadOnlyList<SfNavItem>? Children = null);
 public record SfTabItem(string Label, RenderFragment Content, bool Disabled = false);
 public record SfStepItem(string Label, RenderFragment Content, bool Optional = false);

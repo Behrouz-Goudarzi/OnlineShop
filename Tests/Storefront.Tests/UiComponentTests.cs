@@ -7,6 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using OnlineShop.Storefront.Components.UI;
+using OnlineShop.Storefront.Components.Store.Categories;
+using OnlineShop.Storefront.Models;
 using Xunit;
 
 namespace Storefront.Tests;
@@ -173,6 +175,82 @@ public sealed class UiComponentTests
         public GalleryNavigation() { Initialize("http://localhost/", "http://localhost/components"); }
         protected override void NavigateToCore(string uri, bool forceLoad) { }
     }
+    [Fact]
+    public void Legume_icon_package_resolves_to_real_paths()
+    {
+        string[] keys = ["lentil", "chickpea", "mung-bean", "kidney-bean", "split-pea", "soybean", "peanut", "bean-pod"];
+        foreach (var key in keys)
+        {
+            Assert.Contains(SfIconCatalog.Items, item => item.Key == key && item.Group == "Legumes");
+            Assert.NotEqual(SfIconCatalog.GetPath("check"), SfIconCatalog.GetPath(key));
+        }
+        Assert.Equal(keys, SfIconCatalog.Items.Where(item => item.Group == "Legumes").Select(item => item.Key).ToArray());
+    }
+
+    [Fact]
+    public async Task Icon_picker_shows_the_selected_icon_and_its_name()
+    {
+        var html = await Html<SfIconPicker>(new() { ["Label"] = "Icon", ["Value"] = "chickpea" });
+        var text = System.Net.WebUtility.HtmlDecode(html);
+        Assert.Contains("نخود", text);
+        Assert.Contains(SfIconCatalog.GetPath("chickpea"), text);
+        Assert.Contains("aria-haspopup=\"listbox\"", text);
+        Assert.Contains("aria-expanded=\"false\"", text);
+    }
+
+    [Fact]
+    public async Task Icon_picker_keeps_an_unknown_stored_key_visible()
+    {
+        var html = await Html<SfIconPicker>(new() { ["Value"] = "legacy-key" });
+        Assert.Contains("legacy-key", html);
+        Assert.Contains(SfIconCatalog.GetPath("check"), html);
+    }
+
+    [Fact]
+    public async Task Image_uploader_shows_the_stored_url_preview_and_alt_field()
+    {
+        var html = await Html<SfImageUploader>(new()
+        {
+            ["Value"] = "https://shop.example.com/Uploads/abc.png",
+            ["Alt"] = "عدس سبز"
+        });
+        var text = System.Net.WebUtility.HtmlDecode(html);
+        Assert.Contains("sf-image-uploader", text);
+        Assert.Contains("https://shop.example.com/Uploads/abc.png", text);
+        Assert.Contains("readonly", text);
+        Assert.Contains("عدس سبز", text);
+        Assert.Contains("sf-drop-zone", text);
+        Assert.Contains("data-state=\"idle\"", text);
+    }
+
+    [Fact]
+    public async Task Image_uploader_without_a_value_renders_only_the_drop_zone()
+    {
+        var html = await Html<SfImageUploader>(new() { ["Label"] = "upload" });
+        Assert.Contains("sf-drop-zone", html);
+        Assert.DoesNotContain("sf-image-uploader__preview", html);
+    }
+
+    [Theory]
+    [InlineData("product", "۱۲۰۰×۱۲۰۰")]
+    [InlineData("category", "۸۰۰×۸۰۰")]
+    [InlineData("catalog", "۳۲۰×۲۶۰")]
+    public async Task Image_hints_state_the_recommended_dimensions(string kind, string dimensions)
+    {
+        var text = System.Net.WebUtility.HtmlDecode(await Html<SfImageHints>(new() { ["Kind"] = kind }));
+        Assert.Contains("sf-image-hints", text);
+        Assert.Contains(dimensions, text);
+    }
+
+    [Fact]
+    public async Task Category_card_uses_the_stored_icon_and_falls_back_to_grid()
+    {
+        var stored = await Html<CategoryCard>(new() { ["Category"] = new Category("c1", "Legumes", "lentil") });
+        Assert.Contains(SfIconCatalog.GetPath("lentil"), stored);
+        var fallback = await Html<CategoryCard>(new() { ["Category"] = new Category("c2", "Legacy", "") });
+        Assert.Contains(SfIconCatalog.GetPath("grid"), fallback);
+    }
+
     private static ServiceProvider Services()
     {
         var services = new ServiceCollection();

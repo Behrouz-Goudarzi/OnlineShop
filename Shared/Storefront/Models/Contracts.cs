@@ -10,7 +10,7 @@ public sealed record Product(string Id, string Name, string CategoryId, string U
     [System.Text.Json.Serialization.JsonIgnore] public ProductQuantityPolicy Purchase => QuantityPolicy ?? ProductQuantityPolicy.Each;
 }
 public sealed record BundleItem(string ProductId, decimal Quantity, string? Name = null, string? Unit = null);
-public sealed record Category(string Id, string Name, string Symbol);
+public sealed record Category(string Id, string Name, string Icon);
 public sealed record ProductQuery(string? Search = null, string? CategoryId = null,
     string Collection = "all", string Sort = "name", string? SalesUnit = null, int Page = 1, int PageSize = 12);
 public sealed record ProductPage(IReadOnlyList<Product> Items, int TotalCount);

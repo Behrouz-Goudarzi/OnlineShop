@@ -48,6 +48,14 @@ public static class SfIconCatalog
         ["pause"] = "M7 4v16M17 4v16",
         ["play"] = "M7 4l12 8-12 8V4Z",
         ["link"] = "m10 13 4-4m-7 8H5a4 4 0 0 1 0-8h3m8-1h2a4 4 0 0 1 0 8h-3",
+        ["lentil"] = "M12 8a5 4 0 1 0 0 8a5 4 0 1 0 0-8ZM9 12h6",
+        ["chickpea"] = "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16ZM9 9l3 3-3 3",
+        ["mung-bean"] = "M8 6c3 0 5 2.5 5 6s-2 6-5 6-5-2.5-5-6 2-6 5-6ZM8 10v4",
+        ["kidney-bean"] = "M9 5c4 0 7 3 7 7s-3 7-7 7c-2 0-3-1.2-3-3 0-2 2-2.4 2-4s-2-2-2-4c0-1.8 1-3 3-3Z",
+        ["split-pea"] = "M5 13a7 7 0 0 1 14 0ZM9 10h.01M12 8h.01M15 10h.01",
+        ["soybean"] = "M8 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM14 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM11 13a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+        ["peanut"] = "M9 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM15 11a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM11 11l2 1",
+        ["bean-pod"] = "M4 14c0-5 5-9 10-9 3 0 4 2 4 4 0 5-5 9-10 9-3 0-4-2-4-4ZM9 13h.01M12 11h.01M15 9h.01",
         ["list"] = "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
         ["location"] = "M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
         ["lock"] = "M6 10h12v10H6zM8 10V7a4 4 0 0 1 8 0v3",
@@ -89,7 +97,33 @@ public static class SfIconCatalog
         ["sun"] = "M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0"
     };
 
+    private static readonly (string Key, string Label)[] LegumeIcons =
+    [
+        ("lentil", "عدس"),
+        ("chickpea", "نخود"),
+        ("mung-bean", "ماش"),
+        ("kidney-bean", "لوبیا قرمز"),
+        ("split-pea", "لپه"),
+        ("soybean", "سویا"),
+        ("peanut", "بادام‌زمینی"),
+        ("bean-pod", "غلاف لوبیا")
+    ];
+
     public static IReadOnlyList<string> Names { get; } = Paths.Keys.OrderBy(x => x).ToArray();
+
+    /// <summary>Every icon with the name shown to an editor, grouped so a picker can list a package first.</summary>
+    public static IReadOnlyList<SfIconItem> Items { get; } =
+        LegumeIcons.Select(icon => new SfIconItem(icon.Key, icon.Label, "Legumes"))
+            .Concat(Names.Where(name => !LegumeIcons.Any(icon => icon.Key == name))
+                .Select(name => new SfIconItem(name, name, "General")))
+            .ToArray();
+
+    public static IReadOnlyList<string> Groups { get; } = ["Legumes", "General"];
+
+    public static string GetLabel(string? key) =>
+        Items.FirstOrDefault(item => string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase))?.Label
+        ?? key
+        ?? string.Empty;
 
     public static string GetPath(string? name) => name is not null && Paths.TryGetValue(name, out var path)
         ? path

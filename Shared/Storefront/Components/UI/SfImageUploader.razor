@@ -1,0 +1,155 @@
+@using Microsoft.AspNetCore.Components.Forms
+@implements IDisposable
+<div class="sf-image-uploader @Class" data-state="@StateName">
+    @if (!string.IsNullOrWhiteSpace(CurrentUrl))
+    {
+        <div class="sf-image-uploader__preview">
+            <SfImage Src="@(CurrentUrl ?? string.Empty)" Alt="@PreviewAlt" width="160" height="160" Class="sf-image-uploader__thumb" />
+            <div class="sf-image-uploader__meta">
+                <strong class="sf-image-uploader__name"><SfIcons Name="image" Size="18" />@(fileName ?? ValueLabel)</strong>
+                <label class="sf-field">@ValueLabel
+                    <input class="sf-input" type="text" readonly value="@CurrentUrl" />
+                    @if (!string.IsNullOrWhiteSpace(ValueHelp)) { <small>@ValueHelp</small> }
+                </label>
+                <SfButton Variant="text" OnClick="ClearAsync" Disabled="@Disabled"><SfIcons Name="trash" />@ClearLabel</SfButton>
+            </div>
+        </div>
+    }
+
+    <SfDropZone Label="@Label" Accept="@Accept" OnChange="OnFileSelected">
+        <span class="sf-image-uploader__prompt"><SfIcons Name="upload" Size="26" />@Prompt</span>
+        <small class="sf-image-uploader__limit">@LimitText</small>
+    </SfDropZone>
+
+    @if (state == UploadState.Uploading)
+    {
+        <SfProgress Label="@UploadingLabel" Indeterminate="true" />
+    }
+    @if (state == UploadState.Success)
+    {
+        <SfAlert Severity="success">@SuccessMessage</SfAlert>
+    }
+    @if (error is not null)
+    {
+        <SfAlert Severity="error">@error</SfAlert>
+    }
+
+    <label class="sf-field">@AltLabel
+        <input class="sf-input" type="text" maxlength="300" value="@Alt" @oninput="OnAltInput" disabled="@Disabled" />
+        @if (!string.IsNullOrWhiteSpace(AltHelp)) { <small>@AltHelp</small> }
+    </label>
+    @if (Hint is not null) { <div class="sf-image-uploader__hint">@Hint</div> }
+</div>
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string? Alt { get; set; }
+    [Parameter] public EventCallback<string?> AltChanged { get; set; }
+    [Parameter] public Func<IBrowserFile, CancellationToken, Task<string>>? Upload { get; set; }
+    [Parameter] public string Label { get; set; } = "بارگذاری تصویر";
+    [Parameter] public string Prompt { get; set; } = "تصویر را اینجا رها کنید یا انتخاب کنید";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public long MaxSizeBytes { get; set; } = 5 * 1024 * 1024;
+    [Parameter] public string Accept { get; set; } = "image/png,image/jpeg,image/webp,image/gif";
+    [Parameter] public string ValueLabel { get; set; } = "آدرس تصویر";
+    [Parameter] public string? ValueHelp { get; set; } = "این آدرس در محصول یا دسته ذخیره می‌شود.";
+    [Parameter] public string AltLabel { get; set; } = "متن جایگزین تصویر";
+    [Parameter] public string? AltHelp { get; set; } = "توضیح کوتاه و دقیق تصویر برای موتور جستجو و صفحه‌خوان.";
+    [Parameter] public string ClearLabel { get; set; } = "حذف تصویر";
+    [Parameter] public string UploadingLabel { get; set; } = "در حال بارگذاری تصویر…";
+    [Parameter] public string SuccessMessage { get; set; } = "تصویر با موفقیت بارگذاری شد.";
+    [Parameter] public RenderFragment? Hint { get; set; }
+
+    private UploadState state = UploadState.Idle;
+    private string? error;
+    private string? fileName;
+    private string? uploadedUrl;
+    private CancellationTokenSource? cts;
+
+    private string? CurrentUrl => string.IsNullOrWhiteSpace(Value) ? uploadedUrl : Value;
+    private string PreviewAlt => string.IsNullOrWhiteSpace(Alt) ? "پیش‌نمایش تصویر بارگذاری‌شده" : Alt!;
+    private string StateName => state switch
+    {
+        UploadState.Uploading => "uploading",
+        UploadState.Success => "success",
+        UploadState.Failed => "failed",
+        _ => "idle"
+    };
+    private string LimitText => $"حداکثر {MaxSizeBytes / (1024 * 1024)} مگابایت · JPEG، PNG، WebP یا GIF";
+
+    private async Task OnFileSelected(InputFileChangeEventArgs args)
+    {
+        error = null;
+        var file = args.File;
+        if (file is null) return;
+
+        var rejection = ValidateLocally(file);
+        if (rejection is not null)
+        {
+            state = UploadState.Failed;
+            error = rejection;
+            return;
+        }
+        if (Upload is null)
+        {
+            state = UploadState.Failed;
+            error = "سرویس بارگذاری در دسترس نیست.";
+            return;
+        }
+
+        cts?.Cancel();
+        cts?.Dispose();
+        cts = new CancellationTokenSource();
+        state = UploadState.Uploading;
+        try
+        {
+            var url = await Upload(file, cts.Token);
+            uploadedUrl = url;
+            fileName = file.Name;
+            state = UploadState.Success;
+            await ValueChanged.InvokeAsync(url);
+        }
+        catch (OperationCanceledException) { state = UploadState.Idle; }
+        catch (Exception ex)
+        {
+            state = UploadState.Failed;
+            error = ex.Message;
+        }
+    }
+
+    private string? ValidateLocally(IBrowserFile file)
+    {
+        var accepted = Accept.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (!accepted.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
+            return "فرمت فایل انتخاب‌شده مجاز نیست. فقط JPEG، PNG، WebP یا GIF قابل بارگذاری است.";
+        if (file.Size <= 0)
+            return "فایل انتخاب‌شده خالی است.";
+        if (file.Size > MaxSizeBytes)
+            return $"حجم فایل بیشتر از {MaxSizeBytes / (1024 * 1024)} مگابایت است.";
+        return null;
+    }
+
+    private async Task ClearAsync()
+    {
+        uploadedUrl = null;
+        fileName = null;
+        error = null;
+        state = UploadState.Idle;
+        await ValueChanged.InvokeAsync(null);
+    }
+
+    private async Task OnAltInput(ChangeEventArgs args)
+    {
+        Alt = args.Value?.ToString();
+        await AltChanged.InvokeAsync(Alt);
+    }
+
+    public void Dispose()
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+    }
+
+    private enum UploadState { Idle, Uploading, Success, Failed }
+}

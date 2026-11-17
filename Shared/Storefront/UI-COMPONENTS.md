@@ -44,6 +44,7 @@ HTML (for example `li` inside List and `thead/tbody/tr` inside SimpleTable).
 | Navigation | Breadcrumbs, Chips, ChipSet, Collapse, ExpansionPanel, ExpansionPanels, List, Menu, NavMenu, Pagination, Stepper, Tabs, Timeline, TreeView |
 | Forms | Autocomplete, CheckBox, Field, FileUpload, Form, NumericField, Radio, Select, Slider, Switch, TextField, ToggleGroup |
 | Pickers | ColorPicker, DatePicker, DateRangePicker, TimePicker |
+| Media upload | ImageUploader, ImageHints |
 | Data | DataGrid, SimpleTable, Table |
 | Layers | Dialog, Drawer, FocusTrap, MessageBox, Overlay, Popover, Tooltip |
 | Browser utilities | BreakpointProvider, ExitPrompt, Hidden, Hotkey, ScrollToTop, SwipeArea |
@@ -91,6 +92,29 @@ FileUpload and DropZone raise InputFileChangeEventArgs; they never upload files
 automatically. The caller controls stream size limits, file validation, transport,
 loading and error handling. Accept is a browser selection hint. Multiple selection
 is enabled with Multiple. The gallery reads file names only.
+
+## Image upload
+
+`SfImageUploader` owns the whole upload interaction: drop zone, local type/size
+check, uploading, success and error states, a preview, the stored URL in a
+read-only input, the file name, an alt-text field and a clear action. The host
+supplies the transfer through `Upload`, so the component never references a
+backend:
+
+```razor
+<SfImageUploader @bind-Value="imageUrl" @bind-Alt="imageAlt" Upload="UploadAsync" />
+<SfImageHints Kind="product" />
+
+@code {
+    private async Task<string> UploadAsync(IBrowserFile file, CancellationToken ct) =>
+        (await Uploads.UploadImageAsync(file, ct)).Url;
+}
+```
+
+`SfImageHints` renders the Persian guidance for `Kind="product"`, `"category"`
+or `"catalog"`, including the recommended pixel dimensions and alt-text advice.
+Both components are presentation only; authorization and storage belong to the
+host endpoint.
 
 ## Data and navigation
 
@@ -155,7 +179,12 @@ Tooltips reveal on hover/focus. `SfIcons` provides a dependency-free catalog for
 storefront, admin and inventory scenarios (cart, products, warehouse, barcode,
 analytics, orders, users, settings and more). Use `SfIconCatalog.Names` to enumerate
 names, `SfIconCatalog.GetPath(name)` to resolve a path, or `SfIconGallery` for a
-searchable, selectable visual catalog. Examples: `<SfIcons Name="warehouse" />` and
+searchable, selectable visual catalog. `SfIconCatalog.Items` adds the display label and
+group for every icon; the `Legumes` package (lentil, chickpea, mung-bean, kidney-bean,
+split-pea, soybean, peanut, bean-pod) is listed first and the rest sit in `General`.
+`SfIconPicker` binds `Value`/`ValueChanged` and renders a select list where each option
+shows the icon with its name; the closed field shows the chosen icon and its name.
+Examples: `<SfIcons Name="warehouse" />`, `<SfIconPicker Label="Icon" @bind-Value="icon" />` and
 `<SfIcons Name="barcode" Size="20" />`. `Data` accepts a custom SVG path and
 `Label` makes a standalone icon accessible. IconButton requires a meaningful accessible Label.
 

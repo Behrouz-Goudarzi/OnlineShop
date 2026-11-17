@@ -8,9 +8,9 @@ namespace WebApp.Infrastructure.Demo;
 public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, ICartApiClient,
     IPromotionApiClient, IAdvertisingApiClient, IAddressApiClient, IDeliveryApiClient, IShippingApiClient, IOrderApiClient, IAccountApiClient, IWishlistApiClient, IProductCommentApiClient
 {
-    private static readonly Category[] Categories = [new("produce", "Fruit & vegetables", "◒"),
-        new("dairy", "Dairy & eggs", "◉"), new("bakery", "Bakery", "▱"),
-        new("pantry", "Pantry", "◇"), new("drinks", "Drinks", "◡")];
+    private static readonly Category[] Categories = [new("produce", "Fruit & vegetables", "basket"),
+        new("dairy", "Dairy & eggs", "package"), new("bakery", "Bakery", "shop"),
+        new("pantry", "Pantry", "box"), new("drinks", "Drinks", "cart")];
     private static readonly Product[] Products = [
         Item("avocado", "Perfectly ripe avocados", "produce", "2 pieces", 3.80m, 4.50m, "Fresh pick"),
         Item("tomato", "Sweet cherry tomatoes", "produce", "Sold by weight", 9.60m, null, "Seasonal"),

@@ -1,5 +1,5 @@
 <SfLink Class="category-card" Href="@($"category/{Uri.EscapeDataString(Category.Id)}")"><span aria-hidden="true"><SfIcons Name="@CategoryIcon" /></span><strong>@Category.Name</strong><span aria-hidden="true"><SfIcons Name="arrow-right" /></span></SfLink>
 @code {
     [Parameter, EditorRequired] public Category Category { get; set; } = default!;
-    private string CategoryIcon => Category.Id switch { "produce" => "activity", "dairy" => "package", "bakery" => "shop", "drinks" => "cart", _ => "grid" };
+    private string CategoryIcon => string.IsNullOrWhiteSpace(Category.Icon) ? "grid" : Category.Icon;
 }

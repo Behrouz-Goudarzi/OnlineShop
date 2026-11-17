@@ -1,0 +1,17 @@
+- date: 2026-11-18
+- request: Add a Legumes icon package and a reusable icon select for the admin category icon field that shows each icon with its name and the chosen icon in the field.
+- TASK_CLASS: small-code
+- business-delta: none
+- tech-delta: Shared/Storefront/Components/UI/SfIconCatalog.cs: LegumeIcons package plus SfIconItem Items/Groups/GetLabel -> Q1
+- tech-delta: Shared/Storefront/Components/UI/SfIconPicker.razor: new reusable grouped icon select -> Q1
+- tech-delta: Presentations/BackOffice/Pages/Categories.razor: free-text icon key replaced by SfIconPicker -> Q1
+- tech-delta: Shared/Storefront/Models/Contracts.cs: Category.Symbol renamed to Category.Icon so the API icon field binds -> Q1
+- tech-delta: Shared/Storefront/Components/Store/Categories/CategoryCard.razor: renders the stored icon with a grid fallback -> Q1
+- tech-delta: Shared/Storefront/wwwroot/css/ui.css: icon picker layout rules -> Q1
+- tiers: this session's model for every stage (single-mode, no switch)
+- files: paths in tech-delta; also UiModels.cs, UI-COMPONENTS.md, Presentations/WebApp/Infrastructure/Demo/DemoStoreApiClient.cs, Tests/Storefront.Tests/UiComponentTests.cs
+- verification: dotnet build OnlineShop.slnx --no-restore --nologo -> 0 warnings, 0 errors; dotnet test OnlineShop.slnx --no-build --no-restore --nologo -> 112 passed (41 + 71)
+- decisions: the Legumes package holds eight legume icons listed first; every other icon stays in General
+- risks: the site now renders the stored icon key, so a category saved with an unknown key falls back to the check icon
+- unknown: the picker was not exercised in a browser; keyboard and outside-click behavior reuse the SfSelect pattern
+- outcome: executed

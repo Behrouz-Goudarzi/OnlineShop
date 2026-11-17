@@ -69,6 +69,7 @@ public sealed class BackOfficeTests
         {
             services.AddScoped<BackOfficeDemoStore>();
             services.AddScoped<CatalogApiClient>(_ => new CatalogApiClient(new HttpClient(new CatalogStubHandler()) { BaseAddress = new Uri("http://catalog.test/") }));
+            services.AddScoped<UploadsApiClient>(_ => new UploadsApiClient(new HttpClient(new CatalogStubHandler()) { BaseAddress = new Uri("http://uploads.test/") }));
             services.AddScoped<InventoryApiClient>(_ => new InventoryApiClient(new HttpClient(new InventoryStubHandler()) { BaseAddress = new Uri("http://inventory.test/") }));
             services.AddScoped<OrdersApiClient>(_ => new OrdersApiClient(new HttpClient(new OrdersStubHandler()) { BaseAddress = new Uri("http://orders.test/") }));
             services.AddScoped<SiteSettingsApiClient>(_ => new SiteSettingsApiClient(new HttpClient(new InventoryStubHandler()) { BaseAddress = new Uri("http://settings.test/") }));

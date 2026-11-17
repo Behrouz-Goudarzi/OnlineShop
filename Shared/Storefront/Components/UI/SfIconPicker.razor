@@ -1,0 +1,116 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+<div @ref="root" class="sf-field sf-select-control @Class">
+    @if (!string.IsNullOrWhiteSpace(Label))
+    {
+        <span class="sf-field-label">@Label</span>
+    }
+    <button @ref="trigger" type="button" class="sf-input sf-select-trigger sf-icon-picker-trigger" disabled="@Disabled" aria-haspopup="listbox" aria-expanded="@(open ? "true" : "false")" aria-controls="@menuId" @onclick="Toggle" @onkeydown="KeyDown">
+        <SfIcons Name="@SelectedKey" Size="22" />
+        <span class="sf-select-value">@SelectedLabel</span>
+        <span class="sf-select-chevron" aria-hidden="true"></span>
+    </button>
+    @if (open)
+    {
+        <div id="@menuId" class="sf-select-menu sf-surface @placementClass" role="listbox" aria-label="@Label" tabindex="-1">
+            @foreach (var group in GroupedOptions)
+            {
+                <div class="sf-icon-picker-group" role="presentation">@group.Group</div>
+                @foreach (var item in group.Items)
+                {
+                    <button type="button" class="sf-select-option sf-icon-option @(item.Key == SelectedKey ? "selected" : null)" role="option" aria-selected="@(item.Key == SelectedKey ? "true" : "false")" @onclick="() => SelectAsync(item.Key)">
+                        <SfIcons Name="@item.Key" Size="22" />
+                        <span>@item.Label</span>
+                    </button>
+                }
+            }
+        </div>
+    }
+</div>
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "انتخاب آیکون";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Group { get; set; }
+
+    private bool open;
+    private bool placementPending;
+    private string placementClass = "";
+    private ElementReference trigger;
+    private ElementReference root;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<SfIconPicker>? reference;
+    private string? outsideSubscription;
+    private readonly string menuId = $"sf-icon-picker-menu-{Guid.NewGuid():N}";
+
+    private IReadOnlyList<SfIconItem> Options => string.IsNullOrWhiteSpace(Group)
+        ? SfIconCatalog.Items
+        : SfIconCatalog.Items.Where(item => string.Equals(item.Group, Group, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    private IReadOnlyList<(string Group, IReadOnlyList<SfIconItem> Items)> GroupedOptions => Options
+        .GroupBy(item => item.Group)
+        .Select(group => (Group: group.Key, Items: (IReadOnlyList<SfIconItem>)group.ToArray()))
+        .ToArray();
+
+    private SfIconItem? Selected => Options.FirstOrDefault(item => string.Equals(item.Key, Value, StringComparison.OrdinalIgnoreCase));
+    private string SelectedKey => Selected?.Key ?? (string.IsNullOrWhiteSpace(Value) ? "grid" : Value!);
+    private string SelectedLabel => Selected?.Label ?? (string.IsNullOrWhiteSpace(Value) ? Placeholder : Value!);
+
+    private void Toggle() { if (!Disabled) { open = !open; placementPending = open; } }
+
+    private async Task SelectAsync(string key)
+    {
+        open = false;
+        Value = key;
+        await ValueChanged.InvokeAsync(key);
+    }
+
+    private void KeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key is "Escape") { open = false; return; }
+        if (args.Key is "Enter" or " " or "ArrowDown") { open = true; placementPending = open; return; }
+        if (args.Key is not ("ArrowUp" or "ArrowDown") || Options.Count == 0) return;
+        var index = Options.ToList().FindIndex(item => item.Key == SelectedKey);
+        var next = Math.Clamp(index + (args.Key == "ArrowDown" ? 1 : -1), 0, Options.Count - 1);
+        Value = Options[next].Key;
+        _ = ValueChanged.InvokeAsync(Value!);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!placementPending) return;
+        placementPending = false;
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/OnlineShop.Storefront/js/storefront.js");
+        if (outsideSubscription is null)
+        {
+            reference ??= DotNetObjectReference.Create(this);
+            outsideSubscription = await module.InvokeAsync<string>("watchSelectOutside", root, reference);
+        }
+        var opensUp = await module.InvokeAsync<bool>("selectShouldOpenUp", trigger);
+        var nextClass = opensUp ? "open-up" : "";
+        if (nextClass != placementClass)
+        {
+            placementClass = nextClass;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    [JSInvokable]
+    public Task CloseSelect()
+    {
+        if (!open) return Task.CompletedTask;
+        open = false;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null && outsideSubscription is not null)
+            await module.InvokeVoidAsync("unwatchSelectOutside", outsideSubscription);
+        if (module is not null) await module.DisposeAsync();
+        reference?.Dispose();
+    }
+}

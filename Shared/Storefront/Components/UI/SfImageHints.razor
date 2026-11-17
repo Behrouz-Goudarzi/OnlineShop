@@ -1,0 +1,35 @@
+<aside class="sf-image-hints" role="note">
+    <p class="sf-image-hints__head"><SfIcons Name="info" Size="20" />@Preset.Title</p>
+    <ul class="sf-image-hints__list">
+        @foreach (var item in Preset.Items) { <li>@item</li> }
+    </ul>
+    @if (ChildContent is not null) { <div class="sf-image-hints__extra">@ChildContent</div> }
+</aside>
+@code {
+    [Parameter] public string Kind { get; set; } = "product";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private static readonly IReadOnlyDictionary<string, (string Title, string[] Items)> Presets =
+        new Dictionary<string, (string, string[])>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["product"] = ("راهنمای تصویر محصول", [
+                "ابعاد پیشنهادی ۱۲۰۰×۱۲۰۰ پیکسل (مربع) است؛ حداقل ۸۰۰×۸۰۰ بفرستید.",
+                "تصویر در کارت کاتالوگ با نسبت ۴:۳ نمایش داده می‌شود؛ سوژه را در مرکز نگه دارید.",
+                "پس‌زمینه ساده و روشن باشد و نوشته روی تصویر قرار نگیرد.",
+                "متن جایگزین توصیفی بنویسید، مثلاً «عدس سبز درجه یک ۹۰۰ گرمی»؛ برای سئو و دسترس‌پذیری لازم است."
+            ]),
+            ["category"] = ("راهنمای تصویر دسته‌بندی", [
+                "ابعاد پیشنهادی ۸۰۰×۸۰۰ پیکسل (مربع) است؛ حداقل ۴۰۰×۴۰۰ بفرستید.",
+                "تصویر دسته با گوشه‌های گرد نمایش داده می‌شود؛ سوژه را در مرکز قرار دهید.",
+                "متن جایگزین کوتاه و توصیفی بنویسید، مثلاً «دسته حبوبات»."
+            ]),
+            ["catalog"] = ("راهنمای تصویر کاتالوگ", [
+                "تصاویر محصول در لیست کاتالوگ با اندازه ۳۲۰×۲۶۰ پیکسل نمایش داده می‌شوند.",
+                "برای تصویر اشتراک‌گذاری در شبکه‌های اجتماعی ابعاد ۱۲۰۰×۶۳۰ پیکسل مناسب است.",
+                "نام فایل توصیفی و متن جایگزین دقیق، بیشترین اثر را در سئوی تصویر دارند."
+            ])
+        };
+
+    private (string Title, string[] Items) Preset =>
+        Presets.TryGetValue(Kind, out var preset) ? preset : Presets["product"];
+}

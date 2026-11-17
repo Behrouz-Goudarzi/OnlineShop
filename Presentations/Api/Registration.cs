@@ -12,6 +12,7 @@ using OnlineShop.Services.Advertising;
 using OnlineShop.Services.Shipping;
 using OnlineShop.Services.SiteSettings;
 using OnlineShop.Api.Infrastructure.Exceptions;
+using OnlineShop.Api.Features.Uploads;
 using OnlineShop.Shared.Seedwork.Database;
 using OnlineShop.Shared.Seedwork;
 using Microsoft.Extensions.Options;
@@ -104,6 +105,7 @@ public static class Registration
         endpoints.MapAdvertisingEndpoints();
         endpoints.MapShippingEndpoints();
         endpoints.MapSiteSettingsEndpoints();
+        endpoints.MapUploadImageEndpoint();
         return endpoints;
     }
 }

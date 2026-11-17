@@ -1,0 +1,19 @@
+- date: 2026-11-18
+- request: Easy image upload from the admin into the API project's wwwroot/Uploads, component based with every state, lazy storefront images, image SEO and admin guidance hints with recommended dimensions.
+- TASK_CLASS: large-code
+- business-delta: none
+- tech-delta: Shared/Shared/Seedwork/Web/ImageUploadPolicy.cs: new pure content-type, size and signature rules -> Q1
+- tech-delta: Presentations/Api/Features/Uploads/UploadImageEndpoint.cs: new POST /api/admin/uploads/images under the BackOffice policy, GUID file names, absolute URL response -> Q1
+- tech-delta: Presentations/Api/Program.cs: UseStaticFiles added; Registration.cs maps the upload slice -> Q1
+- tech-delta: Presentations/BackOffice/Data/UploadsApiClient.cs: multipart upload through the existing bearer handler -> Q1
+- tech-delta: Shared/Storefront/Components/UI/SfImageUploader.razor: new idle/uploading/success/error uploader with preview, read-only URL and alt field -> Q1
+- tech-delta: Shared/Storefront/Components/UI/SfImageHints.razor: new product/category/catalog guidance with pixel dimensions -> Q1
+- tech-delta: Presentations/BackOffice/Pages/Products.razor and Categories.razor: raw URL text fields replaced by the uploader -> Q1
+- tech-delta: Presentations/WebApp/Pages/ProductDetails.razor: canonical, og:image and Product JSON-LD -> Q1
+- tiers: this session's model for every stage (single-mode, no switch)
+- files: paths in tech-delta; also ui.css, UI-COMPONENTS.md, Tests/Domain.Tests/ImageUploadPolicyTests.cs, Tests/Domain.Tests/Domain.Tests.csproj, Tests/Storefront.Tests/UiComponentTests.cs, Tests/Storefront.Tests/BackOfficeTests.cs, Presentations/Api/wwwroot/Uploads/.gitkeep
+- verification: dotnet build OnlineShop.slnx --no-restore --nologo -> 0 errors and 14 NU1900 offline-audit warnings; dotnet test OnlineShop.slnx --no-build --no-restore --nologo -> 133 passed (57 + 76)
+- decisions: geo read as generative-engine optimisation, geographic meta tags excluded; images only, 5 MB, JPEG/PNG/WebP/GIF
+- risks: the endpoint was not exercised against a running API; an image uploaded for an unsaved product is orphaned; production needs write permission on wwwroot/Uploads
+- unknown: browser drop and keyboard behaviour of the uploader: unknown
+- outcome: executed
