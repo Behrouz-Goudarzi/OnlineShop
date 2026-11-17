@@ -5,7 +5,6 @@ internal sealed class CreateOrderValidator : AbstractValidator<CreateOrderReques
     public CreateOrderValidator()
     {
         RuleFor(x => x.CustomerName).NotEmpty().MaximumLength(200);
-        RuleFor(x => x.PaymentChannelId).NotEmpty().When(x => x.Confirm);
         RuleFor(x => x.Lines).Cascade(CascadeMode.Stop)
             .NotNull()
             .NotEmpty()

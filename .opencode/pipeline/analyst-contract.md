@@ -21,8 +21,10 @@ OPTIMIZED_PROMPT. A purely technical request skips the business pass; say so in 
 2. At most three matching entries from `.opencode/context/LEDGER/entries/`, chosen by task class and
    touched paths. Three is a hard cap; never open a fourth.
 3. Only the code those entries name, and then the normal reading sequence: `AGENTS.md`,
-   `.opencode/context/PROJECT.md`, `docs/README.md` and the documents it lists, plus the code and skill
-   files the request touches.
+   `.opencode/context/PROJECT.md`, `docs/README.md`, plus the code and skill files the request touches.
+   Documentation is read index-first: docs/README.md → docs/business/README.md or docs/tech/README.md
+   → module index → feature index → the documents listed. CONTEXT names every index read and every
+   index missing or stale.
 Use the normal reading sequence whenever the index has no matching entry, the ledger is empty, or a
 listed entry cannot be opened. A missing entry is never an error and never a reason to inspect less.
 Entries are evidence about past runs, not rules: before citing one, re-verify it against the files it

@@ -53,8 +53,14 @@ public sealed class CommerceApiClient(HttpClient http, StorefrontOptions options
     public Task<IReadOnlyList<ShippingZone>> GetShippingZonesAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<ShippingZone>>(HttpMethod.Get, options.Endpoints.Shipping + "/zones", null, cancellationToken);
     public Task<IReadOnlyList<ShippingSlot>> GetShippingSlotsAsync(string? zoneId = null, string? methodId = null, CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<ShippingSlot>>(HttpMethod.Get, options.Endpoints.Shipping + "/slots?zoneId=" + Uri.EscapeDataString(zoneId ?? "") + "&methodId=" + Uri.EscapeDataString(methodId ?? ""), null, cancellationToken);
     public Task<ShippingQuote> GetShippingQuoteAsync(ShippingQuoteRequest request, CancellationToken cancellationToken = default) => SendAsync<ShippingQuote>(HttpMethod.Post, options.Endpoints.Shipping + "/quote", request, cancellationToken);
-    public Task<IReadOnlyList<OrderReceipt>> GetOrdersAsync(CancellationToken cancellationToken = default) => SendAsync<IReadOnlyList<OrderReceipt>>(HttpMethod.Get, options.Endpoints.Orders, null, cancellationToken);
-    public Task<OrderReceipt> PlaceOrderAsync(OrderRequest request, CancellationToken cancellationToken = default) => SendAsync<OrderReceipt>(HttpMethod.Post, options.Endpoints.Orders, request, cancellationToken);
+    public async Task<IReadOnlyList<OrderReceipt>> GetOrdersAsync(CancellationToken cancellationToken = default)
+    {
+        var page = await SendAsync<OrderPageResponse>(HttpMethod.Get, options.Endpoints.Orders + "?page=1&pageSize=50", null, cancellationToken);
+        return page.Items.Select(item => new OrderReceipt(item.Id.ToString(), item.Status, item.Total, item.Currency)).ToArray();
+    }
+    public Task<OrderReceipt> PlaceOrderAsync(OrderRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync<OrderReceipt>(HttpMethod.Post, options.Endpoints.Orders, request, cancellationToken,
+            message => message.Headers.TryAddWithoutValidation("Idempotency-Key", Guid.NewGuid().ToString("N")));
     public Task<AccountSummary> GetAccountAsync(CancellationToken cancellationToken = default) => SendAsync<AccountSummary>(HttpMethod.Get, options.Endpoints.Account, null, cancellationToken, request =>
     {
         if (!string.IsNullOrWhiteSpace(session.AccessToken))

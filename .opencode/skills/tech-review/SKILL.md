@@ -18,7 +18,11 @@ state which of its rules the change must follow.
 2. `.opencode/context/PROJECT.md`: module list, boundary rules, known gaps.
 3. Only the files the request names, plus the files those point to. Use `glob` and `grep` to find them;
    do not read whole folders.
-4. The architecture or context-map document in `docs/tech/` only for the section that the change touches.
+4. Documentation is index-first: `docs/tech/README.md` → the module index `docs/tech/<module>/README.md`
+   → the feature index `docs/tech/<module>/<feature>/README.md` → only the documents those feature
+   indexes list, and only for the section the change touches. Never open a document the feature index
+   does not list. If a needed document is unlisted, report `stale-index: <path>` and read it. If an
+   index is missing, report `index missing: <path>` and fall back to glob on that folder.
 
 Every file cited must be opened in this session. A ledger entry older than the file it describes is re-checked
 before it is cited.

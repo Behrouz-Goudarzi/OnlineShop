@@ -30,7 +30,18 @@ internal sealed class Order : AggregateRoot<OrderId>
     public void SetIdempotencyKey(string key)
     { EnsureDraft(); if (string.IsNullOrWhiteSpace(key) || key.Length > 128) throw new ArgumentException("A valid idempotency key is required.", nameof(key)); IdempotencyKey = key.Trim(); }
     public void SetShipping(Guid? shippingMethodId, Guid? shippingZoneId, Guid? deliverySlotId, decimal shippingFee)
-    { if (shippingFee < 0) throw new ArgumentOutOfRangeException(nameof(shippingFee)); ShippingMethodId = shippingMethodId; ShippingZoneId = shippingZoneId; DeliverySlotId = deliverySlotId; ShippingFee = shippingFee; }
+    {
+        EnsureDraft();
+        if (shippingFee < 0) throw new ArgumentOutOfRangeException(nameof(shippingFee));
+        if (shippingMethodId.HasValue != shippingZoneId.HasValue)
+            throw new ArgumentException("A shipping method and a shipping zone must be selected together.");
+        if (deliverySlotId.HasValue && !shippingMethodId.HasValue)
+            throw new ArgumentException("A delivery slot requires a shipping method.");
+        ShippingMethodId = shippingMethodId;
+        ShippingZoneId = shippingZoneId;
+        DeliverySlotId = deliverySlotId;
+        ShippingFee = shippingFee;
+    }
     public void AddLine(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity, decimal discountPercent = 0)
     {
         if (Status != OrderStatus.Draft) throw new InvalidOperationException("Only draft orders can be changed.");

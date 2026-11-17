@@ -1,0 +1,127 @@
+%% {init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#1f2937', 'primaryTextColor': '#fff', 'primaryBorderColor': '#7C3AED', 'lineColor': '#F43F5E' }}} %%
+classDiagram
+    class Product {
+        <<AggregateRoot>>
+        +ProductId Id
+        +string Name
+        +string Description
+        +QuantityPricingPolicy PricingPolicy
+        +CategoryId? CategoryId
+        +SalesUnit SalesUnit
+        +ProductStatus Status
+        +IReadOnlyCollection<BundleItem> BundleItems
+        +IReadOnlyCollection<ProductImage> Images
+        +IReadOnlyCollection<ProductPriceHistory> PriceHistory
+        +IReadOnlyCollection<DiscountPolicy> DiscountPolicies
+        +IReadOnlyCollection<ProductTag> Tags
+        +IReadOnlyCollection<RelatedProduct> RelatedProducts
+        +Create(name, description, price, minQty, increment)
+        +CreatePackaged(...)
+        +CreateByPiece(...)
+        +CreateBundle(...)
+        +ChangePrice(price, reason)
+        +CalculatePrice(quantity, at)
+        +Publish() / Archive()
+    }
+    class QuantityPricingPolicy {
+        <<ValueObject>>
+        +SalesUnit SalesUnit
+        +decimal PricePerUnit
+        +decimal MinimumOrderQuantity
+        +decimal OrderIncrement
+        +IReadOnlyCollection<QuantityDiscountTier> DiscountTiers
+        +PriceFor(quantity)
+    }
+    class SalesUnit {
+        <<Enumeration>>
+        +Gram = 1
+        +Piece = 2
+        +Package = 3
+        +Bundle = 4
+    }
+    class ProductStatus {
+        <<Enumeration>>
+        +Draft = 1
+        +Published = 2
+        +Archived = 3
+    }
+    class DiscountPolicy {
+        +DiscountPolicyId Id
+        +string Name
+        +DiscountPolicyKind Kind
+        +DiscountType Type
+        +decimal Value
+        +DateTimeOffset StartsAt
+        +DateTimeOffset? EndsAt
+        +int Priority
+        +bool IsStackable
+        +Apply(amount)
+    }
+    class QuantityDiscountTier {
+        <<ValueObject>>
+        +decimal MinimumQuantity
+        +decimal Percentage
+    }
+    class ProductPriceHistory {
+        +ProductPriceHistoryId Id
+        +SalesUnit SalesUnit
+        +decimal PricePerUnit
+        +DateTimeOffset EffectiveFrom
+        +DateTimeOffset? EffectiveTo
+        +string Reason
+    }
+    class BundleItem {
+        <<Entity>>
+        +Guid Id
+        +ProductId ProductId
+        +decimal Quantity
+    }
+    class ProductImage {
+        <<Entity>>
+        +ProductImageId Id
+        +string Url
+        +string AlternativeText
+        +int DisplayOrder
+        +bool IsDefault
+    }
+    class ProductTag {
+        <<ValueObject>>
+        +string Value
+    }
+    class RelatedProduct {
+        <<Entity>>
+        +Guid Id
+        +ProductId ProductId
+        +RelatedProductKind Kind
+        +int DisplayOrder
+    }
+    class Category {
+        <<AggregateRoot>>
+        +CategoryId Id
+        +string Name
+        +CategorySlug Slug
+        +CategoryId? ParentId
+        +bool IsActive
+    }
+    class CatalogProductSnapshot {
+        <<Contract>>
+        +Guid ProductId
+        +string Name
+        +decimal UnitPrice
+        +decimal MinimumQuantity
+        +decimal Increment
+        +decimal MaximumQuantity
+        +bool ByWeight
+        +IReadOnlyList<CatalogQuantityDiscountTier> DiscountTiers
+    }
+
+    Product "1" *-- "1" QuantityPricingPolicy
+    Product "1" *-- "*" ProductImage
+    Product "1" *-- "*" BundleItem
+    Product "1" *-- "*" ProductPriceHistory
+    Product "1" *-- "*" DiscountPolicy
+    Product "1" *-- "*" ProductTag
+    Product "1" *-- "*" RelatedProduct
+    Product "1" o-- "0..1" Category
+    Product "1" ..> "1" CatalogProductSnapshot : خواندن لحظه‌ای
+    QuantityPricingPolicy "1" *-- "*" QuantityDiscountTier

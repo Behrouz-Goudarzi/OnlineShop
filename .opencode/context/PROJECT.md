@@ -22,7 +22,7 @@
 - نام فایل/شناسه/دستور در ترجمه‌ها تغییر نمی‌کند.
 
 ## ۳. وضعیت جاری (۲۰۲۶-۱۱-۱۲)
-- نقشهٔ contextها: `docs/tech/CONTEXT-MAP.md`.
+- نقشهٔ contextها: `docs/tech/shared/context-map/context-map.md`.
 - ۲۸ تست دامنه سبز.
 - شکاف‌های شناخته‌شده (نیازمند تصمیم، نه حدس):
   - `IInventoryReservationService` بدون provider/consumer.
@@ -34,11 +34,13 @@
 | موضوع | فایل |
 | --- | --- |
 | فهرست کامل | `docs/README.md` |
-| مرز contextها | `docs/tech/CONTEXT-MAP.md` |
-| تصمیم‌های معماری D1–D12 | `docs/tech/architecture/ARCHITECTURE-DECISIONS.md` |
-| نقشه راه مهاجرت | `docs/tech/architecture/MODULAR-MONOLITH-VSA-ROADMAP-fa-IR.md` |
-| نیازمندی‌ها | `docs/business/requirements/` |
-| استقرار / امنیت / آمادگی تولید | `docs/tech/DEPLOYMENT.md`, `docs/tech/SECURITY-SETUP-fa-IR.md`, `docs/tech/PRODUCTION-READINESS-fa-IR.md` |
+| شاخص کسب‌وکار | `docs/business/README.md` |
+| شاخص فنی | `docs/tech/README.md` |
+| مرز contextها | `docs/tech/shared/context-map/context-map.md` |
+| تصمیم‌های معماری D1–D12 | `docs/tech/shared/architecture-decisions/governing-decisions.md` |
+| نقشهٔ ماژول‌ها و ترتیب اجرا | `docs/tech/shared/roadmap/module-map.md`, `docs/tech/shared/roadmap/execution-order.md` |
+| نیازمندی‌ها | `docs/business/README.md` |
+| استقرار / امنیت / آمادگی تولید | `docs/tech/shared/deployment/deployment.md`, `docs/tech/shared/security/security-setup.md`, `docs/tech/shared/production-readiness/production-readiness.md` |
 
 ## ۵. جریان کار AI
 - `/task <درخواست>`: ترجمه → انتخاب سطح تحلیل‌گر (۱.۵) → تحلیل و بهینه‌سازی → انتخاب سطح اجرا → تأیید → اجرا → ثبت اجرا (۶.۵) و گزارش فارسی (۷) که هم‌زمان آغاز می‌شوند.
@@ -51,3 +53,19 @@
 - این فایل تنها منبع زمینهٔ AI است؛ در هر تسک بازنویسی نمی‌شود.
 - اطلاعات کسب‌وکار فقط در `docs/business/`؛ تنظیمات AI فقط در `.opencode/`.
 - هیچ agent موازی این فایل را ویرایش نمی‌کند؛ خروجی کارش در گزارش نهایی و در صورت نیاز `HISTORY.md` می‌نشیند.
+
+## ۷. نقشهٔ مهارت‌های پیاده‌سازی
+`skills/dotnet-vertical-slice` فقط router است؛ جزئیات در هشت مهارت تک‌مسئولیتی است:
+
+| مهارت | مسئولیت |
+| --- | --- |
+| `skills/module-structure-validation` | گیت: ساختار، visibility، Seedwork و Kernel؛ خروجی `PASS` یا `BLOCKED`؛ در حالت `BLOCKED` هیچ مهارت پیاده‌سازی اجرا نمی‌شود |
+| `skills/module-scaffold` | ساخت/توسعهٔ ماژول یا سرویس و اتصال endpointهایش به API میزبان به‌عنوان یک اسکوپ |
+| `skills/feature-slice` | یک command/query در ماژول؛ در صورت نیاز به provider فقط قرارداد در `Contracts/Features/{FeatureForACL}/` |
+| `skills/ef-dbcontext-configuration` | DbContext، interface محلی ماژول و `Persistence/Configurations/{Aggregate}s/` |
+| `skills/ef-migration` | فقط `dotnet ef migrations add`؛ `database update` ممنوع |
+| `skills/external-provider-acl` | پیاده‌سازی provider در `Infrastructures/ACLs/{ProviderName}`؛ قرارداد را می‌پرسد |
+| `skills/exception-handling-pattern` | بدون `try-catch` محلی؛ exception اختصاصی با `ErrorCode`، پیام فارسی و `ThrowIf` |
+| `skills/structured-logging` | `ILogger` در اسکوپ مشخص، خروجی stdout، بدون secret |
+
+همهٔ مهارت‌ها اسکن محدود دارند: فقط اسکوپ ذکرشده و مستندات از راه زنجیرهٔ ایندکس خوانده می‌شود. درخواست `refactor` فقط همان اسکوپ را اسکن می‌کند.

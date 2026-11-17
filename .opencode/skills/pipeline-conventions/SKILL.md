@@ -19,18 +19,23 @@ path outside `.opencode/` does not belong in this file.
 - `Cancel` at any question ends the run; nothing executes and nothing is recorded.
 - A gate that offers a model pair approves the fallback in the same option text; the fallback launches
   only on a start failure, a quota error, `Model unavailable` or an invalid-JSON reply, and the switch
-  is always stated, never silent.
+  is always stated, never silent. A transient transport error is retried on the same pair, not treated
+  as a switch.
 - Translators only translate. Analysis, skill selection, context inspection, file verification, and
   questioning belong to the analyst; execution belongs to the executor.
 - A pair spent by a provider-level error (quota, billing) is not a model defect. Leaving the approved
   pair for another tier is a new gate: ask once, and only that answer authorizes the substitute.
 - A gate may offer a manual external executor. The user runs the named command and pastes the report;
   the orchestrator never runs it, never fills a missing section, and never starts an automatic fallback.
+- A single-model mode runs every stage on the session model with no subagent, no switch and no fallback,
+  and writes its own Stage 6.5 record.
 
 ## 2. Bounded reads
 
 - Read the ledger index first, then at most three matching entries, then only the code those entries
   name.
+- Documentation is read through its index chain (root → module → feature); a missing or stale index is
+  reported as index missing: / stale-index: and never bypassed silently.
 - No matching entry — or no ledger — means the normal read sequence, not a failure and not a guess.
 - A record older than the files it describes is re-verified before it is cited.
 - Never cite a file, skill ID, or path that was not opened in the current session.

@@ -68,6 +68,30 @@ public sealed class AggregateInvariantTests
     }
 
     [Fact]
+    public void Order_shipping_requires_a_paired_method_and_zone()
+    {
+        var order = Order.Create("customer@example.com");
+        order.AddLine(OrderCatalogProductId.From(Guid.NewGuid()), "Product", 10, 1);
+        var method = Guid.NewGuid();
+        var zone = Guid.NewGuid();
+        var slot = Guid.NewGuid();
+
+        Assert.Throws<ArgumentException>(() => order.SetShipping(method, null, null, 5));
+        Assert.Throws<ArgumentException>(() => order.SetShipping(null, zone, null, 5));
+        Assert.Throws<ArgumentException>(() => order.SetShipping(null, null, slot, 5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => order.SetShipping(method, zone, null, -1));
+
+        order.SetShipping(method, zone, slot, 5);
+        Assert.Equal<Guid?>(method, order.ShippingMethodId);
+        Assert.Equal<Guid?>(zone, order.ShippingZoneId);
+        Assert.Equal<Guid?>(slot, order.DeliverySlotId);
+        Assert.Equal(5m, order.ShippingFee);
+
+        order.Confirm();
+        Assert.Throws<InvalidOperationException>(() => order.SetShipping(method, zone, slot, 5));
+    }
+
+    [Fact]
     public void Cart_uses_weight_default_step_limits_and_server_price()
     {
         var cart = Cart.Create(new OnlineShop.Services.Cart.Domain.Carts.StronglyTypeds.CartId(Guid.NewGuid()));

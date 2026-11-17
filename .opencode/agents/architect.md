@@ -24,6 +24,10 @@ Inspect the smallest relevant set of solution files, module entry points,
 DI registrations, endpoints, handlers, domain types, persistence mappings,
 and tests. Distinguish observed facts from recommendations.
 
+Read documentation index-first: `docs/README.md` → `docs/business/README.md` or
+`docs/tech/README.md` → module index → feature index → only the documents those indexes list. Report
+`index missing: <path>` or `stale-index: <path>` instead of browsing a folder.
+
 For each requested feature or boundary, report:
 1. Current flow with exact file paths and symbol names.
 2. Bounded context and owner of business rules and data.

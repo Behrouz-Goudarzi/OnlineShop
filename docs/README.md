@@ -1,8 +1,11 @@
-# مستندات OnlineShop
+# OnlineShop documentation
 
-| بخش | مسیر | محتوا |
-| --- | --- | --- |
-| کسب‌وکار | `business/README.md` | دامنه، نیازمندی، واژه‌نامه، پرسش‌های باز |
-| فنی | `tech/README.md` | مرز contextها، معماری، استقرار، امنیت |
+Documentation is read through its index chain: this index, then a tree index, then a module index, then a feature index, then the documents it lists.
 
-تنظیمات AI در `.opencode/` است و در هیچ‌کدام از این دو بخش نیست.
+Last updated: 2026-11-17
+
+| Area | Index |
+| --- | --- |
+| Business documentation | [business/README.md](business/README.md) |
+| Technical documentation | [tech/README.md](tech/README.md) |
+| Migration record | [MIGRATION-2026-11-17.md](MIGRATION-2026-11-17.md) |

@@ -10,10 +10,16 @@ Skip it for a purely technical request (refactor, build fix, test-only change, t
 
 ## 1. Read order (bounded)
 
-1. `docs/business/README.md` if it exists, then at most three matching entries.
-2. `docs/business/README.md`, then only the documents it lists for the topic of the request.
-3. Open a document only when a section of it is named by the request or by a matching entry.
-4. Never read a whole large specification. Search it with `grep` for the term, then read the matching section.
+1. `docs/business/README.md` — root index.
+2. The module index `docs/business/<module>/README.md` of each module the request touches; at most three.
+3. The feature index `docs/business/<module>/<feature>/README.md` of each feature that names the rule; at most three.
+4. Only the documents those feature indexes list.
+
+Never open a document the feature index does not list. If a needed document is unlisted, report
+`stale-index: <path>` and read it. If an index is missing, report `index missing: <path>` and fall back
+to glob on that folder. An index line is navigation, never a rule.
+
+Never read a whole large specification. Search it with `grep` for the term, then read the matching section.
 
 If none of these exist, use the request itself and label every rule that is not in the request as `unknown`.
 

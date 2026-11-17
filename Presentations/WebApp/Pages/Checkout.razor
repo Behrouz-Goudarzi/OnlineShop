@@ -61,7 +61,7 @@
     {
         if (Options.UseDemoApi || submitting || quote is null || Cart.Cart.Items.Count == 0) return;
         submitting = true; error = null;
-        try { receipt = await Cart.PlaceOrderAsync(Orders, new("", selectedSlotId ?? "", ShippingMethodId: Guid.Parse(selectedMethodId!), ShippingZoneId: Guid.Parse(selectedZoneId!), ShippingFee: quote.Fee), lifetime.Token); }
+        try { receipt = await Cart.PlaceOrderAsync(Orders, new("", selectedSlotId ?? "", Confirm: true, ShippingMethodId: Guid.Parse(selectedMethodId!), ShippingZoneId: Guid.Parse(selectedZoneId!), ShippingFee: quote.Fee), lifetime.Token); }
         catch (ApiException ex) { submissionUncertain = true; error = ex.Message + " Check your order history before submitting another order."; }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         finally { submitting = false; }

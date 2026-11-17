@@ -112,7 +112,9 @@ The chosen analyst runs Stage 2 and every Stage 3 round; never switch tier silen
 ## Stage 2 — Analysis and vetted prompt (business pass, then technical pass)
 Send the Stage 1 output to the chosen analyst with `MODE: analyze`, and tell it to apply
 `.opencode/pipeline/analyst-contract.md`: ledger index first, then at most three entries, then the
-repository rules (`AGENTS.md`, `docs/business/`, `docs/tech/`). One session, two passes: business
+repository rules (`AGENTS.md`, `docs/business/`, `docs/tech/`). The documentation is index-first:
+docs/business/README.md and docs/tech/README.md → module index → feature index → listed documents.
+One session, two passes: business
 first, then technical. A blocking business question stops the run; technical sections read
 `not reached`. Purely technical requests skip the business pass, noted in CONTEXT.
 Require this structure, in this order: EXPERTISE, SKILLS, CONTEXT, FILES, OPTIMIZED_PROMPT,
@@ -144,9 +146,11 @@ before this answer; an earlier "go ahead" is not approval. If `question` is unav
 
 ## Stage 5 — Execution
 Launch exactly the executor approved at Stage 4. Send: the approved OPTIMIZED_PROMPT verbatim, the
-repository rules (`AGENTS.md`, `docs/business/`, `docs/tech/`), the constraint that architecture and
-source must not change unless the prompt says so, and "do not ask the user anything; report blockers
-instead". Do not ask it to repeat analysis or file discovery.
+repository rules (`AGENTS.md`, `docs/business/`, `docs/tech/`), the documentation read rule
+(index-first: `docs/README.md` → `docs/business/README.md` or `docs/tech/README.md` → module index →
+feature index → listed documents), the constraint that architecture and source must not change unless
+the prompt says so, and "do not ask the user anything; report blockers instead". Do not ask it to
+repeat analysis or file discovery.
 If it fails before a report (start failure, quota error, `Model unavailable`, invalid JSON) or reports
 `TIER TOO WEAK`, report and stop; retry or escalate only after a new `question`.
 Subagents run in the background. Never invent their result; if you must end your turn, say the
@@ -188,7 +192,8 @@ and models that actually ran (for a manual run: `GapCode manual (<model>)` and i
 OpenCode executor), every fallback switch, the executor report verbatim, and the outcome
 (`executed`, `blocked` or `not executed`). It writes one ledger entry and index row under
 `.opencode/context/LEDGER/` per `.opencode/pipeline/ledger.md`, recording both `business-delta` and
-`tech-delta`, and moves business docs to `docs/business/` and technical docs to `docs/tech/`.
+`tech-delta`. Documentation is written only by the executor; the archivist records paths and never edits
+`docs/`.
 Do not launch it after `Cancel`. Never edit its entry yourself, and never let it edit source, tests,
 configuration, or `docs/` directly. It may run together with Stage 7 (see Parallelism); its reply
 names the entry file, which you append after the delivery unchanged.

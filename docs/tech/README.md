@@ -1,12 +1,9 @@
-# مستندات فنی — OnlineShop
+# Technical documentation — index
 
-مسیرها نسبت به `docs/tech/` است.
+Read order: this index, then the module index, then the feature index, then the documents it lists.
 
-| موضوع | فایل | توضیح |
+Last updated: 2026-11-17
+
+| Module | Index | Features |
 | --- | --- | --- |
-| مرز contextها | `CONTEXT-MAP.md` | ۱۲ bounded context، مالکیت داده، قراردادها |
-| تصمیم‌های معماری | `architecture/ARCHITECTURE-DECISIONS.md` | D1–D12: مرزها، event، IDها، ACL |
-| نقشه راه | `architecture/MODULAR-MONOLITH-VSA-ROADMAP-fa-IR.md` | مهاجرت تدریجی به VSA |
-| استقرار | `DEPLOYMENT.md` | محیط‌ها، مسیرها، topology |
-| امنیت | `SECURITY-SETUP-fa-IR.md` | کلیدها، تنظیمات امن |
-| آمادگی تولید | `PRODUCTION-READINESS-fa-IR.md` | چک‌لیست انتشار |
+| shared | [shared](shared/README.md) | [architecture-decisions](shared/architecture-decisions/README.md), [context-map](shared/context-map/README.md), [deployment](shared/deployment/README.md), [production-readiness](shared/production-readiness/README.md), [roadmap](shared/roadmap/README.md), [security](shared/security/README.md) |

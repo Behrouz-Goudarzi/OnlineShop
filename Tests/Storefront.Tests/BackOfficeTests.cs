@@ -70,7 +70,7 @@ public sealed class BackOfficeTests
             services.AddScoped<BackOfficeDemoStore>();
             services.AddScoped<CatalogApiClient>(_ => new CatalogApiClient(new HttpClient(new CatalogStubHandler()) { BaseAddress = new Uri("http://catalog.test/") }));
             services.AddScoped<InventoryApiClient>(_ => new InventoryApiClient(new HttpClient(new InventoryStubHandler()) { BaseAddress = new Uri("http://inventory.test/") }));
-            services.AddScoped<OrdersApiClient>(_ => new OrdersApiClient(new HttpClient(new InventoryStubHandler()) { BaseAddress = new Uri("http://orders.test/") }));
+            services.AddScoped<OrdersApiClient>(_ => new OrdersApiClient(new HttpClient(new OrdersStubHandler()) { BaseAddress = new Uri("http://orders.test/") }));
             services.AddScoped<SiteSettingsApiClient>(_ => new SiteSettingsApiClient(new HttpClient(new InventoryStubHandler()) { BaseAddress = new Uri("http://settings.test/") }));
             services.AddScoped<OnlineShop.Storefront.Application.State.AuthSession>();
             services.AddScoped<AuthApiClient>(provider => new AuthApiClient(new HttpClient(new InventoryStubHandler()) { BaseAddress = new Uri("http://auth.test/") }, provider.GetRequiredService<OnlineShop.Storefront.Application.State.AuthSession>()));
@@ -93,5 +93,10 @@ public sealed class BackOfficeTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]", Encoding.UTF8, "application/json") });
+    }
+    private sealed class OrdersStubHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"items\":[],\"page\":1,\"pageSize\":100,\"totalCount\":0}", Encoding.UTF8, "application/json") });
     }
 }

@@ -1,13 +1,22 @@
-# اسناد کسب‌وکار — OnlineShop
+# Business documentation — index
 
-این پوشه منبع حقیقت برای دامنه و نیازمندی‌های کسب‌وکار است. مسیرها نسبت به `docs/business/` است.
+Read order: this index, then the module index, then the feature index, then the documents it lists.
 
-| موضوع | فایل | توضیح |
+Last updated: 2026-11-17
+
+| Module | Index | Features |
 | --- | --- | --- |
-| SRS | `requirements/SRS-fa-IR.md` | نیازمندی‌های نرم‌افزار |
-| واژه‌نامه | `requirements/DOMAIN-GLOSSARY-fa-IR.md` | اصطلاحات دامنه |
-| شکاف‌ها | `requirements/GAP-ANALYSIS-fa-IR.md` | فاصلهٔ وضعیت فعلی و هدف |
-| پرسش‌های باز | `requirements/OPEN-QUESTIONS-fa-IR.md` | تصمیم‌های نیازمند پاسخ |
-| ردیابی نیازمندی | `requirements/REQUIREMENTS-TRACEABILITY-fa-IR.md` | نگاشت نیازمند→پیاده‌سازی |
-| پوشش تحلیل | `requirements/ANALYSIS-COVERAGE-fa-IR.md` | چه چیزی تحلیل شده |
-| دیاگرام‌ها | `diagrams/*.mmd` | Mermaid دامنه/سفارش/انبار/حسابداری |
+| accounting | [accounting](accounting/README.md) | [accounts](accounting/accounts/README.md), [journals](accounting/journals/README.md) |
+| advertising | [advertising](advertising/README.md) | [campaigns](advertising/campaigns/README.md) |
+| cart | [cart](cart/README.md) | [cart](cart/cart/README.md) |
+| catalog | [catalog](catalog/README.md) | [categories](catalog/categories/README.md), [products](catalog/products/README.md) |
+| content | [content](content/README.md) | [pages](content/pages/README.md) |
+| engagement | [engagement](engagement/README.md) | [comments](engagement/comments/README.md), [favorites](engagement/favorites/README.md) |
+| identity | [identity](identity/README.md) | [auth](identity/auth/README.md) |
+| inventory | [inventory](inventory/README.md) | [locations](inventory/locations/README.md), [purchasing](inventory/purchasing/README.md), [stock](inventory/stock/README.md), [suppliers](inventory/suppliers/README.md) |
+| orders | [orders](orders/README.md) | [orders](orders/orders/README.md) |
+| payments | [payments](payments/README.md) | [channels](payments/channels/README.md) |
+| presentations | [presentations](presentations/README.md) | [backoffice](presentations/backoffice/README.md), [webapp](presentations/webapp/README.md) |
+| shared | [shared](shared/README.md) | [actors](shared/actors/README.md), [business-rules](shared/business-rules/README.md), [compliance](shared/compliance/README.md), [contracts](shared/contracts/README.md), [diagrams](shared/diagrams/README.md), [domain-model](shared/domain-model/README.md), [gaps](shared/gaps/README.md), [glossary](shared/glossary/README.md), [kpis](shared/kpis/README.md), [nfr](shared/nfr/README.md), [open-questions](shared/open-questions/README.md), [overview](shared/overview/README.md), [roadmap](shared/roadmap/README.md), [traceability](shared/traceability/README.md) |
+| shipping | [shipping](shipping/README.md) | [delivery-slots](shipping/delivery-slots/README.md), [methods](shipping/methods/README.md), [quotes](shipping/quotes/README.md), [zones](shipping/zones/README.md) |
+| site-settings | [site-settings](site-settings/README.md) | [settings](site-settings/settings/README.md) |

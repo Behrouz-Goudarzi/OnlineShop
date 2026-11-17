@@ -82,6 +82,43 @@ public sealed class ApiClientTests
     }
 
     [Fact]
+    public async Task Order_history_flattens_the_paged_envelope()
+    {
+        using var http = Client((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                "{\"items\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"customerName\":\"a@b.test\",\"createdAt\":\"2026-11-17T10:00:00+00:00\",\"status\":\"Confirmed\",\"total\":12.5,\"lineCount\":2,\"currency\":\"IRR\"}],\"page\":1,\"pageSize\":50,\"totalCount\":1}",
+                System.Text.Encoding.UTF8, "application/json")
+        }));
+        var api = new CommerceApiClient(http, new(), new OnlineShop.Storefront.Application.State.AuthSession());
+        var order = Assert.Single(await api.GetOrdersAsync());
+        Assert.Equal("11111111-1111-1111-1111-111111111111", order.Id);
+        Assert.Equal("Confirmed", order.Status);
+        Assert.Equal(12.5m, order.Total);
+        Assert.Equal("IRR", order.Currency);
+    }
+
+    [Fact]
+    public async Task Place_order_sends_an_idempotency_key()
+    {
+        string? key = null;
+        using var http = Client((request, _) =>
+        {
+            key = request.Headers.TryGetValues("Idempotency-Key", out var values) ? values.Single() : null;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent(
+                    "{\"id\":\"22222222-2222-2222-2222-222222222222\",\"status\":\"Confirmed\",\"total\":3.8,\"shippingFee\":0,\"currency\":\"IRR\"}",
+                    System.Text.Encoding.UTF8, "application/json")
+            });
+        });
+        var api = new CommerceApiClient(http, new(), new OnlineShop.Storefront.Application.State.AuthSession());
+        var receipt = await api.PlaceOrderAsync(new("home", "morning"));
+        Assert.False(string.IsNullOrWhiteSpace(key));
+        Assert.Equal("Confirmed", receipt.Status);
+    }
+
+    [Fact]
     public async Task Caller_cancellation_is_not_rewritten_as_an_api_failure()
     {
         using var http = Client(async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return new(HttpStatusCode.OK); });

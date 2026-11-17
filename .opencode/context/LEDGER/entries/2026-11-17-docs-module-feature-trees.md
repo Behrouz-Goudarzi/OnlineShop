@@ -1,0 +1,20 @@
+# 2026-11-17 — business/tech docs split into module/feature trees, index-first reads
+- **date**: 2026-11-17
+- **request**: restructure docs/business and docs/tech into module/feature/document trees with a README index in every folder and tree root; make index-first reading and in-run index updates mandatory in skills, contracts and agents.
+- **TASK_CLASS**: docs
+- **business-delta**:
+  - Q-shared-module (accepted default): cross-cutting documents live in a shared module with topic features -> docs/business/README.md, docs/business/shared/overview/overview.md
+  - Q-source-deletion (accepted default): the 18 sources are deleted only after their migration-note row balances and AC4/AC5 pass -> docs/MIGRATION-2026-11-17.md
+  - re-filed rules keep their source IDs unchanged: payments -> docs/business/payments/channels/, orders -> docs/business/orders/orders/, cross-cutting -> docs/business/shared/business-rules/business-rules.md
+- **tech-delta**:
+  - docs/tech/README.md: new root index, one row per module
+  - docs/tech/shared/context-map/context-map.md: byte-identical re-file of the former context map -> C14
+  - .opencode/skills/business-analysis/SKILL.md §1, .opencode/skills/tech-review/SKILL.md §1, .opencode/skills/pipeline-conventions/SKILL.md §2: index chain and `index missing: `/`stale-index: ` duty -> C14
+  - analyst-contract.md read step 3, executor-contract.md new `## Documentation placement and indexes`, pipeline.md Stage 2 + 6.5, archivist.md hard-rule bullet, .opencode/context/PROJECT.md §3–§4: index-first read and in-run index update -> C14
+- **tiers**: analyst `analysts/cheap` (opencode/deepseek-v4.1-flash); translator `prompt-engineer-fallback` (opencode/deepseek-v4.1-flash) after `prompt-engineer` failed "Free usage limit reached"; executor `executors/deepseek` (opencode/deepseek-v4.1-flash, 0.3 / 1.2 USD per Mtok)
+- **files**: docs/business/ (15 module + 37 feature indexes, 62 documents), docs/tech/ (6 feature folders, 38 documents), 60 README.md, docs/README.md, docs/MIGRATION-2026-11-17.md; 18 sources deleted; mechanism files above
+- **verification**: report V1–V14: extension/name regex, folder↔index link sets, broken links, ID set before=174 after=174, `Last updated:` on every index, caps 74/77/93, no file >400 lines — all clean
+- **decisions**: index chain root → module → feature is mandatory and each index is updated in the same run -> docs/MIGRATION-2026-11-17.md; source rows C8 left unnamed attributed to the closest named target, recorded per row -> docs/MIGRATION-2026-11-17.md
+- **risks**: rows naming two features are copied not merged (IDs duplicated); gaps.md outside C4's filename set but mandated by C5; source titles carried in overview.md, audit-findings.md, governing-decisions.md; LF writes will warn on CRLF checkouts
+- **unknown**: no build or test ran (docs-only, no code touched); no Markdown renderer ran, so table rendering is checked by inspection only
+- **outcome**: executed

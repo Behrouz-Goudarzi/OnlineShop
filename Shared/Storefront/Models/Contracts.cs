@@ -35,6 +35,8 @@ public sealed record ShippingQuoteRequest(decimal Subtotal, Guid ZoneId, Guid Me
 public sealed record OrderRequest(string AddressId, string DeliverySlotId, string CustomerName = "Online customer", string? PaymentChannelId = null, IReadOnlyList<OrderLineRequest>? Lines = null, bool Confirm = false, Guid? ShippingMethodId = null, Guid? ShippingZoneId = null, decimal ShippingFee = 0);
 public sealed record OrderLineRequest(string ProductId, decimal Quantity);
 public sealed record OrderReceipt(string Id, string Status, decimal Total, string Currency = "TOM");
+public sealed record OrderPageResponse(IReadOnlyList<OrderListItemResponse> Items, int Page, int PageSize, int TotalCount);
+public sealed record OrderListItemResponse(Guid Id, string CustomerName, DateTimeOffset CreatedAt, string Status, decimal Total, int LineCount, string Currency);
 public sealed record AccountSummary(string DisplayName, string Email);
 public sealed record WishlistRequest(string ProductId);
 public sealed record ProductComment(string Id, string ProductId, string DisplayName, string Text, DateTimeOffset CreatedAt, bool IsApproved = true);

@@ -4,7 +4,10 @@ agent: build
 model: opencode/qwen3.8-flash
 ---
 
-Create or update `docs/CONTEXT-MAP.md` for scope: $ARGUMENTS
+Create or update `docs/tech/shared/context-map/context-map.md` for scope: $ARGUMENTS
+
+Its index is `docs/tech/shared/context-map/README.md`; list the document there if the index does not
+already do so. Never create `docs/CONTEXT-MAP.md`.
 
 This is a documentation task. Do not modify application code.
 

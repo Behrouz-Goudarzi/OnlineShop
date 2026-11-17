@@ -35,6 +35,7 @@ public abstract class JsonApiClient(HttpClient http)
                 Product product => string.IsNullOrWhiteSpace(product.Id) || string.IsNullOrWhiteSpace(product.Name) || string.IsNullOrWhiteSpace(product.Currency),
                 CartSnapshot cart => cart.Items is null || string.IsNullOrWhiteSpace(cart.Currency) || cart.Items.Any(line => line.Product is null || line.Quantity < 1),
                 OrderReceipt order => string.IsNullOrWhiteSpace(order.Id) || string.IsNullOrWhiteSpace(order.Status) || string.IsNullOrWhiteSpace(order.Currency),
+                OrderPageResponse page => page.Items is null || page.TotalCount < 0,
                 _ => false
             }) throw new ApiException("The store returned an incomplete response.");
             return result;

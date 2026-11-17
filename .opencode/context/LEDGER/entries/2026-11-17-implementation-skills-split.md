@@ -1,0 +1,23 @@
+- **date**: 2026-11-17
+- **request**: split implementation guidance into eight separate skills (module/service, feature slice, external provider ACL, migration, DbContext/configuration, structure gate, exception pattern, logging), with bounded scan and a structure/seedwork/kernel gate that blocks implementation skills.
+- **TASK_CLASS**: config
+- **business-delta**: none — no business rule, actor or document changed; `docs/business/README.md` cited only as the read-chain head.
+- **tech-delta**:
+  - `.opencode/skills/module-scaffold/SKILL.md`: new — module/service project plus host endpoint wiring as one scope
+  - `.opencode/skills/feature-slice/SKILL.md`: new — one command/query; provider contract only
+  - `.opencode/skills/external-provider-acl/SKILL.md`: new — `Infrastructures/ACLs/{ProviderName}` with Settings, Registration, Refit/Polly, DTOs, Features; asks for the contract
+  - `.opencode/skills/ef-migration/SKILL.md`: new — `dotnet ef migrations add` only, `database update` forbidden
+  - `.opencode/skills/ef-dbcontext-configuration/SKILL.md`: new — context, local interface, per-aggregate configuration
+  - `.opencode/skills/module-structure-validation/SKILL.md`: new — gate returning `VERDICT: PASS` or `BLOCKED`; blocks every implementation skill
+  - `.opencode/skills/exception-handling-pattern/SKILL.md`: new — no local try-catch, dedicated exceptions with Persian message and ErrorCode, ThrowIf, HTTP mapping
+  - `.opencode/skills/structured-logging/SKILL.md`: new — ILogger scope, stdout, levels, redaction
+  - `.opencode/skills/dotnet-vertical-slice/SKILL.md`: rewritten 255 → 80 lines as a router over the eight skills, keeping the three references
+  - `.opencode/context/PROJECT.md`: new section 7, skill map
+  - `.opencode/README-fa-IR.md`: nine skill rows replacing the single vertical-slice row
+- **tiers**: single-mode run on the session model; no subagent launched at any stage (Stage 1, 2/3 and 5 executed inline); model name not stated by the agent → `unknown`.
+- **files**: exactly the eleven `.opencode/` paths above; `Services/`, `Shared/`, `Tests/`, `docs/` untouched.
+- **verification**: SKILL.md line counts 48/59/60/64/64/67/77/86 and router 80, all ≤ 120; `Select-String -SimpleMatch` confirmed `VERDICT: BLOCKED`, `ThrowIf`, `try-catch`, `stdout`, `dotnet ef migrations add`, `ApplyConfigurationsFromAssembly`, `Contracts/Features/`, `Polly`; router contains all eight skill names; secret scan (`password =`, `apikey =`, `Bearer `) negative; `git diff --name-only` shows only README-fa-IR, PROJECT.md and the router; eight new skill files listed as untracked.
+- **decisions**: single-mode edit restriction on `.opencode/**` except LEDGER was waived for this run only, approved at Stage 3, and the permission block was not changed -> `.opencode/agents/pipeline-single.md` still denies; `dotnet-vertical-slice` becomes a router and its detail moves into the eight skills; the requested tree (`Features/Commands/{FeatureName}`, `Contracts/Features/{FeatureForACL}`, separate provider project) is the standard for new code while existing `Features/{Area}/Commands/{FeatureName}` modules stay until an explicit refactor -> router and `module-scaffold`.
+- **risks**: `pipeline-single` will hit the same edit wall on the next skill change, so a deliberate permission decision is still owed; the requested tree diverges from eleven existing modules, so two shapes now coexist; the provider-project rule narrows `AGENTS.md`'s "no new project" stance and must stay limited to explicit ACL work; existing module folders and their `references/` were not refactored.
+- **unknown**: no consumer of the new skills has run yet, so the gate has not been exercised against a real module; the resolved model of the single-mode session.
+- **outcome**: executed

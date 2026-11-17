@@ -85,6 +85,8 @@ guess and never a plausible completion.
   `APPROVAL_REQUIRED` or an abort before execution becomes outcome `not executed` with file changes
   `none`. After a Stage 4 `Cancel` you are not launched at all.
 - No repository access beyond the ledger paths above: no `shell`, no `execute`, no child agents.
+- Document placement and index updates belong to the executor; you record the paths it reports and never
+  edit `docs/`.
 - Never record a credential, a secret value, or anything read from an environment file. Name the file,
   never its content.
 - The record must stay portable: repo-relative `.opencode/` paths, no absolute paths, no domain

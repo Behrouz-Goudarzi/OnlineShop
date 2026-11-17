@@ -21,6 +21,8 @@ namespace OnlineShop.Storefront.Models;
 [JsonSerializable(typeof(ShippingQuote))]
 [JsonSerializable(typeof(IReadOnlyList<OrderReceipt>))]
 [JsonSerializable(typeof(OrderReceipt))]
+[JsonSerializable(typeof(OrderPageResponse))]
+[JsonSerializable(typeof(OrderListItemResponse))]
 [JsonSerializable(typeof(OrderRequest))]
 [JsonSerializable(typeof(OrderLineRequest))]
 [JsonSerializable(typeof(AccountSummary))]

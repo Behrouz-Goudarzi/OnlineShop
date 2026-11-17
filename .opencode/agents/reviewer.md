@@ -17,6 +17,10 @@ permissions:
 
 Review the requested changes without editing files.
 
+Read documentation index-first: `docs/README.md` → `docs/business/README.md` or
+`docs/tech/README.md` → module index → feature index → only the documents those indexes list. Report
+`index missing: <path>` or `stale-index: <path>` instead of browsing a folder.
+
 Prioritize correctness and security over style. Check:
 - Business invariant placement and aggregate consistency.
 - Cross-module coupling and ownership of data.

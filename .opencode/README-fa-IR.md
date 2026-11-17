@@ -7,12 +7,13 @@
 | --- | --- |
 | `agents/architect.md`, `agents/reviewer.md` | تحلیل و بازبینی بدون ویرایش |
 | `agents/pipeline.md` | ارکستراتور `/task`؛ بدون read/glob/grep/ویرایش/exec، فقط `.opencode/pipeline/models.md` را می‌خواند |
+| `agents/pipeline-single.md` | حالت تک‌مدلی: همهٔ مرحله‌ها روی مدل همین نشست، بدون subagent، بدون تغییر مدل |
 | `agents/prompt-engineer.md` | مترجم خط لوله: فقط مرحلهٔ ۱ (انگلیسی‌سازی) و مرحلهٔ ۷ (تحویل فارسی) |
 | `agents/prompt-engineer-fallback.md` | مترجم پشتیبان مرحلهٔ ۱/۷ (`opencode/deepseek-v4.1-flash`)؛ fallback پیش‌تأییدشدهٔ جفت P1 |
 | `pipeline/analyst-contract.md` | قرارداد تحلیل‌گر مرحلهٔ ۲/۳: دو گذر (کسب‌وکار، فنی)، هشت بخش، ترتیب خواندن دفتر اجرا |
 | `pipeline/executor-contract.md` | قرارداد مشترک مجری‌ها: گزارش چهاربخشی، قاعدهٔ ویرایش `docs/` |
 | `agents/analysts/free.md` | تحلیل‌گر T1 (`opencode/deepseek-v4.1-flash-free`)؛ محدود به سهمیهٔ رایگان |
-| `agents/analysts/cheap.md` | تحلیل‌گر T3 (`opencode/deepseek-v4.1-flash`)؛ فقط از راه قاعدهٔ tier-up |
+| `agents/analysts/cheap.md` | تحلیل‌گر T3 (`opencode/deepseek-v4.1-flash`)؛ تحلیل‌گر پیش‌فرض Stage 1.5 |
 | `agents/analysts/strong.md` | تحلیل‌گر T4 (`opencode/claude-sonnet-5-5`)؛ پرداختی، با همان گارد `ask` |
 | `agents/analysts/gapgpt.md` | تحلیل‌گر P2، گزینهٔ پیشنهادی مرحلهٔ ۱.۵ (`gapgpt/deepseek-v4.1-flash`)؛ fallback آن `analysts/gapgpt-fallback` |
 | `agents/analysts/gapgpt-fallback.md` | تحلیل‌گر پشتیبان P2 (`gapgpt/qwen3.8-flash`)؛ همان هشت بخش قرارداد |
@@ -21,6 +22,7 @@
 | `agents/executors/gapgpt.md` | مجری P3، گزینهٔ پیشنهادی مرحلهٔ ۴ (`gapgpt/deepseek-v4.1-flash`)؛ fallback آن `executors/gapgpt-fallback` |
 | `agents/executors/gapgpt-fallback.md` | مجری پشتیبان P3 (`gapgpt/qwen3-coder`) |
 | `commands/task.md` | نقطهٔ ورود `/task` |
+| `commands/single-mode.md` | نقطهٔ ورود `/single-mode` برای حالت تک‌مدلی (همان agent) |
 | `pipeline/models.md` | جدول سطح‌ها (اجرا و تحلیل)، سیاست انتخاب، قرارداد تأیید |
 | `pipeline/ledger.md` | قرارداد دفتر اجرا: schema، سقف‌ها، شرط‌های نوشتن، append-only |
 | `pipeline/prompt-template.md` | اسکلت پرامپت بهینه |
@@ -28,10 +30,18 @@
 | `context/LEDGER/index.md` | فهرست دفتر اجرا (جدیدترین اول، حداکثر ۶۰ خط) |
 | `context/LEDGER/entries/` | یک فایل برای هر اجرا (حداکثر ۲۰ خط)؛ فقط `.gitkeep` در کپی تازه |
 | `context/HISTORY.md` | آرشیو نشست‌ها (append-only) |
-| `skills/dotnet-vertical-slice/` | مهارت اصلی تولید vertical slice؛ جزئیات طراحی دامنه، خطا/Logging و امنیت در `references/` |
+| `skills/dotnet-vertical-slice/` | router مهارت‌ها: انتخاب مهارت درست و قواعد مشترک؛ جزئیات طراحی در `references/` |
+| `skills/module-structure-validation/` | گیت ساختار، visibility، Seedwork و Kernel؛ `PASS`/`BLOCKED` و توقف پیاده‌سازی |
+| `skills/module-scaffold/` | ساخت ماژول/سرویس و اتصال endpointها به API میزبان به‌عنوان یک اسکوپ |
+| `skills/feature-slice/` | یک command/query در ماژول؛ در صورت نیاز، فقط قرارداد provider |
+| `skills/ef-dbcontext-configuration/` | DbContext، interface محلی و configuration هر aggregate در `Persistence` |
+| `skills/ef-migration/` | ساخت migration بدون `database update` |
+| `skills/external-provider-acl/` | پیاده‌سازی provider در `Infrastructures/ACLs`؛ قرارداد را می‌پرسد |
+| `skills/exception-handling-pattern/` | بدون `try-catch` محلی؛ exception اختصاصی، پیام فارسی، کد خطا، `ThrowIf` |
+| `skills/structured-logging/` | `ILogger` در اسکوپ مشخص، خروجی stdout، بدون secret |
 | `skills/pipeline-conventions/` | قواعد عمومی خط لوله (مرحله‌ها، خواندن کران‌دار، دفتر اجرا) |
 
-اسناد کسب‌وکار در `docs/` است و با `docs/README.md` فهرست می‌شود. هیچ دادهٔ کسب‌وکاری در `.opencode/` نیست.
+اسناد کسب‌وکار در `docs/` است و از راه زنجیرهٔ فهرست خوانده می‌شود: `docs/README.md` → `docs/business/README.md` یا `docs/tech/README.md` → فهرست ماژول → فهرست ویژگی → فقط اسناد همان فهرست. هیچ دادهٔ کسب‌وکاری در `.opencode/` نیست.
 
 ## استفاده
 `/task <درخواست>` — یا agent را روی `pipeline` بگذارید.
@@ -78,7 +88,8 @@ opencode-cli.exe run --agent pipeline "<درخواست>"
   `pipeline/analyst-contract.md`، `agents/analysts/` (شامل `gapgpt.md` و `gapgpt-fallback.md`)،
   `agents/archivist.md`، `agents/executors/` (شامل `gapgpt.md` و `gapgpt-fallback.md`)،
   `commands/task.md`، `pipeline/`، `context/LEDGER/`، `skills/pipeline-conventions/`،
-  `README-fa-IR.md` را حذف کنید. هیچ چیز بیرون `.opencode/` تغییر نکرده است.
+  `agents/pipeline-single.md`، `commands/single-mode.md`، `README-fa-IR.md`
+  را حذف کنید. هیچ چیز بیرون `.opencode/` تغییر نکرده است.
 
 ## محدودیت‌ها
 - اجرای خودکار «هر پیام» وجود ندارد؛ `/task` یا agent صریح لازم است.

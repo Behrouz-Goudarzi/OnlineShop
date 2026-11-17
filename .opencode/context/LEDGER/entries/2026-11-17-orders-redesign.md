@@ -1,0 +1,19 @@
+- date: 2026-11-17
+- request: Redesign the Orders module with the dotnet-vertical-slice skill in single-mode and align the storefront and back-office order clients with the current API.
+- TASK_CLASS: refactor
+- business-delta: Q1 user-confirmed: update both HTTP consumers and their tests in this run -> unknown (no document edited)
+- business-delta: a payment channel is no longer required to confirm an order; confirmation still requires shipping -> docs/tech/shared/architecture-decisions/domain-logic.md §3.2
+- tech-delta: Services/Orders/Orders/Persistence/OrdersDbContext.cs: public sealed -> internal sealed -> Q1
+- tech-delta: Services/Orders/Orders/Persistence/Configurations/: OrdersConfiguration.cs split into Orders/OrderConfiguration.cs and OrderLines/OrderLineConfiguration.cs -> Q1
+- tech-delta: Services/Orders/Orders/Features/OrdersEndpointRegistration.cs: new registration; Registration exposes MapOrdersCommands/MapOrdersQueries/MapOrdersEndpoints -> Q1
+- tech-delta: Services/Orders/Orders/Domain/Orders/Order.cs: SetShipping enforces draft-only and method/zone/slot pairing -> Q1
+- tech-delta: Shared/Storefront: GetOrdersAsync flattens the paged envelope; PlaceOrderAsync sends Idempotency-Key -> Q1
+- tech-delta: Presentations/BackOffice/Data/OrdersApiClient.cs: paged read loop, Idempotency-Key on create -> Q1
+- tech-delta: Presentations/WebApp/Pages/Checkout.razor: submits Confirm: true -> Q1
+- tiers: this session's model for every stage (single-mode, no switch)
+- files: paths in tech-delta; tests in Tests/Domain.Tests/AggregateInvariantTests.cs, Tests/Storefront.Tests/ApiClientTests.cs, Tests/Storefront.Tests/BackOfficeTests.cs
+- verification: dotnet build OnlineShop.slnx --no-restore --nologo -> 0 warnings, 0 errors; dotnet test OnlineShop.slnx --no-build --no-restore --nologo -> 108 passed (41 + 67); dotnet ef migrations has-pending-model-changes -> no changes
+- decisions: payment channel optional on confirm per the approved create-order flow; storefront order history reads the first 50 orders
+- risks: order history and back-office reports still load whole lists into memory; a fresh idempotency key per POST does not protect a manual retry
+- unknown: live API and database integration not exercised; stale order docs reported, not edited
+- outcome: executed

@@ -1,0 +1,20 @@
+- **date**: 2026-11-17
+- **request**: add a single-model pipeline mode where every stage runs on the session model with no subagent and no model switch, and route every agent that reads or writes `docs/` through one index chain.
+- **TASK_CLASS**: config
+- **business-delta**: none — no business rule changed, no document edited; `docs/business/README.md` cited only as the read-chain head.
+- **tech-delta**:
+  - `.opencode/agents/pipeline-single.md`: new primary agent, `steps: 160`, no `model:`, no subagent
+  - `.opencode/commands/single-mode.md`: new command, `agent: pipeline-single`, no `model:`
+  - `.opencode/pipeline/executor-contract.md`: read rule replaced by the index chain; new `docs/MIGRATION-<date>.md` exception bullet
+  - `.opencode/skills/dotnet-vertical-slice/SKILL.md`: documentation-duty bullet in §4 (251 → 255 lines)
+  - `.opencode/commands/context-map.md`: target → `docs/tech/shared/context-map/context-map.md`, index sentence, never-create rule
+  - `.opencode/agents/architect.md`, `.opencode/agents/reviewer.md`, `.opencode/agents/pipeline.md`: index-first read paragraph (+4 each; pipeline.md Stage 5)
+  - `.opencode/README-fa-IR.md`: `pipeline-single` + `single-mode` rows, cheap row without `tier-up`, index-chain sentence, permanent-disable list
+- **tiers**: analyst `analysts/cheap` `opencode/deepseek-v4.1-flash`, two rounds (analysis with two blocking questions, then final after the answers, `QUESTIONS: none`); translator `prompt-engineer` → `Free usage limit reached`, pre-approved fallback `prompt-engineer-fallback` `opencode/deepseek-v4.1-flash`; executor `executors/deepseek` `opencode/deepseek-v4.1-flash` (0.3 / 1.2 USD per Mtok), no GapCode manual run, no other executor
+- **files**: exactly the nine `.opencode/` paths in tech-delta; source, tests and `docs/` untouched.
+- **verification**: `git status --porcelain` → 54 paths, not the nine planned (AC11 cannot pass); `opencode-cli.exe debug agents` through the desktop app's bundled CLI (not on PATH) → `pipeline-single` `mode=primary` `steps=160` with no `model` key (resolved `unknown`), `pipeline` `steps=60` unchanged; `Select-String` → no `^model:`/`action: subagent` in either new file, chain matched once, no `GapCode`, five `executor-contract` patterns, `docs/business/README.md` + `index missing:` in architect 27/29 and reviewer 20/22, SKILL 255 ≤ 258, context-map target line 7, README-fa-IR rows
+- **verification (cont.)**: `git diff --quiet` on `models.md` + `ledger.md` → exit 0; `git status --porcelain docs/` → 37 lines, AC12 cannot pass; full read of the seven modified diffs → only planned hunks, no credential or environment-file content
+- **decisions**: single mode launches no subagent, runs every stage on the session model, no fallback or escalation, no `model:` -> `.opencode/agents/pipeline-single.md`; `/single-mode` or direct agent selection enters it, `/task` stays multi-model -> `.opencode/commands/single-mode.md`; a single-mode run writes its own Stage 6.5 record and never launches `archivist`; one index chain with one migration-record exception -> `.opencode/pipeline/executor-contract.md`
+- **risks**: pre-existing dirty tree (54 paths, 37 under `docs/`, the earlier run's modified mechanism files, untracked `docs/MIGRATION-2026-11-17.md`, docs trees and ledger entry) → any commit must be path-scoped or mixes both runs; the `executor-contract` section holding the new exception bullet is itself uncommitted from that run and both must land together; `archivist` cannot open any `docs/` path it records (reads stop at the ledger); model pins absent from `.opencode/pipeline/models.md` in `architect.md`, `reviewer.md`, `commands/context-map.md` (pre-existing); single mode inherits a quota-limited session model with no fallback, so `TIER UNAVAILABLE` stops the run
+- **unknown**: no live `/single-mode` run; the model `pipeline-single` resolves to at runtime (no pin, reported `unknown`); whether the bundled-CLI listing equals runtime loading; pre-existing `HISTORY.md` hits for the old context-map path (append-only, out of scope)
+- **outcome**: executed
