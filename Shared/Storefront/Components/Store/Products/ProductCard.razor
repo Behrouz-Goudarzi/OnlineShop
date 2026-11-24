@@ -2,7 +2,7 @@
 @inject CartStateService Cart
 <article class="product-card">
     <div class="product-art">
-        <SfLink Href="@($"products/{Uri.EscapeDataString(Product.Id)}")" aria-label="@Product.Name">
+        <SfLink Href="@($"/products/{Uri.EscapeDataString(Product.Id)}")" aria-label="@Product.Name">
             @if (string.IsNullOrWhiteSpace(Product.ImageUrl))
             {
                 <span class="product-image-placeholder" role="img" aria-label="@Product.Name"><SfIcons Name="package" /></span>
@@ -16,7 +16,7 @@
          <WishlistButton ProductId="@Product.Id" />
          <CompareButton Product="Product" />
     </div>
-    <div class="product-info"><p class="eyebrow">@Product.Unit</p><h3><SfLink Href="@($"products/{Uri.EscapeDataString(Product.Id)}")">@Product.Name</SfLink></h3>
+    <div class="product-info"><p class="eyebrow">@Product.Unit</p><h3><SfLink Href="@($"/products/{Uri.EscapeDataString(Product.Id)}")">@Product.Name</SfLink></h3>
         <div class="product-footer">
         @if (Line is { } line) {
             <div class="card-price"><PriceDisplay Amount="line.LineTotal" OriginalPrice="@(line.Discount > 0 ? line.LineTotal + line.Discount : null)" Currency="@Product.Currency" PricePerKilogram="Product.PricePerKilogram" ByWeight="Product.Purchase.ByWeight" /></div>

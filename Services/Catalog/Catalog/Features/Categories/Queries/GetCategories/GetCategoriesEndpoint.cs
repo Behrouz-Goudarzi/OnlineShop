@@ -7,7 +7,8 @@ internal static class GetCategoriesEndpoint
 {
     internal static IEndpointRouteBuilder MapGetCategoriesEndpoint(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/catalog/categories", GetCategoriesHandler.HandleAsync).WithName("GetCatalogCategories").AllowAnonymous();
+        endpoints.MapGet("/api/catalog/categories", GetCategoriesHandler.HandlePublicAsync).WithName("GetCatalogCategories").AllowAnonymous();
+        endpoints.MapGet("/api/admin/catalog/categories", GetCategoriesHandler.HandleAdminAsync).WithName("GetAdminCatalogCategories").RequireAuthorization("BackOffice");
         return endpoints;
     }
 }

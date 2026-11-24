@@ -1,0 +1,19 @@
+- date: 2026-11-24
+- request: Review the catalog module for missing business rules and fix the technical defects in the storefront and back office; build without restore, write and run no tests.
+- TASK_CLASS: large-code
+- business-delta: inactive categories are no longer published; a category parent must exist and a move cannot create a cycle -> docs/business/catalog/categories/requirements.md BR-CAT-009, BR-CAT-010
+- tech-delta: Presentations/BackOffice/Data/CatalogApiClient.cs: price change switched to PATCH, bundle item field renamed to componentProductId, admin categories endpoint, new ChangeCategoryAsync -> Q1
+- tech-delta: Services/Catalog/Catalog/Features/Products/Commands/ChangeProductCategory/: new PUT /api/catalog/products/{id}/category slice -> Q1
+- tech-delta: GetCategoriesHandler and GetCategoriesEndpoint: public list returns active only, new /api/admin/catalog/categories -> Q1
+- tech-delta: GetProductHandler: bundle lookup filtered in SQL, default image preferred -> Q1
+- tech-delta: CreateCategoryHandler and UpdateCategoryHandler: parent existence and cycle guard -> Q1
+- tech-delta: CreateProductHandler, AddBundleItemHandler, AddRelatedProductEndpoint: referenced-entity existence checks -> Q1
+- tech-delta: Shared/Storefront/Models/Contracts.cs and CategoryCard.razor: category image and alt text rendered with an icon fallback -> Q1
+- tech-delta: ProductCard.razor: absolute product links -> Q1
+- tech-delta: Presentations/BackOffice/Pages/Products.razor: image fields reset per product, category change sent on save -> Q1
+- tiers: this session's model for every stage (single-mode, no switch)
+- files: paths in tech-delta; also Shared/Storefront/wwwroot/css/ui.css and docs/business/catalog/categories/requirements.md
+- verification: dotnet build OnlineShop.slnx --no-restore --nologo -> 0 errors, 16 NU1900 offline-audit warnings, no CS/RZ warnings; tests neither written nor run per instruction
+- risks: new endpoints have no test or runtime proof; reported business gaps stay unimplemented (offers collection, discount badges, SKU, storefront category hierarchy, availability)
+- unknown: live API and database behaviour of the new endpoints: unknown
+- outcome: executed

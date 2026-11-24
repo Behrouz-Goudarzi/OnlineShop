@@ -18,6 +18,8 @@ internal static class AddRelatedProductEndpoint
         {
             var product = await db.Set<Product>().FirstOrDefaultAsync(item => item.Id == new ProductId(productId), ct) ?? throw new KeyNotFoundException("Product not found.");
             var kind = Enumeration.GetAll<RelatedProductKind>().SingleOrDefault(item => item.Name == request.Kind) ?? throw new ArgumentException("Unsupported related product kind.");
+            var relatedExists = await db.Query<Product>().AsNoTracking().AnyAsync(item => item.Id == new ProductId(request.RelatedProductId), ct);
+            if (!relatedExists) throw new KeyNotFoundException("Related product not found.");
             var id = product.AddRelatedProduct(new ProductId(request.RelatedProductId), kind, request.DisplayOrder);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/catalog/products/{productId}/related-products/{id}", new { id });

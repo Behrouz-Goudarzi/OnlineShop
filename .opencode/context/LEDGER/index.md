@@ -6,6 +6,7 @@ Entry files live in `.opencode/context/LEDGER/entries/` and are never rewritten.
 
 | Date | Task class | Request | Paths | Outcome |
 | --- | --- | --- | --- | --- |
+| 2026-11-24 | large-code | Catalog module review: business gaps reported, storefront and back-office defects fixed (price verb, product links, category images, active-only categories, product category change, integrity checks) | `Services/Catalog/`, `Presentations/BackOffice/`, `Shared/Storefront/`, `docs/business/catalog/` | executed |
 | 2026-11-18 | large-code | Easy admin image upload into the API wwwroot/Uploads with a component uploader, guidance hints, lazy storefront images and product image SEO | `Presentations/Api/`, `Presentations/BackOffice/`, `Shared/Storefront/Components/UI/`, `Presentations/WebApp/Pages/ProductDetails.razor`, `Tests/` | executed |
 | 2026-11-18 | small-code | Legumes icon package plus a reusable icon select for the admin category icon field, with the chosen icon shown in the field | `Shared/Storefront/Components/UI/`, `Shared/Storefront/Models/Contracts.cs`, `Presentations/BackOffice/Pages/Categories.razor`, `Tests/Storefront.Tests/` | executed |
 | 2026-11-17 | config | implementation guidance split into eight scoped skills with a structure/seedwork/kernel gate and bounded scan | `.opencode/skills/`, `.opencode/context/PROJECT.md`, `.opencode/README-fa-IR.md` | executed |

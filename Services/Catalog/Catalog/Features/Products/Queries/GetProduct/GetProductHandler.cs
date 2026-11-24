@@ -25,9 +25,9 @@ internal static class GetProductHandler
 
         var bundleIds = product.BundleItems.Select(item => item.ProductId.Value).ToArray();
         var bundleProducts = (await db.Query<Product>().AsNoTracking()
+            .Where(item => bundleIds.Contains(item.Id.Value))
             .Select(item => new { Id = item.Id.Value, item.Name, Unit = item.SalesUnit.Title })
             .ToListAsync(cancellationToken))
-            .Where(item => bundleIds.Contains(item.Id))
             .ToDictionary(item => item.Id);
 
         return Results.Ok(new PublicProductResponse(
@@ -38,7 +38,7 @@ internal static class GetProductHandler
             product.SalesUnit.Title,
             product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : product.PricingPolicy.PricePerUnit,
              Currency.TOM.Code,
-            product.Images.OrderBy(image => image.DisplayOrder).Select(image => image.Url).FirstOrDefault() ?? "",
+            (product.Images.FirstOrDefault(image => image.IsDefault) ?? product.Images.OrderBy(image => image.DisplayOrder).FirstOrDefault())?.Url ?? "",
             new ProductQuantityData(
                 product.SalesUnit == SalesUnit.Gram,
                 (int)product.PricingPolicy.MinimumOrderQuantity,

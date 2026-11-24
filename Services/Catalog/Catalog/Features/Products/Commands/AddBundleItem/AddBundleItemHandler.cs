@@ -15,6 +15,14 @@ internal static class AddBundleItemHandler
             .FirstOrDefaultAsync(item => item.Id == new ProductId(productId), cancellationToken)
             ?? throw new KeyNotFoundException("محصول موردنظر پیدا نشد.");
 
+        if (request.ComponentProductId == Guid.Empty)
+            throw new ArgumentException("شناسهٔ محصول تشکیل‌دهندهٔ پکیج معتبر نیست.", nameof(request));
+        if (request.ComponentProductId == productId)
+            throw new InvalidOperationException("A bundle cannot contain itself.");
+        var componentExists = await db.Query<Product>().AsNoTracking()
+            .AnyAsync(item => item.Id == new ProductId(request.ComponentProductId), cancellationToken);
+        if (!componentExists) throw new KeyNotFoundException("محصول تشکیل‌دهندهٔ پکیج پیدا نشد.");
+
         product.AddBundleItem(new ProductId(request.ComponentProductId), request.Quantity);
         await db.SaveChangesAsync(cancellationToken);
         return Results.Created($"/api/catalog/products/{productId}/bundle-items",

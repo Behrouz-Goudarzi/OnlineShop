@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using OnlineShop.Services.Catalog.Domain.Products;
 using OnlineShop.Services.Catalog.Domain.Products.Entities;
 using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
@@ -19,6 +20,10 @@ internal static class CreateProductHandler
     {
         var tiers = request.QuantityDiscounts?.Select(tier =>
      QuantityDiscountTier.Create(tier.MinimumQuantity, tier.Percentage));
+
+        var categoryExists = await db.Query<OnlineShop.Services.Catalog.Domain.Categories.Category>().AsNoTracking()
+            .AnyAsync(category => category.Id == new CategoryId(request.CategoryId), cancellationToken);
+        if (!categoryExists) throw new KeyNotFoundException("دسته‌بندی انتخاب‌شده پیدا نشد.");
 
         var salesUnit = Enumeration.FromName<SalesUnit>(request.SalesUnit);
         Product product = salesUnit switch

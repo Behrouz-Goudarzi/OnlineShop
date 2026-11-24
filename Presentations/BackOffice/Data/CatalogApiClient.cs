@@ -28,7 +28,10 @@ public sealed class CatalogApiClient(HttpClient http)
         await SendAsync(HttpMethod.Put, $"api/catalog/products/{id}", new { name, description }, ct);
 
     public async Task ChangePriceAsync(Guid id, decimal price, string? reason, CancellationToken ct = default) =>
-        await SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/price", new { price, reason }, ct);
+        await SendAsync(HttpMethod.Patch, $"api/catalog/products/{id}/price", new { price, reason }, ct);
+
+    public Task ChangeCategoryAsync(Guid id, Guid? categoryId, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/category", new { categoryId }, ct);
 
     public Task ChangeWeightQuantityPolicyAsync(Guid id, int defaultWeightGrams, int weightStepGrams, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/weight-quantity-policy", new { defaultWeightGrams, weightStepGrams }, ct);
@@ -49,7 +52,7 @@ public sealed class CatalogApiClient(HttpClient http)
         SendAsync(HttpMethod.Delete, $"api/catalog/products/{id}/images/{imageId}", null, ct);
 
     public Task AddBundleItemAsync(Guid id, Guid productId, decimal quantity, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, $"api/catalog/products/{id}/bundle-items", new { productId, quantity }, ct);
+        SendAsync(HttpMethod.Post, $"api/catalog/products/{id}/bundle-items", new { componentProductId = productId, quantity }, ct);
 
     public Task AddDiscountPolicyAsync(Guid id, CatalogDiscountPolicyRequest request, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, $"api/catalog/products/{id}/discount-policies", request, ct);
@@ -64,7 +67,7 @@ public sealed class CatalogApiClient(HttpClient http)
     public Task RemoveRelatedProductAsync(Guid id, Guid relatedId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, $"api/catalog/products/{id}/related-products/{relatedId}", null, ct);
     public async Task<IReadOnlyList<CatalogCategory>> GetCategoriesAsync(CancellationToken ct = default) =>
-        await http.GetFromJsonAsync<IReadOnlyList<CatalogCategory>>("api/catalog/categories", Json, ct) ?? [];
+        await http.GetFromJsonAsync<IReadOnlyList<CatalogCategory>>("api/admin/catalog/categories", Json, ct) ?? [];
     public Task CreateCategoryAsync(CatalogCategoryEditor category, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "api/catalog/categories", category, ct);
     public Task UpdateCategoryAsync(Guid id, CatalogCategoryEditor category, CancellationToken ct = default) =>

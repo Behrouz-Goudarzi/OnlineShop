@@ -109,7 +109,7 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
         catch (Exception ex) { error = ex.Message; }
         finally { loading = false; }
     }
-    private void NewProduct() { model = new(); selectedProduct = null; tiers.Clear(); error = null; editing = true; }
+    private void NewProduct() { model = new(); selectedProduct = null; tiers.Clear(); imageUrl = ""; imageAlt = ""; error = null; editing = true; }
     private async Task Edit(CatalogProduct product)
     {
         selectedProduct = await Api.GetProductAsync(product.Id) ?? product;
@@ -117,6 +117,7 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
         model = new() { Id = product.Id, Name = product.Name, Description = product.Description, CategoryId = product.CategoryId, SalesUnit = product.SalesUnit, Price = product.PricePerKilogram ?? product.Price, MinimumQuantity = product.MinimumOrderQuantity, QuantityIncrement = product.OrderIncrement };
         tiers.Clear(); tiers.AddRange(product.QuantityDiscounts ?? []); error = null; editing = true;
         tagsText = string.Join(", ", product.Tags);
+        imageUrl = ""; imageAlt = "";
     }
     private async Task Save()
     {
@@ -136,6 +137,8 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
             else
             {
                 await Api.UpdateDetailsAsync(model.Id.Value, model.Name, model.Description);
+                if (Guid.TryParse(model.CategoryId, out var newCategoryId) && newCategoryId.ToString() != selectedProduct?.CategoryId)
+                    await Api.ChangeCategoryAsync(model.Id.Value, newCategoryId);
                 await Api.ChangePriceAsync(model.Id.Value, model.Price, "BackOffice");
                 if (model.SalesUnit == "Gram")
                 {

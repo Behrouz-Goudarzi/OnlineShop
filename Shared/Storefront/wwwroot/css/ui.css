@@ -398,3 +398,4 @@
     .sf-image-uploader__preview { flex-direction: column; }
     .sf-image-uploader__thumb { width: 100%; height: auto; aspect-ratio: 1; }
 }
+.category-card__image { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex: 0 0 auto; background: var(--image-surface); }
