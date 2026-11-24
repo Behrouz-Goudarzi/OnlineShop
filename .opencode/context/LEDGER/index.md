@@ -6,6 +6,7 @@ Entry files live in `.opencode/context/LEDGER/entries/` and are never rewritten.
 
 | Date | Task class | Request | Paths | Outcome |
 | --- | --- | --- | --- | --- |
+| 2026-11-25 | large-code | Shipping module review and refactor: zone-to-method matrix, slot scope, slot-aware quote, free pickup, admin matrix editor and per-zone checkout methods | `Services/Shipping/`, `Presentations/BackOffice/`, `Presentations/WebApp/Pages/Checkout.razor`, `Shared/Storefront/` | executed |
 | 2026-11-24 | large-code | Persian-only storefront and admin copy for a grocery/nuts/spices shop, refresh token persisted and rotated, session survives a page reload, logout revokes | `Shared/Storefront/`, `Presentations/WebApp/`, `Presentations/BackOffice/`, `Services/Identity/` | executed |
 | 2026-11-24 | config | Local development startup and Visual Studio stop hang: Serilog level overrides, bounded dev shutdown, quieter launch profiles | `Presentations/Api/`, `Presentations/WebApp/Properties/`, `Presentations/BackOffice/Properties/` | executed |
 | 2026-11-24 | large-code | Catalog module review: business gaps reported, storefront and back-office defects fixed (price verb, product links, category images, active-only categories, product category change, integrity checks) | `Services/Catalog/`, `Presentations/BackOffice/`, `Shared/Storefront/`, `docs/business/catalog/` | executed |

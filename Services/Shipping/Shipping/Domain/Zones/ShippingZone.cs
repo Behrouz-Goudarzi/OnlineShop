@@ -29,31 +29,14 @@ internal sealed class ShippingZone : AggregateRoot<Guid>
 
     private void Apply(string name, string code, string? province, string? city)
     {
-        var normalizedName = Required(name, 120, "shipping zone name");
-        var normalizedCode = Required(code, 50, "shipping zone code");
-        var normalizedProvince = Normalize(province, 120, "shipping province");
-        var normalizedCity = Normalize(city, 120, "shipping city");
+        var normalizedName = Guard.Required(name, 120, "نام منطقه");
+        var normalizedCode = Guard.Required(code, 50, "کد منطقه");
+        var normalizedProvince = Guard.Optional(province, 120, "استان");
+        var normalizedCity = Guard.Optional(city, 120, "شهر");
 
         Name = normalizedName;
         Code = normalizedCode;
         Province = normalizedProvince;
         City = normalizedCity;
-    }
-
-    private static string Required(string value, int maxLength, string field)
-    {
-        var normalized = value?.Trim();
-        return !string.IsNullOrEmpty(normalized) && normalized.Length <= maxLength
-            ? normalized
-            : throw new ArgumentException($"The {field} is invalid.", field);
-    }
-
-    private static string? Normalize(string? value, int maxLength, string field)
-    {
-        var normalized = value?.Trim();
-        if (string.IsNullOrEmpty(normalized)) return null;
-        return normalized.Length <= maxLength
-            ? normalized
-            : throw new ArgumentException($"The {field} is too long.", field);
     }
 }

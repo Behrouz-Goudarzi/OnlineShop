@@ -5,10 +5,10 @@ using System.Linq.Expressions;
 namespace OnlineShop.Services.Shipping.Features.DeliverySlots;
 
 public sealed record DeliverySlotRequest(string Name, int? DayOfWeek, TimeSpan StartTime, TimeSpan EndTime,
-    int Capacity);
+    int Capacity, Guid? ZoneId = null, Guid? MethodId = null);
 
 internal sealed record DeliverySlotResponse(Guid Id, string Name, int? DayOfWeek, TimeSpan StartTime,
-    TimeSpan EndTime, int Capacity, bool Active);
+    TimeSpan EndTime, int Capacity, Guid? ZoneId, Guid? MethodId, bool Active);
 
 internal sealed class DeliverySlotRequestValidator : AbstractValidator<DeliverySlotRequest>
 {
@@ -24,8 +24,10 @@ internal sealed class DeliverySlotRequestValidator : AbstractValidator<DeliveryS
 internal static class DeliverySlotMappings
 {
     internal static readonly Expression<Func<DeliverySlot, DeliverySlotResponse>> Selector = slot =>
-        new(slot.Id, slot.Name, slot.DayOfWeek, slot.StartTime, slot.EndTime, slot.Capacity, slot.Active);
+        new(slot.Id, slot.Name, slot.DayOfWeek, slot.StartTime, slot.EndTime, slot.Capacity, slot.ZoneId,
+            slot.MethodId, slot.Active);
 
     internal static DeliverySlotResponse ToResponse(this DeliverySlot slot) =>
-        new(slot.Id, slot.Name, slot.DayOfWeek, slot.StartTime, slot.EndTime, slot.Capacity, slot.Active);
+        new(slot.Id, slot.Name, slot.DayOfWeek, slot.StartTime, slot.EndTime, slot.Capacity, slot.ZoneId,
+            slot.MethodId, slot.Active);
 }

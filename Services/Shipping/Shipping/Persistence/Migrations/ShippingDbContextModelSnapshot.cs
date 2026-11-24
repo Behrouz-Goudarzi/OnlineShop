@@ -40,6 +40,9 @@ namespace OnlineShop.Services.Shipping.Persistence.Migrations
                     b.Property<TimeSpan>("EndTime")
                         .HasColumnType("time");
 
+                    b.Property<Guid?>("MethodId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -48,7 +51,12 @@ namespace OnlineShop.Services.Shipping.Persistence.Migrations
                     b.Property<TimeSpan>("StartTime")
                         .HasColumnType("time");
 
+                    b.Property<Guid?>("ZoneId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ZoneId", "MethodId");
 
                     b.ToTable("DeliverySlots", "Shipping");
                 });
@@ -134,6 +142,36 @@ namespace OnlineShop.Services.Shipping.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ShippingZones", "Shipping");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.Zones.ShippingZoneMethod", b =>
+                {
+                    b.Property<Guid>("ZoneId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ZoneId", "MethodId");
+
+                    b.HasIndex("MethodId");
+
+                    b.ToTable("ShippingZoneMethods", "Shipping");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.Zones.ShippingZoneMethod", b =>
+                {
+                    b.HasOne("OnlineShop.Services.Shipping.Domain.Methods.ShippingMethod", null)
+                        .WithMany()
+                        .HasForeignKey("MethodId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OnlineShop.Services.Shipping.Domain.Zones.ShippingZone", null)
+                        .WithMany()
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

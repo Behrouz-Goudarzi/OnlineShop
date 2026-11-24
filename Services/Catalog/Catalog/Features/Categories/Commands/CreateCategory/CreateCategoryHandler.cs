@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using OnlineShop.Services.Catalog.Domain.Categories;
 using OnlineShop.Services.Catalog.Domain.Categories.StronglyTypeds;
 using OnlineShop.Shared.Seedwork.Database;
-using OnlineShop.Shared.Seedwork.Database;
 
 namespace OnlineShop.Services.Catalog.Features.Categories.Commands.CreateCategory;
 

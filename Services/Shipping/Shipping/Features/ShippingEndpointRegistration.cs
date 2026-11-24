@@ -13,8 +13,10 @@ using OnlineShop.Services.Shipping.Features.Quotes.Queries.GetShippingQuote;
 using OnlineShop.Services.Shipping.Features.Zones.Commands.ChangeShippingZoneStatus;
 using OnlineShop.Services.Shipping.Features.Zones.Commands.CreateShippingZone;
 using OnlineShop.Services.Shipping.Features.Zones.Commands.DeleteShippingZone;
+using OnlineShop.Services.Shipping.Features.Zones.Commands.SetZoneMethods;
 using OnlineShop.Services.Shipping.Features.Zones.Commands.UpdateShippingZone;
 using OnlineShop.Services.Shipping.Features.Zones.Queries.ListShippingZones;
+using OnlineShop.Services.Shipping.Features.Zones.Queries.ListZoneMethods;
 
 namespace OnlineShop.Services.Shipping.Features;
 
@@ -30,6 +32,7 @@ internal static class ShippingEndpointRegistration
             .MapUpdateShippingZoneEndpoint()
             .MapChangeShippingZoneStatusEndpoints()
             .MapDeleteShippingZoneEndpoint()
+            .MapSetZoneMethodsEndpoint()
             .MapCreateDeliverySlotEndpoint()
             .MapUpdateDeliverySlotEndpoint()
             .MapChangeDeliverySlotStatusEndpoints()
@@ -39,6 +42,7 @@ internal static class ShippingEndpointRegistration
         endpoints
             .MapListShippingMethodsEndpoints()
             .MapListShippingZonesEndpoints()
+            .MapListZoneMethodsEndpoints()
             .MapListDeliverySlotsEndpoints()
             .MapGetShippingQuoteEndpoint();
 }

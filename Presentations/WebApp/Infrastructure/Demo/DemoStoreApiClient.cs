@@ -109,6 +109,7 @@ public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, 
         Result<IReadOnlyList<DeliverySlot>>([new("demo-morning", "Example morning · 09:00–12:00"), new("demo-evening", "Example evening · 18:00–21:00")], cancellationToken);
     public Task<IReadOnlyList<ShippingMethod>> GetShippingMethodsAsync(CancellationToken cancellationToken = default) =>
         Result<IReadOnlyList<ShippingMethod>>([new("00000000-0000-0000-0000-000000000101", "Example courier", "demo-courier", "Development delivery method", 1, 4.90m, 40m, 1), new("00000000-0000-0000-0000-000000000102", "Example pickup", "demo-pickup", "Collect from the store", 3, 0, null, 0)], cancellationToken);
+    public Task<IReadOnlyList<ShippingMethod>> GetShippingMethodsForZoneAsync(string zoneId, CancellationToken cancellationToken = default) => GetShippingMethodsAsync(cancellationToken);
     public Task<IReadOnlyList<ShippingZone>> GetShippingZonesAsync(CancellationToken cancellationToken = default) =>
         Result<IReadOnlyList<ShippingZone>>([new("00000000-0000-0000-0000-000000000201", "Example zone", "demo-zone", "Development", "Example city")], cancellationToken);
     public Task<IReadOnlyList<ShippingSlot>> GetShippingSlotsAsync(string? zoneId = null, string? methodId = null, CancellationToken cancellationToken = default) =>

@@ -43,19 +43,29 @@
     private async Task LoadShippingAsync()
     {
         loadingShipping = true; shippingError = null;
-        try { await Cart.EnsureLoadedAsync(lifetime.Token); methods = (await Shipping.GetShippingMethodsAsync(lifetime.Token)).ToList(); zones = (await Shipping.GetShippingZonesAsync(lifetime.Token)).ToList(); selectedMethodId ??= methods.FirstOrDefault()?.Id; selectedZoneId ??= zones.FirstOrDefault()?.Id; await RefreshShippingAsync(); }
+        try { await Cart.EnsureLoadedAsync(lifetime.Token); zones = (await Shipping.GetShippingZonesAsync(lifetime.Token)).ToList(); selectedZoneId ??= zones.FirstOrDefault()?.Id; await LoadMethodsAsync(); await RefreshShippingAsync(); }
         catch (ApiException ex) { shippingError = ex.Message; }
         finally { loadingShipping = false; }
     }
+    private async Task LoadMethodsAsync()
+    {
+        methods = string.IsNullOrWhiteSpace(selectedZoneId) ? [] : (await Shipping.GetShippingMethodsForZoneAsync(selectedZoneId, lifetime.Token)).ToList();
+        if (!methods.Any(x => x.Id == selectedMethodId)) selectedMethodId = methods.FirstOrDefault()?.Id;
+    }
     private async Task MethodChangedAsync(string id) { selectedMethodId = id; await RefreshShippingAsync(); }
-    private async Task ZoneChangedAsync(string? id) { selectedZoneId = id; await RefreshShippingAsync(); }
-    private void SlotChanged(string? id) => selectedSlotId = id;
+    private async Task ZoneChangedAsync(string? id) { selectedZoneId = id; await LoadMethodsAsync(); await RefreshShippingAsync(); }
+    private async Task SlotChanged(string? id) { selectedSlotId = id; await RefreshQuoteAsync(); }
     private async Task RefreshShippingAsync()
     {
         quote = null; selectedSlotId = null;
         if (!Guid.TryParse(selectedZoneId, out var zone) || !Guid.TryParse(selectedMethodId, out var method)) return;
         slots = (await Shipping.GetShippingSlotsAsync(selectedZoneId, selectedMethodId, lifetime.Token)).ToList(); selectedSlotId = slots.FirstOrDefault()?.Id;
-        quote = await Shipping.GetShippingQuoteAsync(new(Cart.Cart.Subtotal, zone, method), lifetime.Token);
+        await RefreshQuoteAsync();
+    }
+    private async Task RefreshQuoteAsync()
+    {
+        if (!Guid.TryParse(selectedZoneId, out var zone) || !Guid.TryParse(selectedMethodId, out var method)) { quote = null; return; }
+        quote = await Shipping.GetShippingQuoteAsync(new(Cart.Cart.Subtotal, zone, method, Guid.TryParse(selectedSlotId, out var slot) ? slot : null), lifetime.Token);
     }
     private async Task SubmitAsync()
     {

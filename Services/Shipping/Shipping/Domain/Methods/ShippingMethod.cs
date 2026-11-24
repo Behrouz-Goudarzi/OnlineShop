@@ -36,6 +36,8 @@ internal sealed class ShippingMethod : AggregateRoot<Guid>
     public decimal CalculateFee(decimal subtotal)
     {
         if (subtotal < 0) throw new ArgumentOutOfRangeException(nameof(subtotal));
+        // تحویل حضوری همیشه رایگان است؛ هزینه و آستانهٔ رایگان‌شدن فقط برای ارسال معنا دارد.
+        if (DeliveryType == DeliveryType.Pickup) return 0;
         return FreeOverAmount.HasValue && subtotal >= FreeOverAmount.Value ? 0 : BaseFee;
     }
 
@@ -45,12 +47,12 @@ internal sealed class ShippingMethod : AggregateRoot<Guid>
     private void Apply(string name, string code, string? description, DeliveryType deliveryType,
         decimal baseFee, decimal? freeOverAmount, int estimatedDays, int sortOrder)
     {
-        var normalizedName = Required(name, 120, "shipping method name");
-        var normalizedCode = Required(code, 50, "shipping method code");
-        var normalizedDescription = Normalize(description, 1000, "shipping method description");
+        var normalizedName = Guard.Required(name, 120, "نام روش ارسال");
+        var normalizedCode = Guard.Required(code, 50, "کد روش ارسال");
+        var normalizedDescription = Guard.Optional(description, 1000, "توضیح روش ارسال");
         if (!Enum.IsDefined(deliveryType)) throw new ArgumentOutOfRangeException(nameof(deliveryType));
-        if (baseFee < 0) throw new ArgumentOutOfRangeException(nameof(baseFee));
-        if (freeOverAmount is < 0) throw new ArgumentOutOfRangeException(nameof(freeOverAmount));
+        Guard.NotNegative(baseFee, "هزینهٔ پایه");
+        if (freeOverAmount is { } threshold) Guard.NotNegative(threshold, "مبلغ رایگان‌شدن");
         if (estimatedDays < 0) throw new ArgumentOutOfRangeException(nameof(estimatedDays));
 
         Name = normalizedName;
@@ -61,22 +63,5 @@ internal sealed class ShippingMethod : AggregateRoot<Guid>
         FreeOverAmount = freeOverAmount;
         EstimatedDays = estimatedDays;
         SortOrder = sortOrder;
-    }
-
-    private static string Required(string value, int maxLength, string field)
-    {
-        var normalized = value?.Trim();
-        return !string.IsNullOrEmpty(normalized) && normalized.Length <= maxLength
-            ? normalized
-            : throw new ArgumentException($"The {field} is invalid.", field);
-    }
-
-    private static string? Normalize(string? value, int maxLength, string field)
-    {
-        var normalized = value?.Trim();
-        if (string.IsNullOrEmpty(normalized)) return null;
-        return normalized.Length <= maxLength
-            ? normalized
-            : throw new ArgumentException($"The {field} is too long.", field);
     }
 }

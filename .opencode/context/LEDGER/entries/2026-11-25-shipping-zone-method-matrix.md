@@ -1,0 +1,16 @@
+- date: 2026-11-25
+- request: Review and refactor the Shipping module so its business rules are complete and enforced in both back office and storefront; no tests, no restore.
+- TASK_CLASS: large-code
+- business-delta: a shipping zone now only offers the methods linked to it (ShippingZoneMethods matrix); a quote is refused for an unlinked pair
+- business-delta: delivery slots can be scoped to a zone and/or method, and public slot listing filters by that scope
+- business-delta: the quote accepts the chosen delivery slot and rejects a slot that does not apply to the zone/method; pickup never charges a fee
+- tech-delta: Services/Shipping/Shipping/Domain/Zones/ShippingZoneMethod.cs + Persistence/Configurations/Zones/ShippingZoneMethodConfiguration.cs: new join entity -> Q1
+- tech-delta: Features/ShippingLookups.cs: one shared zone/method and slot-scope check used by quotes, slots and slot commands -> Q1
+- tech-delta: Features/Zones/Commands/SetZoneMethods + Queries/ListZoneMethods: PUT/GET admin matrix endpoints and a public per-zone method list -> Q1
+- tech-delta: Persistence/Migrations/20261124202645_AddZoneMethodMatrixAndSlotScope.cs: new table, slot scope columns, index, and a cross-join backfill keeping the old allow-all behaviour
+- tech-delta: Presentations/BackOffice/Pages/Shipping.razor: method multi-select per zone, served-method count, zone/method scope on the slot dialog
+- tech-delta: Presentations/WebApp/Pages/Checkout.razor: methods reload per selected zone, slot change re-quotes with DeliverySlotId
+- tech-delta: Domain Guard helper replaces duplicated validation; domain messages are Persian
+- verification: dotnet build OnlineShop.slnx --no-restore --nologo -> 0 warnings, 0 errors; tests neither written nor run per instruction
+- risks: the migration must be applied before the API runs against an existing database; the back-office and checkout screens were not exercised in a browser
+- outcome: executed

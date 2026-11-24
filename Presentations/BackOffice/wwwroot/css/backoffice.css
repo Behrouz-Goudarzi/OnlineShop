@@ -22,7 +22,8 @@
 @media(prefers-reduced-motion:reduce){.admin-attention-card:hover{transform:none}}
 .shipping-admin-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
 .shipping-admin-list { display:grid; gap:10px; }.shipping-admin-item { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:10px; padding:12px; border-radius:14px; background:var(--neu-well); }.shipping-admin-item strong,.shipping-admin-item small { display:block; }.shipping-admin-item strong { font-size:.76rem; }.shipping-admin-item small { margin-top:4px; color:var(--secondary); font-size:.64rem; }.shipping-admin-item .sf-button { min-height:34px; padding-inline:10px; font-size:.64rem; }
-@media(max-width:1050px){.shipping-admin-grid{grid-template-columns:1fr 1fr}}@media(max-width:650px){.shipping-admin-grid{grid-template-columns:1fr}.shipping-admin-item{grid-template-columns:1fr auto}.shipping-admin-item .sf-button{grid-column:1/-1}}
+@media(max-width:1050px){.shipping-admin-grid{grid-template-columns:1fr 1fr}}
+.shipping-method-picker { display:grid; gap:8px; max-height:220px; overflow:auto; margin-block:12px; padding:12px; border-radius:14px; background:var(--neu-well); box-shadow:var(--neu-inset-shadow); }.shipping-method-picker .sf-field-label { margin-bottom:2px; }.shipping-method-picker small { color:var(--secondary); font-size:.66rem; }.shipping-scope-note { display:block; margin-top:8px; color:var(--secondary); font-size:.66rem; line-height:1.8; }@media(max-width:650px){.shipping-admin-grid{grid-template-columns:1fr}.shipping-admin-item{grid-template-columns:1fr auto}.shipping-admin-item .sf-button{grid-column:1/-1}}
 /* Focus belongs to the whole search surface, including its icon. */
 .backoffice-quick-search:focus-within { box-shadow:0 0 14px color-mix(in srgb,var(--primary) 10%,transparent); }
 :root .backoffice-quick-search input:is(:focus,:focus-visible) { box-shadow:none; }

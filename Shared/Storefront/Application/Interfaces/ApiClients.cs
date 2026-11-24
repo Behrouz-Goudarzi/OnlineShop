@@ -39,6 +39,7 @@ public interface IDeliveryApiClient
 public interface IShippingApiClient
 {
     Task<IReadOnlyList<ShippingMethod>> GetShippingMethodsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ShippingMethod>> GetShippingMethodsForZoneAsync(string zoneId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ShippingZone>> GetShippingZonesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ShippingSlot>> GetShippingSlotsAsync(string? zoneId = null, string? methodId = null, CancellationToken cancellationToken = default);
     Task<ShippingQuote> GetShippingQuoteAsync(ShippingQuoteRequest request, CancellationToken cancellationToken = default);

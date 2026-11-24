@@ -13,5 +13,6 @@ internal sealed class DeliverySlotConfiguration : IEntityTypeConfiguration<Deliv
         builder.Property(x => x.Name).HasMaxLength(120).IsRequired();
         builder.Property(x => x.StartTime).HasColumnType("time");
         builder.Property(x => x.EndTime).HasColumnType("time");
+        builder.HasIndex(x => new { x.ZoneId, x.MethodId });
     }
 }
