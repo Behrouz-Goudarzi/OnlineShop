@@ -36,7 +36,7 @@ public sealed class CartStateService(ICartApiClient api)
             Busy = true; Error = null; Changed?.Invoke();
             Cart = await api.GetCartAsync(ct);
             loaded = true;
-            if (Cart.Items.Count == 0) throw new ApiException("Your basket is empty.");
+            if (Cart.Items.Count == 0) throw new ApiException("سبد خرید شما خالی است.");
             var orderRequest = request with
             {
                 Lines = Cart.Items.Select(line => new OrderLineRequest(line.Product.Id, line.Quantity)).ToArray()

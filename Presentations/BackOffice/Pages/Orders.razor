@@ -1,7 +1,7 @@
 @page "/orders"
 @inject IServiceProvider Services
 <PageTitle>سفارش‌ها | مدیریت فروشگاه</PageTitle>
-<AdminPageHeader Eyebrow="OPERATIONS / ORDERS" Title="مدیریت سفارش‌ها" Description="ثبت سفارش و مدیریت چرخهٔ وضعیت سفارش‌ها از طریق API."><Actions><SfButton Variant="secondary" OnClick="OpenChannelSettings"><SfIcons Name="settings" />روش‌های پرداخت</SfButton><SfButton OnClick="OpenCreate"><SfIcons Name="plus" />سفارش جدید</SfButton></Actions></AdminPageHeader>
+<AdminPageHeader Eyebrow="عملیات / سفارش‌ها" Title="مدیریت سفارش‌ها" Description="ثبت سفارش و مدیریت چرخهٔ وضعیت سفارش‌ها از طریق API."><Actions><SfButton Variant="secondary" OnClick="OpenChannelSettings"><SfIcons Name="settings" />روش‌های پرداخت</SfButton><SfButton OnClick="OpenCreate"><SfIcons Name="plus" />سفارش جدید</SfButton></Actions></AdminPageHeader>
 @if (loading) { <SfSkeleton Height="260px" Label="در حال دریافت سفارش‌ها" /> }
 else if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
 else { <AdminDataTable TItem="ApiOrder" Title="فهرست سفارش‌ها" Items="@orders" Columns="@columns" Searchable="false" Selectable="true" SelectedChanged="SelectOrder" /> }

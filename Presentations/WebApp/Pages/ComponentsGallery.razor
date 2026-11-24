@@ -1,11 +1,11 @@
 @page "/components"
 @namespace WebApp.Pages
 @using System.ComponentModel.DataAnnotations
-<PageTitle>کامپوننت‌های گلس | Storefront UI</PageTitle>
+<PageTitle>کامپوننت‌های گلس | رابط فروشگاه</PageTitle>
 <div class="sf-gallery" dir="rtl" lang="fa">
     <SfBreadcrumbs Label="مسیر" Items="@breadcrumbs" />
-    <SfAppBar><SfToolBar><SfAvatar Alt="کتابخانه">UI</SfAvatar><strong>Glass UI</strong><SfSpacer /><SfBadge Value="90" Label="۹۰ کامپوننت کتابخانه"><SfIcons Name="menu" /></SfBadge><SfTooltip Label="تغییر تم در هدر فروشگاه در دسترس است"><span>روشن · تاریک</span></SfTooltip></SfToolBar></SfAppBar>
-    <header class="page-heading"><p class="eyebrow">STOREFRONT / COMPONENTS</p><h1>جزئیات نرم، سطوح شیشه‌ای</h1><p>کامپوننت‌های مستقل، بدون بردر، با حرکت‌های آهسته. روی کنترل‌ها کلیک کنید یا با کیبورد حرکت کنید.</p></header>
+    <SfAppBar><SfToolBar><SfAvatar Alt="کتابخانه">رابط</SfAvatar><strong>رابط شیشه‌ای</strong><SfSpacer /><SfBadge Value="90" Label="۹۰ کامپوننت کتابخانه"><SfIcons Name="menu" /></SfBadge><SfTooltip Label="تغییر تم در هدر فروشگاه در دسترس است"><span>روشن · تاریک</span></SfTooltip></SfToolBar></SfAppBar>
+    <header class="page-heading"><p class="eyebrow">فروشگاه / کامپوننت‌ها</p><h1>جزئیات نرم، سطوح شیشه‌ای</h1><p>کامپوننت‌های مستقل، بدون بردر، با حرکت‌های آهسته. روی کنترل‌ها کلیک کنید یا با کیبورد حرکت کنید.</p></header>
     <SfAlert Dismissible="true" CloseLabel="بستن">انتخاب‌ها با رنگ و عمق مشخص می‌شوند. حلقهٔ فوکوس تنها هنگام استفاده از کیبورد دیده می‌شود.</SfAlert>
 
     <h2>دکمه‌ها و انتخاب‌ها</h2>
@@ -71,7 +71,7 @@
     <SfDataGrid TItem="SampleRow" Items="@rows" Columns="@columns" Selectable="true" @bind-Selected="selectedRow" PageSize="3" Label="جدول دادهٔ نمونه" SearchLabel="جست‌وجو در ردیف‌ها" SelectLabel="انتخاب" EmptyText="نتیجه‌ای یافت نشد" PreviousLabel="قبلی" NextLabel="بعدی" />
     <p role="status">انتخاب: @selectedRow?.Name</p>
     <SfTable TItem="SampleRow" Items="@rows.Take(2).ToArray()" Columns="@columns" Searchable="false" Label="جدول ساده با ستون‌های تعریف‌شده" PreviousLabel="قبلی" NextLabel="بعدی" />
-    <SfSimpleTable><caption>Simple Table با محتوای دلخواه</caption><thead><tr><th scope="col">نام</th><th scope="col">وضعیت</th></tr></thead><tbody><tr><td>نمونه</td><td>فعال</td></tr></tbody></SfSimpleTable>
+    <SfSimpleTable><caption>جدول ساده با محتوای دلخواه</caption><thead><tr><th scope="col">نام</th><th scope="col">وضعیت</th></tr></thead><tbody><tr><td>نمونه</td><td>فعال</td></tr></tbody></SfSimpleTable>
     <SfPagination @bind-Page="page" TotalPages="8" Label="صفحه‌بندی مستقل" PreviousLabel="قبلی" NextLabel="بعدی" />
 
     <h2>نمودارها</h2>
@@ -94,12 +94,12 @@
 
     <h2>پنجره‌ها و لایه‌ها</h2>
     <SfCard><div class="sf-gallery-controls">
-        <SfButton OnClick="() => dialog = true">Dialog + Focus Trap</SfButton>
-        <SfButton Variant="secondary" OnClick="() => drawer = true">Drawer</SfButton>
-        <SfButton Variant="secondary" OnClick="() => message = true">Message Box</SfButton>
-        <SfButton Variant="secondary" OnClick="() => toast = true">Snackbar</SfButton>
-        <SfButton Variant="secondary" OnClick="() => overlay = true">Overlay</SfButton>
-        <SfPopover><Activator>Popover</Activator><ChildContent><p>برای بستن بیرون کلیک کنید یا Escape بزنید.</p></ChildContent></SfPopover>
+        <SfButton OnClick="() => dialog = true">پنجرهٔ گفت‌وگو + قفل تمرکز</SfButton>
+        <SfButton Variant="secondary" OnClick="() => drawer = true">کشوی کناری</SfButton>
+        <SfButton Variant="secondary" OnClick="() => message = true">جعبهٔ پیام</SfButton>
+        <SfButton Variant="secondary" OnClick="() => toast = true">نوار اطلاع‌رسانی</SfButton>
+        <SfButton Variant="secondary" OnClick="() => overlay = true">لایهٔ پوششی</SfButton>
+        <SfPopover><Activator>پاپ‌اور</Activator><ChildContent><p>برای بستن بیرون کلیک کنید یا Escape بزنید.</p></ChildContent></SfPopover>
     </div></SfCard>
     <SfDialog @bind-Open="dialog" Title="پنجرهٔ شیشه‌ای" CloseLabel="بستن"><ChildContent><SfFocusTrap Active="@dialog"><p>Tab بین کنترل‌های این پنجره می‌چرخد.</p><SfButton OnClick="() => dialog = false">بستن پنجره</SfButton></SfFocusTrap></ChildContent></SfDialog>
     <SfDrawer @bind-Open="drawer" Title="پنل کناری" CloseLabel="بستن"><SfNavMenu Label="ناوبری پنل" Items="@navigation" /></SfDrawer>
@@ -110,12 +110,12 @@
 
     <h2>چیدمان، ابزارها و وضعیت</h2>
     <SfContainer><SfGrid>
-<SfPaper><SfTypography Tag="h3">Typography و Paper</SfTypography><SfElement Tag="p">Element با تگ معنایی</SfElement><SfHighlighter Value="Glassmorphism برای یک تجربهٔ آرام" Search="Glassmorphism" /><SfDivider /><SfImage Src="images/avocado.svg" Alt="آووکادو" /><SfLink Href="/components">لینک به همین صفحه</SfLink></SfPaper>
+<SfPaper><SfTypography Tag="h3">تایپوگرافی و کاغذ</SfTypography><SfElement Tag="p">عنصر با تگ معنایی</SfElement><SfHighlighter Value="شیشه‌ای‌سازی برای یک تجربهٔ آرام" Search="شیشه‌ای‌سازی" /><SfDivider /><SfImage Src="images/avocado.svg" Alt="آووکادو" /><SfLink Href="/components">لینک به همین صفحه</SfLink></SfPaper>
         <SfCard><h3>بارگذاری</h3><SfSkeleton Label="در حال بارگذاری" Height="100px" /><SfProgress Label="پیشرفت" Value="62" /><SfProgress Label="در انتظار پاسخ" Indeterminate="true" /></SfCard>
         <SfCard><h3>نمایش واکنش‌گرا</h3><SfBreakpointProvider Context="viewport"><p>عرض: @viewport.Width / @viewport.Breakpoint</p></SfBreakpointProvider><SfHidden Below="SfBreakpoint.Md"><p>این متن از عرض ۹۶۰ پیکسل نمایش داده می‌شود.</p></SfHidden><SfSwipeArea OnSwipe="v => swipe = v"><SfPaper>در این محدوده افقی سوایپ کنید: @swipe</SfPaper></SfSwipeArea></SfCard>
     </SfGrid></SfContainer>
-    <SfPaper><h3>Split Panel</h3><SfSplitPanel Label="تغییر اندازهٔ دو پنل" @bind-Value="split"><First><p>پنل اول</p></First><Second><p>پنل دوم؛ دستگیره با ماوس، لمس و کلیدهای جهت کار می‌کند.</p></Second></SfSplitPanel></SfPaper>
-    <SfCard><SfSwitch Label="فعال‌کردن هشدار خروج برای این نمونه" @bind-Value="exitPrompt" /><p>میانبر Ctrl+Shift+K پیام را باز می‌کند؛ داخل ورودی‌ها اجرا نمی‌شود.</p><SfButton Variant="secondary" OnClick="() => collapse = !collapse">Collapse</SfButton><SfCollapse Open="@collapse"><p>این محتوا به‌آرامی باز و بسته می‌شود.</p></SfCollapse></SfCard>
+    <SfPaper><h3>پنل دوقسمتی</h3><SfSplitPanel Label="تغییر اندازهٔ دو پنل" @bind-Value="split"><First><p>پنل اول</p></First><Second><p>پنل دوم؛ دستگیره با ماوس، لمس و کلیدهای جهت کار می‌کند.</p></Second></SfSplitPanel></SfPaper>
+    <SfCard><SfSwitch Label="فعال‌کردن هشدار خروج برای این نمونه" @bind-Value="exitPrompt" /><p>میانبر Ctrl+Shift+K پیام را باز می‌کند؛ داخل ورودی‌ها اجرا نمی‌شود.</p><SfButton Variant="secondary" OnClick="() => collapse = !collapse">بازشو</SfButton><SfCollapse Open="@collapse"><p>این محتوا به‌آرامی باز و بسته می‌شود.</p></SfCollapse></SfCard>
     <SfExitPrompt Enabled="@exitPrompt" Message="از صفحهٔ نمونه خارج می‌شوید؟" />
     <SfHotkey Key="k" Ctrl="true" Shift="true" OnPressed="() => toast = true" />
     <SfScrollToTop Label="بازگشت به بالا" />

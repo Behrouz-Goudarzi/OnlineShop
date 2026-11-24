@@ -1,7 +1,7 @@
 @page "/accounting"
 @inject AccountingApiClient Api
 <PageTitle>حسابداری | مدیریت فروشگاه</PageTitle>
-<AdminPageHeader Eyebrow="FINANCE / ACCOUNTING" Title="حسابداری فروشگاه" Description="مدیریت سرفصل‌ها، اسناد دوطرفه و تراز آزمایشی.">
+<AdminPageHeader Eyebrow="مالی / حسابداری" Title="حسابداری فروشگاه" Description="مدیریت سرفصل‌ها، اسناد دوطرفه و تراز آزمایشی.">
     <Actions><SfButton OnClick="OpenAccount"><SfIcons Name="plus" />حساب جدید</SfButton><SfButton Variant="secondary" OnClick="OpenEntry"><SfIcons Name="receipt" />سند جدید</SfButton></Actions>
 </AdminPageHeader>
 @if (loading) { <SfSkeleton Height="280px" Label="در حال دریافت اطلاعات حسابداری" /> }

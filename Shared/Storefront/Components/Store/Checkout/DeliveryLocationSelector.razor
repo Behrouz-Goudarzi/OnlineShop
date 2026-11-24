@@ -2,9 +2,9 @@
 @inherits AsyncDataComponent<IReadOnlyList<Address>>
 @inject IAddressApiClient Api
 @inject DeliveryAddressStateService State
-@if (Loading) { <span role="status">Loading delivery locations…</span> }
+@if (Loading) { <span role="status">در حال دریافت نشانی‌های ارسال…</span> }
 else if (Error is not null) { <ErrorState Message="@Error" Retry="ReloadAsync" /> }
-else if (Data is null || Data.Count == 0) { <p>No saved delivery addresses. Add one through your account provider.</p> }
+else if (Data is null || Data.Count == 0) { <p>نشانی ارسالی ذخیره نشده است. از بخش حساب کاربری نشانی خود را اضافه کنید.</p> }
 else {
     <SfSelect Label="@Text["Deliver to"]" Value="@SelectedId" ValueChanged="SelectAsync" ValueExpression="@(() => SelectedId)" Placeholder="@Text["Choose a location"]" Options="AddressOptions" />
 }

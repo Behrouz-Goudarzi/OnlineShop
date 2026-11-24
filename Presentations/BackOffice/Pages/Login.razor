@@ -1,7 +1,7 @@
 @page "/login"
 @inject AuthApiClient Auth
 @inject NavigationManager Navigation
-<PageTitle>ورود | BackOffice</PageTitle><SfCard><h1>ورود به BackOffice</h1><SfTextField Label="ایمیل" @bind-Value="email" />
+<PageTitle>ورود | پنل مدیریت</PageTitle><SfCard><h1>ورود به پنل مدیریت</h1><SfTextField Label="ایمیل" @bind-Value="email" />
 @if(!otpMode){<SfTextField Label="رمز عبور" Type="password" @bind-Value="password" /><SfButton OnClick="SignIn">ورود</SfButton><SfButton Class="secondary" OnClick="SwitchToOtp">ورود با OTP</SfButton>}
 else{<SfTextField Label="کد یک‌بارمصرف" @bind-Value="code" /><SfButton OnClick="RequestOtp">ارسال OTP</SfButton><SfButton OnClick="VerifyOtp">تأیید و ورود</SfButton>}
 @if(devCode is not null){<SfAlert Severity="info">کد آزمایشی: @devCode</SfAlert>}@if(error is not null){<SfAlert Severity="error">@error</SfAlert>}</SfCard>

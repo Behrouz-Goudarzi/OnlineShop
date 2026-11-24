@@ -1,0 +1,17 @@
+- date: 2026-11-24
+- request: Make every storefront and admin message Persian and culturally Iranian, harden token storage and refresh, and keep the session alive across a page reload; no tests, no restore.
+- TASK_CLASS: large-code
+- business-delta: the storefront is Persian-only in the UI (language switcher removed); storefront and admin copy now matches a grocery, nuts and spices shop
+- tech-delta: Shared/Storefront/Application/State/ITokenStorage.cs and Infrastructure/Api/LocalStorageTokenStorage.cs: refresh token persisted in browser local storage, access token kept in memory only -> Q1
+- tech-delta: AuthSession, SessionRenewalService and BearerTokenHandler: restore on start, exchange the refresh token, refresh-and-retry on 401, sign out revokes -> Q1
+- tech-delta: Presentations/WebApp/Program.cs and Presentations/BackOffice/Program.cs: InitializeAsync runs before the first render -> Q1
+- tech-delta: Services/Identity/Identity/Features/Auth/AuthEndpoints.cs: POST /api/auth/logout revokes the presented refresh token -> Q1
+- tech-delta: WishlistStateService and WishlistButton: optimistic heart toggle with rollback on failure -> Q1
+- tech-delta: Shared/Storefront/Application/Localization/PersianDate.cs: Jalali dates with Persian digits, used by the dashboard chart and product comments -> Q1
+- tech-delta: Persian copy across Checkout, ProductDetails, delivery selectors, promotional banner, component gallery and every back-office page header
+- tiers: this session's model for every stage (single-mode, no switch)
+- verification: dotnet build OnlineShop.slnx --no-restore --nologo -> 0 warnings, 0 errors; tests neither written nor run per instruction
+- verification: live API: login then refresh rotates the token, reusing the old value returns 401, POST /api/auth/logout returns 204 and that token is rejected afterwards
+- risks: browser-level reload behaviour was not exercised; a leftover Api process still locks bin output when the app is not stopped cleanly
+- unknown: whether "optimistic" meant optimistic UI updates or performance; the wishlist toggle is the interpretation applied
+- outcome: executed

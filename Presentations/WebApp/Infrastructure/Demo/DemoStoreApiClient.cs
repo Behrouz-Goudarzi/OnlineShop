@@ -50,26 +50,26 @@ public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, 
     public Task<Product> GetProductAsync(string id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(Products.FirstOrDefault(p => p.Id == id) ?? throw new ApiException("Product not found."));
+        return Task.FromResult(Products.FirstOrDefault(p => p.Id == id) ?? throw new ApiException("محصول پیدا نشد."));
     }
     public Task<IReadOnlyList<Category>> GetCategoriesAsync(CancellationToken cancellationToken = default) => Result<IReadOnlyList<Category>>(Categories, cancellationToken);
     public Task<CartSnapshot> GetCartAsync(CancellationToken cancellationToken = default) => Result(Snapshot(), cancellationToken);
     public Task<CartSnapshot> AddItemAsync(CartItemRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var product = Products.FirstOrDefault(p => p.Id == request.ProductId) ?? throw new ApiException("Product not found.");
-        if (!product.Available || request.Quantity <= 0) throw new ApiException("Choose an available product and a positive quantity.");
+        var product = Products.FirstOrDefault(p => p.Id == request.ProductId) ?? throw new ApiException("محصول پیدا نشد.");
+        if (!product.Available || request.Quantity <= 0) throw new ApiException("یک محصول موجود و تعداد درست انتخاب کنید.");
         if (!product.Purchase.IsValidQuantity(request.Quantity))
-            throw new ApiException($"Choose between {product.Purchase.MinimumQuantity} and {product.Purchase.MaximumQuantity} in steps of {product.Purchase.Step} {(product.Purchase.ByWeight ? "grams" : "items")}.");
+            throw new ApiException($"تعداد را بین {product.Purchase.MinimumQuantity} و {product.Purchase.MaximumQuantity} با گام {product.Purchase.Step} {(product.Purchase.ByWeight ? "گرم" : "عدد")} انتخاب کنید.");
         var next = quantities.GetValueOrDefault(product.Id) + request.Quantity;
-        if (next > product.Purchase.MaximumQuantity) throw new ApiException($"The maximum is {product.Purchase.MaximumQuantity} {(product.Purchase.ByWeight ? "grams" : "items")}.");
+        if (next > product.Purchase.MaximumQuantity) throw new ApiException($"حداکثر مقدار {product.Purchase.MaximumQuantity} {(product.Purchase.ByWeight ? "گرم" : "عدد")} است.");
         quantities[product.Id] = next;
         return Task.FromResult(Snapshot());
     }
     public Task<CartSnapshot> SetQuantityAsync(string lineId, int quantity, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!quantities.ContainsKey(lineId)) throw new ApiException("Invalid cart item.");
+        if (!quantities.ContainsKey(lineId)) throw new ApiException("قلم سبد خرید معتبر نیست.");
         var product = Products.Single(p => p.Id == lineId);
         ValidateQuantity(product, quantity);
         quantities[lineId] = quantity;
@@ -84,7 +84,7 @@ public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, 
     private static void ValidateQuantity(Product product, int quantity)
     {
         if (!product.Purchase.IsValidQuantity(quantity))
-            throw new ApiException($"Choose between {product.Purchase.MinimumQuantity} and {product.Purchase.MaximumQuantity} in steps of {product.Purchase.Step} {(product.Purchase.ByWeight ? "grams" : "items")}.");
+            throw new ApiException($"تعداد را بین {product.Purchase.MinimumQuantity} و {product.Purchase.MaximumQuantity} با گام {product.Purchase.Step} {(product.Purchase.ByWeight ? "گرم" : "عدد")} انتخاب کنید.");
     }
     private CartSnapshot Snapshot()
     {
@@ -117,7 +117,7 @@ public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, 
         Result(new ShippingQuote(request.ZoneId.ToString(), request.MethodId.ToString(), request.Subtotal, request.Subtotal >= 40 ? 0 : request.MethodId.ToString().EndsWith("102") ? 0 : 4.90m), cancellationToken);
     public Task<IReadOnlyList<OrderReceipt>> GetOrdersAsync(CancellationToken cancellationToken = default) => Result<IReadOnlyList<OrderReceipt>>([], cancellationToken);
     public Task<OrderReceipt> PlaceOrderAsync(OrderRequest request, CancellationToken cancellationToken = default) =>
-        Task.FromException<OrderReceipt>(new ApiException("Orders cannot be placed in demonstration mode. Connect a verified backend first."));
+        Task.FromException<OrderReceipt>(new ApiException("در حالت نمایشی امکان ثبت سفارش نیست؛ ابتدا سامانهٔ سفارش تأییدشده را متصل کنید."));
     public Task<AccountSummary> GetAccountAsync(CancellationToken cancellationToken = default) =>
         Result(new AccountSummary("Demo visitor", "visitor@example.invalid"), cancellationToken);
     public Task<IReadOnlyList<Product>> GetWishlistAsync(CancellationToken cancellationToken = default) =>
@@ -125,7 +125,7 @@ public sealed class DemoStoreApiClient : IProductApiClient, ICategoryApiClient, 
     public Task<IReadOnlyList<Product>> SetSavedAsync(string productId, bool value, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!Products.Any(p => p.Id == productId)) throw new ApiException("Product not found.");
+        if (!Products.Any(p => p.Id == productId)) throw new ApiException("محصول پیدا نشد.");
         if (value) saved.Add(productId); else saved.Remove(productId);
         return GetWishlistAsync(cancellationToken);
     }

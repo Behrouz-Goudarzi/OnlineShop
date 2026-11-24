@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @inject NavigationManager Navigation
 @inject OnlineShop.Storefront.Application.State.AuthSession Session
+@inject BackOffice.Data.AuthApiClient Auth
 
 <AdminShell Brand="مدیریت فروشگاه" Caption="پنل عملیات" Navigation="@AdminNavigation.Items">
     <HeaderContent>
@@ -16,11 +17,11 @@
         <AdminPanel Class="backoffice-sidebar-note"><AdminStatusBadge Label="متصل به سامانه" Tone="success" /><p>مدیریت کاتالوگ و عملیات فروش</p></AdminPanel>
     </SidebarFooter>
     <ChildContent>@Body</ChildContent>
-    <Footer><span>پنل مدیریت فروشگاه</span><span>Catalog · Orders · Inventory</span></Footer>
+    <Footer><span>پنل مدیریت فروشگاه</span><span>کاتالوگ · سفارش‌ها · انبار</span></Footer>
 </AdminShell>
 
 @code {
     private string? query;
     private void Search() => Navigation.NavigateTo("products?q=" + Uri.EscapeDataString(query ?? ""));
-    private void Logout() { Session.Clear(); Navigation.NavigateTo("login"); }
+    private async Task Logout() { await Auth.LogoutAsync(); Navigation.NavigateTo("login"); }
 }

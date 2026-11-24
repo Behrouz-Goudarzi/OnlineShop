@@ -1,7 +1,7 @@
 using System.Net.Http.Json;
 using OnlineShop.Storefront.Application.State;
 namespace OnlineShop.Storefront.Infrastructure.Api;
-public sealed class AuthApiClient(HttpClient http, AuthSession session)
+public sealed class AuthApiClient(HttpClient http, AuthSession session, SessionRenewalService renewal)
 {
     public async Task<bool> LoginAsync(string email, string password, CancellationToken ct = default)
     {
@@ -36,6 +36,8 @@ public sealed class AuthApiClient(HttpClient http, AuthSession session)
         using var response = await http.PostAsJsonAsync("api/auth/change-password", new { currentPassword, newPassword }, ct);
         return response.IsSuccessStatusCode;
     }
+    /// <summary>Clears the local session and revokes the refresh token on the server.</summary>
+    public Task LogoutAsync(CancellationToken ct = default) => renewal.SignOutAsync(ct);
     public void Logout() => session.Clear();
     private sealed record OtpResponse(string Message, string? DevelopmentCode);
 }

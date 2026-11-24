@@ -15,4 +15,4 @@ else if (Data is not null) { <section class="checkout-panel glass"><h2>@Data.Dis
 protected override async Task<AccountSummary> LoadAsync(CancellationToken ct){var result=await Api.GetAccountAsync(ct);displayName=result.DisplayName;return result;}
 private async Task SaveProfile(){message=await Auth.UpdateProfileAsync(displayName)?"پروفایل ذخیره شد.":"ذخیره پروفایل ناموفق بود.";}
 private async Task ChangePassword(){message=await Auth.ChangePasswordAsync(currentPassword,newPassword)?"رمز عبور تغییر کرد.":"رمز فعلی یا رمز جدید معتبر نیست.";}
-private void Logout(){Auth.Logout();Navigation.NavigateTo("login");}}
+private async Task Logout(){await Auth.LogoutAsync();Navigation.NavigateTo("login");}}

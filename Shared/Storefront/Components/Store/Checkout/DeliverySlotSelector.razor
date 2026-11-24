@@ -1,10 +1,10 @@
 @using OnlineShop.Storefront.Components.Store.Common
 @inherits AsyncDataComponent<IReadOnlyList<DeliverySlot>>
 @inject IDeliveryApiClient Api
-@if (AddressId is null) { <p>Choose a delivery location to see available times.</p> }
-else if (Loading) { <span role="status">Loading delivery times…</span> }
+@if (AddressId is null) { <p>برای دیدن زمان‌های موجود، نشانی ارسال را انتخاب کنید.</p> }
+else if (Loading) { <span role="status">در حال دریافت زمان‌های ارسال…</span> }
 else if (Error is not null) { <ErrorState Message="@Error" Retry="ReloadAsync" /> }
-else if (Data is null || Data.Count == 0) { <p>No delivery slots are available.</p> }
+else if (Data is null || Data.Count == 0) { <p>زمان ارسالی برای انتخاب موجود نیست.</p> }
 else { <SfSelect Label="@Text["Delivery time"]" Value="@Value" ValueChanged="ChangedAsync" ValueExpression="@(() => Value)" Placeholder="@Text["Choose a time"]" Options="SlotOptions" /> }
 @code {
     private Task ChangedAsync(string? value) => ValueChanged.InvokeAsync(value ?? "");

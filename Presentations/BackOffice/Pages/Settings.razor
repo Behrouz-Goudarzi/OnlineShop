@@ -2,7 +2,7 @@
 @inject AuthApiClient Auth
 @inject SiteSettingsApiClient SiteSettingsApi
 <PageTitle>تنظیمات | مدیریت فروشگاه</PageTitle>
-<AdminPageHeader Eyebrow="WORKSPACE / SETTINGS" Title="تنظیمات سایت" Description="هویت، SEO، ارتباط با مشتری و اسکریپت‌های سایت را از یکجا مدیریت کنید." />
+<AdminPageHeader Eyebrow="فضای کار / تنظیمات" Title="تنظیمات سایت" Description="هویت، سئو، ارتباط با مشتری و اسکریپت‌های سایت را از یکجا مدیریت کنید." />
 @if (loading) { <AdminPanel Title="در حال بارگذاری"><p>تنظیمات سایت در حال دریافت است...</p></AdminPanel> }
 else {
 <SfForm Model="@model" OnValidSubmit="Save">

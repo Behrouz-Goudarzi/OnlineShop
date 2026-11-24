@@ -1,7 +1,7 @@
 @page "/comments"
 @inject EngagementApiClient Api
 <PageTitle>نظرات | مدیریت فروشگاه</PageTitle>
-<AdminPageHeader Eyebrow="RELATIONSHIPS / COMMENTS" Title="نظرات کاربران" Description="نظرات ثبت‌شده را بررسی و برای نمایش در فروشگاه تأیید کنید." />
+<AdminPageHeader Eyebrow="مشتریان / نظرات" Title="نظرات کاربران" Description="نظرات ثبت‌شده را بررسی و برای نمایش در فروشگاه تأیید کنید." />
 @if (loading) { <AdminPanel><p>در حال بارگذاری...</p></AdminPanel> }
 else { <AdminPanel><div class="admin-comment-list">@foreach (var comment in comments) { <article class="admin-panel"><div><strong>@comment.DisplayName</strong><small> · @comment.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd")</small><p>@comment.Text</p><small>محصول: @comment.ProductId</small></div><SfButton Variant="@(comment.IsApproved ? "secondary" : "primary")" OnClick="() => Moderate(comment)">@(comment.IsApproved ? "مخفی کردن" : "تأیید نمایش")</SfButton></article> }</div></AdminPanel> }
 @code {

@@ -39,6 +39,7 @@ public static class AuthEndpoints
         endpoints.MapPost("/api/auth/otp/verify", VerifyOtpAsync).AllowAnonymous();
         endpoints.MapPost("/api/auth/otp/verify/backoffice", VerifyOtpBackOfficeAsync).AllowAnonymous();
         endpoints.MapPost("/api/auth/refresh", RefreshAsync).AllowAnonymous();
+        endpoints.MapPost("/api/auth/logout", RevokeAsync).AllowAnonymous();
         endpoints.MapGet("/api/auth/me", [Authorize] (ClaimsPrincipal principal, UserManager<ApplicationUser> users) => Results.Ok(new { Id = principal.FindFirstValue(ClaimTypes.NameIdentifier), Email = principal.FindFirstValue(ClaimTypes.Email), Name = principal.Identity?.Name, DisplayName = principal.Identity?.Name, Roles = principal.FindAll(ClaimTypes.Role).Select(x => x.Value) }));
         endpoints.MapPut("/api/auth/me", UpdateProfileAsync).RequireAuthorization();
         endpoints.MapPost("/api/auth/change-password", ChangePasswordAsync).RequireAuthorization();
@@ -126,6 +127,23 @@ public static class AuthEndpoints
         var response = await IssueAsync(stored.User, users, db, configuration);
         await db.SaveChangesAsync();
         return Results.Ok(response);
+    }
+
+    /// <summary>
+    /// Revokes a refresh token on sign out so a copied value cannot be replayed. Anonymous on
+    /// purpose: an expired access token must not prevent the client from releasing its session.
+    /// </summary>
+    private static async Task<IResult> RevokeAsync(RefreshRequest request, IdentityDbContext db)
+    {
+        if (string.IsNullOrWhiteSpace(request.RefreshToken)) return Results.NoContent();
+        var hash = Hash(request.RefreshToken);
+        var stored = await db.RefreshTokens.SingleOrDefaultAsync(x => x.TokenHash == hash && x.RevokedAt == null);
+        if (stored is not null)
+        {
+            stored.RevokedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+        }
+        return Results.NoContent();
     }
 
     private static async Task<TokenResponse> IssueAsync(ApplicationUser user, UserManager<ApplicationUser> users, IdentityDbContext db, IConfiguration configuration)

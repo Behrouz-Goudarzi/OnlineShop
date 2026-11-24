@@ -13,7 +13,7 @@
             }
         </SfLink>
         @if (Product.Badge is not null) { <SfBadge Class="badge" Value="@Product.Badge" Label="@Product.Badge" /> }
-         <WishlistButton ProductId="@Product.Id" />
+         <WishlistButton ProductId="@Product.Id" Product="@Product" />
          <CompareButton Product="Product" />
     </div>
     <div class="product-info"><p class="eyebrow">@Product.Unit</p><h3><SfLink Href="@($"/products/{Uri.EscapeDataString(Product.Id)}")">@Product.Name</SfLink></h3>

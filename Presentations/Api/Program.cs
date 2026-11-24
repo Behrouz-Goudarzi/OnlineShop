@@ -2,6 +2,7 @@ using OnlineShop.Api;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
+using Serilog.Events;
 using OnlineShop.Services.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,9 +12,23 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen(options => options.CustomSchemaIds(type => type.FullName?.Replace('+', '.') ?? type.Name));
 builder.Host.UseSerilog((_, _, loggerConfiguration) => loggerConfiguration
+    // Serilog owns the console sink here, so Logging:LogLevel in appsettings.json is not consulted.
+    // These overrides mirror that configuration; without them every EF command is printed, which
+    // floods the Visual Studio output window and makes start/stop feel unresponsive.
+    .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Warning)
     .Enrich.FromLogContext()
     .WriteTo.Console());
 builder.Services.AddApiServices(builder.Configuration, builder.Environment);
+
+// A remote database makes the default 30s graceful-shutdown window look like a hang when the
+// debugger stops the app. Development gets a short, predictable stop; other environments keep
+// the framework default so in-flight requests can drain.
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(5));
+}
+
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -56,7 +71,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseForwardedHeaders();
-app.UseHttpsRedirection();
+// Development already serves HTTPS through the launch profile; redirecting there only adds a
+// dev-certificate dependency and breaks the plain http profile the storefront clients cannot use.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 app.UseStaticFiles();
 app.UseCors("WebApp");
 app.UseAuthentication();

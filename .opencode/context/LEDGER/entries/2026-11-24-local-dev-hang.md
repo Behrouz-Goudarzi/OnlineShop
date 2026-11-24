@@ -1,0 +1,17 @@
+- date: 2026-11-24
+- request: Diagnose why launching all three projects locally is unreliable and why stopping in Visual Studio hangs; apply development-environment settings; build without restore, write and run no tests.
+- TASK_CLASS: config
+- business-delta: none
+- tech-delta: Presentations/Api/Program.cs: Serilog MinimumLevel overrides for Microsoft.AspNetCore and Microsoft.EntityFrameworkCore.Database.Command, so the console sink stops echoing every SQL command -> Q1
+- tech-delta: Presentations/Api/Program.cs: HostOptions.ShutdownTimeout lowered to 5s in Development only, bounding a debugger stop -> Q1
+- tech-delta: Presentations/Api/Program.cs: UseHttpsRedirection skipped in Development, dropping the redirect hop and the missing-https-port warning -> Q1
+- tech-delta: Presentations/Api/appsettings.json: Logging:LogLevel entry for EF database commands set to Warning -> Q1
+- tech-delta: launchSettings.json of Api, WebApp and BackOffice: dotnetRunMessages false; API launchBrowser false and https profile first -> Q1
+- tiers: this session's model for every stage (single-mode, no switch)
+- files: the five paths in tech-delta
+- verification: dotnet build for Api, WebApp and BackOffice with --no-restore --nologo -> 0 errors, 15 NU1900 offline-audit warnings, no CS/RZ warnings; tests neither written nor run per instruction
+- verification: API dev run -> 6 console lines, 0 "Executed DbCommand" (previously 14+), listening ~12s on a warm database, Ctrl+C logged "Application is shutting down" and exited in under 1s, ports 7126/5083 released
+- verification: WebApp dev server started and stopped in under 1s, port 50001 released
+- risks: a leftover Api process locks the bin DLLs and fails the next build (observed); startup still spends ~12-20s on remote-database seeding round trips
+- unknown: Visual Studio debugger stop behaviour on the user's machine, which a CLI run cannot reproduce
+- outcome: executed

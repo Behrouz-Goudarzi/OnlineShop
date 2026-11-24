@@ -21,9 +21,11 @@ public static class Registration
         services.AddSingleton(options);
         services.AddScoped<PublicDataCache>();
         services.AddScoped<CartStateService>();
-        services.AddScoped<AuthSession>();
+        // Both hosts are WebAssembly: a scoped service lives for the whole app anyway, and a
+        // singleton lets the host restore the session before the first render.
+        services.AddSingleton<AuthSession>();
         services.AddHttpClient();
-        services.AddScoped<SessionRenewalService>();
+        services.AddSingleton<SessionRenewalService>();
         services.AddScoped<WishlistStateService>();
         services.AddScoped<CompareStateService>();
         services.AddScoped<UserPreferencesService>();

@@ -2,7 +2,7 @@
 @inject OrdersApiClient OrdersApi
 @inject CatalogApiClient CatalogApi
 <PageTitle>نمای کلی | مدیریت فروشگاه</PageTitle>
-<AdminPageHeader Eyebrow="OVERVIEW / STORE PULSE" Title="نبض فروشگاه، در یک نگاه" Description="نمای زندهٔ سفارش‌ها و کاتالوگ متصل به API.">
+<AdminPageHeader Eyebrow="نمای کلی / نبض فروشگاه" Title="نبض فروشگاه، در یک نگاه" Description="نمای زندهٔ سفارش‌ها و کاتالوگ متصل به API.">
     <Actions><SfToggleGroup Label="بازهٔ گزارش" Options="@periods" Value="@days.ToString()" ValueChanged="SetPeriod" /><SfLink Href="reports">گزارش کامل <SfIcons Name="arrow-right" /></SfLink></Actions>
 </AdminPageHeader>
 @if (loading)
@@ -19,7 +19,7 @@ else
         <AdminMetricCard Label="فروش ثبت‌شده" Value="@Money(visibleOrders.Where(IsRevenueOrder).Sum(o => o.Total))" Unit="تومان" Description="سفارش‌های غیرلغوشده در بازه" Icon="chart" />
         <AdminMetricCard Label="سفارش‌ها" Value="@visibleOrders.Length.ToString("N0")" Description="در بازهٔ انتخاب‌شده" Icon="receipt" Tone="violet" />
         <AdminMetricCard Label="نیازمند پردازش" Value="@visibleOrders.Count(o => o.Status is "Confirmed" or "Processing").ToString("N0")" Description="تأییدشده یا در حال پردازش" Icon="package" Tone="pink" />
-        <AdminMetricCard Label="محصولات دریافت‌شده" Value="@products.Count.ToString("N0")" Description="از صفحهٔ فعلی API کاتالوگ" Icon="grid" Tone="lime" />
+        <AdminMetricCard Label="محصولات دریافت‌شده" Value="@products.Count.ToString("N0")" Description="از صفحهٔ فعلی کاتالوگ" Icon="grid" Tone="lime" />
     </div>
     <div class="admin-chart-layout">
         <AdminChartCard Title="روند فروش" Description="مجموع مبلغ سفارش‌های غیرلغوشده بر اساس تاریخ ثبت" Kind="SfChartKind.Line" Series="@revenueSeries" />
@@ -48,7 +48,7 @@ else
     private static RenderFragment<ApiOrder> MoneyCell => o => b => b.AddContent(0, Money(o.Total));
     private IReadOnlyList<SfChartSeries> revenueSeries => [new("فروش", Enumerable.Range(0, days).Select(i => {
         var day = DateTimeOffset.Now.Date.AddDays(i - days + 1);
-        return new SfChartPoint(day.ToString("MM/dd"), (double)visibleOrders.Where(o => o.CreatedAt.ToLocalTime().Date == day && IsRevenueOrder(o)).Sum(o => o.Total), i);
+        return new SfChartPoint(OnlineShop.Storefront.Application.Localization.PersianDate.Short(day), (double)visibleOrders.Where(o => o.CreatedAt.ToLocalTime().Date == day && IsRevenueOrder(o)).Sum(o => o.Total), i);
     }).ToArray())];
     private IReadOnlyList<SfChartSeries> statusSeries => [new("سفارش", visibleOrders.GroupBy(o => o.Status).Select(g => new SfChartPoint(g.Key, g.Count())).ToArray())];
     protected override async Task OnInitializedAsync()

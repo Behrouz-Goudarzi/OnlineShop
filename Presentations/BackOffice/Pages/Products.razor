@@ -3,7 +3,7 @@
 @inject UploadsApiClient Uploads
 @using Microsoft.AspNetCore.Components.Forms
 <PageTitle>محصولات | مدیریت فروشگاه</PageTitle>
-<AdminPageHeader Eyebrow="CATALOG / PRODUCTS" Title="مدیریت محصولات" Description="مدیریت مستقیم محصولات Catalog از طریق API.">
+<AdminPageHeader Eyebrow="کاتالوگ / محصولات" Title="مدیریت محصولات" Description="مدیریت مستقیم محصولات کاتالوگ از طریق API.">
     <Actions><SfButton OnClick="NewProduct"><SfIcons Name="plus" />محصول جدید</SfButton></Actions>
 </AdminPageHeader>
 <AdminFilterBar SearchLabel="نام یا شناسهٔ محصول..." @bind-Search="search" />
@@ -30,10 +30,10 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
             <SfDivider />
             <h3>تخفیف مقداری</h3>
             <div class="sf-grid">
-                <SfNumericField TValue="int" Label="حداقل مقدار tier" min="1" @bind-Value="tierMinimum" />
+                <SfNumericField TValue="int" Label="حداقل مقدار در این پله" min="1" @bind-Value="tierMinimum" />
                 <SfNumericField TValue="decimal" Label="درصد تخفیف" min="0" max="100" @bind-Value="tierPercent" />
             </div>
-            <SfButton Variant="secondary" OnClick="AddTier">افزودن tier تخفیف</SfButton>
+            <SfButton Variant="secondary" OnClick="AddTier">افزودن پلهٔ تخفیف</SfButton>
             @if (tiers.Count > 0) { <p class="admin-local-note">@string.Join(" · ", tiers.Select(t => $"{t.MinimumQuantity}: {t.Percentage}%"))</p> }
             <h3>تصویر اصلی</h3>
             <SfImageUploader @bind-Value="imageUrl" @bind-Alt="imageAlt" Upload="UploadImageAsync" />
@@ -54,9 +54,9 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
                     <p class="admin-local-note"><SfIcons Name="image" /> @image.AlternativeText <SfButton Variant="text" OnClick="() => SetDefaultImage(image.Id)">پیش‌فرض</SfButton><SfButton Variant="text" OnClick="() => RemoveImage(image.Id)"><SfIcons Name="trash" /></SfButton></p>
                 }
             }
-            <h3>آیتم bundle</h3>
-            <div class="sf-grid"><SfSelect Label="محصول bundle" Placeholder="انتخاب محصول" Options="@productOptions" @bind-Value="bundleProductId" /><SfNumericField TValue="decimal" Label="تعداد" min="0.01" @bind-Value="bundleQuantity" /></div>
-            <SfButton Variant="secondary" OnClick="AddBundleItem">افزودن به bundle</SfButton>
+            <h3>اقلام بسته</h3>
+            <div class="sf-grid"><SfSelect Label="محصول داخل بسته" Placeholder="انتخاب محصول" Options="@productOptions" @bind-Value="bundleProductId" /><SfNumericField TValue="decimal" Label="تعداد" min="0.01" @bind-Value="bundleQuantity" /></div>
+            <SfButton Variant="secondary" OnClick="AddBundleItem">افزودن به بسته</SfButton>
             <h3>سیاست تخفیف</h3>
             <div class="sf-grid"><SfTextField Label="نام سیاست" @bind-Value="policyName" /><SfSelect Label="نوع" Options="@policyTypes" @bind-Value="policyType" /><SfNumericField TValue="decimal" Label="مقدار" min="0" @bind-Value="policyValue" /></div>
             <SfButton Variant="secondary" OnClick="AddPolicy">افزودن سیاست تخفیف</SfButton>
@@ -67,11 +67,11 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
             </div>
         }
         @if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
-        <p class="admin-local-note">فرمان‌ها مستقیماً به Catalog API ارسال می‌شوند.</p>
+        <p class="admin-local-note">فرمان‌ها مستقیماً به سرویس کاتالوگ ارسال می‌شوند.</p>
         <div class="admin-form-actions"><SfButton Variant="secondary" OnClick="() => editing=false">انصراف</SfButton><SfButton Type="submit" Busy="@saving">ذخیره</SfButton></div>
     </SfForm>
 </SfDialog>
-<SfSnackbar @bind-Open="saved">عملیات Catalog با موفقیت انجام شد.</SfSnackbar>
+<SfSnackbar @bind-Open="saved">عملیات کاتالوگ با موفقیت انجام شد.</SfSnackbar>
 @code {
     [SupplyParameterFromQuery(Name="q")] public string? Query { get; set; }
     private string? search, error;

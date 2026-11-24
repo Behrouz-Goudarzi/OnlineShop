@@ -3,7 +3,7 @@
 @inject UploadsApiClient Uploads
 @using Microsoft.AspNetCore.Components.Forms
 <PageTitle>دسته‌بندی‌ها | مدیریت فروشگاه</PageTitle>
-<AdminPageHeader Eyebrow="CATALOG / CATEGORIES" Title="مدیریت دسته‌بندی‌ها" Description="نام، slug، آیکون، تصویر و ترتیب نمایش دسته‌ها."><Actions><SfButton OnClick="NewCategory"><SfIcons Name="plus" />دستهٔ جدید</SfButton></Actions></AdminPageHeader>
+<AdminPageHeader Eyebrow="کاتالوگ / دسته‌بندی‌ها" Title="مدیریت دسته‌بندی‌ها" Description="نام، نشانی اینترنتی، آیکون، تصویر و ترتیب نمایش دسته‌ها."><Actions><SfButton OnClick="NewCategory"><SfIcons Name="plus" />دستهٔ جدید</SfButton></Actions></AdminPageHeader>
 @if (loading) { <SfSkeleton Height="220px" /> }
 else if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
 else { <AdminDataTable TItem="CatalogCategory" Title="دسته‌بندی‌ها" Items="@categories" Columns="@columns" Selectable="true" SelectedChanged="Edit" SelectLabel="ویرایش" /> }

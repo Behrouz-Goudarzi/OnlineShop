@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineShop.Storefront;
 using OnlineShop.Storefront.Application.Interfaces;
+using OnlineShop.Storefront.Application.State;
 using OnlineShop.Storefront.Infrastructure.Api;
 using WebApp.Infrastructure.Auth;
 using WebApp.Infrastructure.Demo;
@@ -16,6 +17,7 @@ public static class Registration
     {
         var options = new WebAppOptions(configuration.GetValue<bool>("BackendApi:UseDemoApi"));
         services.AddSingleton(options);
+        services.AddSingleton<ITokenStorage, LocalStorageTokenStorage>();
         services.AddAuthorizationCore();
         services.AddScoped<AuthenticationStateProvider, SessionAuthenticationStateProvider>();
         services.AddHttpClient<ContentPageApiClient>(client => client.BaseAddress = new Uri(configuration["BackendApi:BaseUrl"] ?? "https://localhost:7126/"));

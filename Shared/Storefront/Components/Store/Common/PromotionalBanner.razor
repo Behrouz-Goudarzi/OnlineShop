@@ -4,7 +4,7 @@
 else if (Error is not null) { <ErrorState Message="@Error" Retry="ReloadAsync" /> }
 else if (Data is not null) {
     @foreach (var promotion in Data) {
-        <aside class="promotion"><div><p class="eyebrow">A good day for good food</p><h2>@promotion.Title</h2><p>@promotion.Description</p></div><SfLink Class="button secondary" Href="@(promotion.CategoryId is null ? "offers" : $"category/{Uri.EscapeDataString(promotion.CategoryId)}")">Explore offers <SfIcons Name="arrow-right" /></SfLink></aside>
+        <aside class="promotion"><div><p class="eyebrow">روز خوب، غذای خوب</p><h2>@promotion.Title</h2><p>@promotion.Description</p></div><SfLink Class="button secondary" Href="@(promotion.CategoryId is null ? "offers" : $"category/{Uri.EscapeDataString(promotion.CategoryId)}")">مشاهدهٔ پیشنهادها <SfIcons Name="arrow-right" /></SfLink></aside>
     }
 }
 @code { protected override Task<IReadOnlyList<Promotion>> LoadAsync(CancellationToken ct) => Api.GetPromotionsAsync(ct); }
