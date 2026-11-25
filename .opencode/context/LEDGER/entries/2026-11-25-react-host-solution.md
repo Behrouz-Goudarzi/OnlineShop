@@ -1,0 +1,15 @@
+- date: 2026-11-25
+- request: Make the React storefront compatible with the ASP.NET Core project, add it to the solution, and make it runnable from Visual Studio.
+- TASK_CLASS: large-code
+- tech-delta: Presentations/WebApp.ReactHost: Microsoft.NET.Sdk.Web host that serves the compiled SPA, falls back to index.html for client routes, and exposes /health -> Q1
+- tech-delta: WebApp.ReactHost.csproj: BuildReactApp target runs npm ci (when node_modules is missing) and npm run build, copies dist into wwwroot, and skips design-time builds; /p:SkipReactBuild=true opts out
+- tech-delta: Program.cs serves /runtime-config.js with Api:BaseUrl and Brand:Name, caches hashed assets immutably, and sets nosniff / X-Frame-Options / Referrer-Policy
+- tech-delta: src/api/config.ts reads window.__ONLINESHOP_CONFIG__ before the VITE_* fallback; vite.config.ts stubs the same file for the dev server
+- tech-delta: OnlineShop.slnx gains the host project and a WebApp.React file folder; OnlineShop.slnLaunch.user starts the host with Api, BackOffice and WebApp
+- tech-delta: Presentations/Api/appsettings.Development.json: http://localhost:5100 and https://localhost:7100 added to Cors:Origins
+- verification: dotnet restore on the new project, then dotnet build OnlineShop.slnx --no-restore -> 0 warnings, 0 errors
+- verification: dotnet publish -c Release produced wwwroot with index.html, manifest and hashed assets (plus .br/.gz)
+- verification: host smoke test on http://localhost:5100 -> / 200 with the SPA shell, /products/demo-id 200 shell, /runtime-config.js 200 with the API address, /health 200
+- risks: the host needs npm on PATH for the first build; a browser session against a running API was not exercised
+- tiers: this session's model (single-mode, no switch, no subagent)
+- outcome: executed

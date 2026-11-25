@@ -1,0 +1,15 @@
+- date: 2026-11-25
+- request: Create a new React.js storefront project with every WebApp capability, authentication and authorization, and APIs organised per resource with action-based files.
+- TASK_CLASS: large-code
+- business-delta: the storefront is available as a React SPA covering home, categories, search, product, offers, cart, checkout, orders, account, wishlist, compare, login and content pages
+- tech-delta: Presentations/WebApp.React: Vite + React 19 + TypeScript, RTL Persian design tokens, light/dark theme, lazy images and JSON-LD product SEO -> Q1
+- tech-delta: src/api/resources/<resource>/actions/<action>.ts holds one file per API action for auth, catalog, cart, orders, shipping, wishlist, comments, promotions, advertising, addresses, content and site
+- tech-delta: src/api/client.ts adds bearer auth, X-Cart-Id, Idempotency-Key, Persian problem-details messages and a single-flight refresh-and-retry on 401
+- tech-delta: src/auth keeps the access token in memory and the refresh token in localStorage, restores the session on boot, revokes on logout, and guards routes with RequireAuth / RequireRole
+- tech-delta: checkout loads methods per zone, reloads slots per zone+method, re-quotes on slot change and reuses one idempotency key per attempt
+- tech-delta: Presentations/Api/appsettings.Development.json: http://localhost:5173 added to Cors:Origins for the Vite dev server
+- verification: npm install (73 packages) then npm run build -> tsc --noEmit clean, vite build 117 modules, dist emitted; no browser run
+- risks: the SPA was not exercised against a running API in a browser; the preview smoke test was blocked by the approval review, so only the build was verified
+- risks: the Blazor ComponentsGallery and the service worker are not reproduced; the React app ships a web manifest only
+- tiers: this session's model for every stage (single-mode, no switch, no subagent)
+- outcome: executed

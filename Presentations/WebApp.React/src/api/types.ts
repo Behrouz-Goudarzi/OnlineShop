@@ -1,0 +1,286 @@
+/** Response and request shapes shared with the OnlineShop API (camelCase JSON). */
+
+export interface ProductDiscountTier {
+  minimumQuantity: number;
+  percent: number;
+}
+
+export interface ProductQuantityPolicy {
+  byWeight: boolean;
+  minimumQuantity: number;
+  step: number;
+  maximumQuantity: number;
+  discountTiers?: ProductDiscountTier[] | null;
+}
+
+export interface BundleItem {
+  productId: string;
+  quantity: number;
+  name?: string | null;
+  unit?: string | null;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  categoryId: string;
+  unit: string;
+  price: number;
+  currency: string;
+  imageUrl: string;
+  description: string;
+  available: boolean;
+  originalPrice?: number | null;
+  badge?: string | null;
+  quantityPolicy?: ProductQuantityPolicy | null;
+  salesUnit?: string | null;
+  pricePerUnit?: number | null;
+  pricePerKilogram?: number | null;
+  bundleItems?: BundleItem[] | null;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  icon: string;
+  imageUrl?: string | null;
+  imageAlternativeText?: string | null;
+}
+
+export interface ProductQuery {
+  search?: string;
+  categoryId?: string;
+  collection?: string;
+  sort?: string;
+  salesUnit?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ProductPage {
+  items: Product[];
+  totalCount: number;
+}
+
+export interface CartLine {
+  id: string;
+  product: Product;
+  quantity: number;
+  lineTotal: number;
+  discount: number;
+  discountPercent: number;
+  effectiveUnitPrice?: number | null;
+}
+
+export interface CartSnapshot {
+  items: CartLine[];
+  subtotal: number;
+  deliveryFee: number;
+  discount: number;
+  total: number;
+  currency: string;
+}
+
+export interface Promotion {
+  id: string;
+  title: string;
+  description: string;
+  categoryId?: string | null;
+}
+
+export interface Advertisement {
+  id: string;
+  name: string;
+  title: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  targetUrl: string;
+  placement: number;
+  productId?: string | null;
+  contentPageId?: string | null;
+  requireDisclosure: boolean;
+}
+
+export interface Address {
+  id: string;
+  label: string;
+  summary: string;
+}
+
+export interface DeliverySlot {
+  id: string;
+  label: string;
+}
+
+export interface ShippingMethod {
+  id: string;
+  name: string;
+  code: string;
+  description?: string | null;
+  deliveryType: number;
+  baseFee: number;
+  freeOverAmount?: number | null;
+  estimatedDays: number;
+  active: boolean;
+}
+
+export interface ShippingZone {
+  id: string;
+  name: string;
+  code: string;
+  province?: string | null;
+  city?: string | null;
+  active: boolean;
+}
+
+export interface ShippingSlot {
+  id: string;
+  name: string;
+  dayOfWeek?: number | null;
+  startTime: string;
+  endTime: string;
+  capacity: number;
+  zoneId?: string | null;
+  methodId?: string | null;
+  active: boolean;
+}
+
+export interface ShippingQuoteRequest {
+  subtotal: number;
+  zoneId: string;
+  methodId: string;
+  deliverySlotId?: string | null;
+}
+
+export interface ShippingQuote {
+  zoneId: string;
+  methodId: string;
+  deliverySlotId?: string | null;
+  subtotal: number;
+  fee: number;
+}
+
+export interface OrderLineRequest {
+  productId: string;
+  quantity: number;
+}
+
+export interface OrderRequest {
+  addressId: string;
+  deliverySlotId: string;
+  customerName?: string;
+  paymentChannelId?: string | null;
+  lines?: OrderLineRequest[] | null;
+  confirm?: boolean;
+  shippingMethodId?: string | null;
+  shippingZoneId?: string | null;
+  shippingFee?: number;
+}
+
+export interface OrderReceipt {
+  id: string;
+  status: string;
+  total: number;
+  currency: string;
+}
+
+export interface OrderListItem {
+  id: string;
+  customerName: string;
+  createdAt: string;
+  status: string;
+  total: number;
+  lineCount: number;
+  currency: string;
+}
+
+export interface OrderPage {
+  items: OrderListItem[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface ProductComment {
+  id: string;
+  productId: string;
+  displayName: string;
+  text: string;
+  createdAt: string;
+  isApproved: boolean;
+}
+
+export interface AccountSummary {
+  displayName: string;
+  email: string;
+}
+
+export interface CurrentUser {
+  id: string;
+  email: string;
+  name: string;
+  displayName: string;
+  roles: string[];
+}
+
+export interface TokenResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string;
+}
+
+export interface RegisterResponse {
+  id: string;
+  email: string;
+  displayName: string;
+}
+
+export interface ContentPageModel {
+  id: string;
+  title: string;
+  slug: string;
+  kind: number;
+  body: string;
+  summary?: string | null;
+  coverImageUrl?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  status: number;
+  publishedAt?: string | null;
+  updatedAt: string;
+  placement: number;
+  productId?: string | null;
+  isFeatured: boolean;
+  sortOrder: number;
+}
+
+export interface ContentPlacement {
+  items: ContentPageModel[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PublicSiteSettings {
+  siteName: string;
+  siteDescription: string;
+  logoUrl?: string | null;
+  faviconUrl?: string | null;
+  defaultTitle?: string | null;
+  defaultMetaDescription?: string | null;
+  defaultKeywords?: string | null;
+  canonicalBaseUrl?: string | null;
+  openGraphImageUrl?: string | null;
+  twitterHandle?: string | null;
+  instagramUrl?: string | null;
+  telegramUrl?: string | null;
+  supportPhone?: string | null;
+  supportEmail?: string | null;
+  address?: string | null;
+  maintenanceMode: boolean;
+  maintenanceMessage?: string | null;
+  contactPageTitle?: string | null;
+  contactPageContent?: string | null;
+  rulesPageTitle?: string | null;
+  rulesPageContent?: string | null;
+}

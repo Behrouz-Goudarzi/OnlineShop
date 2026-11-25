@@ -1,0 +1,11 @@
+{
+  "name": "حبوبات و خواربار تازه",
+  "short_name": "خواربار",
+  "description": "فروشگاه اینترنتی حبوبات، خشکبار، ادویه‌جات و خواربار",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f4ee",
+  "theme_color": "#4d7c3a"
+}

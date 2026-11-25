@@ -1,0 +1,15 @@
+- date: 2026-11-25
+- request: Revert the React host integration - remove WebApp.ReactHost from the solution and restore the previous state.
+- TASK_CLASS: large-code
+- tech-delta: OnlineShop.slnx: Presentations/WebApp.ReactHost project and the WebApp.React file folder removed; /Presentations/ is Api, BackOffice, WebApp again
+- tech-delta: OnlineShop.slnLaunch.user: host start entry removed, Api + BackOffice + WebApp profile restored
+- tech-delta: Presentations/WebApp.ReactHost/ deleted (csproj, Program.cs, appsettings, launch settings, generated wwwroot, bin, obj)
+- tech-delta: Presentations/Api/appsettings.Development.json: https://localhost:7100 and http://localhost:5100 dropped from Cors:Origins; http://localhost:5173 kept for Vite dev
+- tech-delta: src/api/config.ts back to VITE_* only, index.html runtime-config script tag removed, vite.config.ts runtime-config-stub plugin removed
+- tech-delta: README.md "run from Visual Studio" section removed; Presentations/WebApp.React and the Vite dev workflow retained
+- verification: npm run build in Presentations/WebApp.React -> tsc + vite, 117 modules, 319.60 kB js (98.18 kB gzip)
+- verification: dotnet build OnlineShop.slnx --no-restore --nologo -> 0 warnings, 0 errors
+- verification: no remaining ReactHost / runtime-config / __ONLINESHOP_CONFIG__ references outside node_modules, bin, obj, dist
+- risks: none; the React app still needs a running API and the 5173 CORS origin for dev
+- tiers: this session's model (single-mode, no switch, no subagent)
+- outcome: executed
