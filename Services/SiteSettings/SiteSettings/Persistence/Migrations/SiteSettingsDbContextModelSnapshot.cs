@@ -27,6 +27,26 @@ namespace OnlineShop.Services.SiteSettings.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AboutBody")
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("AboutHeroImageUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("AboutHighlights")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("AboutSubtitle")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("AboutTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("Address")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -141,6 +161,7 @@ namespace OnlineShop.Services.SiteSettings.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000000001"),
+                            AboutTitle = "دربارهٔ ما",
                             ContactPageContent = "<p>این متن جایگزین است و باید از طریق تنظیمات سایت ویرایش شود.</p>\n<p>برای ارتباط با پشتیبانی از راه‌های ارتباطی اعلام‌شده در همین صفحه استفاده کنید.</p>",
                             ContactPageTitle = "تماس با ما",
                             DefaultTitle = "فروشگاه حبوتئین",

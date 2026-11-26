@@ -19,7 +19,7 @@ internal static class CreateProductHandler
     CancellationToken cancellationToken)
     {
         var tiers = request.QuantityDiscounts?.Select(tier =>
-     QuantityDiscountTier.Create(tier.MinimumQuantity, tier.Percentage));
+            QuantityDiscountTier.Create(tier.MinimumQuantity, tier.Percentage)).ToArray() ?? [];
 
         var categoryExists = await db.Query<OnlineShop.Services.Catalog.Domain.Categories.Category>().AsNoTracking()
             .AnyAsync(category => category.Id == new CategoryId(request.CategoryId), cancellationToken);
@@ -36,6 +36,14 @@ internal static class CreateProductHandler
                 (request.BundleItems ?? []).Select(item => BundleItem.Create(new ProductId(item.ProductId), item.Quantity)), tiers, new CategoryId(request.CategoryId)),
             _ => throw new ArgumentException("Unsupported sales unit.", nameof(request.SalesUnit))
         };
+
+        // Weighed products are created without tiers, so apply the ones the admin already filled in.
+        if (salesUnit == SalesUnit.Gram && tiers.Length > 0)
+            product.ChangeDiscountTiers(tiers);
+
+        // The admin uploads the picture before saving, so a product can be complete on its first save.
+        if (!string.IsNullOrWhiteSpace(request.ImageUrl))
+            product.AddImage(request.ImageUrl.Trim(), request.ImageAlternativeText, isDefault: true);
 
         db.Set<Product>().Add(product);
         await db.SaveChangesAsync(cancellationToken);

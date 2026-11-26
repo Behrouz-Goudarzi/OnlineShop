@@ -1,0 +1,23 @@
+<section class="admin-readiness" aria-label="شرایط انتشار محصول">
+    <header class="admin-readiness__head">
+        <span class="admin-readiness__score" data-complete="@(ReadyCount == Items.Count)">
+            <SfIcons Name="@(ReadyCount == Items.Count ? "check" : "info")" Size="18" />
+            @ReadyCount از @Items.Count شرط انتشار آماده است
+        </span>
+        <span class="admin-readiness__bar" aria-hidden="true"><span style="width:@Percent%"></span></span>
+    </header>
+    <ul class="admin-readiness__list">
+        @foreach (var item in Items)
+        {
+            <li class="@(item.Ready ? "is-ready" : "is-missing")">
+                <SfIcons Name="@(item.Ready ? "check" : "close")" Size="16" />
+                <div><strong>@item.Label</strong>@if (!item.Ready) { <small>@item.Hint</small> }</div>
+            </li>
+        }
+    </ul>
+</section>
+@code {
+    [Parameter] public IReadOnlyList<PublishRequirement> Items { get; set; } = [];
+    private int ReadyCount => Items.Count(item => item.Ready);
+    private int Percent => Items.Count == 0 ? 0 : (int)Math.Round(ReadyCount * 100d / Items.Count);
+}

@@ -10,6 +10,10 @@ internal readonly record struct CommentId(Guid Value) : IStronglyTypedId<Guid>
 {
     public static CommentId New() => new(Guid.NewGuid());
 }
+internal readonly record struct ContactMessageId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static ContactMessageId New() => new(Guid.NewGuid());
+}
 internal readonly record struct CustomerId(Guid Value) : IStronglyTypedId<Guid>
 {
     public static CustomerId From(Guid value) => value == Guid.Empty ? throw new ArgumentException("Customer ID is required.", nameof(value)) : new(value);

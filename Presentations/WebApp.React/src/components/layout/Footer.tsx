@@ -1,27 +1,77 @@
-import { Link } from 'react-router-dom';
+﻿import { Link } from 'react-router-dom';
 import { APP_NAME } from '../../api/config';
 import type { PublicSiteSettings } from '../../api/types';
 
+const year = new Intl.DateTimeFormat('fa-IR', { year: 'numeric' }).format(new Date());
+
+/**
+ * A floating footer card instead of a full-width link list: the brand promise, the
+ * support channels as actions, and one clear next step.
+ */
 export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
+  const siteName = settings?.siteName || APP_NAME;
+
   return (
     <footer className="site-footer">
-      <div className="shell footer-inner">
-        <div>
-          <strong>{settings?.siteName || APP_NAME}</strong>
-          <p>{settings?.siteDescription || 'خوبی‌های هر روز، تازه و باکیفیت.'}</p>
+      <div className="footer-card">
+        <div className="footer-brand">
+          <span className="brand">
+            {settings?.logoUrl ? (
+              <img className="brand-logo" src={settings.logoUrl} alt="" width={32} height={32} loading="lazy" decoding="async" />
+            ) : (
+              <span className="brand-mark" aria-hidden="true">🌾</span>
+            )}
+            <strong>{siteName}</strong>
+          </span>
+          <p>{settings?.siteDescription || 'حبوبات، خشکبار و ادویهٔ تازه با وزن دقیق و قیمت شفاف.'}</p>
+          <ul className="footer-badges" aria-label="مزیت‌های خرید">
+            <li><span aria-hidden="true">⚖️</span> فروش گرمی و کیلویی</li>
+            <li><span aria-hidden="true">🚚</span> ارسال به سراسر ایران</li>
+            <li><span aria-hidden="true">🔒</span> پرداخت امن</li>
+          </ul>
         </div>
+
+        <div className="footer-support">
+          <h2>پشتیبانی</h2>
+          {settings?.supportPhone ? (
+            <a className="footer-action" href={`tel:${settings.supportPhone.replace(/\s+/g, '')}`}>
+              <span aria-hidden="true">📞</span>
+              <span>
+                <small>تماس تلفنی</small>
+                <strong dir="ltr">{settings.supportPhone}</strong>
+              </span>
+            </a>
+          ) : null}
+          {settings?.supportEmail ? (
+            <a className="footer-action" href={`mailto:${settings.supportEmail}`}>
+              <span aria-hidden="true">✉️</span>
+              <span>
+                <small>ایمیل</small>
+                <strong dir="ltr">{settings.supportEmail}</strong>
+              </span>
+            </a>
+          ) : null}
+          {settings?.address ? <p className="footer-address">{settings.address}</p> : null}
+        </div>
+
+        <div className="footer-next">
+          <h2>قدم بعدی</h2>
+          <Link className="button button-primary full-width" to="/search">شروع خرید</Link>
+          <Link className="button button-secondary full-width" to="/stories">دستور پخت امشب</Link>
+          <div className="footer-social">
+            {settings?.telegramUrl ? <a href={settings.telegramUrl} target="_blank" rel="noreferrer">تلگرام</a> : null}
+            {settings?.instagramUrl ? <a href={settings.instagramUrl} target="_blank" rel="noreferrer">اینستاگرام</a> : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="footer-base">
+        <small>© {year} · {siteName}</small>
         <nav aria-label="پیوندهای پابرگ">
-          <Link to="/stories">دستور پخت‌ها</Link>
-          <Link to="/pages/about">درباره ما</Link>
-          <Link to="/pages/contact">تماس با ما</Link>
+          <Link to="/about">درباره ما</Link>
+          <Link to="/contact">ارتباط با ما</Link>
           <Link to="/pages/rules">قوانین خرید</Link>
-          <Link to="/orders">سفارش‌های من</Link>
-          <Link to="/account">حساب کاربری</Link>
         </nav>
-        <div className="footer-contact">
-          {settings?.supportPhone ? <span dir="ltr">{settings.supportPhone}</span> : null}
-          {settings?.supportEmail ? <span dir="ltr">{settings.supportEmail}</span> : null}
-        </div>
       </div>
     </footer>
   );

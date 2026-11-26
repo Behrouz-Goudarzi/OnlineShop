@@ -11,7 +11,9 @@ internal sealed record CreateProductRequest(
     decimal MinimumQuantity = 100,
     decimal QuantityIncrement = 100,
     IReadOnlyCollection<DiscountTierRequest>? QuantityDiscounts = null,
-    IReadOnlyCollection<BundleItemRequest>? BundleItems = null);
+    IReadOnlyCollection<BundleItemRequest>? BundleItems = null,
+    string? ImageUrl = null,
+    string? ImageAlternativeText = null);
 
 internal sealed record DiscountTierRequest(decimal MinimumQuantity, decimal Percentage);
 internal sealed record BundleItemRequest(Guid ProductId, decimal Quantity);

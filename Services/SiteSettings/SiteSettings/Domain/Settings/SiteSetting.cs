@@ -27,6 +27,11 @@ public sealed class SiteSetting : AggregateRoot<SiteSettingId>
     public string? ContactPageContent { get; private set; } = "<p>این متن جایگزین است و باید از طریق تنظیمات سایت ویرایش شود.</p>\n<p>برای ارتباط با پشتیبانی از راه‌های ارتباطی اعلام‌شده در همین صفحه استفاده کنید.</p>";
     public string? RulesPageTitle { get; private set; } = "قوانین و مقررات";
     public string? RulesPageContent { get; private set; } = "<p>این متن جایگزین است و باید از طریق تنظیمات سایت ویرایش شود.</p>\n<ul>\n<li>شرایط ثبت سفارش و پرداخت در این بخش نوشته می‌شود.</li>\n<li>شرایط ارسال و بازگشت کالا در این بخش نوشته می‌شود.</li>\n</ul>";
+    public string? AboutTitle { get; private set; } = "دربارهٔ ما";
+    public string? AboutSubtitle { get; private set; }
+    public string? AboutHeroImageUrl { get; private set; }
+    public string? AboutBody { get; private set; }
+    public string? AboutHighlights { get; private set; }
     public string? HeadScripts { get; private set; }
     public string? BodyStartScripts { get; private set; }
     public string? BodyEndScripts { get; private set; }
@@ -73,6 +78,26 @@ public sealed class SiteSetting : AggregateRoot<SiteSettingId>
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
+    /// <summary>
+    /// The about landing page and the two legal pages are storefront content, so they are
+    /// edited from the same settings screen that already owns the contact details.
+    /// </summary>
+    public void UpdateStorefrontPages(string? aboutTitle, string? aboutSubtitle, string? aboutHeroImageUrl,
+        string? aboutBody, string? aboutHighlights, string? contactPageTitle, string? contactPageContent,
+        string? rulesPageTitle, string? rulesPageContent)
+    {
+        AboutTitle = Limit(aboutTitle, 200, nameof(aboutTitle));
+        AboutSubtitle = Limit(aboutSubtitle, 500, nameof(aboutSubtitle));
+        AboutHeroImageUrl = Limit(aboutHeroImageUrl, 2000, nameof(aboutHeroImageUrl));
+        AboutBody = Limit(aboutBody, 20000, nameof(aboutBody));
+        AboutHighlights = Limit(aboutHighlights, 4000, nameof(aboutHighlights));
+        ContactPageTitle = Limit(contactPageTitle, 200, nameof(contactPageTitle));
+        ContactPageContent = Limit(contactPageContent, 20000, nameof(contactPageContent));
+        RulesPageTitle = Limit(rulesPageTitle, 200, nameof(rulesPageTitle));
+        RulesPageContent = Limit(rulesPageContent, 20000, nameof(rulesPageContent));
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
     public void UpdateScripts(string? headScripts, string? bodyStartScripts, string? bodyEndScripts, Guid? actorId = null)
     {
         var head = Clean(headScripts);
@@ -98,4 +123,11 @@ public sealed class SiteSetting : AggregateRoot<SiteSettingId>
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? Limit(string? value, int max, string name)
+    {
+        var clean = Clean(value);
+        if (clean is null) return null;
+        return clean.Length <= max ? clean : throw new ArgumentException("طول اطلاعات سایت معتبر نیست.", name);
+    }
 }

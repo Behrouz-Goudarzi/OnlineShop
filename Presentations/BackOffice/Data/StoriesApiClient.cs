@@ -35,8 +35,8 @@ public sealed class StoriesApiClient(HttpClient http)
 }
 
 public sealed record AdminStorySlide(Guid Id, string Kind, string MediaUrl, string? Caption, int DurationSeconds, int SortOrder);
-public sealed record AdminStory(Guid Id, string Slug, string Title, string? Summary, string? CoverImageUrl, string Status, string StatusTitle,
+public sealed record AdminStory(Guid Id, string Slug, string Title, string? Summary, string? CoverImageUrl, string? MusicUrl, string Status, string StatusTitle,
     int SortOrder, IReadOnlyList<AdminStorySlide> Slides, IReadOnlyList<Guid> ProductIds);
 public sealed record AdminStorySlideRequest(string Kind, string MediaUrl, string? Caption, int DurationSeconds);
-public sealed record AdminStoryRequest(string Title, string Slug, string? Summary, string? CoverImageUrl, int SortOrder,
+public sealed record AdminStoryRequest(string Title, string Slug, string? Summary, string? CoverImageUrl, string? MusicUrl, int SortOrder,
     IReadOnlyList<AdminStorySlideRequest> Slides, IReadOnlyList<Guid> ProductIds);

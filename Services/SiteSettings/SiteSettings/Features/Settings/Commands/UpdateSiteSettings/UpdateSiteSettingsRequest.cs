@@ -20,4 +20,13 @@ public sealed record UpdateSiteSettingsRequest(
     string? BodyStartScripts,
     string? BodyEndScripts,
     bool MaintenanceMode,
-    string? MaintenanceMessage);
+    string? MaintenanceMessage,
+    string? AboutTitle,
+    string? AboutSubtitle,
+    string? AboutHeroImageUrl,
+    string? AboutBody,
+    string? AboutHighlights,
+    string? ContactPageTitle,
+    string? ContactPageContent,
+    string? RulesPageTitle,
+    string? RulesPageContent);

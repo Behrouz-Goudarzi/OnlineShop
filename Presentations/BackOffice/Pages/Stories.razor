@@ -38,6 +38,19 @@ else
         </label>
 
         <SfDivider />
+        <h3>موسیقی پس‌زمینه</h3>
+        <p class="admin-local-note">یک قطعهٔ کوتاه MP3 یا M4A (حداکثر ۱۰ مگابایت) انتخاب کنید. این موسیقی در نمایش تمام‌صفحهٔ استوری، پس از روشن‌کردن صدا توسط کاربر پخش می‌شود.</p>
+        <SfTextField Label="نشانی موسیقی" @bind-Value="model.MusicUrl" Help="خالی بگذارید تا استوری بدون موسیقی پخش شود." />
+        <label class="sf-field">
+            <span>بارگذاری موسیقی</span>
+            <InputFile accept="audio/mpeg,audio/mp4,.mp3,.m4a" OnChange="UploadMusic" />
+        </label>
+        @if (!string.IsNullOrWhiteSpace(model.MusicUrl))
+        {
+            <audio controls preload="none" src="@model.MusicUrl" class="story-music-preview" aria-label="پیش‌نمایش موسیقی استوری"></audio>
+        }
+
+        <SfDivider />
         <h3>فریم‌های استوری</h3>
         <p class="admin-local-note">هر فریم یک تصویر یا ویدئو با توضیح کوتاه است. برای تصویر، مدت نمایش بر حسب ثانیه تعیین می‌شود؛ ویدئو تا پایان خودش پخش می‌شود.</p>
         @for (var index = 0; index < slides.Count; index++)
@@ -183,7 +196,7 @@ else
 
     private void Edit(AdminStory story)
     {
-        model = new() { Id = story.Id, Title = story.Title, Slug = story.Slug, Summary = story.Summary, CoverImageUrl = story.CoverImageUrl, SortOrder = story.SortOrder };
+        model = new() { Id = story.Id, Title = story.Title, Slug = story.Slug, Summary = story.Summary, CoverImageUrl = story.CoverImageUrl, MusicUrl = story.MusicUrl, SortOrder = story.SortOrder };
         slides.Clear();
         slides.AddRange(story.Slides.OrderBy(x => x.SortOrder).Select(x => new SlideEditor { Kind = x.Kind, MediaUrl = x.MediaUrl, Caption = x.Caption, DurationSeconds = x.DurationSeconds }));
         if (slides.Count == 0) slides.Add(new SlideEditor());
@@ -206,6 +219,12 @@ else
     private async Task UploadCover(InputFileChangeEventArgs args)
     {
         try { model.CoverImageUrl = (await Uploads.UploadImageAsync(args.File)).Url; }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    private async Task UploadMusic(InputFileChangeEventArgs args)
+    {
+        try { model.MusicUrl = (await Uploads.UploadAudioAsync(args.File)).Url; }
         catch (Exception ex) { error = ex.Message; }
     }
 
@@ -238,6 +257,7 @@ else
                 string.IsNullOrWhiteSpace(model.Slug) ? Slugify(model.Title) : model.Slug.Trim(),
                 model.Summary,
                 model.CoverImageUrl,
+                model.MusicUrl,
                 model.SortOrder,
                 slides.Where(x => !string.IsNullOrWhiteSpace(x.MediaUrl))
                     .Select(x => new AdminStorySlideRequest(x.Kind, x.MediaUrl.Trim(), x.Caption, x.DurationSeconds))
@@ -293,6 +313,7 @@ else
         public string Slug { get; set; } = "";
         public string? Summary { get; set; }
         public string? CoverImageUrl { get; set; }
+        public string? MusicUrl { get; set; }
         public int SortOrder { get; set; }
     }
 

@@ -1,5 +1,5 @@
-import { Link } from 'react-router-dom';
 import { listStories } from '../api/resources/stories/actions/listStories';
+import { storyPath, useStoryViewer } from '../components/story/StoryViewerProvider';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
@@ -15,6 +15,8 @@ const crumbs = [
 /** The crawlable index of every published recipe story. */
 export function StoriesPage() {
   const stories = useAsync((signal) => listStories(signal), []);
+  const viewer = useStoryViewer();
+  const items = stories.data ?? [];
 
   return (
     <>
@@ -33,11 +35,11 @@ export function StoriesPage() {
             '@context': 'https://schema.org',
             '@type': 'ItemList',
             name: 'داستان‌های آشپزی',
-            itemListElement: (stories.data ?? []).map((story, index) => ({
+            itemListElement: items.map((story, index) => ({
               '@type': 'ListItem',
               position: index + 1,
               name: story.title,
-              url: `/stories/${encodeURIComponent(story.slug)}`
+              url: storyPath(story.slug)
             }))
           }
         ]}
@@ -62,22 +64,30 @@ export function StoriesPage() {
 
       {stories.data && stories.data.length > 0 ? (
         <ul className="story-index">
-          {stories.data.map((story) => (
+          {items.map((story) => (
             <li key={story.id}>
-              <Link to={`/stories/${encodeURIComponent(story.slug)}`} className="story-index-card">
+              <a
+                href={storyPath(story.slug)}
+                className="story-card story-index-card"
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                  event.preventDefault();
+                  viewer.open(story.slug, { list: items });
+                }}
+              >
                 {story.coverImageUrl ? (
-                  <img src={story.coverImageUrl} alt={story.title} loading="lazy" decoding="async" width={320} height={200} />
+                  <img src={story.coverImageUrl} alt="" loading="lazy" decoding="async" width={162} height={288} />
                 ) : (
-                  <span className="story-index-fallback" aria-hidden="true">🍲</span>
+                  <span className="story-card-fallback" aria-hidden="true">🍲</span>
                 )}
-                <div>
-                  <h2>{story.title}</h2>
-                  {story.summary ? <p>{story.summary}</p> : null}
-                  <small className="muted">
+                <span className="story-card-scrim" aria-hidden="true" />
+                <span className="story-card-meta">
+                  <strong>{story.title}</strong>
+                  <small>
                     {story.slideCount} گام · {story.productIds.length} مادهٔ اولیه
                   </small>
-                </div>
-              </Link>
+                </span>
+              </a>
             </li>
           ))}
         </ul>

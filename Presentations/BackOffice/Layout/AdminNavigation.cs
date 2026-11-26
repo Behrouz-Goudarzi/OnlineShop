@@ -8,6 +8,7 @@ public static class AdminNavigation {
         new("سفارش‌ها","orders","receipt","فضای کار"),
         new("مشتریان","customers","users","فضای کار"),
         new("نظرات کاربران","comments","message","فضای کار"),
+        new("پیام‌های تماس","contact-messages","message","فضای کار"),
         new("محتوا و صفحات","content","file-text","مدیریت"),
         new("استوری‌های آشپزی","stories","play","مدیریت"),
         new("تبلیغات","advertising","megaphone","مدیریت"),

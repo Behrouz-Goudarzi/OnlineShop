@@ -4,8 +4,12 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { API_BASE_URL } from './api/config';
 import { AuthProvider } from './auth/AuthProvider';
+import { SearchOverlayProvider } from './components/search/SearchOverlay';
+import { StoryViewerProvider } from './components/story/StoryViewerProvider';
 import { CartProvider } from './state/CartProvider';
 import { CompareProvider } from './state/CompareProvider';
+import { HistoryTrailProvider } from './state/HistoryTrailProvider';
+import { RecentScreensProvider } from './state/RecentScreensProvider';
 import { SiteProvider } from './state/SiteProvider';
 import { ThemeProvider } from './state/ThemeProvider';
 import { WishlistProvider } from './state/WishlistProvider';
@@ -15,6 +19,7 @@ import './styles/components.css';
 import './styles/ui.css';
 import './styles/glass.css';
 import './styles/interaction.css';
+import './styles/navigation.css';
 import './styles/stories.css';
 import './styles/seo.css';
 
@@ -39,7 +44,15 @@ createRoot(container).render(
             <CartProvider>
               <WishlistProvider>
                 <CompareProvider>
-                  <App />
+                  <RecentScreensProvider>
+                    <HistoryTrailProvider>
+                      <SearchOverlayProvider>
+                        <StoryViewerProvider>
+                          <App />
+                        </StoryViewerProvider>
+                      </SearchOverlayProvider>
+                    </HistoryTrailProvider>
+                  </RecentScreensProvider>
                 </CompareProvider>
               </WishlistProvider>
             </CartProvider>

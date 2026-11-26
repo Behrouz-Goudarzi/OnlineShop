@@ -30,6 +30,7 @@ internal sealed class ContentDbContext(DbContextOptions<ContentDbContext> option
         story.Property(x => x.Status).HasConversion<int>();
         story.Property(x => x.Summary).HasMaxLength(500);
         story.Property(x => x.CoverImageUrl).HasMaxLength(1000);
+        story.Property(x => x.MusicUrl).HasMaxLength(1000);
         story.HasIndex(x => new { x.Status, x.SortOrder });
         story.HasMany(x => x.Slides).WithOne().HasForeignKey(x => x.StoryId).OnDelete(DeleteBehavior.Cascade);
         story.HasMany(x => x.Products).WithOne().HasForeignKey(x => x.StoryId).OnDelete(DeleteBehavior.Cascade);

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using FluentValidation;
 using OnlineShop.Services.Catalog.Features.Products.Commands.CreateProduct;
 using OnlineShop.Services.Catalog.Features.Products.Commands.UpdateProductDetails;
+using OnlineShop.Services.Catalog.Features.Products.Commands.UpdateProductAdmin;
 using OnlineShop.Services.Catalog.Features.Products.Commands.ChangeProductPrice;
 using OnlineShop.Services.Catalog.Features.Products.Commands.ChangeWeightQuantityPolicy;
 using OnlineShop.Services.Catalog.Features.Products.Commands.ChangeProductCategory;
@@ -54,6 +55,7 @@ public static class Registration
         var admin = endpoints.MapGroup("").RequireAuthorization("BackOffice");
         admin.MapCreateProductEndpoint();
         admin.MapUpdateProductDetailsEndpoint();
+        admin.MapUpdateProductAdminEndpoint();
         admin.MapChangeProductPriceEndpoint();
         admin.MapChangeWeightQuantityPolicyEndpoint();
         admin.MapChangeProductCategoryEndpoint();

@@ -1,0 +1,19 @@
+﻿- date: 2026-11-26
+- request: The footer must not span the page and must be a creative card rather than a link list, the side drawer moves to the right, the recent-screens deck must show which page is which and be draggable with a mouse, the drawer and the more sheet must offer more than links, and a left edge line should peek at the previous or next screen only when there is history.
+- TASK_CLASS: large-code
+- business-delta: moving between screens is one gesture from the left edge, and the drawer and the sheet act as small storefronts with the cart, orders and categories instead of plain link lists
+- tech-delta: Presentations/WebApp.React/src/state/HistoryTrailProvider.tsx: in-tab trail with direction detection, exposes back and forward entries -> none
+- tech-delta: Presentations/WebApp.React/src/components/layout/HistoryEdge.tsx: left edge handle, drag to peek, release past 70px to navigate, hidden with no history -> none
+- tech-delta: Presentations/WebApp.React/src/components/layout/SideNavigation.tsx: drawer on the right with a search field, cart and order tiles, a draggable deck of the last screens and category chips -> none
+- tech-delta: Presentations/WebApp.React/src/components/layout/MoreSheet.tsx: sheet with cart, order and saved tiles plus category chips above the links -> none
+- tech-delta: Presentations/WebApp.React/src/components/layout/Footer.tsx: floating footer card with the brand promise, support actions and one next step -> none
+- tech-delta: Presentations/WebApp.React/src/styles/navigation.css: right drawer, readable deck strips, history handle, footer card and sheet tiles -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React/src
+- verification: tsc --noEmit and vite build in Presentations/WebApp.React -> 0 errors, 402 kB bundle
+- verification: node scripts/prerender.mjs -> 13 HTML routes and a sitemap
+- verification: dotnet build OnlineShop.slnx --no-restore (isolated BaseOutputPath) -> 0 warnings, 0 errors
+- decisions: the trail is kept in memory for the tab because the browser does not expose its history stack; the deck keeps the title on the strip that stays visible so older screens are identifiable
+- risks: the edge handle relies on our own trail, so a page opened directly from an external link shows no handle until the shopper navigates
+- unknown: the drag gestures and the footer card were not exercised in a browser in this run
+- outcome: executed

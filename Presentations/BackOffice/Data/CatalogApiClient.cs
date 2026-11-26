@@ -7,9 +7,11 @@ public sealed class CatalogApiClient(HttpClient http)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<IReadOnlyList<CatalogProduct>> GetProductsAsync(string? search = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CatalogProduct>> GetProductsAsync(string? search = null, string? status = null, CancellationToken ct = default)
     {
-        var path = "api/admin/catalog/products?page=1&pageSize=100" + (string.IsNullOrWhiteSpace(search) ? "" : $"&search={Uri.EscapeDataString(search)}");
+        var path = "api/admin/catalog/products?page=1&pageSize=100";
+        if (!string.IsNullOrWhiteSpace(search)) path += $"&search={Uri.EscapeDataString(search)}";
+        if (!string.IsNullOrWhiteSpace(status)) path += $"&status={Uri.EscapeDataString(status)}";
         var response = await http.GetFromJsonAsync<CatalogProductsResponse>(path, Json, ct) ?? new([], 0, 1, 100);
         return response.Items.Select(item => new CatalogProduct(
                 item.Id, item.Name, item.Description, item.CategoryId, item.Unit, item.Price, item.Currency,
@@ -22,23 +24,15 @@ public sealed class CatalogApiClient(HttpClient http)
     public Task<CatalogProduct?> GetProductAsync(Guid id, CancellationToken ct = default) =>
         http.GetFromJsonAsync<CatalogProduct>($"api/admin/catalog/products/{id}", Json, ct);
 
-    public async Task CreateProductAsync(CatalogCreateProduct request, CancellationToken ct = default) =>
-        await SendAsync(HttpMethod.Post, "api/catalog/products", request, ct);
+    public async Task<Guid> CreateProductAsync(CatalogCreateProduct request, CancellationToken ct = default)
+    {
+        var created = await SendForJsonAsync<CatalogCreateProductResponse>(HttpMethod.Post, "api/catalog/products", request, ct);
+        return created?.ProductId ?? throw new InvalidOperationException("سرور شناسهٔ محصول ساخته‌شده را برنگرداند.");
+    }
 
-    public async Task UpdateDetailsAsync(Guid id, string name, string description, CancellationToken ct = default) =>
-        await SendAsync(HttpMethod.Put, $"api/catalog/products/{id}", new { name, description }, ct);
-
-    public async Task ChangePriceAsync(Guid id, decimal price, string? reason, CancellationToken ct = default) =>
-        await SendAsync(HttpMethod.Patch, $"api/catalog/products/{id}/price", new { price, reason }, ct);
-
-    public Task ChangeCategoryAsync(Guid id, Guid? categoryId, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/category", new { categoryId }, ct);
-
-    public Task ChangeWeightQuantityPolicyAsync(Guid id, int defaultWeightGrams, int weightStepGrams, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/weight-quantity-policy", new { defaultWeightGrams, weightStepGrams }, ct);
-
-    public async Task ChangeDiscountTiersAsync(Guid id, IReadOnlyList<CatalogDiscountTier> tiers, CancellationToken ct = default) =>
-        await SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/quantity-discounts", new { tiers }, ct);
+    /// <summary>Details, category, price, weight policy and tiers in one call, so an edit is all-or-nothing.</summary>
+    public Task UpdateProductAdminAsync(Guid id, CatalogProductUpdate request, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, $"api/catalog/products/{id}/admin", request, ct);
 
     public Task PublishAsync(Guid id, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/catalog/products/{id}/publish", null, ct);
     public Task ArchiveAsync(Guid id, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/catalog/products/{id}/archive", null, ct);
@@ -76,11 +70,27 @@ public sealed class CatalogApiClient(HttpClient http)
 
     private async Task SendAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
+        using var response = await SendRawAsync(method, path, body, ct);
+    }
+
+    private async Task<T?> SendForJsonAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
+    {
+        using var response = await SendRawAsync(method, path, body, ct);
+        return await response.Content.ReadFromJsonAsync<T>(Json, ct);
+    }
+
+    private async Task<HttpResponseMessage> SendRawAsync(HttpMethod method, string path, object? body, CancellationToken ct)
+    {
         using var request = new HttpRequestMessage(method, path);
         if (body is not null) request.Content = JsonContent.Create(body, options: Json);
-        using var response = await http.SendAsync(request, ct);
+        var response = await http.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException(await ApiErrors.ReadAsync(response, ct));
+        {
+            var message = await ApiErrors.ReadAsync(response, ct);
+            response.Dispose();
+            throw new InvalidOperationException(message);
+        }
+        return response;
     }
 }
 
@@ -99,7 +109,11 @@ public sealed record CatalogProduct(Guid Id, string Name, string Description, st
 public sealed record CatalogQuantityPolicy(bool ByWeight, int MinimumQuantity, int Step, int MaximumQuantity, IReadOnlyList<CatalogDiscountTier> DiscountTiers);
 public sealed record CatalogDiscountTier(int MinimumQuantity, decimal Percentage);
 public sealed record CatalogCreateProduct(string Name, string Description, Guid CategoryId, string SalesUnit, decimal Price,
-    decimal MinimumQuantity = 1, decimal QuantityIncrement = 1, IReadOnlyList<CatalogDiscountTier>? QuantityDiscounts = null);
+    decimal MinimumQuantity = 1, decimal QuantityIncrement = 1, IReadOnlyList<CatalogDiscountTier>? QuantityDiscounts = null,
+    string? ImageUrl = null, string? ImageAlternativeText = null);
+public sealed record CatalogCreateProductResponse(Guid ProductId, string SalesUnit);
+public sealed record CatalogProductUpdate(string Name, string Description, Guid? CategoryId, decimal Price,
+    decimal MinimumQuantity, decimal QuantityIncrement, IReadOnlyList<CatalogDiscountTier>? QuantityDiscounts);
 public sealed record CatalogImage(Guid Id, string Url, string AlternativeText, int DisplayOrder, bool IsDefault);
 public sealed record CatalogBundleItem(Guid ProductId, decimal Quantity);
 public sealed record CatalogRelatedProduct(Guid Id, Guid ProductId, string Kind, int DisplayOrder);

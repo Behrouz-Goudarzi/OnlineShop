@@ -1,0 +1,265 @@
+﻿import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { APP_NAME } from '../../api/config';
+import { listCategories } from '../../api/resources/catalog/actions/listCategories';
+import { useAsync } from '../../hooks/useAsync';
+import { accountLinks, mainLinks } from '../../navigation/links';
+import { useCart } from '../../state/CartProvider';
+import { useRecentScreens } from '../../state/RecentScreensProvider';
+import { useSite } from '../../state/SiteProvider';
+import { useTheme } from '../../state/ThemeProvider';
+import { useSearchOverlay } from '../search/SearchOverlay';
+
+/**
+ * skill: side-navigation
+ * The drawer opens on the right. It is a working surface, not a link list: a search
+ * field, the cart and order tiles, the categories the shopper actually browses, and a
+ * deck of the last screens that can be dragged or wheeled to reach older ones.
+ */
+export function SideNavigation({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const navigate = useNavigate();
+  const { recent, clear } = useRecentScreens();
+  const { settings } = useSite();
+  const { theme, toggle } = useTheme();
+  const { itemCount } = useCart();
+  const search = useSearchOverlay();
+  const categories = useAsync((signal) => listCategories(signal), []);
+
+  const [deck, setDeck] = useState(recent);
+  const startX = useRef<number | null>(null);
+  const rotated = useRef(false);
+  const wheelLock = useRef(false);
+
+  useEffect(() => setDeck(recent), [recent]);
+
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panel?.querySelector<HTMLElement>('a, button')?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || !panel) return;
+      const focusable = Array.from(panel.querySelectorAll<HTMLElement>('a, button'));
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previous?.focus();
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  function go(path: string) {
+    onClose();
+    navigate(path);
+  }
+
+  function rotate(direction: 1 | -1) {
+    setDeck((current) => {
+      if (current.length < 2) return current;
+      if (direction === 1) {
+        const [first, ...rest] = current;
+        return first ? [...rest, first] : current;
+      }
+      const last = current[current.length - 1];
+      return last ? [last, ...current.slice(0, -1)] : current;
+    });
+  }
+
+  function onDeckDown(event: ReactPointerEvent<HTMLDivElement>) {
+    startX.current = event.clientX;
+    rotated.current = false;
+  }
+
+  function onDeckMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (startX.current === null) return;
+    const delta = event.clientX - startX.current;
+    if (Math.abs(delta) < 48) return;
+    rotate(delta < 0 ? 1 : -1);
+    startX.current = event.clientX;
+    rotated.current = true;
+  }
+
+  function onDeckUp() {
+    startX.current = null;
+  }
+
+  const top = deck[0];
+
+  return (
+    <div className="side-nav-backdrop" onClick={onClose}>
+      <div
+        className="side-nav"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="side-nav-title"
+        ref={panelRef}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="side-nav-head">
+          <span className="brand">
+            {settings?.logoUrl ? (
+              <img className="brand-logo" src={settings.logoUrl} alt="" width={32} height={32} />
+            ) : (
+              <span className="brand-mark" aria-hidden="true">🌾</span>
+            )}
+            <span id="side-nav-title">{settings?.siteName || APP_NAME}</span>
+          </span>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="بستن منو">
+            ✕
+          </button>
+        </header>
+
+        <button
+          type="button"
+          className="side-nav-search"
+          onClick={() => {
+            onClose();
+            search.open('header');
+          }}
+        >
+          <span aria-hidden="true">🔍</span>
+          <span>جست‌وجوی محصول، مثلاً عدس یا زعفران…</span>
+        </button>
+
+        <div className="side-nav-tiles">
+          <NavLink to="/cart" className="side-nav-tile" onClick={onClose}>
+            <span className="side-nav-tile-icon" aria-hidden="true">🛒</span>
+            <strong>{itemCount > 0 ? `${itemCount} کالا` : 'خالی'}</strong>
+            <small>سبد خرید</small>
+          </NavLink>
+          <NavLink to="/orders" className="side-nav-tile" onClick={onClose}>
+            <span className="side-nav-tile-icon" aria-hidden="true">📦</span>
+            <strong>پیگیری</strong>
+            <small>سفارش‌ها</small>
+          </NavLink>
+          <NavLink to="/wishlist" className="side-nav-tile" onClick={onClose}>
+            <span className="side-nav-tile-icon" aria-hidden="true">❤️</span>
+            <strong>نگه‌داشته</strong>
+            <small>ذخیره‌شده‌ها</small>
+          </NavLink>
+        </div>
+
+        {deck.length > 0 ? (
+          <section className="side-nav-recent" aria-labelledby="side-nav-recent-title">
+            <div className="side-nav-recent-head">
+              <h2 id="side-nav-recent-title">صفحه‌های اخیر</h2>
+              <div className="side-nav-deck-nav">
+                <button type="button" onClick={() => rotate(-1)} aria-label="صفحهٔ بعدی در پشته" disabled={deck.length < 2}>›</button>
+                <button type="button" onClick={() => rotate(1)} aria-label="صفحهٔ قبلی در پشته" disabled={deck.length < 2}>‹</button>
+                <button type="button" onClick={clear} aria-label="پاک کردن تاریخچهٔ صفحه‌ها">✕</button>
+              </div>
+            </div>
+            <div
+              className="side-nav-stack"
+              onPointerDown={onDeckDown}
+              onPointerMove={onDeckMove}
+              onPointerUp={onDeckUp}
+              onPointerCancel={onDeckUp}
+              onWheel={(event) => {
+                // A trackpad swipe moves the deck; a plain vertical wheel still scrolls the drawer.
+                if (Math.abs(event.deltaX) < 10 || wheelLock.current) return;
+                wheelLock.current = true;
+                rotate(event.deltaX > 0 ? 1 : -1);
+                window.setTimeout(() => {
+                  wheelLock.current = false;
+                }, 240);
+              }}
+            >
+              {deck.slice(0, 3).map((screen, index) => (
+                <button
+                  key={screen.path}
+                  type="button"
+                  className="side-nav-card"
+                  style={{ '--depth': index } as CSSProperties}
+                  onClick={() => {
+                    if (rotated.current) {
+                      rotated.current = false;
+                      return;
+                    }
+                    go(screen.path);
+                  }}
+                >
+                  <span className="side-nav-card-icon" aria-hidden="true">{screen.icon}</span>
+                  <span className="side-nav-card-body">
+                    <strong>{screen.title}</strong>
+                    <small dir="ltr">{screen.path}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <p className="side-nav-hint">
+              {top ? `روی «${top.title}» هستید؛ با کشیدن یا دکمه‌های بالا بین صفحه‌ها بگردید.` : null}
+            </p>
+          </section>
+        ) : null}
+
+        {(categories.data ?? []).length > 0 ? (
+          <section className="side-nav-categories" aria-labelledby="side-nav-categories-title">
+            <h2 id="side-nav-categories-title">خرید بر اساس دسته</h2>
+            <div className="side-nav-chips">
+              {(categories.data ?? []).slice(0, 6).map((category) => (
+                <NavLink key={category.id} to={`/categories/${encodeURIComponent(category.id)}`} onClick={onClose}>
+                  {category.name}
+                </NavLink>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <nav className="side-nav-links" aria-label="ناوبری اصلی">
+          {mainLinks.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              end={link.end}
+              onClick={onClose}
+              className={({ isActive }) => (isActive ? 'active' : undefined)}
+            >
+              <span className="side-nav-icon" aria-hidden="true">{link.icon}</span>
+              <span>
+                <strong>{link.label}</strong>
+                {link.hint ? <small>{link.hint}</small> : null}
+              </span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="side-nav-foot">
+          <nav aria-label="حساب کاربری">
+            {accountLinks.map((link) => (
+              <NavLink key={link.to} to={link.to} onClick={onClose}>
+                <span aria-hidden="true">{link.icon}</span>
+                {link.label}
+              </NavLink>
+            ))}
+          </nav>
+          <button type="button" className="button button-secondary full-width" onClick={toggle}>
+            {theme === 'dark' ? '☀️ حالت روشن' : '🌙 حالت تیره'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

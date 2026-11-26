@@ -2,7 +2,7 @@ using OnlineShop.Shared.Seedwork.Web;
 
 namespace OnlineShop.Api.Features.Uploads;
 
-/// <summary>Stores an admin-uploaded story clip under <c>wwwroot/Uploads</c> and returns its absolute URL.</summary>
+/// <summary>Stores an admin-uploaded story clip or background track under <c>wwwroot/Uploads</c> and returns its absolute URL.</summary>
 internal static class UploadMediaEndpoint
 {
     private const string FolderName = "Uploads";
@@ -35,7 +35,7 @@ internal static class UploadMediaEndpoint
         }
 
         if (!MediaUploadPolicy.HasValidSignature(file.ContentType, header.AsSpan(0, read)))
-            return Reject("محتوای فایل با فرمت ویدئوی اعلام‌شده هم‌خوانی ندارد.");
+            return Reject("محتوای فایل با فرمت اعلام‌شده هم‌خوانی ندارد.");
 
         var fileName = $"{Guid.NewGuid():N}{MediaUploadPolicy.ExtensionFor(file.ContentType)}";
         var folder = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), FolderName);
@@ -49,12 +49,12 @@ internal static class UploadMediaEndpoint
         }
 
         loggerFactory.CreateLogger(typeof(UploadMediaEndpoint)).LogInformation(
-            "Stored uploaded clip {FileName} ({Bytes} bytes).", fileName, file.Length);
+            "Stored uploaded media {FileName} ({Bytes} bytes).", fileName, file.Length);
 
         var url = $"{request.Scheme}://{request.Host}{request.PathBase}/{FolderName}/{fileName}";
         return Results.Ok(new UploadImageResponse(url, fileName, file.Length));
     }
 
     private static IResult Reject(string detail) =>
-        Results.Problem(detail: detail, title: "بارگذاری ویدئو نامعتبر است", statusCode: StatusCodes.Status400BadRequest);
+        Results.Problem(detail: detail, title: "بارگذاری رسانه نامعتبر است", statusCode: StatusCodes.Status400BadRequest);
 }

@@ -34,6 +34,14 @@ internal static class PublishProductHandler
             return Results.Problem("برای انتشار، محصول به یک تصویر اصلی با متن جایگزین نیاز دارد. تصویر را در بخش تصاویر محصول اضافه کنید.",
                 statusCode: StatusCodes.Status400BadRequest);
 
+        if (product.PricingPolicy.PricePerUnit <= 0)
+            return Results.Problem("قیمت محصول باید بزرگ‌تر از صفر باشد.",
+                statusCode: StatusCodes.Status400BadRequest);
+
+        if (product.SalesUnit == SalesUnit.Bundle && product.BundleItems.Count == 0)
+            return Results.Problem("پکیج باید پیش از انتشار حداقل یک قلم داشته باشد.",
+                statusCode: StatusCodes.Status400BadRequest);
+
         try
         {
             product.Publish();

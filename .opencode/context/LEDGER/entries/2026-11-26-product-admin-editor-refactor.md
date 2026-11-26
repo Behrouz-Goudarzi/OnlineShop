@@ -1,0 +1,19 @@
+- date: 2026-11-26
+- request: Adding and publishing a product in the admin is hard; refactor the products admin.
+- TASK_CLASS: large-code
+- business-delta: an admin can create a product with its picture, see exactly what still blocks publication, and save-and-publish from one dialog
+- tech-delta: Services/Catalog/Catalog/Features/Products/Commands/UpdateProductAdmin/*: one transactional admin save for details, category, price, weight policy and tiers, with Persian guards for tier rules -> new endpoint PUT /api/catalog/products/{id}/admin
+- tech-delta: Commands/CreateProduct/CreateProductRequest.cs + Handler + Validator: optional ImageUrl/ImageAlternativeText so the first save can be complete -> request shape gains two optional fields
+- tech-delta: Commands/PublishProduct/PublishProductHandler.cs: Persian pre-checks for price and empty bundles before the domain guard -> none
+- tech-delta: Presentations/BackOffice/Components/Products/ProductDraft.cs: editable draft plus the publish requirement list that mirrors the service rules -> none
+- tech-delta: Presentations/BackOffice/Components/Products/ProductReadinessList.razor: readiness checklist with score and per-item hint -> none
+- tech-delta: Presentations/BackOffice/Components/Products/ProductEditorDialog.razor: create/edit dialog with image upload, tiers, advanced sections, save, save-and-publish and confirmed archive -> none
+- tech-delta: Presentations/BackOffice/Pages/Products.razor: list page with status filter, per-row edit/publish/confirmed archive, and row errors that no longer replace the table -> none
+- tech-delta: Presentations/BackOffice/Data/CatalogApiClient.cs: status filter, created-id response, update-admin call, raw send helper -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Services/Catalog/Catalog, Presentations/BackOffice, docs/business/catalog/products/requirements.md
+- verification: dotnet build OnlineShop.slnx --no-restore -p:BaseOutputPath=.verify\out -> 0 warnings, 0 errors
+- decisions: the editor composes create + publish as two commands instead of a compound command, so a publish failure keeps the created draft visible with its real reason
+- risks: no browser run, so the dialog layout, sticky actions and upload preview reset were not exercised visually
+- unknown: none
+- outcome: executed

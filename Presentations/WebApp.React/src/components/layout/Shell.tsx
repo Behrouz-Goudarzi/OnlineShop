@@ -8,6 +8,7 @@ import { useWishlist } from '../../state/WishlistProvider';
 import { BottomNav } from './BottomNav';
 import { Footer } from './Footer';
 import { Header } from './Header';
+import { HistoryEdge } from './HistoryEdge';
 
 export function Shell() {
   const { settings } = useSite();
@@ -34,6 +35,7 @@ export function Shell() {
       </div>
       <Footer settings={settings} />
       <BottomNav />
+      <HistoryEdge />
       <PwaLayer />
     </div>
   );

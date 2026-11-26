@@ -33,7 +33,7 @@ internal static class StoryEndpoints
                 return Results.Problem("این نشانی برای استوری دیگری ثبت شده است؛ نشانی دیگری انتخاب کنید.",
                     statusCode: StatusCodes.Status409Conflict);
 
-            var story = Story.Create(request.Title, request.Slug, request.Summary, request.CoverImageUrl, request.SortOrder);
+            var story = Story.Create(request.Title, request.Slug, request.Summary, request.CoverImageUrl, request.MusicUrl, request.SortOrder);
             Apply(story, request);
             db.Set<Story>().Add(story);
             await db.SaveChangesAsync(ct);
@@ -48,7 +48,7 @@ internal static class StoryEndpoints
                 return Results.Problem("این نشانی برای استوری دیگری ثبت شده است؛ نشانی دیگری انتخاب کنید.",
                     statusCode: StatusCodes.Status409Conflict);
 
-            story.Update(request.Title, request.Slug, request.Summary, request.CoverImageUrl, request.SortOrder);
+            story.Update(request.Title, request.Slug, request.Summary, request.CoverImageUrl, request.MusicUrl, request.SortOrder);
             Apply(story, request);
             await db.SaveChangesAsync(ct);
             return Results.Ok(StoryMapper.ToDetail(story));

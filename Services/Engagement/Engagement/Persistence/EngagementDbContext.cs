@@ -8,9 +8,11 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
 {
     internal DbSet<CustomerFavorite> Favorites => Set<CustomerFavorite>();
     internal DbSet<ProductComment> Comments => Set<ProductComment>();
+    internal DbSet<ContactMessage> ContactMessages => Set<ContactMessage>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<CustomerFavorite>(b => { b.ToTable("CustomerFavorites", "Engagement"); b.HasKey(x => x.Id); b.Property(x => x.Id).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.FavoriteId(x)).ValueGeneratedNever(); b.Property(x => x.UserId).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CustomerId(x)).IsRequired(); b.Property(x => x.ProductId).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CatalogProductId(x)).IsRequired(); b.HasIndex(x => new { x.UserId, x.ProductId }).IsUnique(); });
         modelBuilder.Entity<ProductComment>(b => { b.ToTable("ProductComments", "Engagement"); b.HasKey(x => x.Id); b.Property(x => x.Id).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CommentId(x)).ValueGeneratedNever(); b.Property(x => x.UserId).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CustomerId(x)).IsRequired(); b.Property(x => x.ProductId).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.CatalogProductId(x)).IsRequired(); b.Property(x => x.DisplayName).HasMaxLength(200).IsRequired(); b.Property(x => x.Text).HasMaxLength(2000).IsRequired(); b.HasIndex(x => new { x.ProductId, x.IsApproved, x.CreatedAt }); });
+        modelBuilder.Entity<ContactMessage>(b => { b.ToTable("ContactMessages", "Engagement"); b.HasKey(x => x.Id); b.Property(x => x.Id).HasConversion(x => x.Value, x => new Domain.StronglyTypeds.ContactMessageId(x)).ValueGeneratedNever(); b.Property(x => x.Name).HasMaxLength(120).IsRequired(); b.Property(x => x.Phone).HasMaxLength(30); b.Property(x => x.Email).HasMaxLength(200); b.Property(x => x.Subject).HasMaxLength(200); b.Property(x => x.Text).HasMaxLength(2000).IsRequired(); b.HasIndex(x => new { x.IsHandled, x.CreatedAt }); });
     }
 }

@@ -3,11 +3,11 @@ using OnlineShop.Services.Content.Domain;
 namespace OnlineShop.Services.Content.Features.Stories;
 
 internal sealed record StorySlideItem(Guid Id, string Kind, string MediaUrl, string? Caption, int DurationSeconds, int SortOrder);
-internal sealed record StorySummary(Guid Id, string Slug, string Title, string? Summary, string? CoverImageUrl, int SlideCount, IReadOnlyList<Guid> ProductIds, int SortOrder);
-internal sealed record StoryDetail(Guid Id, string Slug, string Title, string? Summary, string? CoverImageUrl, string Status, string StatusTitle,
+internal sealed record StorySummary(Guid Id, string Slug, string Title, string? Summary, string? CoverImageUrl, string? MusicUrl, int SlideCount, IReadOnlyList<Guid> ProductIds, int SortOrder);
+internal sealed record StoryDetail(Guid Id, string Slug, string Title, string? Summary, string? CoverImageUrl, string? MusicUrl, string Status, string StatusTitle,
     int SortOrder, IReadOnlyList<StorySlideItem> Slides, IReadOnlyList<Guid> ProductIds);
 internal sealed record StorySlideRequest(string Kind, string MediaUrl, string? Caption, int DurationSeconds);
-internal sealed record StoryRequest(string Title, string Slug, string? Summary, string? CoverImageUrl, int SortOrder,
+internal sealed record StoryRequest(string Title, string Slug, string? Summary, string? CoverImageUrl, string? MusicUrl, int SortOrder,
     IReadOnlyList<StorySlideRequest>? Slides, IReadOnlyList<Guid>? ProductIds);
 
 internal static class StoryMapper
@@ -18,6 +18,7 @@ internal static class StoryMapper
         story.Title,
         story.Summary,
         story.CoverImageUrl,
+        story.MusicUrl,
         story.Status.ToString(),
         story.Status switch
         {
@@ -32,7 +33,7 @@ internal static class StoryMapper
         story.Products.OrderBy(product => product.SortOrder).Select(product => product.ProductId).ToArray());
 
     internal static StorySummary ToSummary(Story story) => new(
-        story.Id.Value, story.Slug.Value, story.Title, story.Summary, story.CoverImageUrl,
+        story.Id.Value, story.Slug.Value, story.Title, story.Summary, story.CoverImageUrl, story.MusicUrl,
         story.Slides.Count, story.Products.OrderBy(product => product.SortOrder).Select(product => product.ProductId).ToArray(), story.SortOrder);
 
     internal static StorySlideDraft ToDraft(StorySlideRequest request)

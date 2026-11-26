@@ -4,6 +4,7 @@
 | قابلیت | مسیر فایل | توضیح |
 |---|---|---|
 | CreateProduct | `Services/Catalog/Catalog/Features/Products/Commands/CreateProduct/CreateProductEndpoint.cs` | POST `/api/catalog/products`، مجوز BackOffice، validates SalesUnit ∈ {Gram,Piece,Package,Bundle} |
+| UpdateProductAdmin | `...Commands/UpdateProductAdmin/...` | PUT `/api/catalog/products/{id}/admin` — ذخیرهٔ اتمیک نام، توضیح، دسته، قیمت، سیاست وزنی و پله‌های تخفیف در یک تراکنش |
 | CreateBundleItem | `...Commands/AddBundleItem/...` | افزودن جز به محصول پکیجی |
 | ChangeProductPrice | `...Commands/ChangeProductPrice/...` | تغییر قیمت و ثبت در PriceHistory |
 | AddDiscountPolicy | `...Commands/AddDiscountPolicy/...` | تخفیف pourcentage یا fixed با تاریخ شروع/پایان و اولویت |

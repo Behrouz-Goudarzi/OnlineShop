@@ -24,7 +24,16 @@ public sealed record AdminSiteSettingsResponse(
     string? BodyStartScripts,
     string? BodyEndScripts,
     bool MaintenanceMode,
-    string? MaintenanceMessage)
+    string? MaintenanceMessage,
+    string? AboutTitle,
+    string? AboutSubtitle,
+    string? AboutHeroImageUrl,
+    string? AboutBody,
+    string? AboutHighlights,
+    string? ContactPageTitle,
+    string? ContactPageContent,
+    string? RulesPageTitle,
+    string? RulesPageContent)
 {
     internal static readonly Expression<Func<SiteSetting, AdminSiteSettingsResponse>> Selector = x => new AdminSiteSettingsResponse(
         x.Id.Value,
@@ -47,7 +56,16 @@ public sealed record AdminSiteSettingsResponse(
         x.BodyStartScripts,
         x.BodyEndScripts,
         x.MaintenanceMode,
-        x.MaintenanceMessage);
+        x.MaintenanceMessage,
+        x.AboutTitle,
+        x.AboutSubtitle,
+        x.AboutHeroImageUrl,
+        x.AboutBody,
+        x.AboutHighlights,
+        x.ContactPageTitle,
+        x.ContactPageContent,
+        x.RulesPageTitle,
+        x.RulesPageContent);
 
     internal static AdminSiteSettingsResponse From(SiteSetting setting) => new(
         setting.Id.Value,
@@ -70,5 +88,14 @@ public sealed record AdminSiteSettingsResponse(
         setting.BodyStartScripts,
         setting.BodyEndScripts,
         setting.MaintenanceMode,
-        setting.MaintenanceMessage);
+        setting.MaintenanceMessage,
+        setting.AboutTitle,
+        setting.AboutSubtitle,
+        setting.AboutHeroImageUrl,
+        setting.AboutBody,
+        setting.AboutHighlights,
+        setting.ContactPageTitle,
+        setting.ContactPageContent,
+        setting.RulesPageTitle,
+        setting.RulesPageContent);
 }

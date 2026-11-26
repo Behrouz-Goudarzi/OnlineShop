@@ -1,0 +1,24 @@
+﻿- date: 2026-11-26
+- request: Stories must open full screen over the page like Instagram and Telegram instead of a separate page, with text over the image, background music, quick information, a share action for Instagram and Telegram, and a horizontal slider of vertical cards with a hidden scrollbar.
+- TASK_CLASS: large-code
+- business-delta: a story is watched in place, never as a separate page; it carries its own background music and can be shared to Instagram, Telegram or any installed app as a link or as the current picture
+- tech-delta: Services/Content/Content/Domain/Story.cs: MusicUrl on the aggregate, created and updated through the existing publish guards -> none
+- tech-delta: Services/Content/Content/Persistence: MusicUrl nvarchar(1000) plus migration 20261126123000_AddStoryMusic -> none
+- tech-delta: Services/Content/Content/Features/Stories/StoryResponses.cs: MusicUrl on the public summary, the detail and the admin request -> none
+- tech-delta: Shared/Shared/Seedwork/Web/MediaUploadPolicy.cs: audio/mpeg and audio/mp4 up to 10 MB with MP3 and M4A signature checks -> none
+- tech-delta: Presentations/Api/Program.cs: CORS moved ahead of static files so the storefront can read an uploaded frame for sharing -> none
+- tech-delta: Presentations/BackOffice: music URL and audio upload with a preview on the stories page -> none
+- tech-delta: Presentations/WebApp.React/src/components/story/StoryViewerProvider.tsx: one app-wide player; opening from a rail covers the page in place with no navigation or reload -> none
+- tech-delta: Presentations/WebApp.React/src/components/story/StoryViewer.tsx: full-screen 9:16 stage, tap and swipe, hold to pause, per-frame progress, caption over the media, muted-first background music, package closing frame, Web Share with files -> none
+- tech-delta: Presentations/WebApp.React/src/components/story/StoryRail.tsx: vertical 9:16 cards in a horizontal snap slider with a hidden scrollbar -> none
+- tech-delta: Presentations/WebApp.React/src/pages/StoryRoute.tsx: a shared /stories/{slug} link opens the same player over the story index and keeps Recipe and Breadcrumb JSON-LD -> none
+- tech-delta: Presentations/WebApp.React/src/styles/stories.css: overlay, glass controls, caption scrim, hidden scrollbar, reduced-motion rules -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Services/Content/Content, Shared/Shared/Seedwork/Web/MediaUploadPolicy.cs, Presentations/Api/Program.cs, Presentations/BackOffice, Presentations/WebApp.React/src
+- verification: dotnet build OnlineShop.slnx --no-restore (isolated BaseOutputPath) -> 0 warnings, 0 errors
+- verification: tsc --noEmit and vite build in Presentations/WebApp.React -> 0 errors, 154 modules
+- verification: node scripts/prerender.mjs -> 11 HTML routes and a sitemap; stories skipped because the local API answered 401
+- decisions: an in-app open does not change the address, so the page behind keeps its scroll and nothing reloads; sharing always uses the canonical /stories/{slug} address, and a shared link still opens the player
+- risks: the music starts muted because browsers block sound before a tap; the shopper unmutes with the speaker button
+- unknown: playback, gestures, music and the share sheet were not exercised in a browser in this run
+- outcome: executed

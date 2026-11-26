@@ -24,7 +24,12 @@ public sealed record PublicSiteSettingsResponse(
     string? ContactPageTitle,
     string? ContactPageContent,
     string? RulesPageTitle,
-    string? RulesPageContent)
+    string? RulesPageContent,
+    string? AboutTitle,
+    string? AboutSubtitle,
+    string? AboutHeroImageUrl,
+    string? AboutBody,
+    string? AboutHighlights)
 {
     internal static readonly Expression<Func<SiteSetting, PublicSiteSettingsResponse>> Selector = x => new PublicSiteSettingsResponse(
         x.SiteName,
@@ -47,5 +52,10 @@ public sealed record PublicSiteSettingsResponse(
         x.ContactPageTitle,
         x.ContactPageContent,
         x.RulesPageTitle,
-        x.RulesPageContent);
+        x.RulesPageContent,
+        x.AboutTitle,
+        x.AboutSubtitle,
+        x.AboutHeroImageUrl,
+        x.AboutBody,
+        x.AboutHighlights);
 }

@@ -60,12 +60,13 @@ public sealed class Story : AggregateRoot<StoryId>
     private readonly List<StorySlide> _slides = [];
     private readonly List<StoryProduct> _products = [];
 
-    private Story(StoryId id, string title, ContentSlug slug, string? summary, string? coverImageUrl, int sortOrder) : base(id)
+    private Story(StoryId id, string title, ContentSlug slug, string? summary, string? coverImageUrl, string? musicUrl, int sortOrder) : base(id)
     {
         Title = ValidateTitle(title);
         Slug = slug;
         Summary = Normalize(summary, 500);
         CoverImageUrl = Normalize(coverImageUrl, 1000);
+        MusicUrl = Normalize(musicUrl, 1000);
         SortOrder = sortOrder;
         Status = PublicationStatus.Draft;
         CreatedAt = UpdatedAt = DateTimeOffset.UtcNow;
@@ -77,6 +78,8 @@ public sealed class Story : AggregateRoot<StoryId>
     public ContentSlug Slug { get; private set; }
     public string? Summary { get; private set; }
     public string? CoverImageUrl { get; private set; }
+    /// <summary>Optional background track that plays under the frames in the full-screen viewer.</summary>
+    public string? MusicUrl { get; private set; }
     public PublicationStatus Status { get; private set; }
     public int SortOrder { get; private set; }
     public DateTimeOffset? PublishedAt { get; private set; }
@@ -85,15 +88,16 @@ public sealed class Story : AggregateRoot<StoryId>
     public IReadOnlyCollection<StorySlide> Slides => _slides.AsReadOnly();
     public IReadOnlyCollection<StoryProduct> Products => _products.AsReadOnly();
 
-    public static Story Create(string title, string slug, string? summary, string? coverImageUrl, int sortOrder = 0)
-        => new(StoryId.New(), title, ContentSlug.Create(slug), summary, coverImageUrl, sortOrder);
+    public static Story Create(string title, string slug, string? summary, string? coverImageUrl, string? musicUrl = null, int sortOrder = 0)
+        => new(StoryId.New(), title, ContentSlug.Create(slug), summary, coverImageUrl, musicUrl, sortOrder);
 
-    public void Update(string title, string slug, string? summary, string? coverImageUrl, int sortOrder)
+    public void Update(string title, string slug, string? summary, string? coverImageUrl, string? musicUrl, int sortOrder)
     {
         Title = ValidateTitle(title);
         Slug = ContentSlug.Create(slug);
         Summary = Normalize(summary, 500);
         CoverImageUrl = Normalize(coverImageUrl, 1000);
+        MusicUrl = Normalize(musicUrl, 1000);
         SortOrder = sortOrder;
         Touch();
     }

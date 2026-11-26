@@ -45,6 +45,31 @@ public sealed class UploadsApiClient(HttpClient http)
             ?? throw new InvalidOperationException("پاسخ سرور برای بارگذاری ویدئو نامعتبر است.");
     }
 
+    /// <summary>Uploads a background track (MP3/M4A, up to 10 MB) and returns the stored absolute URL.</summary>
+    public async Task<UploadedImage> UploadAudioAsync(IBrowserFile file, CancellationToken ct = default)
+    {
+        const long maxUploadBytes = 10 * 1024 * 1024;
+        var contentType = file.ContentType switch
+        {
+            "audio/mp3" => "audio/mpeg",
+            "audio/x-m4a" or "audio/m4a" => "audio/mp4",
+            _ => file.ContentType
+        };
+
+        await using var stream = file.OpenReadStream(maxUploadBytes, ct);
+        using var content = new MultipartFormDataContent();
+        using var part = new StreamContent(stream);
+        part.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        content.Add(part, "file", file.Name);
+
+        using var response = await http.PostAsync("api/admin/uploads/media", content, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException(await ReadErrorAsync(response, ct));
+
+        return await response.Content.ReadFromJsonAsync<UploadedImage>(Json, ct)
+            ?? throw new InvalidOperationException("پاسخ سرور برای بارگذاری موسیقی نامعتبر است.");
+    }
+
     private static async Task<string> ReadErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
         var body = await response.Content.ReadAsStringAsync(ct);

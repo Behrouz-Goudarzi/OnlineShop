@@ -27,5 +27,9 @@ internal sealed class CreateProductValidator : AbstractValidator<CreateProductRe
                 tier.RuleFor(item => item.MinimumQuantity).GreaterThan(0);
                 tier.RuleFor(item => item.Percentage).InclusiveBetween(0, 100);
             });
+        RuleFor(request => request.ImageUrl).MaximumLength(500);
+        When(request => !string.IsNullOrWhiteSpace(request.ImageUrl), () =>
+            RuleFor(request => request.ImageAlternativeText).NotEmpty().MaximumLength(300)
+                .WithMessage("برای تصویر محصول متن جایگزین بنویسید؛ بدون آن انتشار انجام نمی‌شود."));
     }
 }

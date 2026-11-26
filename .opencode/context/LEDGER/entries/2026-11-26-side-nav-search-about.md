@@ -1,0 +1,24 @@
+﻿- date: 2026-11-26
+- request: Move the header links into a left side navigation with a 3D stack of recent screens, put a search icon next to the cart that opens a full-screen search with motion, open the same search from the mobile bar rising from the bottom, add a dynamic about landing page and a dedicated contact page, and make the site settings drive the storefront.
+- TASK_CLASS: large-code
+- business-delta: the storefront navigation is one drawer plus one search; the about and contact pages are edited from the admin instead of being hardcoded, and every contact message lands in an admin inbox
+- tech-delta: Services/SiteSettings/Domain/Settings/SiteSetting.cs: about landing fields and UpdateStorefrontPages for about, contact and rules -> none
+- tech-delta: Services/SiteSettings/Persistence/Migrations/20261126140000_AddAboutLandingAndStorefrontPages.cs: five columns with real Persian defaults plus the seed update -> none
+- tech-delta: Services/Engagement/Domain/ContactMessage.cs and Features/Contact/ContactEndpoints.cs: anonymous POST /api/contact/messages, admin list and handled flag -> none
+- tech-delta: Services/Engagement/Persistence/Migrations/20261126141000_AddContactMessages.cs: Engagement.ContactMessages table -> none
+- tech-delta: Presentations/BackOffice: about and page fields on the settings screen, a contact messages inbox, a navigation entry -> none
+- tech-delta: Presentations/WebApp.React/src/navigation/links.ts: one list shared by the drawer, the mobile sheet and the screen titles -> none
+- tech-delta: Presentations/WebApp.React/src/components/layout/SideNavigation.tsx: left drawer with a perspective stack of the last four screens -> none
+- tech-delta: Presentations/WebApp.React/src/components/search/SearchOverlay.tsx: one full-screen search opened from the header or from the mobile bar with a matching motion -> none
+- tech-delta: Presentations/WebApp.React/src/components/layout/Header.tsx and BottomNav.tsx: header keeps menu, brand, theme, search and cart; the bar keeps home, categories, search, saved and more -> none
+- tech-delta: Presentations/WebApp.React/src/pages/AboutPage.tsx and ContactPage.tsx: settings driven landing page, contact channels and a real message form -> none
+- tech-delta: Presentations/WebApp.React/src/components/content/PlacedContent.tsx: Content placements rendered on home and product pages -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Services/SiteSettings, Services/Engagement, Presentations/BackOffice, Presentations/WebApp.React/src
+- verification: dotnet build OnlineShop.slnx --no-restore (isolated BaseOutputPath) -> 0 warnings, 0 errors
+- verification: tsc --noEmit and vite build in Presentations/WebApp.React -> 0 errors, 163 modules
+- verification: node scripts/prerender.mjs -> 13 HTML routes and a sitemap
+- decisions: opening search or the drawer never changes the address; the search overlay closes itself when a suggestion navigates; the about page falls back to built-in Persian copy when the settings are empty
+- risks: the two new migrations must be applied on deploy; the contact endpoint is anonymous and only length-validated, so a public rate limit is still worth adding
+- unknown: the drawer, the stack, the search motion and the contact form were not exercised in a browser in this run
+- outcome: executed

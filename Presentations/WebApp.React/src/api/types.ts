@@ -80,6 +80,7 @@ export interface StorySummary {
   title: string;
   summary?: string | null;
   coverImageUrl?: string | null;
+  musicUrl?: string | null;
   slideCount: number;
   productIds: string[];
   sortOrder: number;
@@ -331,4 +332,9 @@ export interface PublicSiteSettings {
   contactPageContent?: string | null;
   rulesPageTitle?: string | null;
   rulesPageContent?: string | null;
+  aboutTitle?: string | null;
+  aboutSubtitle?: string | null;
+  aboutHeroImageUrl?: string | null;
+  aboutBody?: string | null;
+  aboutHighlights?: string | null;
 }

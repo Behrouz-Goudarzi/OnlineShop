@@ -1,7 +1,11 @@
-// skill: bottom-navigation
-// Overflow destinations live in a sheet: 48px rows, focus trap, Escape and backdrop close.
+﻿// skill: bottom-navigation
+// The "more" sheet is a small storefront, not a link dump: cart and order tiles, the
+// categories people actually browse, then the remaining destinations in a compact grid.
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { listCategories } from '../../api/resources/catalog/actions/listCategories';
+import { useAsync } from '../../hooks/useAsync';
+import { useCart } from '../../state/CartProvider';
 
 export interface SheetLink {
   to: string;
@@ -11,6 +15,8 @@ export interface SheetLink {
 
 export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () => void }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const { itemCount } = useCart();
+  const categories = useAsync((signal) => listCategories(signal), []);
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -58,8 +64,37 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
         onClick={(event) => event.stopPropagation()}
       >
         <span className="sheet-handle" aria-hidden="true" />
-        <h2 id="more-sheet-title">بیشتر</h2>
-        <nav aria-label="مقصدهای بیشتر">
+        <h2 id="more-sheet-title">همهٔ فروشگاه</h2>
+
+        <div className="sheet-tiles">
+          <Link to="/cart" className="sheet-tile" onClick={onClose}>
+            <span aria-hidden="true">🛒</span>
+            <strong>{itemCount > 0 ? `${itemCount} کالا` : 'خالی'}</strong>
+            <small>سبد خرید</small>
+          </Link>
+          <Link to="/orders" className="sheet-tile" onClick={onClose}>
+            <span aria-hidden="true">📦</span>
+            <strong>پیگیری</strong>
+            <small>سفارش‌ها</small>
+          </Link>
+          <Link to="/wishlist" className="sheet-tile" onClick={onClose}>
+            <span aria-hidden="true">❤️</span>
+            <strong>نگه‌داشته</strong>
+            <small>ذخیره‌شده‌ها</small>
+          </Link>
+        </div>
+
+        {(categories.data ?? []).length > 0 ? (
+          <div className="sheet-chips" aria-label="دسته‌بندی‌ها">
+            {(categories.data ?? []).slice(0, 8).map((category) => (
+              <Link key={category.id} to={`/categories/${encodeURIComponent(category.id)}`} onClick={onClose}>
+                {category.name}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+
+        <nav aria-label="مقصدهای بیشتر" className="sheet-links">
           {links.map((link) => (
             <Link key={link.to} to={link.to} className="sheet-item" onClick={onClose}>
               <span aria-hidden="true">{link.icon}</span>
@@ -67,6 +102,7 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
             </Link>
           ))}
         </nav>
+
         <button type="button" className="button button-secondary full-width" onClick={onClose}>
           بستن
         </button>

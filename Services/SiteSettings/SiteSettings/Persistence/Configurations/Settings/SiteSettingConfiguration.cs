@@ -22,6 +22,12 @@ internal sealed class SiteSettingConfiguration : IEntityTypeConfiguration<SiteSe
             builder.Property(p).HasMaxLength(200);
         foreach (var p in new[] { "ContactPageContent", "RulesPageContent" })
             builder.Property(p).HasMaxLength(20000);
+        foreach (var p in new[] { "AboutTitle", "ContactPageTitle", "RulesPageTitle" })
+            builder.Property(p).HasMaxLength(200);
+        builder.Property(x => x.AboutSubtitle).HasMaxLength(500);
+        builder.Property(x => x.AboutHeroImageUrl).HasMaxLength(2000);
+        builder.Property(x => x.AboutBody).HasMaxLength(20000);
+        builder.Property(x => x.AboutHighlights).HasMaxLength(4000);
         builder.Property(x => x.ScriptsUpdatedByUserId);
         builder.HasData(new SiteSetting());
     }

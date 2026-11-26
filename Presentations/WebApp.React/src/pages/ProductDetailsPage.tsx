@@ -16,6 +16,7 @@ import { Price } from '../components/ui/Price';
 import { QuantityPicker } from '../components/ui/QuantityPicker';
 import { Seo } from '../components/ui/Seo';
 import { StoryRail } from '../components/story/StoryRail';
+import { PlacedContent } from '../components/content/PlacedContent';
 import { useAuth } from '../auth/AuthProvider';
 import { useAsync } from '../hooks/useAsync';
 import { useCart } from '../state/CartProvider';
@@ -239,6 +240,8 @@ export function ProductDetailsPage() {
 
       {/* A recipe that uses this product is the fastest way into a full basket. */}
       <StoryRail stories={stories.data ?? []} title="دستور پخت با این محصول" />
+
+      <PlacedContent placement="Product" productId={data.id} title="راهنمای نگهداری و مصرف" />
 
       <section className="section" aria-labelledby="product-faq">
         <h2 id="product-faq">پرسش‌های رایج دربارهٔ {data.name}</h2>

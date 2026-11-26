@@ -20,6 +20,9 @@ internal static class UpdateSiteSettingsHandler
             request.CanonicalBaseUrl, request.OpenGraphImageUrl, request.TwitterHandle);
         setting.UpdateContact(request.SupportPhone, request.SupportEmail, request.Address, request.InstagramUrl,
             request.TelegramUrl);
+        setting.UpdateStorefrontPages(request.AboutTitle, request.AboutSubtitle, request.AboutHeroImageUrl,
+            request.AboutBody, request.AboutHighlights, request.ContactPageTitle, request.ContactPageContent,
+            request.RulesPageTitle, request.RulesPageContent);
         setting.UpdateScripts(request.HeadScripts, request.BodyStartScripts, request.BodyEndScripts,
             actorId == Guid.Empty ? null : actorId);
         setting.SetMaintenanceMode(request.MaintenanceMode, request.MaintenanceMessage);

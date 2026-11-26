@@ -1,0 +1,38 @@
+﻿@page "/contact-messages"
+@inject EngagementApiClient Api
+<PageTitle>پیام‌های تماس | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="مدیریت / ارتباط با مشتری" Title="پیام‌های تماس" Description="پیام‌هایی که از صفحهٔ «ارتباط با ما» فرستاده شده‌اند؛ پاسخ‌داده‌شده‌ها را علامت بزنید تا صف کار خالی بماند." />
+@if (loading) { <AdminPanel><p>در حال بارگذاری...</p></AdminPanel> }
+else if (messages.Count == 0) { <AdminPanel><p>هنوز پیامی ثبت نشده است.</p></AdminPanel> }
+else
+{
+    <AdminPanel>
+        <div class="admin-contact-list">
+            @foreach (var message in messages)
+            {
+                <article class="admin-panel admin-contact-item @(message.IsHandled ? "is-handled" : null)">
+                    <div>
+                        <strong>@message.Name</strong>
+                        <small> · @message.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</small>
+                        @if (!string.IsNullOrWhiteSpace(message.Subject)) { <p class="admin-contact-subject">@message.Subject</p> }
+                        <p>@message.Text</p>
+                        <small dir="ltr">@message.Phone @message.Email</small>
+                    </div>
+                    <div class="admin-contact-actions">
+                        @if (!string.IsNullOrWhiteSpace(message.Phone)) { <a class="button button-secondary" href="tel:@message.Phone">تماس</a> }
+                        @if (!string.IsNullOrWhiteSpace(message.Email)) { <a class="button button-secondary" href="mailto:@message.Email">ایمیل</a> }
+                        <SfButton Variant="@(message.IsHandled ? "secondary" : "primary")" OnClick="() => Toggle(message)">
+                            @(message.IsHandled ? "بازگشایی" : "پاسخ داده شد")
+                        </SfButton>
+                    </div>
+                </article>
+            }
+        </div>
+    </AdminPanel>
+}
+@code {
+    private IReadOnlyList<ContactMessage> messages = [];
+    private bool loading = true;
+    protected override async Task OnInitializedAsync() { messages = await Api.GetContactMessagesAsync(); loading = false; }
+    private async Task Toggle(ContactMessage message) { await Api.SetContactMessageHandledAsync(message.Id.ToString(), !message.IsHandled); messages = messages.Select(x => x.Id == message.Id ? x with { IsHandled = !x.IsHandled } : x).ToArray(); }
+}

@@ -175,6 +175,9 @@ const staticRoutes = [
   { path: '/search', title: 'فروشگاه | همه محصولات', description: 'جست‌وجو و خرید حبوبات، خشکبار، ادویه‌جات و خواربار.', h1: 'همه محصولات', priority: '0.8', changefreq: 'weekly' },
   { path: '/offers', title: 'پیشنهادهای ویژه | محصولات دارای تخفیف', description: 'کالاهایی که قیمت فعلی‌شان از قیمت پیشین کمتر است.', h1: 'پیشنهادهای ویژه', priority: '0.7', changefreq: 'daily' },
   { path: '/stories', title: 'داستان‌های آشپزی و دستور پخت | فروشگاه', description: 'دستور پخت گام‌به‌گام با تصویر و ویدئو و پکیج مواد اولیه.', h1: 'داستان‌های آشپزی', priority: '0.7', changefreq: 'weekly' }
+  ,
+  { path: '/about', title: 'درباره ما | فروشگاه حبوبات، خشکبار و ادویه', description: 'داستان فروشگاه، شیوهٔ انتخاب حبوبات و خشکبار، فروش گرمی و کیلویی و قیمت شفاف.', h1: 'دربارهٔ ما', priority: '0.6', changefreq: 'monthly' },
+  { path: '/contact', title: 'ارتباط با ما | پشتیبانی فروشگاه', description: 'تلفن، ایمیل، شبکه‌های اجتماعی و فرم پیام برای ارتباط با پشتیبانی فروشگاه.', h1: 'ارتباط با ما', priority: '0.6', changefreq: 'monthly' }
 ];
 
 for (const route of staticRoutes) {

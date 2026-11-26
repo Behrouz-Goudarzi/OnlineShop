@@ -60,31 +60,6 @@
 .faq-list summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 0.88rem; }
 .faq-list p { margin: 0 0 14px; color: var(--muted); line-height: 2; font-size: 0.85rem; }
 
-/* ---- Story index ---- */
-.story-index { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin: 22px 0 0; padding: 0; list-style: none; }
-.story-index-card {
-  display: grid; gap: 12px; height: 100%; padding: 14px; border-radius: var(--card-radius);
-  border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none;
-  transition: transform 200ms ease, box-shadow 200ms ease;
-}
-.story-index-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lift); }
-.story-index-card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-inner); }
-.story-index-fallback { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: var(--radius-inner); background: var(--surface-muted); font-size: 2rem; }
-.story-index-card h2 { margin: 0 0 6px; font-size: 1rem; }
-.story-index-card p { margin: 0 0 8px; color: var(--muted); font-size: 0.82rem; line-height: 1.9; }
-
-.story-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-.story-step-link {
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 14px;
-  border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
-  color: var(--text); font: inherit; font-size: 0.86rem; text-align: start; cursor: pointer;
-}
-.story-step-link:active { transform: translateY(1px); }
-.story-step-number {
-  display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto;
-  border-radius: 50%; background: var(--surface-muted); font-size: 0.75rem; font-weight: 700;
-}
-
 /* ---- PWA install bar and update toast ---- */
 .pwa-install,
 .pwa-toast {
@@ -114,7 +89,3 @@
   .header-search-slot { display: none; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .story-index-card { transition: none; }
-  .story-index-card:hover { transform: none; }
-}

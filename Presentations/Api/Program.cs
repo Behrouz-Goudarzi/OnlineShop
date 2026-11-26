@@ -79,6 +79,9 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseHttpsRedirection();
 }
+// CORS must run before static files so uploaded media is readable from the storefront origin;
+// the story viewer draws those images on a canvas to export a shareable frame.
+app.UseCors("WebApp");
 app.UseStaticFiles();
 
 // A story clip may reach 50 MB while Kestrel's default body limit is 30 MB. Only the admin upload
@@ -92,7 +95,6 @@ app.UseWhen(
         await next();
     }));
 
-app.UseCors("WebApp");
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseExceptionHandler();

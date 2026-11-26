@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Routing;
 using OnlineShop.Services.Engagement.Features.Comments;
+using OnlineShop.Services.Engagement.Features.Contact;
 using OnlineShop.Services.Engagement.Features.Favorites;
 
 namespace OnlineShop.Services.Engagement.Features;
@@ -10,6 +11,7 @@ internal static class EngagementEndpoints
     {
         endpoints.MapFavoriteEndpoints();
         endpoints.MapCommentEndpoints();
+        endpoints.MapContactEndpoints();
         return endpoints;
     }
 }

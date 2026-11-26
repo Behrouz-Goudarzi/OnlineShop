@@ -16,6 +16,17 @@ else {
  <AdminFormSection Title="ارتباط و شبکه‌های اجتماعی" Description="در اختیار ویترین و بخش‌های تماس قرار می‌گیرد.">
   <SfTextField Label="تلفن پشتیبانی" @bind-Value="model.SupportPhone" /><SfTextField Label="ایمیل پشتیبانی" @bind-Value="model.SupportEmail" /><SfTextField Label="نشانی" @bind-Value="model.Address" Multiline="true" /><SfTextField Label="Instagram" @bind-Value="model.InstagramUrl" /><SfTextField Label="Telegram" @bind-Value="model.TelegramUrl" />
  </AdminFormSection>
+ <AdminFormSection Title="صفحهٔ درباره ما" Description="این مقادیر صفحهٔ «درباره ما» را می‌سازند؛ خالی بمانند، متن پیش‌فرض فروشگاه نمایش داده می‌شود.">
+  <SfTextField Label="عنوان" @bind-Value="model.AboutTitle" /><SfTextField Label="زیرعنوان" @bind-Value="model.AboutSubtitle" Multiline="true" />
+  <SfTextField Label="تصویر اصلی (URL)" @bind-Value="model.AboutHeroImageUrl" />
+  <SfTextField Label="متن داستان (HTML)" @bind-Value="model.AboutBody" Multiline="true" Rows="8" />
+  <SfTextField Label="نکته‌های کلیدی" @bind-Value="model.AboutHighlights" Multiline="true" Rows="5" />
+  <p class="admin-hint">هر نکته در یک خط با قالب <code dir="ltr">icon|عنوان|توضیح</code> نوشته می‌شود.</p>
+ </AdminFormSection>
+ <AdminFormSection Title="صفحه‌های تماس و قوانین" Description="متن صفحهٔ ارتباط با ما و صفحهٔ قوانین خرید؛ HTML ساده پشتیبانی می‌شود.">
+  <SfTextField Label="عنوان صفحهٔ تماس" @bind-Value="model.ContactPageTitle" /><SfTextField Label="متن صفحهٔ تماس" @bind-Value="model.ContactPageContent" Multiline="true" Rows="6" />
+  <SfTextField Label="عنوان صفحهٔ قوانین" @bind-Value="model.RulesPageTitle" /><SfTextField Label="متن صفحهٔ قوانین" @bind-Value="model.RulesPageContent" Multiline="true" Rows="6" />
+ </AdminFormSection>
  <AdminFormSection Title="اسکریپت‌ها" Description="فقط کد مورد اعتماد وارد کنید؛ این کد مستقیماً در سایت عمومی درج می‌شود.">
   <SfTextField Label="اسکریپت head" @bind-Value="model.HeadScripts" Multiline="true" Rows="5" /><SfTextField Label="اسکریپت ابتدای body" @bind-Value="model.BodyStartScripts" Multiline="true" Rows="5" /><SfTextField Label="اسکریپت انتهای body" @bind-Value="model.BodyEndScripts" Multiline="true" Rows="5" />
  </AdminFormSection>
