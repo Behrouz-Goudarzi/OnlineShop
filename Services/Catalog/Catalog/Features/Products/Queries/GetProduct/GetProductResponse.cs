@@ -29,7 +29,8 @@ internal sealed record GetProductResponse(
     IReadOnlyList<string> Tags,
     IReadOnlyList<RelatedProductItem> RelatedProducts,
     IReadOnlyList<PriceHistoryItem> PriceHistory,
-    IReadOnlyList<DiscountPolicyItem> DiscountPolicies);
+    IReadOnlyList<DiscountPolicyItem> DiscountPolicies,
+    decimal StockQuantity);
 
 internal sealed record DiscountTierItem(decimal MinimumQuantity, decimal Percentage);
 internal sealed record ProductImageItem(Guid Id, string Url, string AlternativeText, int DisplayOrder, bool IsDefault);
@@ -56,4 +57,6 @@ internal sealed record PublicProductResponse(
     decimal MinimumOrderQuantity,
     decimal OrderIncrement,
     IReadOnlyList<ProductImageItem> Images,
-    IReadOnlyList<BundleItemItem> BundleItems);
+    IReadOnlyList<BundleItemItem> BundleItems,
+    bool Available,
+    decimal StockQuantity);

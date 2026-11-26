@@ -11,6 +11,7 @@ export const endpoints = {
   categories: 'api/catalog/categories',
   cart: 'api/cart',
   orders: 'api/orders',
+  payments: 'api/payments',
   promotions: 'api/promotions',
   addresses: 'api/addresses',
   deliverySlots: 'api/delivery/slots',
@@ -18,5 +19,6 @@ export const endpoints = {
   advertising: 'api/advertising',
   shipping: 'api/shipping',
   content: 'api/content',
+  stories: 'api/stories',
   siteSettings: 'api/site-settings'
 } as const;

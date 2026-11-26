@@ -27,7 +27,6 @@ jobs:
           set -euo pipefail
           case "$PROJECT" in
             api) project_file=Presentations/Api/Api.csproj ;;
-            webapp) project_file=Presentations/WebApp/WebApp.csproj ;;
             backoffice) project_file=Presentations/BackOffice/BackOffice.csproj ;;
             *) echo "Unsupported project: $PROJECT"; exit 1 ;;
           esac
@@ -45,7 +44,7 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Set public API URL before publish
-        if: ${{ inputs.project == 'webapp' || inputs.project == 'backoffice' }}
+        if: ${{ inputs.project == 'backoffice' }}
         env:
           PROJECT: ${{ inputs.project }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.hobootein.ir/' }}
@@ -53,7 +52,6 @@ jobs:
         run: |
           set -euo pipefail
           case "$PROJECT" in
-            webapp) app_settings=Presentations/WebApp/wwwroot/appsettings.json ;;
             backoffice) app_settings=Presentations/BackOffice/wwwroot/appsettings.json ;;
             *) echo "Unsupported frontend: $PROJECT"; exit 1 ;;
           esac
@@ -70,9 +68,6 @@ jobs:
           case "$PROJECT" in
             api)
               dotnet publish Presentations/Api/Api.csproj -c Release -r win-x64 --self-contained true -o publish/output
-              ;;
-            webapp)
-              dotnet publish Presentations/WebApp/WebApp.csproj -c Release -o publish/output
               ;;
             backoffice)
               dotnet publish Presentations/BackOffice/BackOffice.csproj -c Release -o publish/output
@@ -198,7 +193,6 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_PORT: ${{ vars.FTP_PORT || '21' }}
           FTP_DIR_API: ${{ vars.FTP_DIR_API || './Api.hobootein.ir/' }}
-          FTP_DIR_WEBAPP: ${{ vars.FTP_DIR_WEBAPP || './httpdocs/' }}
           FTP_DIR_BACKOFFICE: ${{ vars.FTP_DIR_BACKOFFICE || './Admin.hobootein.ir/' }}
         shell: bash
         run: |
@@ -208,7 +202,6 @@ jobs:
           : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
           case "$PROJECT" in
             api) source_dir=publish/output; remote_dir="$FTP_DIR_API" ;;
-            webapp) source_dir=publish/output/wwwroot; remote_dir="$FTP_DIR_WEBAPP" ;;
             backoffice) source_dir=publish/output/wwwroot; remote_dir="$FTP_DIR_BACKOFFICE" ;;
             *) echo "Unsupported project: $PROJECT"; exit 1 ;;
           esac

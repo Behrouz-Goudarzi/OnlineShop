@@ -13,7 +13,7 @@
 | کد منبع | `Shared/Shared/Contracts/CatalogProductSnapshot.cs` | قرارداد سnapshot محصول |
 | Migration | `Services/*/Persistence/Migrations/` | Scheme دیتابیس هر سرویس |
 | تنظیمات | `Presentations/Api/appsettings.json` | ConnectionStrings، Authentication |
-| نمایش | `Presentations/WebApp/Pages/*.razor` | صفحات فروشگاه |
+| نمایش | `Presentations/WebApp.React/src/pages/*.tsx` | صفحات فروشگاه |
 | نمایش | `Presentations/BackOffice/Pages/*.razor` | صفحات مدیریت |
 | UI Library | `Shared/Storefront/Components/...` | Componentهای مشترک |
 | Localization | `Shared/Storefront/Application/Localization/StorefrontText.cs` | fa-IR/en |

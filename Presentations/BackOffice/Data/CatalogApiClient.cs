@@ -15,7 +15,8 @@ public sealed class CatalogApiClient(HttpClient http)
                 item.Id, item.Name, item.Description, item.CategoryId, item.Unit, item.Price, item.Currency,
                 item.ImageUrl, item.Available, item.OriginalPrice, item.Badge, item.QuantityPolicy, item.SalesUnit,
                 item.SalesUnitTitle, item.PricePerUnit, item.PricePerKilogram, item.MinimumOrderQuantity,
-                item.OrderIncrement, item.Status, item.StatusTitle, item.QuantityPolicy?.DiscountTiers ?? [], [], [], [], [], [], [])).ToArray();
+                item.OrderIncrement, item.Status, item.StatusTitle, item.QuantityPolicy?.DiscountTiers ?? [], [], [], [], [], [], [],
+                item.StockQuantity)).ToArray();
     }
 
     public Task<CatalogProduct?> GetProductAsync(Guid id, CancellationToken ct = default) =>
@@ -79,7 +80,7 @@ public sealed class CatalogApiClient(HttpClient http)
         if (body is not null) request.Content = JsonContent.Create(body, options: Json);
         using var response = await http.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException(await response.Content.ReadAsStringAsync(ct));
+            throw new InvalidOperationException(await ApiErrors.ReadAsync(response, ct));
     }
 }
 
@@ -87,14 +88,14 @@ public sealed record CatalogProductsResponse(IReadOnlyList<CatalogProductListIte
 public sealed record CatalogProductListItem(Guid Id, string Name, string CategoryId, string Unit, decimal Price, string Currency,
     string ImageUrl, string Description, bool Available, decimal? OriginalPrice, string? Badge, CatalogQuantityPolicy? QuantityPolicy,
     string SalesUnit, string SalesUnitTitle, decimal PricePerUnit, decimal? PricePerKilogram, decimal MinimumOrderQuantity,
-    decimal OrderIncrement, string Status, string StatusTitle, string? DefaultImageUrl);
+    decimal OrderIncrement, string Status, string StatusTitle, string? DefaultImageUrl, decimal StockQuantity);
 public sealed record CatalogProduct(Guid Id, string Name, string Description, string CategoryId, string Unit,
     decimal Price, string Currency, string ImageUrl, bool Available, decimal? OriginalPrice, string? Badge,
     CatalogQuantityPolicy? QuantityPolicy, string SalesUnit, string SalesUnitTitle, decimal PricePerUnit,
     decimal? PricePerKilogram, decimal MinimumOrderQuantity, decimal OrderIncrement, string Status, string StatusTitle,
     IReadOnlyList<CatalogDiscountTier> QuantityDiscounts, IReadOnlyList<CatalogImage> Images,
     IReadOnlyList<CatalogBundleItem> BundleItems, IReadOnlyList<string> Tags, IReadOnlyList<CatalogRelatedProduct> RelatedProducts,
-    IReadOnlyList<CatalogPriceHistory> PriceHistory, IReadOnlyList<CatalogDiscountPolicy> DiscountPolicies);
+    IReadOnlyList<CatalogPriceHistory> PriceHistory, IReadOnlyList<CatalogDiscountPolicy> DiscountPolicies, decimal StockQuantity);
 public sealed record CatalogQuantityPolicy(bool ByWeight, int MinimumQuantity, int Step, int MaximumQuantity, IReadOnlyList<CatalogDiscountTier> DiscountTiers);
 public sealed record CatalogDiscountTier(int MinimumQuantity, decimal Percentage);
 public sealed record CatalogCreateProduct(string Name, string Description, Guid CategoryId, string SalesUnit, decimal Price,

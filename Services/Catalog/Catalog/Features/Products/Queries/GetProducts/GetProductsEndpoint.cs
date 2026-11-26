@@ -15,7 +15,8 @@ internal static class GetProductsEndpoint
             .AddEndpointFilter<ValidationEndpointFilter<GetProductsRequest>>();
         endpoints.MapGet("/api/admin/catalog/products", GetProductsHandler.HandleAsync)
             .WithName("GetAdminCatalogProducts")
-            .RequireAuthorization("BackOffice")
+            // The warehouse keeper needs the product list to add invoice lines.
+            .RequireAuthorization("Warehouse")
             .AddEndpointFilter<ValidationEndpointFilter<GetProductsRequest>>();
         return endpoints;
     }

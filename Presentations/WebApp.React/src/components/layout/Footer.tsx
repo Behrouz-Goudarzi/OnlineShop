@@ -11,6 +11,7 @@ export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
           <p>{settings?.siteDescription || 'خوبی‌های هر روز، تازه و باکیفیت.'}</p>
         </div>
         <nav aria-label="پیوندهای پابرگ">
+          <Link to="/stories">دستور پخت‌ها</Link>
           <Link to="/pages/about">درباره ما</Link>
           <Link to="/pages/contact">تماس با ما</Link>
           <Link to="/pages/rules">قوانین خرید</Link>

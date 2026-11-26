@@ -1,12 +1,14 @@
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
+import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Pagination } from '../components/ui/Pagination';
 import { ProductGrid } from '../components/product/ProductGrid';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
+import { breadcrumbSchema, collectionPageSchema, itemListSchema } from '../lib/schema';
 
 const PAGE_SIZE = 12;
 
@@ -23,18 +25,34 @@ export function CategoryProductsPage() {
   );
 
   const category = categories.data?.find((item) => item.id === categoryId);
+  const categoryPath = `/categories/${encodeURIComponent(categoryId)}`;
+  const crumbs = [
+    { name: 'خانه', path: '/' },
+    { name: 'دسته‌بندی‌ها', path: '/categories' },
+    { name: category?.name ?? 'محصولات', path: categoryPath }
+  ];
+  const jsonLd = [
+    collectionPageSchema({
+      name: category?.name ?? 'محصولات دسته',
+      description: category ? `خرید ${category.name} تازه از فروشگاه.` : 'محصولات دسته‌بندی.',
+      path: categoryPath
+    }),
+    breadcrumbSchema(crumbs),
+    ...(products.data && products.data.items.length > 0
+      ? [itemListSchema(products.data.items, { name: category?.name ?? 'محصولات', path: categoryPath })]
+      : [])
+  ];
 
   return (
     <>
       <Seo
-        title={`${category?.name ?? 'دسته‌بندی'} | فروشگاه`}
-        description={category ? `خرید ${category.name} تازه از فروشگاه.` : 'محصولات دسته‌بندی.'}
+        title={`خرید ${category?.name ?? 'محصولات دسته'} | قیمت و موجودی`}
+        description={category ? `خرید ${category.name} تازه از فروشگاه؛ قیمت هر کیلوگرم، موجودی و امکان سفارش گرمی.` : 'محصولات دسته‌بندی.'}
+        canonicalPath={page > 1 ? `${categoryPath}?page=${page}` : categoryPath}
+        jsonLd={jsonLd}
+        keywords={category ? [category.name, 'خرید آنلاین', 'خواربار'] : undefined}
       />
-      <nav className="breadcrumbs" aria-label="مسیر">
-        <Link to="/categories">دسته‌بندی‌ها</Link>
-        <span aria-hidden="true">/</span>
-        <span>{category?.name ?? 'محصولات'}</span>
-      </nav>
+      <Breadcrumbs items={crumbs} />
       <header className="page-heading">
         <h1>{category?.name ?? 'محصولات دسته'}</h1>
       </header>

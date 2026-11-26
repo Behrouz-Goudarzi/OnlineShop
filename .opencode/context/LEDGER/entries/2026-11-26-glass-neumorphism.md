@@ -1,0 +1,18 @@
+- date: 2026-11-26
+- request: Give the storefront a glass and neumorphic style, float the header away from the top and both sides, and keep menus, dropdowns and popovers translucent while their items stay readable.
+- TASK_CLASS: small-code
+- business-delta: none
+- tech-delta: src/styles/base.css: glass and neo tokens for both themes plus a low-alpha gradient page background -> none
+- tech-delta: src/styles/glass.css: skin layer loaded last - floating header and bottom bar, glass content surfaces, neumorphic controls, dense glass overlays, opaque fallback -> none
+- tech-delta: src/styles/layout.css: header sticky at 14px with 16px side margins, inner padding, no edge-to-edge background -> none
+- tech-delta: src/components/layout/Header.tsx: inner wrapper drops the shell class so the pill controls its own width -> none
+- tech-delta: skills/frontend/glass-neumorphism.md: twelfth skill plus three index rows -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React/src/styles/{base,glass,layout}.css, Presentations/WebApp.React/src/components/layout/Header.tsx, Presentations/WebApp.React/src/main.tsx, skills/frontend/{README,glass-neumorphism}.md
+- verification: npm run build -> tsc + vite, 126 modules, 0 errors; no tests run
+- verification: browser at 665px client width -> header top 14px, left 16px, right 16px, radius 22px, blur 18px; bottom bar 12px from both sides and the bottom, radius 22px; cards glass with 18px blur; sheet 92% opacity with 28px blur and five 48px rows
+- verification: contrast recomputed for glass composites -> muted on light glass 5.0, muted on dark glass 6.3, white on primary 4.93, overlay body text 11+
+- decisions: filled buttons use primary -> primary-strong instead of a white-mixed gradient, because the lightened stop fell to 4.02:1
+- risks: backdrop-filter on every card costs GPU time on low-end phones; the opaque fallback covers browsers without support
+- unknown: real-device scroll performance with many glass cards was not measured
+- outcome: executed

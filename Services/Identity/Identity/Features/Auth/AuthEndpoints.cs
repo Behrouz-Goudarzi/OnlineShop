@@ -67,7 +67,7 @@ public static class AuthEndpoints
     private static async Task<IResult> LoginBackOfficeAsync(LoginRequest request, UserManager<ApplicationUser> users, IdentityDbContext db, IConfiguration configuration)
     {
         var user = await users.FindByEmailAsync(request.Email);
-        if (user is null || !user.IsActive || !await users.CheckPasswordAsync(user, request.Password) || !await users.IsInRoleAsync(user, "BackOffice")) return Results.Unauthorized();
+        if (user is null || !user.IsActive || !await users.CheckPasswordAsync(user, request.Password) || !await IsBackOfficeUserAsync(users, user)) return Results.Unauthorized();
         return Results.Ok(await IssueAsync(user, users, db, configuration));
     }
 
@@ -87,9 +87,13 @@ public static class AuthEndpoints
             return Results.Unauthorized();
         OtpChallenges.TryRemove(email, out _);
         var user = await users.FindByEmailAsync(email);
-        return user is null || !user.IsActive || backOfficeOnly && !await users.IsInRoleAsync(user, "BackOffice")
+        return user is null || !user.IsActive || backOfficeOnly && !await IsBackOfficeUserAsync(users, user)
             ? Results.Unauthorized() : Results.Ok(await IssueAsync(user, users, db, configuration));
     }
+
+    /// <summary>The panel accepts full back-office staff and warehouse keepers.</summary>
+    private static async Task<bool> IsBackOfficeUserAsync(UserManager<ApplicationUser> users, ApplicationUser user) =>
+        await users.IsInRoleAsync(user, "BackOffice") || await users.IsInRoleAsync(user, "Warehouse") || await users.IsInRoleAsync(user, "Admin");
 
     private static async Task<IResult> UpdateProfileAsync(ProfileRequest request, ClaimsPrincipal principal, UserManager<ApplicationUser> users)
     {

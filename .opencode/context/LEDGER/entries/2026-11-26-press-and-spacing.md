@@ -1,0 +1,20 @@
+- date: 2026-11-26
+- request: Make the neumorphism clearer and more refined, tighten spacing so controls never collide, make login, OTP and register fully glass, and stop any visual change on touch until the finger lifts.
+- TASK_CLASS: small-code
+- business-delta: none
+- tech-delta: src/styles/base.css: crisper neo tokens (4px/10px, 0.22 dark), glass sheen token, stronger page colour fields, all hover rules removed -> none
+- tech-delta: src/styles/interaction.css: new layer - hover only inside (hover: hover) and (pointer: fine), press on :active with transition none, tap-highlight removed -> none
+- tech-delta: src/styles/glass.css: auth card at 28px blur with a colour field behind it, glass tabs, OTP boxes, sheen on chrome and cards -> none
+- tech-delta: src/styles/components.css: product actions wrap so the 48px primary takes its own row; hover rules removed -> none
+- tech-delta: src/components/ui/OtpInput.tsx: six boxes, auto-advance, paste, arrows, Backspace, one-time-code autocomplete -> none
+- tech-delta: src/pages/LoginPage.tsx: OTP step uses OtpInput, submit disabled until six digits, change-email action -> none
+- tech-delta: skills/frontend/glass-neumorphism.md: press-only rules, refined tokens, checklist items -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React/src/styles/{base,glass,components,interaction}.css, src/components/ui/OtpInput.tsx, src/pages/LoginPage.tsx, src/main.tsx, skills/frontend/glass-neumorphism.md
+- verification: npm run build -> tsc + vite, 128 modules, 0 errors; no tests run
+- verification: browser -> 18 hover rules all inside the precise-pointer media query, 0 outside; 9 press rules declared after it; product card primary 259x48 on its own row with icons 48px below and no overlap
+- verification: browser -> auth card 440x486, radius 26, glass 0.52 at 28px blur, form gap 16px, submit 48px; light and dark tokens both resolve
+- verification: contrast recomputed -> muted on light glass 4.88, body text 13+, white on primary 4.93
+- risks: six 48px OTP boxes cannot fit 48px wide on a 320px screen; the row is about 39px per box there
+- unknown: physical-device press feel and iOS :active on links were not measured
+- outcome: executed

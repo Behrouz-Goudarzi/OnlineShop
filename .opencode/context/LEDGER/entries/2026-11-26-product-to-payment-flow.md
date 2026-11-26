@@ -1,0 +1,20 @@
+- date: 2026-11-26
+- request: Check the whole chain from product creation and stock intake through publishing, storefront display, ordering and payment, then close every gap in the admin and the React storefront.
+- TASK_CLASS: large-code
+- business-delta: none
+- tech-delta: Shared/Contracts/StockAvailability.cs: IStockAvailabilityReader, IOrderPaymentSettler, IOrderPaymentReader -> none
+- tech-delta: Inventory: StockReservation aggregate, serializable Reserve/Release/Consume/ReleaseExpired provider, availability reader, manual adjustment endpoint, migration AddStockReservations -> none
+- tech-delta: Catalog: public and admin product responses carry Available and StockQuantity from Inventory -> none
+- tech-delta: Orders: reserve on confirm, release on cancel/expire, consume on paid, OrderExpiryWorker, payment reader and settler -> none
+- tech-delta: Payments: PaymentTransaction aggregate, signed callback, StartPayment and ConfirmPayment endpoints, public active-channel list, migration AddPaymentTransactions -> none
+- tech-delta: BackOffice: stock column and zero-stock hint on products, availability table and adjustment dialog on inventory -> none
+- tech-delta: React: payment channel picker, gateway redirect, /payment/callback page, pay action on orders, stockQuantity type -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Shared/Shared/Contracts, Services/{Inventory,Catalog,Orders,Payments}, Presentations/{Api,BackOffice,WebApp.React}, docs/tech/shared/context-map/context-map.md
+- verification: dotnet build OnlineShop.slnx --no-restore -> 0 warnings, 0 errors; npm run build -> 133 modules, 0 errors
+- verification: dotnet ef database update for Inventory, Payments and Orders (Orders had AddOrderLifecycleAndIdempotency pending, so order writes were failing before this run)
+- verification: live API flow -> product +100 stock, publish, public available true; order 10 -> 90; oversell 1000 -> 409; payment -> Paid; replay -> alreadySettled; forged signature -> 400; cancel -> stock back to 90
+- decisions: reservations are global and the sale is booked against the location holding the most stock; the gateway is simulated behind IPaymentGateway and must be replaced for production
+- risks: eight archived test products, one test category, zone, method, slot and payment channel remain in the shared database
+- unknown: the 20-minute expiry sweep was not observed end to end; only the cancel path was exercised
+- outcome: executed

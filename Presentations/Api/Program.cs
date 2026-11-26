@@ -1,9 +1,11 @@
 using OnlineShop.Api;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Serilog.Events;
 using OnlineShop.Services.Identity;
+using OnlineShop.Shared.Seedwork.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -78,6 +80,18 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 app.UseStaticFiles();
+
+// A story clip may reach 50 MB while Kestrel's default body limit is 30 MB. Only the admin upload
+// routes get the larger ceiling, so the rest of the API keeps the stricter default.
+app.UseWhen(
+    context => context.Request.Path.StartsWithSegments("/api/admin/uploads"),
+    branch => branch.Use(async (context, next) =>
+    {
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+            limit.MaxRequestBodySize = MediaUploadPolicy.MaxBytes + (1024 * 1024);
+        await next();
+    }));
+
 app.UseCors("WebApp");
 app.UseAuthentication();
 app.UseAuthorization();

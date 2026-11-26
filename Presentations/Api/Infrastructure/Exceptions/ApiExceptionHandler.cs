@@ -12,8 +12,8 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
         var (statusCode, detail, logLevel) = exception switch
         {
             KeyNotFoundException => (StatusCodes.Status404NotFound, "منبع موردنظر پیدا نشد.", LogLevel.Information),
-            ArgumentException => (StatusCodes.Status400BadRequest, "داده‌های ورودی نامعتبر است.", LogLevel.Information),
-            InvalidOperationException => (StatusCodes.Status409Conflict, "عملیات در وضعیت فعلی مجاز نیست.", LogLevel.Information),
+            ArgumentException argument => (StatusCodes.Status400BadRequest, Explain(argument.Message, "داده‌های ورودی نامعتبر است."), LogLevel.Information),
+            InvalidOperationException operation => (StatusCodes.Status409Conflict, Explain(operation.Message, "عملیات در وضعیت فعلی مجاز نیست."), LogLevel.Information),
             _ => (StatusCodes.Status500InternalServerError, "خطای غیرمنتظره‌ای رخ داده است.", LogLevel.Error)
         };
 
@@ -28,4 +28,8 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
 
         return true;
     }
+
+    /// <summary>Keeps the domain guard message visible to the caller instead of hiding the reason behind a generic sentence.</summary>
+    private static string Explain(string? message, string fallback) =>
+        string.IsNullOrWhiteSpace(message) ? fallback : message;
 }

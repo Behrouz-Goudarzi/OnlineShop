@@ -14,6 +14,9 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OffersPage } from './pages/OffersPage';
 import { OrdersPage } from './pages/OrdersPage';
+import { PaymentCallbackPage } from './pages/PaymentCallbackPage';
+import { StoryPage } from './pages/StoryPage';
+import { StoriesPage } from './pages/StoriesPage';
 import { ProductDetailsPage } from './pages/ProductDetailsPage';
 import { WishlistPage } from './pages/WishlistPage';
 
@@ -31,7 +34,10 @@ export function App() {
         <Route path="compare" element={<ComparePage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="pages/:slug" element={<ContentPage />} />
+        <Route path="stories" element={<StoriesPage />} />
+        <Route path="stories/:slug" element={<StoryPage />} />
         <Route path="checkout" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
+        <Route path="payment/callback" element={<PaymentCallbackPage />} />
         <Route path="orders" element={<RequireAuth><OrdersPage /></RequireAuth>} />
         <Route path="account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="wishlist" element={<RequireAuth><WishlistPage /></RequireAuth>} />

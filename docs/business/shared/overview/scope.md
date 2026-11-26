@@ -75,7 +75,7 @@ Solution `OnlineShop.slnx` شامل دایرکتوری‌های زیر است:
 | دایرکتوری | توضیح |
 |---|---|
 | `Presentations/Api` |composition root Backend .NET 10 Web API، aggregation همه سرویس‌ها |
-| `Presentations/WebApp` | Blazor WASM PWA فروشگاه مشتری (Storefront) |
+| `Presentations/WebApp.React` | فروشگاه مشتری با React + TypeScript (PWA، SEO/GEO/AEO)؛ پروژهٔ Blazor `Presentations/WebApp` حذف شده است |
 | `Presentations/BackOffice` | Blazor WASM PWA پنل مدیریت |
 | `Services/Catalog` | کتالــگ محصول، دسته‌بندی، قیمت، تخفیف، تصویر، تگ، محصولات مرتبط |
 | `Services/Inventory` | محل نگهداری، تأمین‌کننده، رسید خرید، دفتر حقوق انبار |

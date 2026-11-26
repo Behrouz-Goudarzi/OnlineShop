@@ -27,6 +27,24 @@ public sealed class UploadsApiClient(HttpClient http)
             ?? throw new InvalidOperationException("پاسخ سرور برای بارگذاری تصویر نامعتبر است.");
     }
 
+    /// <summary>Uploads a story clip (MP4/WebM, up to 50 MB) and returns the stored absolute URL.</summary>
+    public async Task<UploadedImage> UploadMediaAsync(IBrowserFile file, CancellationToken ct = default)
+    {
+        const long maxUploadBytes = 50 * 1024 * 1024;
+        await using var stream = file.OpenReadStream(maxUploadBytes, ct);
+        using var content = new MultipartFormDataContent();
+        using var part = new StreamContent(stream);
+        part.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
+        content.Add(part, "file", file.Name);
+
+        using var response = await http.PostAsync("api/admin/uploads/media", content, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException(await ReadErrorAsync(response, ct));
+
+        return await response.Content.ReadFromJsonAsync<UploadedImage>(Json, ct)
+            ?? throw new InvalidOperationException("پاسخ سرور برای بارگذاری ویدئو نامعتبر است.");
+    }
+
     private static async Task<string> ReadErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
         var body = await response.Content.ReadAsStringAsync(ct);

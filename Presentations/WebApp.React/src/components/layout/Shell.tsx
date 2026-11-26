@@ -1,26 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { getSiteSettings } from '../../api/resources/site/actions/getSiteSettings';
-import type { PublicSiteSettings } from '../../api/types';
+import { PwaLayer } from '../pwa/PwaLayer';
+import { SiteGraph } from '../seo/SiteGraph';
 import { useCart } from '../../state/CartProvider';
+import { useSite } from '../../state/SiteProvider';
 import { useWishlist } from '../../state/WishlistProvider';
 import { BottomNav } from './BottomNav';
 import { Footer } from './Footer';
 import { Header } from './Header';
 
 export function Shell() {
-  const [settings, setSettings] = useState<PublicSiteSettings | null>(null);
+  const { settings } = useSite();
   const { error: cartError } = useCart();
   const { error: wishlistError } = useWishlist();
   const location = useLocation();
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getSiteSettings(controller.signal)
-      .then(setSettings)
-      .catch(() => setSettings(null));
-    return () => controller.abort();
-  }, []);
 
   // A new route starts at the top, like a normal page navigation.
   useEffect(() => {
@@ -29,6 +22,7 @@ export function Shell() {
 
   return (
     <div className="storefront">
+      <SiteGraph />
       <a className="skip-link" href="#main-content">رفتن به محتوا</a>
       <Header />
       <div className="shell page-body">
@@ -40,6 +34,7 @@ export function Shell() {
       </div>
       <Footer settings={settings} />
       <BottomNav />
+      <PwaLayer />
     </div>
   );
 }

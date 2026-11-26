@@ -30,10 +30,12 @@ builder.Services.AddScoped<OrdersApiClient>();
 builder.Services.AddScoped<PaymentsApiClient>();
 builder.Services.AddScoped<EngagementApiClient>();
     builder.Services.AddScoped<ContentApiClient>();
+builder.Services.AddScoped<StoriesApiClient>();
     builder.Services.AddScoped<AdvertisingApiClient>();
     builder.Services.AddScoped<ShippingApiClient>();
     builder.Services.AddScoped<SiteSettingsApiClient>();
 builder.Services.AddScoped<BackOfficeDemoStore>();
+builder.Services.AddSingleton<SessionRoles>();
 
 var host = builder.Build();
 

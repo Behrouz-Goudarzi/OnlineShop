@@ -1,0 +1,24 @@
+- date: 2026-11-26
+- request: Implement PWA, SEO, GEO, AEO, AIO and SXO strictly in the storefront, and remove the Blazor WebApp project.
+- TASK_CLASS: large-code
+- business-delta: the storefront is now an installable app that works offline, is readable by search and answer engines without JavaScript, and answers shopper questions on the page
+- tech-delta: Presentations/WebApp.React/src/lib/site.ts: public origin, brand and schema money mapping (Toman to IRR) -> none
+- tech-delta: src/lib/schema.ts: Organization, WebSite+SearchAction, Product+Offer, BreadcrumbList, ItemList, CollectionPage, FAQPage, Article, Recipe builders -> none
+- tech-delta: src/components/ui/Seo.tsx: canonical, robots, Open Graph, Twitter, hreflang, multi-graph JSON-LD from live site settings -> none
+- tech-delta: src/state/SiteProvider.tsx + components/seo/SiteGraph.tsx: one settings fetch for branding, SEO defaults and the organization graph -> none
+- tech-delta: src/components/search/SearchSuggest.tsx: debounced suggestions, categories, recent searches, keyboard combobox -> none
+- tech-delta: src/pages/StoriesPage.tsx and route /stories: crawlable index for recipe stories -> none
+- tech-delta: public/sw.js, public/offline.html, public/manifest.webmanifest, public/icons/*, src/pwa/register.ts, src/components/pwa/*: install prompt, update toast, offline shell, public-catalogue caching -> none
+- tech-delta: public/robots.txt, public/llms.txt, scripts/prerender.mjs, scripts/make-icons.mjs: sitemap, AI crawler policy, per-route prerendered HTML, generated icons -> none
+- tech-delta: pages Home/Product/Story/Category/Categories/Offers/Browse/Content: answer-first blocks, visible FAQ, breadcrumbs, canonical and structured data -> none
+- tech-delta: OnlineShop.slnx, Tests/Storefront.Tests, .github/workflows, publish-self-contained.ps1: Presentations/WebApp removed, Deploy Storefront workflow added -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React, Presentations/WebApp (deleted), OnlineShop.slnx, Tests/Storefront.Tests, .github/workflows, publish-self-contained.ps1, docs/tech/shared, Shared/Storefront, README.md
+- verification: npm run build in Presentations/WebApp.React -> tsc clean, 152 modules, prerender wrote 9 HTML routes + sitemap + robots
+- verification: node --check public/sw.js and manifest JSON parse -> ok
+- verification: vite preview smoke test -> /, /stories, /categories, /sitemap.xml, /robots.txt, /sw.js, /manifest.webmanifest, /llms.txt, /offline.html all 200
+- verification: dotnet build OnlineShop.slnx --no-restore -p:BaseOutputPath=.verify\out -> 0 warnings, 0 errors after removing WebApp
+- decisions: prerendering is a build step over the public API instead of SSR, so the deploy stays a static site; product FAQ answers come only from the product record
+- risks: the production API still answers 401 for /api/stories, so the story routes and their sitemap entries appear only after that endpoint is deployed
+- unknown: install prompt, offline navigation and service worker updates were not exercised in a real browser in this run
+- outcome: executed

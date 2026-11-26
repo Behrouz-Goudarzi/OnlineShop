@@ -74,3 +74,22 @@ internal sealed class StockLedgerEntryConfiguration : IEntityTypeConfiguration<S
         builder.Property(x => x.Reference).HasMaxLength(200).IsRequired(); builder.HasIndex(x => new { x.ProductId, x.LocationId, x.OccurredAt });
     }
 }
+
+internal sealed class StockReservationConfiguration : IEntityTypeConfiguration<StockReservation>
+{
+    public void Configure(EntityTypeBuilder<StockReservation> builder)
+    {
+        builder.ToTable("StockReservations", "Inventory"); builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasConversion(x => x.Value, x => new StockReservationId(x)).ValueGeneratedNever();
+        builder.Property(x => x.OrderId).IsRequired();
+        builder.Property(x => x.ProductId).HasConversion(x => x.Value, x => new CatalogProductId(x)).IsRequired();
+        builder.OwnsOne(x => x.Quantity, value => value.Property(x => x.Value).HasColumnName("Quantity").HasPrecision(18, 4).IsRequired());
+        builder.Property(x => x.Status).HasConversion(x => x.Id, x => Enumeration.FromValue<ReservationStatus>(x)).IsRequired();
+        builder.Property(x => x.ExpiresAt).IsRequired();
+        builder.Property(x => x.CreatedAt).IsRequired();
+        // One hold per order line: a replayed order cannot reserve the same product twice.
+        builder.HasIndex(x => new { x.OrderId, x.ProductId }).IsUnique();
+        builder.HasIndex(x => new { x.ProductId, x.Status });
+        builder.HasIndex(x => new { x.Status, x.ExpiresAt });
+    }
+}

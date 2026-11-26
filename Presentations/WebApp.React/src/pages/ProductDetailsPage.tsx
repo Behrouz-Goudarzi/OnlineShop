@@ -4,24 +4,64 @@ import { errorMessage } from '../api/errors';
 import { addComment } from '../api/resources/comments/actions/addComment';
 import { listComments } from '../api/resources/comments/actions/listComments';
 import { getProduct } from '../api/resources/catalog/actions/getProduct';
-import type { ProductQuantityPolicy } from '../api/types';
+import { listCategories } from '../api/resources/catalog/actions/listCategories';
+import { listStoriesByProduct } from '../api/resources/stories/actions/listStoriesByProduct';
+import type { Product, ProductQuantityPolicy } from '../api/types';
+import { Button } from '../components/ui/Button';
+import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { AdBanner } from '../components/ui/AdBanner';
 import { ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Price } from '../components/ui/Price';
+import { QuantityPicker } from '../components/ui/QuantityPicker';
 import { Seo } from '../components/ui/Seo';
+import { StoryRail } from '../components/story/StoryRail';
 import { useAuth } from '../auth/AuthProvider';
 import { useAsync } from '../hooks/useAsync';
 import { useCart } from '../state/CartProvider';
 import { useCompare } from '../state/CompareProvider';
 import { useWishlist } from '../state/WishlistProvider';
+import { formatQuantity, formatNumber } from '../lib/quantity';
+import { breadcrumbSchema, faqSchema, productSchema } from '../lib/schema';
+import { absoluteUrl, currencyTitle } from '../lib/site';
 
 const eachPolicy: ProductQuantityPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 99 };
+
+/** Answers built only from the product record, so the FAQ can never contradict the page. */
+function productFaq(product: Product): { question: string; answer: string }[] {
+  const policy = product.quantityPolicy;
+  const currency = currencyTitle(product.currency);
+  const priceLine = policy?.byWeight
+    ? `قیمت هر کیلوگرم ${formatNumber(product.price)} ${currency} است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.`
+    : `قیمت هر ${product.unit} ${formatNumber(product.price)} ${currency} است.`;
+
+  return [
+    { question: `قیمت ${product.name} چقدر است؟`, answer: priceLine },
+    {
+      question: 'حداقل مقدار سفارش و گام افزایش چقدر است؟',
+      answer: policy
+        ? `حداقل سفارش ${formatQuantity(policy.minimumQuantity, policy, product.unit)} و هر بار افزایش ${formatQuantity(policy.step, policy, product.unit)} است.`
+        : 'مقدار سفارش این کالا یک واحد است.'
+    },
+    {
+      question: `آیا ${product.name} موجود است؟`,
+      answer: product.available
+        ? 'بله، این کالا در حال حاضر قابل سفارش است و موجودی هنگام ثبت سفارش بررسی می‌شود.'
+        : 'این کالا در حال حاضر ناموجود است و تا شارژ انبار قابل سفارش نیست.'
+    },
+    {
+      question: 'هزینهٔ ارسال چگونه محاسبه می‌شود؟',
+      answer: 'پس از انتخاب نشانی در مرحلهٔ تسویه حساب، روش‌های ارسال مجاز برای منطقهٔ شما و هزینهٔ هر روش نمایش داده می‌شود.'
+    }
+  ];
+}
 
 export function ProductDetailsPage() {
   const { productId = '' } = useParams();
   const product = useAsync((signal) => getProduct(productId, signal), [productId]);
   const comments = useAsync((signal) => listComments(productId, signal), [productId]);
+  const stories = useAsync((signal) => listStoriesByProduct(productId, signal), [productId]);
+  const categories = useAsync((signal) => listCategories(signal), []);
   const { isAuthenticated } = useAuth();
   const cart = useCart();
   const wishlist = useWishlist();
@@ -33,6 +73,7 @@ export function ProductDetailsPage() {
   const [commentText, setCommentText] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   // A weighted product starts at its minimum quantity (for example 250 grams), not at 1.
   useEffect(() => {
@@ -42,35 +83,53 @@ export function ProductDetailsPage() {
   const jsonLd = useMemo(() => {
     if (!product.data) return null;
     const data = product.data;
-    return {
-      '@context': 'https://schema.org',
-      '@type': 'Product',
-      name: data.name,
-      description: data.description,
-      sku: data.id,
-      image: data.imageUrl ? [data.imageUrl] : [],
-      offers: {
-        '@type': 'Offer',
-        price: data.price,
-        priceCurrency: data.currency === 'TOM' ? 'IRR' : data.currency,
-        availability: data.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-        url: window.location.href
+    const path = `/products/${encodeURIComponent(data.id)}`;
+    const categoryName = categories.data?.find((category) => category.id === data.categoryId)?.name ?? null;
+    const crumbs = [
+      { name: 'خانه', path: '/' },
+      { name: 'فروشگاه', path: '/search' },
+      ...(categoryName ? [{ name: categoryName, path: `/categories/${encodeURIComponent(data.categoryId)}` }] : []),
+      { name: data.name, path }
+    ];
+
+    return [
+      productSchema(data, { path, categoryName }),
+      breadcrumbSchema(crumbs),
+      faqSchema(productFaq(data)),
+      {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        url: absoluteUrl(path),
+        inLanguage: 'fa-IR',
+        speakable: { '@type': 'SpeakableSpecification', cssSelector: ['.answer-summary', '.fact-list'] }
       }
-    };
-  }, [product.data]);
+    ];
+  }, [product.data, categories.data]);
 
   if (product.loading) return <PageSkeleton rows={4} />;
   if (product.error) return <ErrorState message={product.error} onRetry={product.reload} />;
   if (!product.data) return null;
 
   const data = product.data;
-  const step = Math.max(1, policy.step);
-  const max = Math.max(policy.minimumQuantity, policy.maximumQuantity);
+  const pricePerKilogram = data.pricePerKilogram ?? null;
+  const categoryName = categories.data?.find((category) => category.id === data.categoryId)?.name ?? null;
+  const faq = productFaq(data);
+  const crumbs = [
+    { name: 'خانه', path: '/' },
+    { name: 'فروشگاه', path: '/search' },
+    ...(categoryName ? [{ name: categoryName, path: `/categories/${encodeURIComponent(data.categoryId)}` }] : []),
+    { name: data.name, path: `/products/${encodeURIComponent(data.id)}` }
+  ];
 
   async function handleAdd() {
     setMessage(null);
-    const ok = await cart.add(data, quantity);
-    if (ok) setMessage('به سبد خرید اضافه شد.');
+    setAdding(true);
+    try {
+      const ok = await cart.add(data, quantity);
+      if (ok) setMessage(`${formatQuantity(quantity, policy, data.unit)} به سبد خرید اضافه شد.`);
+    } finally {
+      setAdding(false);
+    }
   }
 
   async function handleComment() {
@@ -91,17 +150,15 @@ export function ProductDetailsPage() {
   return (
     <>
       <Seo
-        title={`${data.name} | فروشگاه`}
+        title={`خرید ${data.name} | قیمت و مشخصات`}
         description={data.description}
         image={data.imageUrl || null}
         type="product"
         jsonLd={jsonLd}
+        canonicalPath={`/products/${encodeURIComponent(data.id)}`}
+        keywords={[data.name, categoryName ?? 'خواربار', 'خرید آنلاین']}
       />
-      <nav className="breadcrumbs" aria-label="مسیر">
-        <Link to="/search">فروشگاه</Link>
-        <span aria-hidden="true">/</span>
-        <span>{data.name}</span>
-      </nav>
+      <Breadcrumbs items={crumbs} />
 
       <div className="product-detail">
         <div className="product-detail-media">
@@ -114,45 +171,88 @@ export function ProductDetailsPage() {
         <div className="product-detail-info">
           <p className="eyebrow">خوبی‌های هر روز</p>
           <h1>{data.name}</h1>
-          <p>{data.description}</p>
+          <p className="answer-summary">{data.description}</p>
           <p className="muted">{data.unit} · {data.available ? 'موجود' : 'ناموجود'}</p>
           <Price amount={data.price} original={data.originalPrice} currency={data.currency} />
+          {policy.byWeight && pricePerKilogram ? (
+            <p className="muted">قیمت هر کیلوگرم: {formatNumber(pricePerKilogram)} {data.currency === 'TOM' ? 'تومان' : data.currency}</p>
+          ) : null}
 
+          {/* skill: input-fields - stepper plus a gram/kilogram switch; both map to one stored base quantity. */}
           <div className="quantity-row">
-            <label htmlFor="quantity">مقدار</label>
-            <input
-              id="quantity"
-              type="number"
-              min={policy.minimumQuantity}
-              max={max}
-              step={step}
+            <span className="muted">مقدار</span>
+            <QuantityPicker
               value={quantity}
-              onChange={(event) => setQuantity(Number(event.target.value))}
+              onChange={setQuantity}
+              policy={policy}
+              unitTitle={data.unit}
+              busy={cart.busy}
+              label="مقدار سفارش"
             />
-            <span className="muted">{policy.byWeight ? 'گرم' : data.unit}</span>
           </div>
 
           <div className="product-detail-actions">
-            <button type="button" className="button button-primary" disabled={!data.available || cart.busy} onClick={handleAdd}>
+            <Button
+              icon="🛒"
+              disabled={!data.available || cart.busy}
+              loading={adding}
+              onClick={handleAdd}
+            >
               افزودن به سبد
-            </button>
-            <button
-              type="button"
-              className={`button button-secondary ${wishlist.has(data.id) ? 'is-active' : ''}`}
+            </Button>
+            <Button
+              variant="secondary"
+              className={wishlist.has(data.id) ? 'is-active' : ''}
               onClick={() => void wishlist.toggle(data.id).catch((failure: unknown) => setMessage(errorMessage(failure)))}
             >
               {wishlist.has(data.id) ? 'ذخیره شده' : 'ذخیره محصول'}
-            </button>
-            <button type="button" className="button button-secondary" onClick={() => compare.toggle(data.id)}>
+            </Button>
+            <Button variant="secondary" onClick={() => compare.toggle(data.id)}>
               {compare.has(data.id) ? 'در مقایسه' : 'افزودن به مقایسه'}
-            </button>
+            </Button>
           </div>
           {message ? <p className="inline-note" role="status">{message}</p> : null}
           {cart.error ? <p className="inline-error" role="alert">{cart.error}</p> : null}
+
+          <dl className="fact-list">
+            <div>
+              <dt>واحد فروش</dt>
+              <dd>{policy.byWeight ? 'وزنی (گرم و کیلوگرم)' : data.unit}</dd>
+            </div>
+            <div>
+              <dt>حداقل سفارش</dt>
+              <dd>{formatQuantity(policy.minimumQuantity, policy, data.unit)}</dd>
+            </div>
+            <div>
+              <dt>گام افزایش</dt>
+              <dd>{formatQuantity(policy.step, policy, data.unit)}</dd>
+            </div>
+            <div>
+              <dt>وضعیت</dt>
+              <dd>{data.available ? 'موجود برای سفارش' : 'ناموجود'}</dd>
+            </div>
+          </dl>
         </div>
       </div>
 
       <AdBanner placement={2} productId={data.id} />
+
+      {/* A recipe that uses this product is the fastest way into a full basket. */}
+      <StoryRail stories={stories.data ?? []} title="دستور پخت با این محصول" />
+
+      <section className="section" aria-labelledby="product-faq">
+        <h2 id="product-faq">پرسش‌های رایج دربارهٔ {data.name}</h2>
+        <ul className="faq-list">
+          {faq.map((item) => (
+            <li key={item.question}>
+              <details>
+                <summary>{item.question}</summary>
+                <p>{item.answer}</p>
+              </details>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="section">
         <h2>نظر خریداران</h2>
@@ -172,9 +272,13 @@ export function ProductDetailsPage() {
             <label htmlFor="comment">نظر شما</label>
             <textarea id="comment" rows={3} value={commentText} onChange={(event) => setCommentText(event.target.value)} />
             {commentError ? <p className="inline-error" role="alert">{commentError}</p> : null}
-            <button type="button" className="button button-primary" disabled={submitting || !commentText.trim()} onClick={handleComment}>
+            <Button
+              loading={submitting}
+              disabled={!commentText.trim()}
+              onClick={handleComment}
+            >
               {submitting ? 'در حال ارسال…' : 'ثبت نظر'}
-            </button>
+            </Button>
           </div>
         ) : (
           <p className="muted">

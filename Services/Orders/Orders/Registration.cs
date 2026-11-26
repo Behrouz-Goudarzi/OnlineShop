@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineShop.Services.Orders.Features;
+using OnlineShop.Services.Orders.Features.Orders;
+using OnlineShop.Shared.Contracts;
 
 namespace OnlineShop.Services.Orders;
 
@@ -19,6 +21,9 @@ public static class Registration
     public static IServiceCollection AddOrdersFeatures(this IServiceCollection services)
     {
         services.AddValidatorsFromAssembly(typeof(Registration).Assembly, includeInternalTypes: true);
+        services.AddScoped<IOrderPaymentSettler, OrderPaymentSettler>();
+        services.AddScoped<IOrderPaymentReader, OrderPaymentReader>();
+        services.AddHostedService<OrderExpiryWorker>();
         return services;
     }
 

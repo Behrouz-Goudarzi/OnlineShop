@@ -45,6 +45,8 @@ public static class IdentityRegistration
         {
             options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
             options.AddPolicy("BackOffice", policy => policy.RequireRole("Admin", "BackOffice"));
+            // The warehouse keeper signs in to the same panel but only touches stock operations.
+            options.AddPolicy("Warehouse", policy => policy.RequireRole("Admin", "BackOffice", "Warehouse"));
             options.AddPolicy("Customer", policy => policy.RequireAuthenticatedUser());
             options.AddPolicy("CustomerOrBackOffice", policy => policy.RequireRole("Customer", "Admin", "BackOffice"));
             options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));

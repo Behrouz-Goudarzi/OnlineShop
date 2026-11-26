@@ -1,20 +1,25 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @inject NavigationManager Navigation
 @inject OnlineShop.Storefront.Application.State.AuthSession Session
 @inject BackOffice.Data.AuthApiClient Auth
+@inject BackOffice.Data.SessionRoles Roles
 
-<AdminShell Brand="مدیریت فروشگاه" Caption="پنل عملیات" Navigation="@AdminNavigation.Items">
+<AdminShell Brand="مدیریت فروشگاه" Caption="@(Roles.IsWarehouseOnly ? "میز انباردار" : "پنل عملیات")" Navigation="@NavigationItems">
     <HeaderContent>
-        <AdminTopBar Title="پنل عملیات" Subtitle="مدیریت فروش" UserName="حساب واردشده" UserRole="مدیر فروشگاه" Initials="م">
-            <form class="backoffice-quick-search" @onsubmit="Search" @onsubmit:preventDefault>
-                <input type="search" aria-label="جست‌وجوی محصولات" placeholder="جست‌وجو..." @bind="query" />
-                <button type="submit" aria-label="جست‌وجو"><SfIcons Name="search" /></button>
-            </form>
+        <AdminTopBar Title="@(Roles.IsWarehouseOnly ? "میز انباردار" : "پنل عملیات")" Subtitle="@(Roles.IsWarehouseOnly ? "ثبت ورودی انبار" : "مدیریت فروش")" UserName="حساب واردشده" UserRole="@Roles.DisplayRole" Initials="@(Roles.IsWarehouseOnly ? "ا" : "م")">
+            @if (!Roles.IsWarehouseOnly)
+            {
+                <form class="backoffice-quick-search" @onsubmit="Search" @onsubmit:preventDefault>
+                    <input type="search" aria-label="جست‌وجوی محصولات" placeholder="جست‌وجو..." @bind="query" />
+                    <button type="submit" aria-label="جست‌وجو"><SfIcons Name="search" /></button>
+                </form>
+            }
             <SfButton Variant="text" OnClick="Logout">خروج</SfButton>
         </AdminTopBar>
     </HeaderContent>
     <SidebarFooter>
-        <AdminPanel Class="backoffice-sidebar-note"><AdminStatusBadge Label="متصل به سامانه" Tone="success" /><p>مدیریت کاتالوگ و عملیات فروش</p></AdminPanel>
+        <AdminPanel Class="backoffice-sidebar-note"><AdminStatusBadge Label="متصل به سامانه" Tone="success" /><p>@(Roles.IsWarehouseOnly ? "ثبت فاکتور خرید و ورود کالا به انبار" : "مدیریت کاتالوگ و عملیات فروش")</p></AdminPanel>
     </SidebarFooter>
     <ChildContent>@Body</ChildContent>
     <Footer><span>پنل مدیریت فروشگاه</span><span>کاتالوگ · سفارش‌ها · انبار</span></Footer>
@@ -22,6 +27,29 @@
 
 @code {
     private string? query;
+    private IReadOnlyList<AdminNavItem> NavigationItems => Roles.IsWarehouseOnly
+        ? AdminNavigation.Items.Where(item => item.Href == "inventory").ToArray()
+        : AdminNavigation.Items;
+
+    protected override void OnInitialized()
+    {
+        // A warehouse keeper stays on the stock desk: no sales dashboard, no catalog, no orders.
+        Navigation.LocationChanged += OnLocationChanged;
+        GuardWarehouseRoute();
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => GuardWarehouseRoute();
+
+    private void GuardWarehouseRoute()
+    {
+        if (!Roles.IsWarehouseOnly) return;
+        var relative = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0].Trim('/');
+        if (!relative.Equals("inventory", StringComparison.OrdinalIgnoreCase))
+            Navigation.NavigateTo("inventory");
+    }
+
     private void Search() => Navigation.NavigateTo("products?q=" + Uri.EscapeDataString(query ?? ""));
     private async Task Logout() { await Auth.LogoutAsync(); Navigation.NavigateTo("login"); }
 }

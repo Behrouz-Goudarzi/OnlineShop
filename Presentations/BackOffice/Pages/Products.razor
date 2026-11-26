@@ -3,7 +3,7 @@
 @inject UploadsApiClient Uploads
 @using Microsoft.AspNetCore.Components.Forms
 <PageTitle>محصولات | مدیریت فروشگاه</PageTitle>
-<AdminPageHeader Eyebrow="کاتالوگ / محصولات" Title="مدیریت محصولات" Description="مدیریت مستقیم محصولات کاتالوگ از طریق API.">
+<AdminPageHeader Eyebrow="کاتالوگ / محصولات" Title="مدیریت محصولات" Description="مدیریت مستقیم محصولات کاتالوگ از طریق API. برای انتشار، محصول به دستهٔ فعال و تصویر اصلی با متن جایگزین نیاز دارد.">
     <Actions><SfButton OnClick="NewProduct"><SfIcons Name="plus" />محصول جدید</SfButton></Actions>
 </AdminPageHeader>
 <AdminFilterBar SearchLabel="نام یا شناسهٔ محصول..." @bind-Search="search" />
@@ -65,6 +65,16 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
                 <SfButton Variant="secondary" OnClick="Publish"> <SfIcons Name="check" />انتشار</SfButton>
                 <SfButton Variant="text" OnClick="Archive"><SfIcons Name="archive" />بایگانی</SfButton>
             </div>
+            @if (selectedProduct is not null)
+            {
+                <p class="admin-local-note">
+                    موجودی قابل فروش: <strong>@selectedProduct.StockQuantity.ToString("N2")</strong>
+                    @if (selectedProduct.StockQuantity <= 0)
+                    {
+                        <text> — این محصول بدون موجودی منتشر می‌شود و در فروشگاه «ناموجود» نمایش داده خواهد شد. برای ثبت موجودی به بخش انبار بروید.</text>
+                    }
+                </p>
+            }
         }
         @if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
         <p class="admin-local-note">فرمان‌ها مستقیماً به سرویس کاتالوگ ارسال می‌شوند.</p>
@@ -96,8 +106,36 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
     private IReadOnlyList<SfColumn<CatalogProduct>> columns => [
         new("نام محصول", p => p.Name), new("دسته", p => CategoryName(p.CategoryId)), new("واحد", p => p.SalesUnitTitle),
         new("قیمت", p => p.Price, true, p => b => b.AddContent(0, p.Price.ToString("N2"))),
-        new("وضعیت", p => p.StatusTitle, true, StatusCell)];
+        new("موجودی", p => p.StockQuantity, true, p => b => b.AddContent(0, QuantityText.Format(p.StockQuantity, p.SalesUnit))),
+        new("گام سفارش", p => p.OrderIncrement, true, p => b => b.AddContent(0, QuantityText.Policy(p.MinimumOrderQuantity, p.OrderIncrement, p.SalesUnit))),
+        new("وضعیت", p => p.StatusTitle, true, StatusCell),
+        new("عملیات", p => p.StatusTitle, false, ActionsCell)];
     private static RenderFragment<CatalogProduct> StatusCell => p => b => { b.OpenComponent<AdminStatusBadge>(0); b.AddAttribute(1, "Label", p.StatusTitle); b.AddAttribute(2, "Tone", p.Status == "Published" ? "success" : "neutral"); b.CloseComponent(); };
+    private RenderFragment<CatalogProduct> ActionsCell => p => b =>
+    {
+        b.OpenElement(0, "div");
+        b.AddAttribute(1, "class", "admin-row-actions");
+        if (p.Status == "Draft")
+        {
+            b.OpenComponent<SfButton>(2);
+            b.AddAttribute(3, "Variant", "secondary");
+            b.AddAttribute(4, "Busy", rowBusy == p.Id);
+            b.AddAttribute(5, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => PublishRow(p)));
+            b.AddAttribute(6, "ChildContent", (RenderFragment)(content => content.AddContent(7, "انتشار")));
+            b.CloseComponent();
+        }
+        if (p.Status != "Archived")
+        {
+            b.OpenComponent<SfButton>(8);
+            b.AddAttribute(9, "Variant", "text");
+            b.AddAttribute(10, "Busy", rowBusy == p.Id);
+            b.AddAttribute(11, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => ArchiveRow(p)));
+            b.AddAttribute(12, "ChildContent", (RenderFragment)(content => content.AddContent(13, "بایگانی")));
+            b.CloseComponent();
+        }
+        if (p.Status == "Archived") b.AddContent(14, "—");
+        b.CloseElement();
+    };
     private string CategoryName(string id) => categories.FirstOrDefault(x => x.Id.ToString() == id)?.Name ?? "بدون دسته";
     private string ProductName(Guid id) => products.FirstOrDefault(x => x.Id == id)?.Name ?? "محصول نامشخص";
 
@@ -164,6 +202,21 @@ else { <AdminDataTable TItem="CatalogProduct" Title="کاتالوگ محصولا
     private async Task RemovePolicy(Guid policyId) { if (model.Id is null) return; try { await Api.RemoveDiscountPolicyAsync(model.Id.Value, policyId); selectedProduct = await Api.GetProductAsync(model.Id.Value); saved = true; } catch (Exception ex) { error = ex.Message; } }
     private async Task Publish() { if (model.Id is null) return; try { await Api.PublishAsync(model.Id.Value); saved = true; editing = false; await LoadAsync(); } catch (Exception ex) { error = ex.Message; } }
     private async Task Archive() { if (model.Id is null) return; try { await Api.ArchiveAsync(model.Id.Value); saved = true; editing = false; await LoadAsync(); } catch (Exception ex) { error = ex.Message; } }
+    private Guid? rowBusy;
+    private async Task PublishRow(CatalogProduct product)
+    {
+        rowBusy = product.Id; error = null;
+        try { await Api.PublishAsync(product.Id); saved = true; await LoadAsync(); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { rowBusy = null; }
+    }
+    private async Task ArchiveRow(CatalogProduct product)
+    {
+        rowBusy = product.Id; error = null;
+        try { await Api.ArchiveAsync(product.Id); saved = true; await LoadAsync(); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { rowBusy = null; }
+    }
 
     private sealed class CatalogProductEditor
     {

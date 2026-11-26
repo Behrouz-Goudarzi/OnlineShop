@@ -1,0 +1,395 @@
+/*
+ * Component rules applied from skills/frontend/.
+ * Each block names the skill it implements.
+ */
+
+/* skill: button-system - icon slot keeps the label centred. */
+.button-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.button-label {
+  white-space: nowrap;
+}
+
+/* skill: bottom-navigation - five taps maximum, hide on scroll, 48px targets. */
+.bottom-navigation {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .bottom-navigation {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    transition: transform 200ms ease;
+  }
+
+  .bottom-navigation.is-hidden {
+    transform: translateY(110%);
+  }
+
+  .bottom-navigation a,
+  .bottom-navigation button {
+    display: grid;
+    place-items: center;
+    gap: 2px;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 8px 4px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 1.05rem;
+    cursor: pointer;
+  }
+
+  .bottom-navigation a.active,
+  .bottom-navigation a[aria-current='page'] {
+    color: var(--primary);
+    font-weight: 700;
+  }
+
+  .bottom-navigation button.is-open {
+    color: var(--primary);
+  }
+
+  .bottom-navigation small {
+    font-size: 0.68rem;
+    line-height: 1.4;
+  }
+}
+
+/* skill: bottom-navigation - overflow sheet. */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(20, 16, 10, 0.45);
+  animation: sheet-fade 200ms ease;
+}
+
+.sheet {
+  width: 100%;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  animation: sheet-rise 250ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.sheet-handle {
+  display: block;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.sheet h2 {
+  margin: 0 0 8px;
+  padding-inline: 8px;
+  font-size: 1rem;
+}
+
+.sheet nav {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  color: var(--text);
+}
+
+.sheet-item:focus-visible {
+  background: var(--surface-muted);
+}
+
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* skill: onboarding - value carousel with 48px pager dots. */
+.onboarding {
+  margin-block: 16px 32px;
+}
+
+.onboarding-track {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding-inline: 4px;
+}
+
+.onboarding-track::-webkit-scrollbar {
+  display: none;
+}
+
+.onboarding-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: var(--card-padding);
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+
+.onboarding-slide h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.onboarding-slide p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.onboarding-icon {
+  font-size: 44px;
+  line-height: 1;
+}
+
+.onboarding-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+
+.onboarding-dots button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.onboarding-dots button::before {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: auto;
+  border-radius: 999px;
+  background: var(--border);
+  transition: width 200ms ease, background-color 200ms ease;
+}
+
+.onboarding-dots button.is-active::before {
+  width: 24px;
+  background: var(--primary);
+}
+
+.onboarding-actions {
+  display: grid;
+  gap: 8px;
+}
+
+/* skill: progress-indicators - named steps, current step marked in text. */
+.step-progress {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  margin: 0 0 24px;
+  list-style: none;
+}
+
+.step-progress li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-height: 48px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.step-dot {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.step-done .step-dot {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-contrast);
+}
+
+.step-done .step-label {
+  color: var(--text);
+}
+
+.step-current {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.step-current .step-dot {
+  border-color: var(--primary);
+  color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+/* skill: input-fields - floating label, 48px control, inline error. */
+.field {
+  position: relative;
+  padding-top: 8px;
+}
+
+.field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 20px 16px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.field label {
+  position: absolute;
+  inset-inline-start: 16px;
+  top: 24px;
+  color: var(--muted);
+  font-size: 15px;
+  pointer-events: none;
+  transition: transform 150ms ease, font-size 150ms ease, color 150ms ease;
+}
+
+.field input:focus + label,
+.field input:not(:placeholder-shown) + label {
+  transform: translateY(-14px);
+  font-size: 12px;
+  color: var(--primary);
+}
+
+.field input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.field.has-error input {
+  border-color: var(--danger);
+}
+
+.field.has-error label {
+  color: var(--danger);
+}
+
+.field-hint {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.field-error {
+  margin: 4px 0 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.field-with-action {
+  position: relative;
+}
+
+.field-with-action .field input {
+  padding-inline-end: 56px;
+}
+
+.field-action {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 12px;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.strength {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.strength span {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.strength span.on {
+  background: var(--primary);
+}
+
+.stepper-unit {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* skill: scroll-animations + page-transitions - one reduced-motion switch. */
+@media (prefers-reduced-motion: reduce) {
+  .bottom-navigation,
+  .onboarding-dots button::before,
+  .field label,
+  .sheet,
+  .sheet-backdrop {
+    transition: none;
+    animation: none;
+  }
+
+  .onboarding-track {
+    scroll-snap-type: none;
+  }
+}

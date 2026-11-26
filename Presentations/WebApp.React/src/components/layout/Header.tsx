@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { APP_NAME } from '../../api/config';
 import { useAuth } from '../../auth/AuthProvider';
+import { SearchSuggest } from '../search/SearchSuggest';
 import { useCart } from '../../state/CartProvider';
 import { useCompare } from '../../state/CompareProvider';
 import { useTheme } from '../../state/ThemeProvider';
@@ -22,11 +23,15 @@ export function Header() {
 
   return (
     <header className="site-header">
-      <div className="shell header-inner">
+      <div className="header-inner">
         <NavLink to="/" className="brand" aria-label={APP_NAME}>
           <span className="brand-mark" aria-hidden="true">🌾</span>
           <span>{APP_NAME}</span>
         </NavLink>
+
+        <div className="header-search-slot">
+          <SearchSuggest />
+        </div>
 
         <nav className="desktop-navigation" aria-label="ناوبری اصلی">
           {links.map((link) => (

@@ -1,0 +1,15 @@
+- date: 2026-11-26
+- request: Pick a colour palette for a grocery, dried-fruit and spice shop that builds trust and raises buying excitement.
+- TASK_CLASS: small-code
+- business-delta: none
+- tech-delta: Presentations/WebApp.React/src/styles/base.css: light and dark tokens retuned to cream paper, deep pistachio, saffron and terracotta; new --spice token drives the third page gradient field -> none
+- tech-delta: Presentations/WebApp.React/src/styles/base.css: glass and neumorphic shadows warmed to a kraft-paper brown so the surface tints match the new palette -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React/src/styles/base.css (root and dark token blocks, body background)
+- verification: npm run build -> tsc + vite, 128 modules, 0 errors, CSS 31.24 kB; no tests run
+- verification: headless Chrome CDP -> light tokens resolve to #faf6ec / #2e6b4f / #e08a1e / #c2552f, dark to #14120d / #8ecf9a / #f0b04a / #e08a5f; body gradient renders with the new fields
+- verification: contrast -> white on primary 6.30, white on primary-strong 8.72, badge text on saffron 6.38, muted on background 5.47, dark-mode muted on surface 7.50
+- decisions: green carries trust, saffron and terracotta carry appetite; saffron stays a badge and accent colour, never body text, because it fails AA as text on white
+- risks: --spice is decorative only; using it for text would drop below 4.5:1 on the light background
+- unknown: physical display colour shift on wide-gamut screens was not measured
+- outcome: executed

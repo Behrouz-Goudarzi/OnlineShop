@@ -16,6 +16,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<PurchaseReceipt> PurchaseReceipts => Set<PurchaseReceipt>();
     internal DbSet<PurchaseReceiptLine> PurchaseReceiptLines => Set<PurchaseReceiptLine>();
     internal DbSet<StockLedgerEntry> StockLedgerEntries => Set<StockLedgerEntry>();
+    internal DbSet<StockReservation> StockReservations => Set<StockReservation>();
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
 }

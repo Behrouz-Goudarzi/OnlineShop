@@ -28,7 +28,7 @@
 - **Shared** — seedwork (`Entity/AggregateRoot/IReadDbContext/IWriteDbContext/EfDbContext`)، `Currency` به‌عنوان مفهوم kernel مشترک، و **contracts بین‌ماژولی** (`Shared/Shared/Contracts/`).
 - **Storefront** — UI kit + کامپوننت‌های فروشگاه + typed HTTP clients؛ مصرف‌کنندهٔ API است، سرویس بک‌اند ندارد (`Shared/Storefront/Infrastructure/Api/StoreApiClients.cs`).
 - **Api** — composition root: ثبت persistence همهٔ ماژول‌ها + map endpointها + CORS + exception handling (`Presentations/Api/Registration.cs`, `Program.cs`).
-- **WebApp** — فروشگاه Blazor WASM مشتری، از Storefront و مسیرهای `/api/*` مصرف می‌کند (`Presentations/WebApp/wwwroot/appsettings.json`).
+- **WebApp.React** — فروشگاه مشتری با React + TypeScript، از مسیرهای عمومی `/api/*` مصرف می‌کند (`Presentations/WebApp.React/src/api/`). پروژهٔ Blazor `Presentations/WebApp` حذف شده است.
 - **BackOffice** — پنل ادمین Blazor WASM با clientهای مجزا به `/api/admin/*` و auth (`Presentations/BackOffice/Data/*.cs`).
 
 ## ۲. ادغام‌های Observed
@@ -41,9 +41,13 @@
 | Cart → **Catalog** | همان `IProductSnapshotReader` برای اعتبار مقدار/قیمت | `Services/Cart/Cart/Features/Cart/Commands/AddCartItem/AddCartItemEndpoint.cs:14` |
 | Orders/Cart/Accounting/… → **Identity** | فقط JWT claims (`ClaimTypes.NameIdentifier` → CustomerId)؛ هیچ ماژولی به tables هویت وصل نیست | `CreateOrderHandler.cs:16-25`, `Engagement`/`Cart` handlers, `SiteSettingsEndpoints.cs` (actorId) |
 | Orders → Shipping/Payments/Channel | Primitive-GUID references بدون FK/navigation | `CreateOrderRequest.cs`, `Order.SetShipping/SetPaymentChannel` (`Domain/Orders/Order.cs`) |
+| Orders → **Inventory** | Contract `IInventoryReservationService` (Provider=Inventory, Consumer=Orders) | `Services/Inventory/Inventory/Features/Stock/InventoryReservationService.cs`؛ ثبت در `Registration.cs`؛ مصرف در `CreateOrderHandler.cs` و `ChangeOrderStatusHandler.cs` |
+| Catalog → **Inventory** | Contract `IStockAvailabilityReader` برای نمایش موجودی قابل فروش | `Services/Inventory/Inventory/Features/Stock/StockAvailabilityReader.cs`؛ مصرف در `GetProductsHandler.cs` و `GetProductHandler.cs` |
+| Payments → **Orders** | Contracts `IOrderPaymentReader` و `IOrderPaymentSettler` (Provider=Orders, Consumer=Payments) | `Services/Orders/Orders/Features/Orders/OrderPaymentReader.cs`, `OrderPaymentSettler.cs`؛ مصرف در `StartPaymentEndpoint.cs` و `ConfirmPaymentEndpoint.cs` |
 | Inventory → Catalog | `CatalogProductId` محلی (value object) بدون رفرنس به Catalog | `Services/Inventory/Inventory/Domain/Shared/StronglyTypeds/InventoryIds.cs` |
 | Advertising → Content/Product | پارامترهای `contentPageId`/`productId` در query placement؛ اعتبارسنجی بین‌context انجام نمی‌شود | `Shared/Storefront/Infrastructure/Api/StoreApiClients.cs:40-46`, `Services/Advertising/Advertising/Features/AdvertisingEndpoints.cs:15` |
-| Storefront → API | HTTP typed clients؛ مسیرهای کانفیگ‌شونده در `StorefrontOptions.Endpoints` | `Shared/Storefront/StorefrontOptions.cs:11-24`, `Presentations/WebApp/wwwroot/appsettings.json` |
+| Storefront → API | HTTP typed clients؛ مسیرهای کانفیگ‌شونده در `StorefrontOptions.Endpoints` | `Shared/Storefront/StorefrontOptions.cs:11-24` |
+| WebApp.React → API | `fetch` با یک فایل اکشن به ازای هر اندپوینت و رفرش یک‌بارهٔ توکن | `Presentations/WebApp.React/src/api/client.ts`, `src/api/resources/*/actions/*.ts` |
 | BackOffice → API | HTTP + Bearer token (`BackOfficeBearerHandler`) به `/api/admin/*` | `Presentations/BackOffice/Data/` (۱۳ client) |
 | Domain events (درون‌فرآیندی) | `EfDbContext` پس از `SaveChanges` رویدادها را dispatch می‌کند؛ **هیچ `IDomainEventHandler<>` ثبت‌شده‌ای در کل solution وجود ندارد** | `Shared/Shared/Seedwork/Database/EfDbContext.cs:16-40`, `DomainEvents.cs`; جست‌وجوی `IDomainEventHandler` فقط Shared و تست را نشان می‌دهد |
 | Currency سراسری | `CurrencyOptions` (Display/.payment=TOM/IRR) → singleton `Currency` تزریق‌شده در Cart/Orders/Catalog | `Presentations/Api/Registration.cs:30-31`, `Services/Cart/Cart/Domain/Carts/Cart.cs:19` |
@@ -59,9 +63,9 @@ flowchart TB
   classDef svc fill:#e1f5fe,stroke:#01579b;
   classDef lib fill:#e8f5e9,stroke:#1b5e20;
 
-  WebApp:::ui --> Api:::host
+  WebAppReact[WebApp.React]:::ui --> Api:::host
   BackOffice:::ui --> Api
-  Storefront[Storefront UI lib]:::lib -.-> WebApp
+  Storefront[Storefront UI lib]:::lib
   Storefront -.-> BackOffice
 
   subgraph Services
@@ -92,9 +96,9 @@ flowchart TB
 
 | پیشنهاد | وضعیت فعلی | شواهد خلأ |
 | --- | --- | --- |
-| **Inventory reservations** برای سفارش‌ها (`IInventoryReservationService`) | Contract در Shared تعریف شده؛ **بدون provider و بدون consumer** | `Shared/Shared/Contracts/IInventoryReservationService.cs` (grep کل repo فقط همین فایل) |
+| **Inventory reservations** برای سفارش‌ها (`IInventoryReservationService`) | پیاده‌سازی‌شده: رزرو در تراکنش Serializable، آزادسازی در لغو/انقضا، مصرف در پرداخت | `Services/Inventory/Inventory/Features/Stock/InventoryReservationService.cs`, `Domain/Stock/StockReservation.cs` |
 | **Posting حسابداری خودکار** از فروش/رسید خرید (event handler) | Journal entries فقط از BackOffice دستی ثبت می‌شوند؛ هیچ consumer رویدادی نیست | `Services/Accounting/Accounting/Features/Journals/…`, dispatch بدون handler |
-| **اتصال درگاه پرداخت واقعی/تراکنش** | Payments فقط مدیریت کانال است | `Services/Payments/Payments/Domain/Channels/PaymentChannel.cs` |
+| **اتصال درگاه پرداخت واقعی/تراکنش** | تراکنش، شروع پرداخت و callback امضاشده پیاده شده؛ درگاه فعلی `SimulatedPaymentGateway` است و برای پروداکشن باید `IPaymentGateway` با درگاه واقعی جایگزین شود | `Services/Payments/Payments/Domain/Transactions/PaymentTransaction.cs`, `Infrastructure/PaymentGateway.cs` |
 | **Promotions module** | Storefront endpoint `api/promotions` را مصرف می‌کند؛ هیچ ماژولی آن را map نکرده (کامپوننت `PromotionalBanner` رهاشده) | `Shared/Storefront/StorefrontOptions.cs:16` + نبود route در grep Services |
 | **Customer addresses** | `DeliveryLocationSelector` با `api/addresses`؛ هیچ module آن را ندارد (zones متعلق به Shipping و نقش متفاوت دارد) | `Shared/Storefront/Components/Store/Checkout/DeliveryLocationSelector.razor` |
 | **Legacy `api/delivery/slots`** | جایگزین واقعی `api/shipping/slots` است؛ client قدیمی `GetSlotsAsync` همچنان موجود | `StoreApiClients.cs:51` |

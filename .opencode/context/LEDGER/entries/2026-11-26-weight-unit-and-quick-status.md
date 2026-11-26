@@ -1,0 +1,18 @@
+- date: 2026-11-26
+- request: Let a weighted product be added to the cart in grams or kilograms, honour the admin increment in React, publish and archive straight from the product list, and read 1000+ grams as kilograms.
+- TASK_CLASS: small-code
+- business-delta: none
+- tech-delta: Presentations/WebApp.React/src/lib/quantity.ts: formatQuantity, toGrams, snapQuantity -> none
+- tech-delta: Presentations/WebApp.React/src/components/ui/QuantityPicker.tsx: gram/kilogram switch over one stored base quantity -> none
+- tech-delta: Presentations/WebApp.React/src/pages/ProductDetailsPage.tsx, CartPage.tsx, components/product/ProductCard.tsx: picker replaces the gram-only stepper, price shown per kilogram -> none
+- tech-delta: Presentations/BackOffice/Pages/Products.razor: publish and archive row actions plus stock and increment columns -> none
+- tech-delta: Presentations/BackOffice/Data/QuantityText.cs and Pages/Inventory.razor: weight-aware admin quantity text -> none
+- tech-delta: Services/Cart/Cart/Features/Cart/CartMapper.cs: cart line unit title -> none
+- tech-delta: Shared/Storefront/Components/Store/Cart/CartItem.razor: no repeated unit prefix on weighted lines -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React/src, Presentations/BackOffice/{Pages,Data,wwwroot/css}, Services/Cart/Cart/Features/Cart/CartMapper.cs, Shared/Storefront/Components/Store/Cart/CartItem.razor
+- verification: dotnet build Api, BackOffice and WebApp with -p:OutputPath redirect -> 0 warnings, 0 errors; plain solution build only failed on bin copies locked by the running VS instances
+- verification: npm run build -> 134 modules, 0 errors
+- risks: archived products still cannot return to draft; the API offers publish and archive only
+- unknown: manual browser pass of the gram/kilogram switch not run
+- outcome: executed

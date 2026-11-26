@@ -3,12 +3,13 @@ using Microsoft.EntityFrameworkCore;
 using OnlineShop.Services.Orders.Domain.Orders;
 using System.Security.Claims;
 using OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds;
+using OnlineShop.Services.Orders.Domain.Orders.Enumerations;
 using OnlineShop.Shared.Contracts;
 using OnlineShop.Shared.Seedwork.ValueObjects;
 namespace OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
 internal static class CreateOrderHandler
 {
-    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IShippingQuoteReader shippingQuotes, Currency currency, CancellationToken cancellationToken)
+    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IShippingQuoteReader shippingQuotes, IInventoryReservationService reservations, Currency currency, CancellationToken cancellationToken)
     {
         var idempotencyKey = httpRequest.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 128)
@@ -55,10 +56,26 @@ internal static class CreateOrderHandler
             order.SetShipping(methodId, zoneId, request.DeliverySlotId, shippingFee.Value);
         }
         if (request.Confirm) order.Confirm();
+
+        // Stock is held before the order is written. A failure here means the shop cannot ship it,
+        // so the customer gets a clear 409 instead of an order that can never be fulfilled.
+        if (order.Status == OrderStatus.PendingPayment)
+        {
+            var reservation = await reservations.ReserveAsync(new InventoryReservationRequest(
+                order.Id.Value,
+                idempotencyKey,
+                order.Lines.Select(line => new InventoryReservationLine(line.ProductId.Value, line.Quantity)).ToArray(),
+                order.PaymentExpiresAt ?? DateTimeOffset.UtcNow.AddMinutes(20)), cancellationToken);
+            if (!reservation.Succeeded)
+                return Results.Problem(reservation.FailureReason ?? "موجودی کافی برای تکمیل سفارش وجود ندارد.",
+                    statusCode: StatusCodes.Status409Conflict);
+        }
+
         db.Set<Order>().Add(order);
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException)
         {
+            await reservations.ReleaseAsync(order.Id.Value, "order-save-failed", cancellationToken);
             // The unique database index is the final arbiter when identical keys race.
             var replay = await db.Query<Order>().Where(x => x.IdempotencyKey == idempotencyKey)
                 .Select(x => new { x.Id, x.CustomerId, x.Status, x.Total, x.ShippingFee, x.Currency }).FirstOrDefaultAsync(cancellationToken);

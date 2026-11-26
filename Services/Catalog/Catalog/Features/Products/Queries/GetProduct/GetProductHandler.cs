@@ -5,6 +5,7 @@ using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
 using OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
 using OnlineShop.Shared.Seedwork.Database;
 using OnlineShop.Shared.Seedwork.ValueObjects;
+using OnlineShop.Shared.Contracts;
 
 namespace OnlineShop.Services.Catalog.Features.Products.Queries.GetProduct;
 
@@ -13,6 +14,7 @@ internal static class GetProductHandler
     internal static async Task<IResult> HandlePublicAsync(
         Guid productId,
         ICatalogDbContext db,
+        IStockAvailabilityReader stock,
         CancellationToken cancellationToken)
     {
         var product = await db.Query<Product>()
@@ -23,9 +25,12 @@ internal static class GetProductHandler
 
         if (product is null) return Results.NotFound();
 
-        var bundleIds = product.BundleItems.Select(item => item.ProductId.Value).ToArray();
+        var availability = await stock.GetAsync(product.Id.Value, cancellationToken);
+
+        // Compare strongly typed ids directly: EF cannot translate a projection of the converted value.
+        var bundleIds = product.BundleItems.Select(item => item.ProductId).ToArray();
         var bundleProducts = (await db.Query<Product>().AsNoTracking()
-            .Where(item => bundleIds.Contains(item.Id.Value))
+            .Where(item => bundleIds.Contains(item.Id))
             .Select(item => new { Id = item.Id.Value, item.Name, Unit = item.SalesUnit.Title })
             .ToListAsync(cancellationToken))
             .ToDictionary(item => item.Id);
@@ -54,12 +59,15 @@ internal static class GetProductHandler
              product.Images.OrderBy(image => image.DisplayOrder).Select(image => new ProductImageItem(image.Id.Value, image.Url, image.AlternativeText, image.DisplayOrder, image.IsDefault)).ToArray(),
              product.BundleItems.Select(item => bundleProducts.TryGetValue(item.ProductId.Value, out var component)
                  ? new BundleItemItem(item.ProductId.Value, item.Quantity, component.Name, component.Unit)
-                 : new BundleItemItem(item.ProductId.Value, item.Quantity)).ToArray()));
+                 : new BundleItemItem(item.ProductId.Value, item.Quantity)).ToArray(),
+             availability.Available > 0,
+             availability.Available));
     }
 
     internal static async Task<IResult> HandleAsync(
         Guid productId,
         ICatalogDbContext db,
+        IStockAvailabilityReader stock,
         CancellationToken cancellationToken)
     {
         var product = await db.Query<Product>()
@@ -72,6 +80,8 @@ internal static class GetProductHandler
             .FirstOrDefaultAsync(item => item.Id==new Domain.Products.StronglyTypeds.ProductId( productId), cancellationToken);
 
         if (product is null) return Results.NotFound();
+
+        var availability = await stock.GetAsync(product.Id.Value, cancellationToken);
 
         var response = new GetProductResponse(
             product.Id.Value,
@@ -111,7 +121,8 @@ internal static class GetProductHandler
                 history.SalesUnit.Name, history.PricePerUnit, history.EffectiveFrom, history.EffectiveTo, history.Reason)).ToArray(),
             product.DiscountPolicies.Select(policy => new DiscountPolicyItem(
                 policy.Id.Value, policy.Name, policy.Kind.Name, policy.Type.Name, policy.Value,
-                policy.MinimumQuantity, policy.StartsAt, policy.EndsAt, policy.Priority, policy.IsStackable)).ToArray());
+                policy.MinimumQuantity, policy.StartsAt, policy.EndsAt, policy.Priority, policy.IsStackable)).ToArray(),
+            availability.Available);
 
         return Results.Ok(response);
     }

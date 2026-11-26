@@ -1,13 +1,13 @@
 # publish-self-contained.ps1
 # اجرای این اسکریپت همه‌ی پروژه‌ها را به صورت self-contained (با runtime داخلی) منتشر می‌کند.
-# خروجی: .\publish\api ، .\publish\webapp ، .\publish\backoffice
+# خروجی: .\publish\api ، .\publish\backoffice
 # سپس می‌توانید پوشهٔ publish\api را با FTP روی هاست آپلود کنید (نیازی به نصب .NET روی هاست نیست).
 
 param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
     [string]$OutputRoot = ".\publish",
-    [string]$Projects = "api,webapp,backoffice"
+    [string]$Projects = "api,backoffice"
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,13 +20,12 @@ New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
 
 $projectMap = @{
     api = "Presentations/Api/Api.csproj"
-    webapp = "Presentations/WebApp/WebApp.csproj"
     backoffice = "Presentations/BackOffice/BackOffice.csproj"
 }
 $selectedProjects = @($Projects -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
-if ($selectedProjects.Count -eq 0) { throw "Projects cannot be empty. Use api,webapp,backoffice." }
+if ($selectedProjects.Count -eq 0) { throw "Projects cannot be empty. Use api,backoffice." }
 foreach ($project in $selectedProjects) {
-    if (-not $projectMap.ContainsKey($project)) { throw "Unknown project '$project'. Allowed: api,webapp,backoffice." }
+    if (-not $projectMap.ContainsKey($project)) { throw "Unknown project '$project'. Allowed: api,backoffice." }
     $projectOutput = Join-Path $OutputRoot $project
     if (Test-Path $projectOutput) { Remove-Item -LiteralPath $projectOutput -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $projectOutput | Out-Null

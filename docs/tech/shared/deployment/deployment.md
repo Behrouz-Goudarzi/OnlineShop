@@ -1,9 +1,9 @@
 # راه‌اندازی CI/CD روی هاست اشتراکی Plesk (ویندوز + SQL Server + FTP)
 
-این مخزن CI خودکار و سه workflow دیپلوی دستی دارد. برای هر پروژه، workflow جداگانهٔ **Deploy API**، **Deploy WebApp** یا **Deploy BackOffice** را از تب Actions اجرا کنید:
+این مخزن CI خودکار و سه workflow دیپلوی دستی دارد. برای هر پروژه، workflow جداگانهٔ **Deploy API**، **Deploy Storefront** یا **Deploy BackOffice** را از تب Actions اجرا کنید:
 
 - **Api** → ساب‌دامنه `api.example.com` (برنامه‌ی ASP.NET Core با یک دیتابیس مشترک SQL Server)
-- **WebApp** → ساب‌دامنه `shop.example.com` (فایل‌های استاتیک Blazor WASM)
+- **Storefront** → ساب‌دامنه `shop.example.com` (فایل‌های استاتیک React که با `npm run build` در `Presentations/WebApp.React/dist` ساخته می‌شوند)
 - **BackOffice** → ساب‌دامنه `admin.example.com` (فایل‌های استاتیک Blazor WASM)
 
 در push و pull request به `master` فقط build و test اجرا می‌شود؛ دیپلوی فقط با اجرای دستی workflow همان پروژه انجام می‌شود. دیتابیس‌ها در اولین استارت Api به‌صورت خودکار مایگریت می‌شوند.
@@ -123,19 +123,19 @@
 
 ### Production frontend origins and ModSecurity
 
-Set the GitHub Actions Variables `WEBAPP_URL=https://hobootein.ir` and `BACKOFFICE_URL=https://admin.hobootein.ir`. The API deployment writes both origins to `Cors:Origins`. After changing either value, run the manual **Deploy API** workflow so CORS is enabled for both the WebApp and BackOffice.
+Set the GitHub Actions Variables `WEBAPP_URL=https://hobootein.ir` and `BACKOFFICE_URL=https://admin.hobootein.ir`. The API deployment writes both origins to `Cors:Origins`. After changing either value, run the manual **Deploy API** workflow so CORS is enabled for the React storefront and the BackOffice.
 
-Blazor WebAssembly loads ICU files from `/_framework/*.dat`. OWASP CRS rule `920440` blocks `.dat` URLs under its restricted-extension policy. In Plesk, open **Domains > hobootein.ir > Web Application Firewall (ModSecurity) > Switch off security rules**, add rule ID `920440`, and apply. Repeat for the admin domain if it serves its own WebAssembly app. This disables rule `920440` for that domain; keep ModSecurity enabled. If the admin app is hosted under another Plesk domain, apply the exception there instead.
+The React storefront is a static site: `npm run build` writes `dist/` with the prerendered HTML of every product, category and story route, the sitemap and the service worker. Keep ModSecurity enabled; the storefront only needs plain `.html`, `.js`, `.css`, `.png`, `.svg` and `.webmanifest` responses.
 
-Keep rule `930130` enabled: it correctly blocks direct requests for `web.config`. The WebApp and BackOffice published service workers now omit `web.config` from their precache requests; deploy both frontends to publish this fix.
+Keep rule `930130` enabled: it correctly blocks direct requests for `web.config`. The BackOffice published service worker omits `web.config` from its precache requests.
 
 ### CORS
 origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن را با `WEBAPP_URL` و `BACKOFFICE_URL` پر می‌کند.
 
 ### وب‌سرور (IIS/Plesk)
-هر دو اپ Blazor یک `web.config` دارند که:
-- MIME typeهای لازم Blazor WASM (`.wasm`, `.dat`, `.blat`, `.dll`) را ثبت می‌کند.
-- قانون SPA fallback دارد تا URLهایی مثل `/products/123` به `index.html` برگردند (بدون این، رفرش صفحه‌ی داخلی 404 می‌دهد).
+BackOffice یک `web.config` دارد که MIME typeهای لازم Blazor WASM (`.wasm`, `.dat`, `.blat`, `.dll`) را ثبت می‌کند و قانون SPA fallback دارد تا URLهایی مثل `/products` به `index.html` برگردند.
+
+فروشگاه React برای هر مسیر عمومی یک `index.html` از پیش ساخته‌شده دارد (`/products/{id}/index.html`، `/categories/{id}/index.html`، `/stories/{slug}/index.html`)، پس رفرش صفحه‌ی داخلی روی IIS بدون rewrite هم کار می‌کند. برای مسیرهای ناشناخته یک قانون SPA fallback به `index.html` ریشه اضافه کنید تا ۴۰۴ واقعی به صفحه‌ی «پیدا نشد» برسد.
 
 > **پیش‌نیاز:** ماژول **URL Rewrite** باید روی IIS هاست نصب باشد (معمولاً روی هاست‌های Plesk ویندوز نصب است).
 
@@ -152,7 +152,7 @@ origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن �
 .\publish-self-contained.ps1
 ```
 
-این اسکریپت Api را به صورت **self-contained** (با runtime داخلی) منتشر می‌کند، یعنی روی هاست نیازی به نصب .NET 10 نیست. خروجی در `.\publish\api`، `.\publish\webapp` و `.\publish\backoffice` قرار می‌گیرد؛ فقط کافی است آن‌ها را با FTP آپلود کنید.
+این اسکریپت Api را به صورت **self-contained** (با runtime داخلی) منتشر می‌کند، یعنی روی هاست نیازی به نصب .NET 10 نیست. خروجی در `.\publish\api` و `.\publish\backoffice` قرار می‌گیرد؛ فقط کافی است آن‌ها را با FTP آپلود کنید. فروشگاه React با `npm run build` در `Presentations/WebApp.React/dist` ساخته می‌شود و همان پوشه روی داکیومنت‌روت سایت آپلود می‌شود.
 
 > **نکتهٔ مهم:** حتی در حالت self-contained، روی IIS/Plesk ماژول **ASP.NET Core Hosting Bundle** (ANCM) باید روی سرور نصب باشد (این ماژول بخشی از .NET Hosting Bundle است و معمولاً روی هاست‌های Plesk ویندوز نصب است). اگر هاست این ماژول را هم نداشت، تنها راه استفاده از VPS یا هاستی با پشتیبانی ASP.NET Core است.
 
@@ -162,16 +162,16 @@ origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن �
 | خطای `Authentication:SigningKey باید ... تأمین شود` | Secret `AUTH_SIGNING_KEY` تنظیم نشده یا کوتاه‌تر از ۳۲ کاراکتر است. |
 | خطای اتصال دیتابیس | `DB_SERVER`، نام دیتابیس‌ها و رمز را با پنل هاست تطبیق دهید. همچنین مطمئن شوید سرویس **SQL Server Browser** روی پورت UDP 1434 فعال است (برای نسخهٔ نام‌دار `.\MSSQLSERVER2025` ضروری است). |
 | اپلود FTP ناموفق (SSL/TLS) | اگر هاست فقط FTPS را پشتیبانی می‌کند، در workflow خط `set ftp:ssl-allow no` را به `set ftp:ssl-allow yes` و `set ftp:ssl-force true` تغییر دهید. |
-| صفحه‌ی اصلی WebApp بالا نمی‌آید | MIME type `.wasm` و ماژول URL Rewrite را چک کنید؛ `web.config` باید در ریشه‌ی سایت باشد. |
+| صفحه‌ی اصلی فروشگاه بالا نمی‌آید | بررسی کنید `dist/index.html` و پوشه‌ی `assets` آپلود شده باشند و `VITE_API_BASE_URL` هنگام build روی نشانی درست API تنظیم شده باشد. |
 | بعد از دیپلوی، نسخه‌ی قدیمی دیده می‌شود | کش سرویس‌ورکر؛ در Plesk یا با Ctrl+F5 رفرش کنید. همچنین `service-worker.js` با `updateViaCache: 'none'` ثبت شده تا خودش را به‌روز کند. |
 | تست `Storefront.Tests` قبلاً fail می‌شد | دو تست قدیمی (متن انگلیسی loading و سازنده‌ی `CommerceApiClient`) اصلاح شدند. |
 
 ## Project selection and static configuration
 
-Deploy manually from **Actions** by selecting **Deploy API**, **Deploy WebApp**, or **Deploy BackOffice**, then clicking **Run workflow**. Each workflow runs three ordered jobs: Build, Publish, and Deploy for that project only. Pushes and pull requests to `master` run CI without deploying. The local publishing script accepts a comma-separated selection with `-Projects`, for example `./publish-self-contained.ps1 -Projects "webapp,backoffice"`.
+Deploy manually from **Actions** by selecting **Deploy API**, **Deploy Storefront**, or **Deploy BackOffice**, then clicking **Run workflow**. Each workflow runs the build, publish and deploy steps for that project only. Pushes and pull requests to `master` run CI without deploying. The local publishing script accepts a comma-separated selection with `-Projects`, for example `./publish-self-contained.ps1 -Projects "api,backoffice"`.
 
 FTP deployment uses `lftp mirror --delete` with its default file comparison, which considers file size and modification time. Files that differ by size or timestamp are uploaded; files removed from the publish output are removed from the destination. FTP mirror does not compare file contents directly.
 
-Blazor's public runtime configuration belongs in `Presentations/WebApp/wwwroot/appsettings.json` (and the corresponding BackOffice `wwwroot` file). The deploy workflows set the production API URL before `dotnet publish`, so both Blazor's boot manifest and service-worker manifest contain the correct integrity hash. FTP uploads the contents of `publish/webapp/wwwroot` and `publish/backoffice/wwwroot` directly to the static site document root, placing `appsettings.json` at `/appsettings.json`. This file is downloadable by design: keep only public values such as the API base URL there. The API URL defaults to `https://api.hobootein.ir/`; override it with the repository variable `API_BASE_URL` if the Plesk API subdomain differs. Put database credentials, signing keys, and other secrets in server-side API configuration; never put them in either Blazor `wwwroot` appsettings file.
+The React storefront takes its public configuration from build-time environment variables: `VITE_API_BASE_URL` (default `https://api.hobootein.ir`) and `VITE_SITE_URL` (the public storefront origin used by canonical links, Open Graph and the sitemap). Both are public by design. The BackOffice keeps its runtime configuration in `Presentations/BackOffice/wwwroot/appsettings.json`, which the deploy workflow rewrites before `dotnet publish`. Put database credentials, signing keys, and other secrets in server-side API configuration; never put them in a frontend file.
 
 The API's checked-in `appsettings.json` files contain defaults only. For local development, store database connection strings and `Authentication:SigningKey` with .NET User Secrets (the API project has a `UserSecretsId`) or environment variables. Production continues to receive API-only settings from GitHub Actions secrets. Because sensitive values were previously present in tracked API settings, rotate the affected database password(s) and signing key; removing them from the current files does not erase prior Git history.

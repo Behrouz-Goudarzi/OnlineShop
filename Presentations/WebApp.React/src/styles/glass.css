@@ -1,0 +1,335 @@
+/*
+ * skill: glass-neumorphism
+ * A translucent skin over the existing layout. Chrome (header, bottom bar) is light
+ * glass; content surfaces are glass with a soft neumorphic shadow; overlays use a
+ * denser glass so menu items stay readable over whatever is behind them.
+ * Hover and press behaviour lives in interaction.css.
+ */
+
+/* ---------- 1. Floating glass header: inset from top, left and right ---------- */
+
+.site-header {
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+  box-shadow: var(--glass-sheen), var(--glass-shadow), var(--neo-out);
+}
+
+.site-header .desktop-navigation a {
+  border-bottom-color: transparent;
+  border-radius: 10px;
+  padding-inline: 10px;
+}
+
+.site-header .desktop-navigation a.active {
+  border-bottom-color: transparent;
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  box-shadow: var(--neo-out-sm);
+}
+
+/* ---------- 2. Floating glass bottom bar ---------- */
+
+@media (max-width: 900px) {
+  .bottom-navigation {
+    inset-inline: 12px;
+    bottom: 12px;
+    padding: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+    border: 1px solid var(--glass-border);
+    border-radius: 22px;
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+    box-shadow: var(--glass-sheen), var(--glass-shadow), var(--neo-out);
+  }
+
+  .bottom-navigation a,
+  .bottom-navigation button {
+    border-radius: 14px;
+  }
+
+  .bottom-navigation a.active,
+  .bottom-navigation a[aria-current='page'] {
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    box-shadow: var(--neo-in);
+  }
+
+  /* Room for the floating bar plus its 12px offset. */
+  .storefront {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ---------- 3. Glass content surfaces ---------- */
+
+.hero,
+.product-card,
+.category-card,
+.promotion-card,
+.cart-line,
+.cart-summary,
+.checkout-panel,
+.account-card,
+.auth-card,
+.state-panel,
+.filter-bar,
+.onboarding-slide,
+.ad-banner,
+.comment,
+.table-scroll {
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  box-shadow: var(--glass-sheen), var(--glass-shadow), var(--neo-out);
+}
+
+.hero {
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--primary) 20%, transparent), transparent 72%),
+    var(--glass-bg);
+}
+
+/* ---------- 4. Neumorphic controls ---------- */
+
+.button {
+  border: 1px solid var(--glass-border-soft);
+  box-shadow: var(--neo-out-sm);
+}
+
+.button-primary {
+  border-color: transparent;
+  /* Both stops stay at or below the AA floor for the label; the highlight is a 1px inset. */
+  background: linear-gradient(145deg, var(--primary), var(--primary-strong));
+  box-shadow: var(--neo-out-sm), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.button-secondary {
+  background: var(--glass-bg);
+  border-color: var(--border-control);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.button-ghost {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.button:disabled {
+  box-shadow: none;
+}
+
+.icon-button {
+  border: 1px solid var(--border-control);
+  background: var(--glass-bg);
+  box-shadow: var(--neo-out-sm);
+}
+
+/* Inputs read as pressed-in surfaces, which is the neumorphic idiom for a field. */
+input,
+select,
+textarea,
+.field input {
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  box-shadow: var(--neo-in);
+}
+
+.field-action {
+  border-radius: 12px;
+}
+
+.stepper {
+  border-color: var(--border-control);
+  background: color-mix(in srgb, var(--surface) 52%, transparent);
+  box-shadow: var(--neo-in);
+}
+
+.stepper button {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  box-shadow: var(--neo-out-sm);
+}
+
+.tabs {
+  background: color-mix(in srgb, var(--surface) 42%, transparent);
+  border: 1px solid var(--glass-border-soft);
+  box-shadow: var(--neo-in);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.tabs button.active {
+  background: var(--glass-bg-strong);
+  box-shadow: var(--neo-out-sm), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.method-card {
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  box-shadow: var(--neo-out-sm);
+}
+
+.method-card.selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  box-shadow: var(--neo-in);
+}
+
+/* ---------- 5. Auth: fully glass, with a colour field behind the card ---------- */
+
+.auth-layout {
+  position: relative;
+  padding-block: 32px;
+}
+
+.auth-layout::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: -32px -8% auto;
+  height: 340px;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, color-mix(in srgb, var(--primary) 34%, transparent), transparent 72%),
+    radial-gradient(closest-side at 70% 30%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%);
+  filter: blur(36px);
+  pointer-events: none;
+}
+
+.auth-card {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 440px);
+  padding: 28px;
+  border-radius: 26px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--glass-sheen), var(--glass-shadow), var(--neo-out);
+}
+
+.auth-form {
+  gap: 16px;
+}
+
+.auth-form .button {
+  margin-top: 8px;
+}
+
+/* One-time code: one glass box per digit. */
+.otp-block {
+  display: grid;
+  gap: 8px;
+}
+
+.otp-label {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.otp {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  direction: ltr;
+}
+
+.otp input {
+  width: 100%;
+  min-height: 56px;
+  padding: 0;
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border-control);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  color: var(--text);
+  box-shadow: var(--neo-in);
+}
+
+.otp input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.otp.has-error input {
+  border-color: var(--danger);
+}
+
+/* ---------- 6. Overlays: glass, but denser so items stay legible ---------- */
+
+.sheet {
+  border: 1px solid var(--glass-border);
+  border-radius: 24px 24px 0 0;
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.28);
+}
+
+.sheet-item {
+  border: 1px solid var(--glass-border-soft);
+  background: color-mix(in srgb, var(--surface) 64%, transparent);
+  box-shadow: var(--neo-out-sm);
+  font-weight: 600;
+}
+
+/* Dropdowns and popovers share the overlay recipe: dense glass, separated rows. */
+.menu,
+.popover {
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.24), var(--neo-out);
+}
+
+.menu button,
+.popover button {
+  border-radius: 10px;
+}
+
+.tooltip {
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  color: var(--text);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2);
+}
+
+/* ---------- 7. Fallbacks ---------- */
+
+/* Without backdrop-filter the glass turns into a near-solid surface, so text keeps its contrast. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .site-header,
+  .bottom-navigation,
+  .sheet,
+  .menu,
+  .popover,
+  .tooltip {
+    background: var(--surface);
+  }
+
+  .product-card,
+  .category-card,
+  .promotion-card,
+  .cart-line,
+  .cart-summary,
+  .checkout-panel,
+  .account-card,
+  .auth-card,
+  .state-panel,
+  .filter-bar,
+  .onboarding-slide,
+  .ad-banner,
+  .comment,
+  .table-scroll,
+  .hero {
+    background: var(--surface);
+  }
+}

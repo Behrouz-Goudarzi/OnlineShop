@@ -1,7 +1,7 @@
 # فروشگاه React (WebApp.React)
 
-نسخهٔ React + TypeScript فروشگاه آنلاین؛ همان API موجود `Presentations/Api` را مصرف می‌کند و همهٔ
-قابلیت‌های فروشگاه Blazor (`Presentations/WebApp`) را پوشش می‌دهد.
+نسخهٔ React + TypeScript فروشگاه آنلاین؛ همان API موجود `Presentations/Api` را مصرف می‌کند.
+این پروژه تنها فروشگاه مشتری است و پروژهٔ Blazor `Presentations/WebApp` حذف شده است.
 
 ## اجرا
 
@@ -12,16 +12,22 @@ cp .env.example .env.local   # در ویندوز: Copy-Item .env.example .env.lo
 npm run dev                  # http://localhost:5173
 ```
 
-`VITE_API_BASE_URL` باید به API اشاره کند (پیش‌فرض توسعه: `https://localhost:7126`).
+`VITE_API_BASE_URL` باید به API اشاره کند (پیش‌فرض توسعه: `https://localhost:7126`) و
+`VITE_SITE_URL` مبدأ عمومی فروشگاه است که در canonical، Open Graph و sitemap استفاده می‌شود.
 مبدأ توسعهٔ `http://localhost:5173` باید در `Cors:Origins` فایل
 `Presentations/Api/appsettings.Development.json` حاضر باشد.
 
 ساخت نسخهٔ تولید:
 
 ```bash
-npm run build      # tsc --noEmit && vite build  →  dist/
+npm run build      # tsc --noEmit && vite build && prerender  →  dist/
 npm run preview
 ```
+
+`npm run build` بعد از ساخت باندل، اسکریپت `scripts/prerender.mjs` را اجرا می‌کند: برای هر محصول،
+دسته و استوری یک `index.html` واقعی با عنوان، توضیح، canonical و JSON-LD می‌سازد و
+`dist/sitemap.xml` و `dist/robots.txt` را از همان کاتالوگ می‌نویسد. اگر API در زمان build در دسترس
+نباشد، مسیرهای ثابت ساخته می‌شوند و build شکست نمی‌خورد.
 
 ## ساختار
 
@@ -57,8 +63,28 @@ src/
   `RequireRole` برای مسیرهای نقش‌محور (مثل `BackOffice`) آماده است.
 - ثبت سفارش با `Idempotency-Key` یکتا انجام می‌شود تا تلاش دوباره سفارش تکراری نسازد.
 
-## SEO
+## SEO، GEO، AEO، AIO و SXO
 
-هر صفحه با کامپوننت `Seo` عنوان، توضیح، Open Graph، `canonical` و `robots` را در `<head>`
-می‌نویسد. صفحهٔ محصول JSON-LD از نوع `Product`/`Offer` تولید می‌کند و تصاویر با
-`loading="lazy"` و `decoding="async"` بارگذاری می‌شوند.
+- **SEO:** هر صفحه با `components/ui/Seo.tsx` عنوان، توضیح، canonical، robots، Open Graph،
+  Twitter Card و `hreflang` را می‌نویسد؛ `scripts/prerender.mjs` همین اطلاعات را در HTML
+  از پیش ساخته‌شدهٔ هر مسیر هم قرار می‌دهد تا خزنده‌های بدون جاوااسکریپت هم آن را ببینند.
+  `sitemap.xml`، `robots.txt` و مسیرهای خصوصی `noindex` مدیریت می‌شوند.
+- **GEO/AEO:** داده ساختاریافتهٔ `Organization`، `WebSite` + `SearchAction`، `Product` + `Offer`،
+  `BreadcrumbList`، `FAQPage`، `CollectionPage`، `ItemList`، `Article` و `Recipe` (برای استوری‌ها)
+  فقط از داده‌های واقعی ساخته می‌شود. هر صفحهٔ محصول و استوری یک بلوک «پاسخ کوتاه» و
+  پرسش‌های رایج قابل مشاهده دارد که همان متن JSON-LD است.
+- **AIO:** `public/llms.txt` خلاصهٔ قابل خواندن برای موتورهای پاسخ است و ربات‌های
+  `GPTBot`/`OAI-SearchBot`/`PerplexityBot` در `robots.txt` مجاز شده‌اند.
+- **SXO:** جست‌وجوی زندهٔ هدر با پیشنهاد محصول و دسته، تاریخچهٔ جست‌وجو، ناوبری با کلید،
+  breadcrumb، فیلتر و صفحه‌بندی، و حالت‌های خالی/خطا.
+
+## PWA
+
+- `public/manifest.webmanifest` با آیکون‌های ۱۹۲/۵۱۲ و maskable، میان‌برهای جست‌وجو/سبد/پیشنهادها.
+- `public/sw.js`: پیش‌کش پوستهٔ برنامه، صفحهٔ آفلاین (`public/offline.html`)، استراتژی
+  network-first برای ناوبری، stale-while-revalidate برای دارایی‌ها و کش کوتاه فقط برای
+  دادهٔ عمومی کاتالوگ. درخواست‌های سبد/سفارش/احراز هویت هرگز کش نمی‌شوند.
+- `components/pwa/` نصب برنامه و اعلان نسخهٔ تازه را نشان می‌دهد؛ سرویس‌ورکر فقط در build
+  تولیدی ثبت می‌شود.
+
+آیکون‌ها با `npm run icons` بازتولید می‌شوند (`scripts/make-icons.mjs`، بدون وابستگی خارجی).

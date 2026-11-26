@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { errorMessage } from '../api/errors';
 import { listOrders } from '../api/resources/orders/actions/listOrders';
+import { listPaymentChannels } from '../api/resources/payments/actions/listPaymentChannels';
+import { startPayment } from '../api/resources/payments/actions/startPayment';
+import { Button } from '../components/ui/Button';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Pagination } from '../components/ui/Pagination';
@@ -22,6 +26,27 @@ const statusNames: Record<string, string> = {
 export function OrdersPage() {
   const [page, setPage] = useState(1);
   const orders = useAsync((signal) => listOrders(page, PAGE_SIZE, signal), [page]);
+  const [paying, setPaying] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
+
+  async function pay(orderId: string) {
+    setPayError(null);
+    setPaying(orderId);
+    try {
+      const channels = await listPaymentChannels();
+      const channel = channels.find((item) => item.kind === 'OnlineGateway');
+      if (!channel) {
+        setPayError('روش پرداخت آنلاین فعالی ثبت نشده است. با پشتیبانی تماس بگیرید.');
+        return;
+      }
+      const payment = await startPayment(orderId, channel.id);
+      window.location.assign(payment.redirectUrl);
+    } catch (failure) {
+      setPayError(errorMessage(failure));
+    } finally {
+      setPaying(null);
+    }
+  }
 
   return (
     <>
@@ -33,6 +58,7 @@ export function OrdersPage() {
 
       {orders.loading ? <PageSkeleton rows={3} /> : null}
       {orders.error ? <ErrorState message={orders.error} onRetry={orders.reload} /> : null}
+      {payError ? <p className="inline-error" role="alert">{payError}</p> : null}
       {orders.data && orders.data.items.length === 0 ? (
         <EmptyState title="هنوز سفارشی ثبت نکرده‌اید." description="اولین خرید خود را از فروشگاه انجام دهید." />
       ) : null}
@@ -47,6 +73,7 @@ export function OrdersPage() {
                   <th>وضعیت</th>
                   <th>تعداد اقلام</th>
                   <th>مبلغ</th>
+                  <th>پرداخت</th>
                 </tr>
               </thead>
               <tbody>
@@ -57,6 +84,15 @@ export function OrdersPage() {
                     <td>{statusNames[order.status] ?? order.status}</td>
                     <td>{order.lineCount}</td>
                     <td>{formatMoney(order.total, order.currency)}</td>
+                    <td>
+                      {order.status === 'PendingPayment' ? (
+                        <Button variant="secondary" loading={paying === order.id} onClick={() => pay(order.id)}>
+                          پرداخت
+                        </Button>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

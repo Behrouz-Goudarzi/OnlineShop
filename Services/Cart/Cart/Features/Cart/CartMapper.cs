@@ -9,7 +9,7 @@ internal static class CartMapper
         var lines = cart.Lines.Select(x => new CartLineResponse(x.ProductId.Value.ToString(),
             new CartProductResponse(
                 x.ProductId.Value.ToString(),
-            x.ProductName, "", "",
+            x.ProductName, "", x.ByWeight ? "گرم" : "عدد",
             x.ByWeight ? x.UnitPrice * 1000m : x.UnitPrice, currency,
             "", "", true, null, null,
             new(x.ByWeight, x.MinimumQuantity, x.Increment, x.MaximumQuantity, [])),

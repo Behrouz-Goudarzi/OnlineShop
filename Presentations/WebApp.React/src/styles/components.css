@@ -58,6 +58,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 48px;
   padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid var(--border);
@@ -82,18 +83,13 @@
 .category-card {
   display: grid;
   justify-items: center;
-  gap: 6px;
-  padding: 22px 16px;
-  border-radius: var(--radius);
+  gap: 8px;
+  padding: var(--card-padding);
+  border-radius: var(--card-radius);
   background: var(--surface);
   border: 1px solid var(--border);
   text-align: center;
-  transition: transform 0.15s ease, border-color 0.15s ease;
-}
-
-.category-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--primary);
+  transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
 }
 
 .category-card img {
@@ -134,16 +130,16 @@
 .product-card {
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius);
+  border-radius: var(--card-radius);
   background: var(--surface);
   border: 1px solid var(--border);
   overflow: hidden;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 200ms ease, box-shadow 200ms ease;
 }
 
-.product-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow);
+.product-card:active {
+  transform: translateY(0);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
 .product-media {
@@ -183,16 +179,14 @@
 
 .product-body {
   display: grid;
-  gap: 6px;
-  padding: 14px;
+  gap: var(--space-2);
+  padding: var(--card-padding);
 }
 
 .product-title {
+  font-size: 15px;
   font-weight: 600;
-}
-
-.product-title:hover {
-  color: var(--primary);
+  line-height: 1.6;
 }
 
 .product-unit {
@@ -207,7 +201,9 @@
 }
 
 .price strong {
-  font-size: 1rem;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .price s {
@@ -217,22 +213,25 @@
 
 .product-actions {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   align-items: center;
-  margin-top: 4px;
+  margin-top: var(--space-2);
 }
 
+/* The primary action takes its own row, so a 48px button never squeezes its label. */
 .product-actions .button {
-  flex: 1;
-  min-height: 36px;
-  font-size: 0.8rem;
-  padding-inline: 10px;
+  flex: 1 1 100%;
+  min-height: 48px;
+  font-size: 0.85rem;
+  padding-inline: 12px;
 }
 
 .product-actions .icon-button {
-  width: 34px;
-  height: 34px;
-  font-size: 0.9rem;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  font-size: 1rem;
 }
 
 .product-message {
@@ -277,8 +276,10 @@
   margin-bottom: 12px;
 }
 
-.breadcrumbs a:hover {
-  color: var(--primary);
+.breadcrumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
 }
 
 .product-detail {
@@ -409,20 +410,76 @@
 .stepper {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  border: 1px solid var(--border);
+  gap: 4px;
+  border: 1px solid var(--border-control);
   border-radius: 999px;
-  padding: 2px 6px;
+  padding: 2px;
 }
 
 .stepper button {
-  width: 26px;
-  height: 26px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   border: none;
   background: var(--surface-muted);
   cursor: pointer;
-  font-size: 1rem;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--text);
+}
+
+.stepper button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.stepper button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.stepper output {
+  min-width: 48px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* skill: input-fields - one base quantity; the unit label flips to kilograms past 1000 grams. */
+.quantity-picker {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.stepper-input {
+  width: 72px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.stepper-input::-webkit-outer-spin-button,
+.stepper-input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.stepper-input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.quantity-hint {
+  margin: 0;
+  font-size: 0.75rem;
 }
 
 .discount-note {
@@ -485,9 +542,10 @@
   grid-template-columns: auto 1fr auto;
   gap: 10px;
   align-items: center;
+  min-height: 48px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   cursor: pointer;
   margin: 0;
   color: var(--text);
@@ -589,6 +647,7 @@
 
 .tabs button {
   flex: 1;
+  min-height: 48px;
   padding: 8px;
   border: none;
   border-radius: 999px;

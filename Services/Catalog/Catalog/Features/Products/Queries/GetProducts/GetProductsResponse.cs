@@ -27,7 +27,8 @@ internal sealed record ProductListItem(
     decimal OrderIncrement,
     string Status,
     string StatusTitle,
-    string? DefaultImageUrl);
+    string? DefaultImageUrl,
+    decimal StockQuantity);
 
 internal sealed record ProductQuantityData(
     bool ByWeight,
@@ -60,4 +61,6 @@ internal sealed record PublicProductListItem(
     decimal? PricePerKilogram,
     decimal MinimumOrderQuantity,
     decimal OrderIncrement,
-    string? DefaultImageUrl);
+    string? DefaultImageUrl,
+    bool Available,
+    decimal StockQuantity);

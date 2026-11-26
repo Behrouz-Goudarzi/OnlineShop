@@ -1,13 +1,14 @@
 # OnlineShop
 ## Storefront
 
-Reusable grocery UI framework: [Shared/Storefront](Shared/Storefront/README.md).
-Reference PWA host: Presentations/WebApp/WebApp.csproj. See the library README for configuration, backend contracts, tests and deployment.
+Customer storefront: [Presentations/WebApp.React](Presentations/WebApp.React/README.md) — React + TypeScript, installable PWA,
+prerendered HTML per route, sitemap, structured data and a service worker.
+Reusable Blazor grocery UI framework (used by the BackOffice): [Shared/Storefront](Shared/Storefront/README.md).
 
 ## Hosts and reusable components
 
-`Shared/Storefront` owns reusable UI/Store/Admin components, contracts, state and assets.
-`Presentations/WebApp` owns storefront routes, gallery, demo clients and fixture images.
+`Presentations/WebApp.React` owns the customer storefront: routes, API clients, PWA, SEO/GEO/AEO output.
+`Shared/Storefront` owns reusable Blazor UI/Store/Admin components, contracts, state and assets.
 `Presentations/BackOffice` owns admin routes and demonstration data; shared admin
 components remain in the library's `Components/Admin` folder.
 

@@ -3,15 +3,19 @@ import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
 import { listAddresses } from '../api/resources/addresses/actions/listAddresses';
 import { placeOrder } from '../api/resources/orders/actions/placeOrder';
+import { listPaymentChannels } from '../api/resources/payments/actions/listPaymentChannels';
+import { startPayment } from '../api/resources/payments/actions/startPayment';
 import { getQuote } from '../api/resources/shipping/actions/getQuote';
 import { listSlots } from '../api/resources/shipping/actions/listSlots';
 import { listZoneMethods } from '../api/resources/shipping/actions/listZoneMethods';
 import { listZones } from '../api/resources/shipping/actions/listZones';
 import type { OrderReceipt, ShippingQuote } from '../api/types';
+import { Button } from '../components/ui/Button';
 import { ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { formatMoney } from '../components/ui/Price';
 import { Seo } from '../components/ui/Seo';
+import { StepProgress } from '../components/ui/StepProgress';
 import { useAuth } from '../auth/AuthProvider';
 import { useAsync } from '../hooks/useAsync';
 import { useCart } from '../state/CartProvider';
@@ -21,11 +25,13 @@ export function CheckoutPage() {
   const { user } = useAuth();
   const addresses = useAsync((signal) => listAddresses(signal), []);
   const zones = useAsync((signal) => listZones(signal), []);
+  const channels = useAsync((signal) => listPaymentChannels(signal), []);
 
   const [addressId, setAddressId] = useState('');
   const [zoneId, setZoneId] = useState('');
   const [methodId, setMethodId] = useState('');
   const [slotId, setSlotId] = useState('');
+  const [channelId, setChannelId] = useState('');
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
@@ -39,6 +45,13 @@ export function CheckoutPage() {
   useEffect(() => {
     if (!zoneId && zones.data?.length) setZoneId(zones.data[0]?.id ?? '');
   }, [zones.data, zoneId]);
+
+  useEffect(() => {
+    if (!channels.data) return;
+    setChannelId((current) => (channels.data?.some((channel) => channel.id === current)
+      ? current
+      : channels.data?.find((channel) => channel.kind === 'OnlineGateway')?.id ?? ''));
+  }, [channels.data]);
 
   const methods = useAsync(
     (signal) => (zoneId ? listZoneMethods(zoneId, signal) : Promise.resolve([])),
@@ -85,6 +98,13 @@ export function CheckoutPage() {
       setReceipt(created);
       idempotencyKey.current = crypto.randomUUID();
       await refresh();
+
+      // Hand the buyer to the gateway. Without a channel the order stays payable from «سفارش‌های من».
+      if (channelId) {
+        const payment = await startPayment(created.id, channelId);
+        window.location.assign(payment.redirectUrl);
+        return;
+      }
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -123,7 +143,8 @@ export function CheckoutPage() {
     <>
       <Seo title="تسویه حساب | فروشگاه" noIndex />
       <header className="page-heading">
-        <p className="eyebrow">مرحله ۲ از ۳</p>
+        {/* skill: progress-indicators - the user sees the whole checkout, not a counter. */}
+        <StepProgress steps={['سبد خرید', 'ارسال و پرداخت', 'تأیید سفارش']} current={1} />
         <h1>تسویه حساب و ارسال</h1>
       </header>
 
@@ -185,6 +206,29 @@ export function CheckoutPage() {
             ))}
           </select>
 
+          <h2>روش پرداخت</h2>
+          {channels.loading ? <PageSkeleton rows={1} /> : null}
+          {channels.data && channels.data.length === 0 ? (
+            <p className="muted">روش پرداخت آنلاین فعالی ثبت نشده است؛ سفارش ثبت می‌شود و می‌توانید بعداً از صفحهٔ سفارش‌ها پرداخت کنید.</p>
+          ) : null}
+          <div className="method-list">
+            {(channels.data ?? []).map((channel) => (
+              <label key={channel.id} className={`method-card ${channelId === channel.id ? 'selected' : ''}`}>
+                <input
+                  type="radio"
+                  name="payment-channel"
+                  value={channel.id}
+                  checked={channelId === channel.id}
+                  onChange={() => setChannelId(channel.id)}
+                />
+                <span>
+                  <strong>{channel.name}</strong>
+                  <small>{channel.kindTitle}{channel.provider ? ` · ${channel.provider}` : ''}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
         </section>
 
@@ -199,14 +243,15 @@ export function CheckoutPage() {
               <dd>{formatMoney(cart.subtotal - cart.discount + (quote.data?.fee ?? 0), cart.currency)}</dd>
             </div>
           </dl>
-          <button
-            type="button"
-            className="button button-primary full-width"
-            disabled={placing || !zoneId || !methodId || !slotId || quote.data === null}
+          {/* skill: button-system - the one primary action, with a real loading state. */}
+          <Button
+            block
+            loading={placing}
+            disabled={!zoneId || !methodId || !slotId || quote.data === null}
             onClick={submit}
           >
             {placing ? 'در حال ثبت سفارش…' : 'ثبت نهایی سفارش'}
-          </button>
+          </Button>
           <p className="muted">هزینه نهایی ارسال در سرور محاسبه و تأیید می‌شود.</p>
         </aside>
       </div>

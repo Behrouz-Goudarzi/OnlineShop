@@ -1,0 +1,49 @@
+name: Deploy Storefront
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Storefront build and deploy
+    runs-on: ubuntu-latest
+    env:
+      VITE_SITE_URL: ${{ vars.WEBAPP_URL || 'https://hobootein.ir' }}
+      VITE_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.hobootein.ir' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: Presentations/WebApp.React/package-lock.json
+
+      - name: Install dependencies
+        working-directory: Presentations/WebApp.React
+        run: npm ci
+
+      - name: Build storefront
+        working-directory: Presentations/WebApp.React
+        run: npm run build
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y lftp
+
+      - name: Deploy over FTP
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PORT: ${{ vars.FTP_PORT || '21' }}
+          FTP_DIR_WEBAPP: ${{ vars.FTP_DIR_WEBAPP || './httpdocs/' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${FTP_SERVER:?Set the FTP_SERVER GitHub secret}"
+          : "${FTP_USERNAME:?Set the FTP_USERNAME GitHub secret}"
+          : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
+          lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose Presentations/WebApp.React/dist $FTP_DIR_WEBAPP; bye"

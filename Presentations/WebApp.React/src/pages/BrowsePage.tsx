@@ -1,12 +1,15 @@
 import { useSearchParams } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
+import { Breadcrumbs } from '../components/ui/Breadcrumbs';
+import { SearchSuggest } from '../components/search/SearchSuggest';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Pagination } from '../components/ui/Pagination';
 import { ProductGrid } from '../components/product/ProductGrid';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
+import { breadcrumbSchema, collectionPageSchema } from '../lib/schema';
 
 const PAGE_SIZE = 12;
 
@@ -22,6 +25,7 @@ export function BrowsePage() {
     (signal) => listProducts({ search, categoryId, sort, page, pageSize: PAGE_SIZE }, signal),
     [search, categoryId, sort, page]
   );
+  const crumbs = [{ name: 'خانه', path: '/' }, { name: 'جست‌وجو', path: '/search' }];
 
   function update(next: Record<string, string>) {
     const merged = new URLSearchParams(params);
@@ -36,24 +40,23 @@ export function BrowsePage() {
   return (
     <>
       <Seo
-        title={search ? `جست‌وجوی «${search}» | فروشگاه` : 'فروشگاه | همه محصولات'}
-        description="جست‌وجو و خرید حبوبات، خشکبار، ادویه‌جات و خواربار."
+        title={search ? `جست‌وجوی «${search}»` : 'فروشگاه | همه محصولات'}
+        description="جست‌وجو و خرید حبوبات، خشکبار، ادویه‌جات و خواربار؛ فیلتر بر اساس دسته و ترتیب قیمت."
+        canonicalPath="/search"
+        noIndex={Boolean(search)}
+        jsonLd={[collectionPageSchema({ name: 'فروشگاه', description: 'همهٔ محصولات فروشگاه.', path: '/search' }), breadcrumbSchema(crumbs)]}
       />
+      <Breadcrumbs items={crumbs} />
       <header className="page-heading">
         <p className="eyebrow">فروشگاه</p>
         <h1>{search ? `نتیجه جست‌وجو برای «${search}»` : 'همه محصولات'}</h1>
       </header>
 
       <div className="filter-bar">
-        <label>
-          <span>جست‌وجو</span>
-          <input
-            type="search"
-            value={search}
-            placeholder="نام محصول…"
-            onChange={(event) => update({ q: event.target.value })}
-          />
-        </label>
+        <div>
+          <span className="filter-label">جست‌وجو</span>
+          <SearchSuggest variant="page" initialValue={search} onSearch={(term) => update({ q: term })} />
+        </div>
         <label>
           <span>دسته</span>
           <select value={categoryId} onChange={(event) => update({ category: event.target.value })}>

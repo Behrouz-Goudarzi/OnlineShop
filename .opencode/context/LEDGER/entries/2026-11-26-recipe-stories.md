@@ -1,0 +1,23 @@
+- date: 2026-11-26
+- request: Fix the failing product status change in the admin products page, and add recipe stories — swipeable cooking steps that end on a buyable package of products, shareable on their own page, reachable from the home page and from related product pages, with still images, animated frames and video for mobile, tablet and desktop.
+- TASK_CLASS: large-code
+- business-delta: a story is a recipe told in ordered frames; it ends on a package of products the shopper can add to the cart in one action, and it is shareable by its own address
+- tech-delta: Services/Content/Content/Domain/Story.cs: Story aggregate with StorySlide and StoryProduct, publish needs at least one frame and one product, max 30 frames and 20 products -> none
+- tech-delta: Services/Content/Content/Persistence: Stories, StorySlides and StoryProducts mapping with a unique slug index, migration 20261126100133_AddStories -> none
+- tech-delta: Services/Content/Content/Features/Stories: public list/detail/by-product queries and admin CRUD, publish, archive with a duplicate slug guard -> none
+- tech-delta: Shared/Shared/Seedwork/Web/MediaUploadPolicy.cs: MP4/WebM, 50 MB, magic-byte signature -> none
+- tech-delta: Presentations/Api: POST api/admin/uploads/media, and a larger request-body ceiling scoped to /api/admin/uploads -> none
+- tech-delta: Presentations/Api/Infrastructure/Exceptions/ApiExceptionHandler.cs: argument and state-conflict responses now carry the real reason -> none
+- tech-delta: Services/Catalog publish and archive handlers: explicit Persian guards for archived, inactive category and missing default image, archive is idempotent -> none
+- tech-delta: Presentations/BackOffice: Stories page with cover and per-frame uploads, product package picker, ApiErrors problem reader, publish hint on the products page -> none
+- tech-delta: Presentations/WebApp.React: StoryRail, StoryPage player with progress, tap zones, keyboard, sharing and package checkout, stories.css -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Services/Content/Content, Services/Catalog/Catalog/Features/Products/Commands, Shared/Shared/Seedwork/Web/MediaUploadPolicy.cs, Presentations/Api, Presentations/BackOffice, Presentations/WebApp.React
+- verification: dotnet build Presentations/Api/Api.csproj --no-restore -> 0 warnings, 0 errors
+- verification: dotnet build Presentations/BackOffice/BackOffice.csproj --no-restore -> 0 warnings, 0 errors
+- verification: npm run build in Presentations/WebApp.React -> 140 modules, 0 errors
+- verification: dotnet ef database update -c ContentDbContext applied 20261126100133_AddStories
+- decisions: story media is served from the API wwwroot/Uploads like product images; the package is added line by line through the existing cart API so weight products keep their default portion
+- risks: video upload is checked by content type, size and magic bytes only; the frames are not transcoded, so the admin must upload web-ready MP4 or WebM
+- unknown: story playback, sharing and the package checkout were not exercised in a browser in this run
+- outcome: executed

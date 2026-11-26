@@ -1,7 +1,8 @@
 # OnlineShop.Storefront
 
-Reusable .NET 10 Razor class library for grocery storefronts. The existing
-`Presentations/WebApp` Blazor WebAssembly PWA is the reference host. The library
+Reusable .NET 10 Razor class library for grocery storefronts. The customer storefront is now
+`Presentations/WebApp.React` (React + TypeScript); this library is consumed by the Blazor
+`Presentations/BackOffice` host and by tests. The library
 does not reference the server-side `Shared/Shared` project, EF Core, or Catalog.
 Its contracts deliberately stay independent from domain entities.
 
@@ -10,13 +11,11 @@ Its contracts deliberately stay independent from domain entities.
 From the repository root, with the .NET 10 SDK and Node.js for worker tests:
 
 ```powershell
-dotnet run --project Presentations/WebApp/WebApp.csproj --launch-profile http
+dotnet run --project Presentations/BackOffice/BackOffice.csproj
 dotnet build OnlineShop.slnx
 dotnet test Tests/Storefront.Tests/Storefront.Tests.csproj
-node --test Tests/Storefront.Tests/service-worker.test.mjs
-node --test Tests/Storefront.Tests/theme.test.mjs
 node --test Tests/Storefront.Tests/ui.test.mjs
-dotnet publish Presentations/WebApp/WebApp.csproj -c Release
+dotnet publish Presentations/BackOffice/BackOffice.csproj -c Release
 ```
 
 The development host is at `http://localhost:50001`. Development configuration

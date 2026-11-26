@@ -5,6 +5,7 @@ using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
 using OnlineShop.Shared.Seedwork;
 using OnlineShop.Shared.Seedwork.ValueObjects;
 using OnlineShop.Shared.Seedwork.Database;
+using OnlineShop.Shared.Contracts;
 
 namespace OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
 
@@ -13,6 +14,7 @@ internal static class GetProductsHandler
     internal static async Task<IResult> HandlePublicAsync(
         [AsParameters] GetProductsRequest request,
         ICatalogDbContext db,
+        IStockAvailabilityReader stock,
         CancellationToken cancellationToken)
     {
         var query = db.Query<Product>().AsNoTracking().AsSplitQuery().Where(product => product.Status == ProductStatus.Published);
@@ -60,8 +62,17 @@ internal static class GetProductsHandler
                 product.SalesUnit == SalesUnit.Gram ? product.PricingPolicy.PricePerUnit * 1000 : null,
                 product.PricingPolicy.MinimumOrderQuantity,
                 product.PricingPolicy.OrderIncrement,
-                product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault()))
+                product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault(),
+                false,
+                0))
             .ToListAsync(cancellationToken);
+
+        // Stock lives in Inventory; the catalog page only borrows the number so the storefront can
+        // show «ناموجود» instead of letting a customer order something that cannot ship.
+        var availability = await stock.GetAsync(items.Select(item => item.Id).ToArray(), cancellationToken);
+        items = items.Select(item => availability.TryGetValue(item.Id, out var snapshot)
+            ? item with { Available = snapshot.Available > 0, StockQuantity = snapshot.Available }
+            : item with { Available = false, StockQuantity = 0 }).ToList();
 
         return Results.Ok(new PublicGetProductsResponse(items, totalCount, request.Page, request.PageSize));
     }
@@ -69,6 +80,7 @@ internal static class GetProductsHandler
     internal static async Task<IResult> HandleAsync(
         [AsParameters] GetProductsRequest request,
         ICatalogDbContext db,
+        IStockAvailabilityReader stock,
         CancellationToken cancellationToken)
     {
         var query = db.Query<Product>().AsNoTracking().AsSplitQuery();
@@ -131,8 +143,15 @@ internal static class GetProductsHandler
                 product.PricingPolicy.OrderIncrement,
                 product.Status.Name,
                 product.Status.Title,
-                product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault()))
+                product.Images.Where(image => image.IsDefault).Select(image => image.Url).FirstOrDefault(),
+                0))
             .ToListAsync(cancellationToken);
+
+        var availability = await stock.GetAsync(items.Select(item => item.Id).ToArray(), cancellationToken);
+        items = items.Select(item => item with
+        {
+            StockQuantity = availability.TryGetValue(item.Id, out var snapshot) ? snapshot.Available : 0
+        }).ToList();
 
         return Results.Ok(new GetProductsResponse(items, totalCount, request.Page, request.PageSize));
     }

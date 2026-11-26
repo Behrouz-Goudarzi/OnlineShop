@@ -2,31 +2,49 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
+import { API_BASE_URL } from './api/config';
 import { AuthProvider } from './auth/AuthProvider';
 import { CartProvider } from './state/CartProvider';
 import { CompareProvider } from './state/CompareProvider';
+import { SiteProvider } from './state/SiteProvider';
 import { ThemeProvider } from './state/ThemeProvider';
 import { WishlistProvider } from './state/WishlistProvider';
 import './styles/base.css';
 import './styles/layout.css';
 import './styles/components.css';
+import './styles/ui.css';
+import './styles/glass.css';
+import './styles/interaction.css';
+import './styles/stories.css';
+import './styles/seo.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element #root is missing from index.html.');
+
+// Warm the API connection before the first data request; it shortens LCP on product pages.
+for (const rel of ['preconnect', 'dns-prefetch']) {
+  const link = document.createElement('link');
+  link.rel = rel;
+  link.href = API_BASE_URL;
+  if (rel === 'preconnect') link.crossOrigin = 'anonymous';
+  document.head.appendChild(link);
+}
 
 createRoot(container).render(
   <StrictMode>
     <BrowserRouter>
       <ThemeProvider>
-        <AuthProvider>
-          <CartProvider>
-            <WishlistProvider>
-              <CompareProvider>
-                <App />
-              </CompareProvider>
-            </WishlistProvider>
-          </CartProvider>
-        </AuthProvider>
+        <SiteProvider>
+          <AuthProvider>
+            <CartProvider>
+              <WishlistProvider>
+                <CompareProvider>
+                  <App />
+                </CompareProvider>
+              </WishlistProvider>
+            </CartProvider>
+          </AuthProvider>
+        </SiteProvider>
       </ThemeProvider>
     </BrowserRouter>
   </StrictMode>

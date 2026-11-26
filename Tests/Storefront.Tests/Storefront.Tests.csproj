@@ -9,7 +9,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../Shared/Storefront/Storefront.csproj" />
-    <ProjectReference Include="../../Presentations/WebApp/WebApp.csproj" />
     <ProjectReference Include="../../Presentations/BackOffice/BackOffice.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />

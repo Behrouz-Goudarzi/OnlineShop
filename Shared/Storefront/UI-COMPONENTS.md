@@ -7,10 +7,8 @@ or `AddStorefront` registration. Reference the RCL, add the namespace to your ho
 Interactive browser components load their small JS module automatically on first
 interactive render and remove event listeners/timers when disposed.
 
-Open `/components` in the reference WebApp for the Persian, RTL interactive gallery.
-The gallery is implemented in `Presentations/WebApp/Pages/ComponentsGallery.razor`.
-Pages and demo data belong to the host; the RCL contains no routes. The host
-Router scans its own assembly, as described in README.md.
+The Blazor gallery host was `Presentations/WebApp`, which has been removed with the move to the
+React storefront. Pages and demo data belong to a host; the RCL contains no routes.
 
 ## Appearance
 
@@ -220,7 +218,7 @@ advanced interactive chart editing are not included.
 
 Run:
 ```powershell
-dotnet build Presentations/WebApp/WebApp.csproj -c Release
+dotnet build Shared/Storefront/Storefront.csproj -c Release
 dotnet test Tests/Storefront.Tests/Storefront.Tests.csproj -c Release
 node --test Tests/Storefront.Tests/ui.test.mjs Tests/Storefront.Tests/theme.test.mjs Tests/Storefront.Tests/service-worker.test.mjs
 ```

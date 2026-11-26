@@ -1,9 +1,11 @@
 import { Link, useParams } from 'react-router-dom';
 import { getPage } from '../api/resources/content/actions/getPage';
+import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
+import { articleSchema, breadcrumbSchema } from '../lib/schema';
 
 export function ContentPage() {
   const { slug = '' } = useParams();
@@ -20,6 +22,12 @@ export function ContentPage() {
   }
   if (!page.data) return null;
 
+  const path = `/pages/${encodeURIComponent(page.data.slug)}`;
+  const crumbs = [
+    { name: 'خانه', path: '/' },
+    { name: page.data.title, path }
+  ];
+
   return (
     <>
       <Seo
@@ -27,7 +35,14 @@ export function ContentPage() {
         description={page.data.seoDescription || page.data.summary}
         image={page.data.coverImageUrl || null}
         type="article"
+        canonicalPath={path}
+        publishedTime={page.data.publishedAt ?? null}
+        jsonLd={[
+          articleSchema({ title: page.data.title, summary: page.data.summary, path, image: page.data.coverImageUrl }),
+          breadcrumbSchema(crumbs)
+        ]}
       />
+      <Breadcrumbs items={crumbs} />
       <article className="content-page">
         <header className="page-heading">
           <p className="eyebrow">اطلاعات فروشگاه</p>

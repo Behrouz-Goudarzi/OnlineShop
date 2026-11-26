@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
+import { Button } from '../components/ui/Button';
+import { FloatingField, PasswordField } from '../components/ui/FloatingField';
+import { OtpInput } from '../components/ui/OtpInput';
 import { Seo } from '../components/ui/Seo';
 import { useAuth } from '../auth/AuthProvider';
 
@@ -21,6 +24,15 @@ export function LoginPage() {
   const [hint, setHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
+
+  // skill: input-fields - validate on blur, then keep re-validating while typing.
+  const emailError =
+    emailTouched && email.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+      ? 'ایمیل معتبر نیست.'
+      : null;
+  const passwordError =
+    mode === 'register' && password !== '' && password.length < 8 ? 'رمز عبور باید حداقل ۸ نویسه باشد.' : null;
 
   if (isAuthenticated) return <Navigate to={from} replace />;
 
@@ -69,44 +81,68 @@ export function LoginPage() {
           </div>
 
           <form onSubmit={submit} className="auth-form">
-            <label htmlFor="email">ایمیل</label>
-            <input id="email" type="email" dir="ltr" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            {/* skill: input-fields - floating labels keep the field name visible after typing. */}
+            <FloatingField
+              id="email"
+              label="ایمیل"
+              type="email"
+              dir="ltr"
+              required
+              autoComplete="email"
+              value={email}
+              error={emailError}
+              onChange={setEmail}
+              onBlur={() => setEmailTouched(true)}
+            />
 
             {mode === 'register' ? (
-              <>
-                <label htmlFor="displayName">نام نمایشی</label>
-                <input id="displayName" required value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
-              </>
+              <FloatingField
+                id="displayName"
+                label="نام نمایشی"
+                required
+                autoComplete="name"
+                value={displayName}
+                onChange={setDisplayName}
+              />
             ) : null}
 
             {mode !== 'otp' ? (
-              <>
-                <label htmlFor="password">رمز عبور</label>
-                <input
-                  id="password"
-                  type="password"
-                  dir="ltr"
-                  required
-                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </>
+              <PasswordField
+                id="password"
+                label="رمز عبور"
+                required
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                value={password}
+                error={passwordError}
+                onChange={setPassword}
+              />
             ) : null}
 
             {mode === 'otp' && otpSent ? (
-              <>
-                <label htmlFor="code">کد ارسال‌شده</label>
-                <input id="code" dir="ltr" inputMode="numeric" required value={code} onChange={(event) => setCode(event.target.value)} />
-              </>
+              <div className="otp-block">
+                <p className="otp-label">کد شش‌رقمی ارسال‌شده به <span dir="ltr">{email.trim()}</span></p>
+                <OtpInput value={code} onChange={setCode} disabled={busy} />
+                <p className="field-hint">کد یکبارمصرف را از پیام دریافتی وارد کنید.</p>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setOtpSent(false);
+                    setCode('');
+                    setHint(null);
+                  }}
+                >
+                  تغییر ایمیل
+                </Button>
+              </div>
             ) : null}
 
             {hint ? <p className="inline-note" role="status">{hint}</p> : null}
             {error ? <p className="inline-error" role="alert">{error}</p> : null}
 
-            <button type="submit" className="button button-primary full-width" disabled={busy}>
+            {/* skill: button-system - one primary action with a real loading state. */}
+            <Button type="submit" block loading={busy} disabled={mode === 'otp' && otpSent && code.length < 6}>
               {busy ? 'در حال انجام…' : mode === 'register' ? 'ساخت حساب' : mode === 'otp' ? (otpSent ? 'تأیید کد' : 'ارسال کد') : 'ورود'}
-            </button>
+            </Button>
           </form>
 
           <p className="muted">

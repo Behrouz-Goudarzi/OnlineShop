@@ -1,9 +1,16 @@
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
+import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { ProductGrid } from '../components/product/ProductGrid';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
+import { breadcrumbSchema, collectionPageSchema, itemListSchema } from '../lib/schema';
+
+const crumbs = [
+  { name: 'خانه', path: '/' },
+  { name: 'پیشنهادهای ویژه', path: '/offers' }
+];
 
 /** Offers are products whose list price is above the current price. */
 export function OffersPage() {
@@ -14,7 +21,17 @@ export function OffersPage() {
 
   return (
     <>
-      <Seo title="پیشنهادهای ویژه | فروشگاه" description="محصولات دارای تخفیف فروشگاه." />
+      <Seo
+        title="پیشنهادهای ویژه | محصولات دارای تخفیف"
+        description="کالاهایی که قیمت فعلی‌شان از قیمت پیشین کمتر است؛ با قیمت هر کیلوگرم و موجودی به‌روز."
+        canonicalPath="/offers"
+        jsonLd={[
+          collectionPageSchema({ name: 'پیشنهادهای ویژه', description: 'محصولات دارای تخفیف فروشگاه.', path: '/offers' }),
+          breadcrumbSchema(crumbs),
+          ...(discounted.length > 0 ? [itemListSchema(discounted, { name: 'پیشنهادهای ویژه', path: '/offers' })] : [])
+        ]}
+      />
+      <Breadcrumbs items={crumbs} />
       <header className="page-heading">
         <p className="eyebrow">فرصت محدود</p>
         <h1>پیشنهادهای ویژه</h1>

@@ -1,0 +1,120 @@
+/* Search experience, answer-first blocks, story index and PWA chrome. */
+
+/* ---- Header search with live suggestions ---- */
+.header-search-slot { flex: 1 1 240px; max-width: 380px; min-width: 200px; }
+
+.search-suggest { position: relative; }
+.search-suggest form { display: flex; align-items: center; gap: 6px; }
+.search-suggest input {
+  flex: 1; min-height: 44px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--border-control); background: var(--surface);
+  color: var(--text); font: inherit; font-size: 0.85rem;
+}
+.search-suggest input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.search-submit {
+  display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 auto;
+  border: 1px solid var(--border-control); border-radius: 50%;
+  background: var(--surface); color: var(--text); cursor: pointer; font-size: 0.95rem;
+}
+.search-submit:active { transform: translateY(1px); }
+
+.search-suggest-list {
+  position: absolute; inset-inline: 0; inset-block-start: calc(100% + 8px); z-index: 60;
+  margin: 0; padding: 6px; list-style: none; max-height: 60vh; overflow-y: auto;
+  background: var(--glass-bg-strong); border: 1px solid var(--glass-border);
+  border-radius: 18px; box-shadow: var(--glass-shadow); backdrop-filter: blur(var(--glass-blur));
+}
+.search-suggest-list li {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px;
+  border-radius: 12px; cursor: pointer; font-size: 0.85rem;
+}
+.search-suggest-list li.is-active { background: var(--surface-muted); }
+.search-suggest-label { flex: 1; color: var(--text); }
+.search-suggest-list small { color: var(--muted); font-size: 0.7rem; }
+.search-suggest-icon { width: 22px; text-align: center; }
+
+.search-suggest.page { max-width: 520px; }
+.search-suggest.page input { min-height: 48px; }
+
+.filter-bar > div { flex: 1 1 260px; min-width: 220px; }
+.filter-label { display: block; margin-bottom: 6px; font-size: 0.78rem; color: var(--muted); }
+
+/* ---- Breadcrumbs as an ordered list ---- */
+.breadcrumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.breadcrumbs li { display: flex; align-items: center; gap: 6px; }
+.breadcrumbs [aria-current='page'] { color: var(--text); font-weight: 600; }
+
+/* ---- Answer-first summary that search and AI engines quote ---- */
+.answer-summary {
+  max-width: 62ch; margin-block: 12px 4px; padding: 16px 18px;
+  border-inline-start: 4px solid var(--primary); border-radius: 0 14px 14px 0;
+  background: var(--surface-muted); color: var(--text); line-height: 2; font-size: 0.92rem;
+}
+.fact-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 18px 0; }
+.fact-list div { padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.fact-list dt { font-size: 0.72rem; color: var(--muted); margin-bottom: 4px; }
+.fact-list dd { margin: 0; font-weight: 700; font-size: 0.9rem; }
+
+.faq-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.faq-list details { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 4px 16px; }
+.faq-list summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 0.88rem; }
+.faq-list p { margin: 0 0 14px; color: var(--muted); line-height: 2; font-size: 0.85rem; }
+
+/* ---- Story index ---- */
+.story-index { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin: 22px 0 0; padding: 0; list-style: none; }
+.story-index-card {
+  display: grid; gap: 12px; height: 100%; padding: 14px; border-radius: var(--card-radius);
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.story-index-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lift); }
+.story-index-card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-inner); }
+.story-index-fallback { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: var(--radius-inner); background: var(--surface-muted); font-size: 2rem; }
+.story-index-card h2 { margin: 0 0 6px; font-size: 1rem; }
+.story-index-card p { margin: 0 0 8px; color: var(--muted); font-size: 0.82rem; line-height: 1.9; }
+
+.story-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.story-step-link {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
+  color: var(--text); font: inherit; font-size: 0.86rem; text-align: start; cursor: pointer;
+}
+.story-step-link:active { transform: translateY(1px); }
+.story-step-number {
+  display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto;
+  border-radius: 50%; background: var(--surface-muted); font-size: 0.75rem; font-weight: 700;
+}
+
+/* ---- PWA install bar and update toast ---- */
+.pwa-install,
+.pwa-toast {
+  position: fixed; inset-inline: 16px; inset-block-end: 16px; z-index: 70;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between;
+  max-width: 520px; margin-inline: auto; padding: 14px 16px;
+  border-radius: 18px; border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong); box-shadow: var(--glass-shadow); backdrop-filter: blur(var(--glass-blur));
+}
+.pwa-install strong { display: block; font-size: 0.88rem; }
+.pwa-install p { margin: 4px 0 0; font-size: 0.76rem; color: var(--muted); }
+.pwa-install-actions,
+.pwa-toast div { display: flex; gap: 8px; }
+.pwa-toast { inset-block-end: 88px; font-size: 0.85rem; }
+.pwa-toast-primary,
+.pwa-toast-ghost {
+  min-height: 44px; padding: 0 16px; border-radius: 12px; font: inherit; font-size: 0.82rem;
+  cursor: pointer; border: 1px solid transparent;
+}
+.pwa-toast-primary { background: var(--primary); color: var(--primary-contrast); }
+.pwa-toast-ghost { background: transparent; border-color: var(--border-control); color: var(--text); }
+.pwa-toast-primary:active,
+.pwa-toast-ghost:active { transform: translateY(1px); }
+
+/* The header keeps brand + six links + actions above this width; below it the /search page owns search. */
+@media (max-width: 1179px) {
+  .header-search-slot { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-index-card { transition: none; }
+  .story-index-card:hover { transform: none; }
+}

@@ -1,0 +1,306 @@
+@page "/stories"
+@inject StoriesApiClient Api
+@inject CatalogApiClient Catalog
+@inject UploadsApiClient Uploads
+@using Microsoft.AspNetCore.Components.Forms
+<PageTitle>استوری‌های آشپزی | مدیریت فروشگاه</PageTitle>
+<AdminPageHeader Eyebrow="مدیریت / محتوا" Title="استوری‌های آشپزی" Description="داستان گام‌به‌گام یک دستور پخت که در پایان به پکیج مواد اولیه می‌رسد.">
+    <Actions><SfButton OnClick="New"><SfIcons Name="plus" />استوری جدید</SfButton></Actions>
+</AdminPageHeader>
+
+@if (loading)
+{
+    <SfSkeleton Height="240px" Label="در حال دریافت استوری‌ها" />
+}
+else if (error is not null)
+{
+    <SfAlert Severity="error">@error</SfAlert>
+}
+else
+{
+    <AdminDataTable TItem="AdminStory" Title="استوری‌ها" Items="@stories" Columns="@columns" Searchable="false" Selectable="true" SelectedChanged="Edit" SelectLabel="ویرایش" />
+}
+
+<SfDialog @bind-Open="editing" Title="@(model.Id is null ? "استوری جدید" : "ویرایش استوری")" CloseLabel="بستن">
+    <SfForm Model="@model" OnValidSubmit="Save">
+        <div class="sf-grid">
+            <SfTextField Label="عنوان" @bind-Value="model.Title" />
+            <SfTextField Label="نشانی (slug)" Help="در فروشگاه به شکل /stories/نشانی باز می‌شود." @bind-Value="model.Slug" />
+        </div>
+        <SfTextField Label="خلاصه" Multiline="true" @bind-Value="model.Summary" />
+        <div class="sf-grid">
+            <SfTextField Label="نشانی تصویر کاور" @bind-Value="model.CoverImageUrl" />
+            <SfNumericField TValue="int" Label="ترتیب نمایش" @bind-Value="model.SortOrder" />
+        </div>
+        <label class="sf-field">
+            <span>بارگذاری کاور</span>
+            <InputFile accept="image/*" OnChange="UploadCover" />
+        </label>
+
+        <SfDivider />
+        <h3>فریم‌های استوری</h3>
+        <p class="admin-local-note">هر فریم یک تصویر یا ویدئو با توضیح کوتاه است. برای تصویر، مدت نمایش بر حسب ثانیه تعیین می‌شود؛ ویدئو تا پایان خودش پخش می‌شود.</p>
+        @for (var index = 0; index < slides.Count; index++)
+        {
+            var position = index;
+            var slide = slides[index];
+            <div class="story-slide-editor">
+                <div class="sf-grid">
+                    <SfSelect Label="نوع" Options="@slideKinds" @bind-Value="slide.Kind" />
+                    <SfNumericField TValue="int" Label="مدت نمایش (ثانیه)" min="2" max="30" @bind-Value="slide.DurationSeconds" />
+                    <SfButton Variant="text" OnClick="() => slides.RemoveAt(position)"><SfIcons Name="trash" /><span class="n">حذف فریم</span></SfButton>
+                </div>
+                <SfTextField Label="نشانی رسانه" @bind-Value="slide.MediaUrl" />
+                <SfTextField Label="توضیح" @bind-Value="slide.Caption" />
+                <label class="sf-field">
+                    <span>بارگذاری تصویر یا ویدئو</span>
+                    <InputFile accept="image/*,video/mp4,video/webm" OnChange="args => UploadSlide(args, position)" />
+                </label>
+            </div>
+        }
+        <SfButton Variant="secondary" OnClick="AddSlide"><SfIcons Name="plus" />افزودن فریم</SfButton>
+
+        <SfDivider />
+        <h3>محصولات این پکیج</h3>
+        <p class="admin-local-note">این محصولات در پایان استوری به‌صورت یک پکیج قابل افزودن به سبد خرید نمایش داده می‌شوند.</p>
+        <div class="sf-grid">
+            <SfSelect Label="محصول" Placeholder="انتخاب محصول" Options="@productOptions" @bind-Value="productToAdd" />
+            <SfButton Variant="secondary" OnClick="AddProduct">افزودن به پکیج</SfButton>
+        </div>
+        @if (productIds.Count > 0)
+        {
+            <ul class="story-product-chips">
+                @foreach (var id in productIds.ToArray())
+                {
+                    var productId = id;
+                    <li>
+                        <span>@ProductName(productId)</span>
+                        <SfButton Variant="text" OnClick="() => productIds.Remove(productId)"><SfIcons Name="trash" /><span class="n">حذف محصول</span></SfButton>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (error is not null) { <SfAlert Severity="error">@error</SfAlert> }
+        <div class="admin-form-actions">
+            <SfButton Variant="secondary" OnClick="() => editing = false">انصراف</SfButton>
+            <SfButton Type="submit" Busy="@saving">ذخیره</SfButton>
+        </div>
+    </SfForm>
+</SfDialog>
+
+<SfSnackbar @bind-Open="saved">استوری ذخیره شد.</SfSnackbar>
+
+@code {
+    private bool loading = true, editing, saving, saved;
+    private string? error;
+    private AdminStory[] stories = [];
+    private CatalogProduct[] products = [];
+    private string? productToAdd;
+    private Guid? rowBusy;
+
+    private StoryEditor model = new();
+    private readonly List<SlideEditor> slides = [];
+    private readonly List<Guid> productIds = [];
+
+    private static readonly SfOption[] slideKinds = [new("Image", "تصویر"), new("Video", "ویدئو")];
+    private IReadOnlyList<SfOption> productOptions => products.Select(x => new SfOption(x.Id.ToString(), x.Name)).ToArray();
+
+    private IReadOnlyList<SfColumn<AdminStory>> columns => [
+        new("عنوان", x => x.Title),
+        new("نشانی", x => x.Slug),
+        new("فریم‌ها", x => x.Slides.Count),
+        new("محصولات", x => x.ProductIds.Count),
+        new("وضعیت", x => x.StatusTitle, true, StatusCell),
+        new("عملیات", x => x.Status, false, ActionsCell)];
+
+    private static RenderFragment<AdminStory> StatusCell => story => builder =>
+    {
+        builder.OpenComponent<AdminStatusBadge>(0);
+        builder.AddAttribute(1, "Label", story.StatusTitle);
+        builder.AddAttribute(2, "Tone", story.Status == "Published" ? "success" : story.Status == "Archived" ? "neutral" : "warning");
+        builder.CloseComponent();
+    };
+
+    private RenderFragment<AdminStory> ActionsCell => story => builder =>
+    {
+        builder.OpenElement(0, "div");
+        builder.AddAttribute(1, "class", "admin-row-actions");
+        if (story.Status != "Published")
+        {
+            builder.OpenComponent<SfButton>(2);
+            builder.AddAttribute(3, "Variant", "secondary");
+            builder.AddAttribute(4, "Busy", rowBusy == story.Id);
+            builder.AddAttribute(5, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => PublishRow(story)));
+            builder.AddAttribute(6, "ChildContent", (RenderFragment)(content => content.AddContent(7, "انتشار")));
+            builder.CloseComponent();
+        }
+        if (story.Status != "Archived")
+        {
+            builder.OpenComponent<SfButton>(8);
+            builder.AddAttribute(9, "Variant", "text");
+            builder.AddAttribute(10, "Busy", rowBusy == story.Id);
+            builder.AddAttribute(11, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => ArchiveRow(story)));
+            builder.AddAttribute(12, "ChildContent", (RenderFragment)(content => content.AddContent(13, "بایگانی")));
+            builder.CloseComponent();
+        }
+        builder.CloseElement();
+    };
+
+    private string ProductName(Guid id) => products.FirstOrDefault(x => x.Id == id)?.Name ?? "محصول نامشخص";
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            stories = (await Api.GetStoriesAsync()).ToArray();
+            products = (await Catalog.GetProductsAsync()).ToArray();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void New()
+    {
+        model = new();
+        slides.Clear();
+        slides.Add(new SlideEditor());
+        productIds.Clear();
+        productToAdd = null;
+        error = null;
+        editing = true;
+    }
+
+    private void Edit(AdminStory story)
+    {
+        model = new() { Id = story.Id, Title = story.Title, Slug = story.Slug, Summary = story.Summary, CoverImageUrl = story.CoverImageUrl, SortOrder = story.SortOrder };
+        slides.Clear();
+        slides.AddRange(story.Slides.OrderBy(x => x.SortOrder).Select(x => new SlideEditor { Kind = x.Kind, MediaUrl = x.MediaUrl, Caption = x.Caption, DurationSeconds = x.DurationSeconds }));
+        if (slides.Count == 0) slides.Add(new SlideEditor());
+        productIds.Clear();
+        productIds.AddRange(story.ProductIds);
+        productToAdd = null;
+        error = null;
+        editing = true;
+    }
+
+    private void AddSlide() => slides.Add(new SlideEditor());
+
+    private void AddProduct()
+    {
+        if (!Guid.TryParse(productToAdd, out var id) || productIds.Contains(id)) return;
+        productIds.Add(id);
+        productToAdd = null;
+    }
+
+    private async Task UploadCover(InputFileChangeEventArgs args)
+    {
+        try { model.CoverImageUrl = (await Uploads.UploadImageAsync(args.File)).Url; }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    private async Task UploadSlide(InputFileChangeEventArgs args, int index)
+    {
+        if (index < 0 || index >= slides.Count) return;
+        try
+        {
+            var file = args.File;
+            var isVideo = file.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
+            slides[index].MediaUrl = isVideo
+                ? (await Uploads.UploadMediaAsync(file)).Url
+                : (await Uploads.UploadImageAsync(file)).Url;
+            slides[index].Kind = isVideo ? "Video" : "Image";
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task Save()
+    {
+        saving = true;
+        error = null;
+        try
+        {
+            var request = new AdminStoryRequest(
+                model.Title,
+                string.IsNullOrWhiteSpace(model.Slug) ? Slugify(model.Title) : model.Slug.Trim(),
+                model.Summary,
+                model.CoverImageUrl,
+                model.SortOrder,
+                slides.Where(x => !string.IsNullOrWhiteSpace(x.MediaUrl))
+                    .Select(x => new AdminStorySlideRequest(x.Kind, x.MediaUrl.Trim(), x.Caption, x.DurationSeconds))
+                    .ToArray(),
+                productIds.ToArray());
+
+            if (model.Id is null) await Api.CreateAsync(request);
+            else await Api.UpdateAsync(model.Id.Value, request);
+
+            editing = false;
+            saved = true;
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task PublishRow(AdminStory story)
+    {
+        rowBusy = story.Id;
+        error = null;
+        try { await Api.PublishAsync(story.Id); saved = true; await Load(); }
+        catch (Exception ex) { error = "انتشار انجام نشد. " + ex.Message; }
+        finally { rowBusy = null; }
+    }
+
+    private async Task ArchiveRow(AdminStory story)
+    {
+        rowBusy = story.Id;
+        error = null;
+        try { await Api.ArchiveAsync(story.Id); saved = true; await Load(); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { rowBusy = null; }
+    }
+
+    private static string Slugify(string title)
+    {
+        var slug = new string(title.Trim().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray());
+        while (slug.Contains("--", StringComparison.Ordinal)) slug = slug.Replace("--", "-", StringComparison.Ordinal);
+        return slug.Trim('-').ToLowerInvariant() is { Length: > 0 } value ? value : $"story-{Guid.NewGuid():N}"[..12];
+    }
+
+    private sealed class StoryEditor
+    {
+        public Guid? Id { get; set; }
+        [System.ComponentModel.DataAnnotations.Required] public string Title { get; set; } = "";
+        public string Slug { get; set; } = "";
+        public string? Summary { get; set; }
+        public string? CoverImageUrl { get; set; }
+        public int SortOrder { get; set; }
+    }
+
+    private sealed class SlideEditor
+    {
+        public string Kind { get; set; } = "Image";
+        public string MediaUrl { get; set; } = "";
+        public string? Caption { get; set; }
+        public int DurationSeconds { get; set; } = 5;
+    }
+}

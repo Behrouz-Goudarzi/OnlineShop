@@ -37,6 +37,8 @@ export interface Product {
   pricePerUnit?: number | null;
   pricePerKilogram?: number | null;
   bundleItems?: BundleItem[] | null;
+  /** Sellable stock after open orders are subtracted. Zero means the card shows «ناموجود». */
+  stockQuantity?: number | null;
 }
 
 export interface Category {
@@ -60,6 +62,33 @@ export interface ProductQuery {
 export interface ProductPage {
   items: Product[];
   totalCount: number;
+}
+
+/** A recipe story: ordered frames that end on a package of products. */
+export interface StorySlide {
+  id: string;
+  kind: 'Image' | 'Video';
+  mediaUrl: string;
+  caption?: string | null;
+  durationSeconds: number;
+  sortOrder: number;
+}
+
+export interface StorySummary {
+  id: string;
+  slug: string;
+  title: string;
+  summary?: string | null;
+  coverImageUrl?: string | null;
+  slideCount: number;
+  productIds: string[];
+  sortOrder: number;
+}
+
+export interface StoryDetail extends StorySummary {
+  status: string;
+  statusTitle: string;
+  slides: StorySlide[];
 }
 
 export interface CartLine {
@@ -182,6 +211,25 @@ export interface OrderReceipt {
   status: string;
   total: number;
   currency: string;
+}
+
+export interface PaymentChannel {
+  id: string;
+  name: string;
+  kind: string;
+  kindTitle: string;
+  provider?: string | null;
+}
+
+export interface StartedPayment {
+  paymentId: string;
+  redirectUrl: string;
+}
+
+export interface PaymentCallbackResult {
+  orderId: string;
+  status: string;
+  alreadySettled: boolean;
 }
 
 export interface OrderListItem {

@@ -1,16 +1,32 @@
 import { Link } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
+import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
+import { breadcrumbSchema, collectionPageSchema } from '../lib/schema';
+
+const crumbs = [
+  { name: 'خانه', path: '/' },
+  { name: 'دسته‌بندی‌ها', path: '/categories' }
+];
 
 export function CategoriesPage() {
   const categories = useAsync((signal) => listCategories(signal), []);
 
   return (
     <>
-      <Seo title="دسته‌بندی محصولات | حبوبات و خواربار" description="همه دسته‌های حبوبات، خشکبار، ادویه‌جات و خواربار." />
+      <Seo
+        title="دسته‌بندی محصولات | حبوبات، خشکبار و ادویه"
+        description="همهٔ دسته‌های فروشگاه: خوار و بار، خشکبار و ادویه‌جات؛ با قیمت هر کیلوگرم و امکان خرید گرمی."
+        canonicalPath="/categories"
+        jsonLd={[
+          collectionPageSchema({ name: 'دسته‌بندی محصولات', description: 'همهٔ دسته‌های فروشگاه.', path: '/categories' }),
+          breadcrumbSchema(crumbs)
+        ]}
+      />
+      <Breadcrumbs items={crumbs} />
       <header className="page-heading">
         <p className="eyebrow">فروشگاه</p>
         <h1>دسته‌بندی‌ها</h1>

@@ -1,0 +1,18 @@
+- date: 2026-11-25
+- request: Build a reusable frontend skill library (navigation, cards, buttons, redesign, scroll motion, inputs, onboarding, popovers, progress, transitions) and apply it to the React storefront.
+- TASK_CLASS: large-code
+- business-delta: none
+- tech-delta: skills/frontend/: 11 skill files plus README index (62 patterns, trigger per pattern) -> none
+- tech-delta: src/components/ui/{Button,FloatingField,Stepper,StepProgress}.tsx, src/components/layout/MoreSheet.tsx, src/components/onboarding/OnboardingCarousel.tsx, src/hooks/useHideOnScroll.ts: new components, each headed by a skill comment -> none
+- tech-delta: src/styles/ui.css: bottom nav, sheet, onboarding, step progress, floating field, reduced-motion switch -> none
+- tech-delta: base.css/components.css/layout.css: 8-point tokens, 24px card padding, 22px price as the single loud element, 4px/200ms lift, 48px targets, --border-control 3:1, --muted darkened to 5.3:1, --accent-text for AA eyebrow text -> none
+- tech-delta: BottomNav, ProductCard, HomePage, CartPage, CheckoutPage, ProductDetailsPage, LoginPage: rewritten onto the new components -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: skills/frontend/*.md, Presentations/WebApp.React/src/** (components, pages, hooks, styles, main.tsx)
+- verification: npm run build in Presentations/WebApp.React -> tsc + vite, 125 modules, 0 errors; no tests written or run
+- verification: browser audit at 680px width -> nav grid/fixed with 63px rows, card padding 24px gap 8px radius 20px price 22px/700 title 15px/600, 48px buttons and dots, floating labels, sheet dialog with 48px rows and scroll lock
+- verification: contrast computed for both themes -> body text 13.98/15.63, muted 5.27/7.84, white on primary 4.93, accent-text 5.39, control border 3.43/3.15
+- decisions: inline text links inside running copy keep their natural height; only standalone controls were raised to 48px
+- risks: the product detail page returned an API state error for the only seeded product, so the detail-page stepper was verified by code and CSS rather than in the browser
+- unknown: touch behaviour on a physical device was not exercised
+- outcome: executed

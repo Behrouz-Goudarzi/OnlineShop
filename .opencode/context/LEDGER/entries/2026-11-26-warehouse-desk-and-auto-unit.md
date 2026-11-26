@@ -1,0 +1,17 @@
+- date: 2026-11-26
+- request: Drop the unit switch so a weighted quantity reads as kilograms past 1000 grams automatically, and give the warehouse keeper a simple admin desk for inbound invoices with quick status actions and quick line entry.
+- TASK_CLASS: large-code
+- business-delta: none
+- tech-delta: Presentations/WebApp.React/src/components/ui/QuantityPicker.tsx: unit derived from the value, no user choice -> none
+- tech-delta: Services/Identity: Warehouse role seeded, accepted by the back-office login, and a Warehouse authorization policy -> none
+- tech-delta: Services/Inventory: inventory endpoints move to the Warehouse policy; GetPurchaseReceipts and CancelPurchaseReceipt added -> none
+- tech-delta: Services/Catalog GetProductsEndpoint: admin product list readable by warehouse keepers -> none
+- tech-delta: Presentations/BackOffice/Pages/Inventory.razor: rewritten as a receiving desk with a staged invoice, quick receive and cancel rows -> none
+- tech-delta: Presentations/BackOffice/Layout/MainLayout.razor, Data/SessionRoles.cs: role-aware navigation and a route guard -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React/src, Presentations/BackOffice/{Pages,Layout,Data,wwwroot/css}, Services/{Identity,Inventory,Catalog}
+- verification: dotnet build Api graph, BackOffice and WebApp with -p:OutputPath redirect -> 0 warnings, 0 errors
+- verification: npm run build -> 134 modules, 0 errors
+- risks: the warehouse landing page, receipt list and quick receive were not exercised in a browser; the running API still serves the previous build
+- unknown: whether Seed:CreateDemoUsers creates warehouse@onlineshop.local on the next API start
+- outcome: executed

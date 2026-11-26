@@ -1,0 +1,55 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using OnlineShop.Services.Payments.Domain.Channels;
+using OnlineShop.Services.Payments.Domain.Channels.Enumerations;
+using OnlineShop.Services.Payments.Domain.Channels.StronglyTypeds;
+using OnlineShop.Services.Payments.Domain.Transactions;
+using OnlineShop.Services.Payments.Infrastructure;
+using OnlineShop.Shared.Contracts;
+
+namespace OnlineShop.Services.Payments.Features.Checkout.Commands.StartPayment;
+
+internal sealed record StartPaymentRequest(Guid OrderId, Guid ChannelId);
+internal sealed record StartPaymentResponse(Guid PaymentId, string RedirectUrl);
+
+internal static class StartPaymentEndpoint
+{
+    internal static IEndpointRouteBuilder MapStartPaymentEndpoint(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/api/payments/checkout", HandleAsync)
+            .WithName("StartPayment")
+            .RequireAuthorization("CustomerOrBackOffice");
+        return endpoints;
+    }
+
+    private static async Task<IResult> HandleAsync(StartPaymentRequest request, ClaimsPrincipal principal,
+        IPaymentsDbContext db, IOrderPaymentReader orders, IPaymentGateway gateway, CancellationToken ct)
+    {
+        var isBackOffice = principal.IsInRole("BackOffice") || principal.IsInRole("Admin");
+        var customerId = Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed) ? parsed : (Guid?)null;
+
+        var order = await orders.GetAsync(request.OrderId, isBackOffice ? null : customerId, ct);
+        if (order is null) return Results.NotFound();
+        if (!order.Payable)
+            return Results.Problem("این سفارش در وضعیتی نیست که بتوان پرداخت کرد.", statusCode: StatusCodes.Status409Conflict);
+
+        var channel = await db.Query<PaymentChannel>()
+            .FirstOrDefaultAsync(item => item.Id == PaymentChannelId.From(request.ChannelId), ct);
+        if (channel is null || !channel.IsActive)
+            return Results.Problem("روش پرداخت انتخاب‌شده فعال نیست.", statusCode: StatusCodes.Status400BadRequest);
+        if (channel.Kind != PaymentChannelKind.OnlineGateway)
+            return Results.Problem("این روش پرداخت آنلاین نیست و از این مسیر قابل استفاده نیست.",
+                statusCode: StatusCodes.Status400BadRequest);
+
+        var redirect = gateway.Start(order.Amount, order.Currency);
+        var transaction = PaymentTransaction.Create(order.OrderId, channel.Id, order.Amount, order.Currency,
+            redirect.Token, DateTimeOffset.UtcNow);
+        db.Set<PaymentTransaction>().Add(transaction);
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new StartPaymentResponse(transaction.Id.Value, redirect.RedirectUrl));
+    }
+}

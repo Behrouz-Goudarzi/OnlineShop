@@ -13,6 +13,30 @@
 .admin-attention-card small { color:var(--secondary); font-size:.65rem; }
 .admin-product-symbol { background:var(--soft-green); color:var(--primary); border-radius:13px; padding:10px; display:grid; }
 .admin-local-note { font-size:.72rem; margin-block:16px; line-height:1.9; }
+.admin-row-actions { display:flex; align-items:center; gap:8px; }
+.admin-row-actions .sf-button { min-height:34px; padding-inline:12px; font-size:.68rem; white-space:nowrap; }
+
+/* Warehouse desk: one panel that drives the whole receiving flow. */
+.warehouse-receipt { display:grid; gap:16px; padding:20px; margin-block:0 22px; border-radius:20px; background:var(--neu-well); box-shadow:var(--neu-inset-shadow); }
+.warehouse-receipt>header { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+.warehouse-receipt h2 { font-size:1rem; margin:0 0 4px; }
+.warehouse-receipt header p { margin:0; font-size:.72rem; color:var(--secondary); line-height:1.9; }
+.warehouse-step { padding:6px 12px; border-radius:999px; background:var(--soft-green); color:var(--primary); font-size:.7rem; font-weight:600; white-space:nowrap; }
+.warehouse-header-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.warehouse-line-editor { display:grid; gap:10px; padding:14px; border-radius:16px; background:color-mix(in srgb,var(--surface) 60%,transparent); border:1px solid var(--border); }
+.warehouse-search { margin:0; }
+.warehouse-suggestions { display:grid; gap:6px; margin:0; padding:0; list-style:none; max-height:240px; overflow:auto; }
+.warehouse-suggestions button { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:44px; padding:8px 12px; border:0; border-radius:12px; background:transparent; color:var(--text); text-align:start; }
+.warehouse-suggestions button:hover { background:var(--soft-green); }
+.warehouse-suggestions small { color:var(--secondary); font-size:.66rem; white-space:nowrap; }
+.warehouse-suggestions-empty { padding:10px 12px; color:var(--secondary); font-size:.7rem; }
+.warehouse-picked { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.warehouse-picked strong { font-size:.8rem; }
+.warehouse-picked small { color:var(--secondary); font-size:.68rem; }
+.warehouse-line-fields { grid-template-columns:1fr 1fr auto; align-items:end; }
+.warehouse-lines { width:100%; }
+.warehouse-lines th,.warehouse-lines td { font-size:.72rem; }
+@media(max-width:900px){.warehouse-header-fields{grid-template-columns:1fr}.warehouse-line-fields{grid-template-columns:1fr}}
 .admin-detail-title { margin-block:22px; }
 .admin-details { display:grid; grid-template-columns:1fr 1.4fr; gap:14px; font-size:.78rem; margin-block:24px; }
 .admin-details dt { color:var(--secondary); }.admin-details dd { margin:0; }

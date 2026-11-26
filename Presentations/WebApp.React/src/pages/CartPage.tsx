@@ -3,8 +3,13 @@ import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Price, formatMoney } from '../components/ui/Price';
 import { Seo } from '../components/ui/Seo';
+import { StepProgress } from '../components/ui/StepProgress';
+import { QuantityPicker } from '../components/ui/QuantityPicker';
 import { useAuth } from '../auth/AuthProvider';
 import { useCart } from '../state/CartProvider';
+import { formatNumber, formatQuantity, type QuantityPolicy } from '../lib/quantity';
+
+const eachPolicy: QuantityPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 999 };
 
 export function CartPage() {
   const { cart, busy, error, setQuantity, remove, refresh } = useCart();
@@ -16,7 +21,8 @@ export function CartPage() {
     <>
       <Seo title="سبد خرید | فروشگاه" description="بازبینی سبد خرید و ادامه فرآیند پرداخت." noIndex />
       <header className="page-heading">
-        <p className="eyebrow">مرحله ۱ از ۳</p>
+        {/* skill: progress-indicators - named checkout steps instead of a bare "1 of 3". */}
+        <StepProgress steps={['سبد خرید', 'ارسال و پرداخت', 'تأیید سفارش']} current={0} />
         <h1>سبد خرید</h1>
       </header>
 
@@ -35,16 +41,23 @@ export function CartPage() {
                 )}
                 <div className="cart-line-body">
                   <Link to={`/products/${encodeURIComponent(line.product.id)}`}>{line.product.name}</Link>
-                  <small>{line.product.unit}</small>
+                  <small>{formatQuantity(line.quantity, line.product.quantityPolicy, line.product.unit)}</small>
+                  {line.product.quantityPolicy?.byWeight && line.product.price ? (
+                    <small className="muted">هر کیلوگرم {formatNumber(line.product.price)} {cart.currency === 'TOM' ? 'تومان' : cart.currency}</small>
+                  ) : null}
                   <Price amount={line.lineTotal} currency={cart.currency} />
                   {line.discount > 0 ? <small className="discount-note">تخفیف {formatMoney(line.discount, cart.currency)}</small> : null}
                 </div>
                 <div className="cart-line-actions">
-                  <div className="stepper">
-                    <button type="button" aria-label="کاهش" disabled={busy} onClick={() => void setQuantity(line.id, line.quantity - 1)}>−</button>
-                    <span>{line.quantity}</span>
-                    <button type="button" aria-label="افزایش" disabled={busy} onClick={() => void setQuantity(line.id, line.quantity + 1)}>+</button>
-                  </div>
+                  {/* skill: input-fields - 48px quantity stepper with the gram/kilogram switch. */}
+                  <QuantityPicker
+                    value={line.quantity}
+                    onChange={(next) => void setQuantity(line.id, next)}
+                    policy={line.product.quantityPolicy ?? eachPolicy}
+                    unitTitle={line.product.unit}
+                    busy={busy}
+                    label={`مقدار ${line.product.name}`}
+                  />
                   <button type="button" className="text-button" disabled={busy} onClick={() => void remove(line.id)}>حذف</button>
                 </div>
               </li>

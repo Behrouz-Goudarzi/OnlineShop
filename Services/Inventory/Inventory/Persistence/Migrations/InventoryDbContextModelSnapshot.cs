@@ -130,6 +130,41 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                     b.ToTable("StockLedgerEntries", "Inventory");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.StockReservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "ProductId")
+                        .IsUnique();
+
+                    b.HasIndex("ProductId", "Status");
+
+                    b.HasIndex("Status", "ExpiresAt");
+
+                    b.ToTable("StockReservations", "Inventory");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Suppliers.Supplier", b =>
                 {
                     b.Property<Guid>("Id")
@@ -233,6 +268,30 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
 
                             b1.WithOwner()
                                 .HasForeignKey("StockLedgerEntryId");
+                        });
+
+                    b.Navigation("Quantity")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.StockReservation", b =>
+                {
+                    b.OwnsOne("OnlineShop.Services.Inventory.Domain.Shared.ValueObjects.InventoryQuantity", "Quantity", b1 =>
+                        {
+                            b1.Property<Guid>("StockReservationId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<decimal>("Value")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("decimal(18,4)")
+                                .HasColumnName("Quantity");
+
+                            b1.HasKey("StockReservationId");
+
+                            b1.ToTable("StockReservations", "Inventory");
+
+                            b1.WithOwner()
+                                .HasForeignKey("StockReservationId");
                         });
 
                     b.Navigation("Quantity")

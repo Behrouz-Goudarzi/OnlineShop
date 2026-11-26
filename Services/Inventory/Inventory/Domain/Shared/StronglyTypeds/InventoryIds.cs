@@ -26,3 +26,9 @@ internal readonly record struct StockLedgerEntryId(Guid Value) : IStronglyTypedI
 {
     public static StockLedgerEntryId New() => new(Guid.NewGuid());
 }
+
+internal readonly record struct StockReservationId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static StockReservationId New() => new(Guid.NewGuid());
+    public bool IsEmpty => Value == Guid.Empty;
+}

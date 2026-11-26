@@ -106,6 +106,7 @@ public static class Registration
         endpoints.MapShippingEndpoints();
         endpoints.MapSiteSettingsEndpoints();
         endpoints.MapUploadImageEndpoint();
+        endpoints.MapUploadMediaEndpoint();
         return endpoints;
     }
 }
