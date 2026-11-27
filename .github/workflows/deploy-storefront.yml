@@ -282,4 +282,20 @@ jobs:
             echo "::error::_framework from the old Blazor build is still in $TARGET_DIR."
             exit 1
           fi
+
+          # The source tree must never live in the web root: it is served publicly and its
+          # web.config files break the site. --delete removes it, so its presence means the
+          # cleanup did not run.
+          leftover=''
+          for junk in .opencode .git docs Presentations Services Shared Tests scripts \
+                      OnlineShop.slnx opencode.jsonc Agents.md publish-self-contained.ps1 README.md; do
+            if printf '%s\n' "$after" | grep -qx -- "$junk"; then
+              leftover="$leftover $junk"
+            fi
+          done
+          if [ -n "$leftover" ]; then
+            echo "::error::Source files are still in $TARGET_DIR:$leftover. Delete them in the hosting file manager."
+            exit 1
+          fi
+
           echo "Storefront published to $TARGET_DIR"
