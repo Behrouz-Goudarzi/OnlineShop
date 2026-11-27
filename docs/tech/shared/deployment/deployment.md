@@ -3,10 +3,10 @@
 این مخزن CI خودکار و سه workflow دیپلوی دستی دارد. برای هر پروژه، workflow جداگانهٔ **Deploy API**، **Deploy Storefront** یا **Deploy BackOffice** را از تب Actions اجرا کنید:
 
 - **Api** → ساب‌دامنه `api.example.com` (برنامه‌ی ASP.NET Core با یک دیتابیس مشترک SQL Server)
-- **Storefront** → ساب‌دامنه `shop.example.com` (فایل‌های استاتیک React که با `npm run build` در `Presentations/WebApp.React/dist` ساخته می‌شوند)
+- **Storefront** → ریشهٔ سایت یا ساب‌دامنهٔ فروشگاه، مثلاً `httpdocs` روی `example.com` (فایل‌های استاتیک React که با `npm run build` در `Presentations/WebApp.React/dist` ساخته می‌شوند). این workflow جایگزین **Deploy WebApp** قدیمی است و همان پوشه‌ای را پر می‌کند که قبلاً اپلیکیشن Blazor WebApp در آن بود.
 - **BackOffice** → ساب‌دامنه `admin.example.com` (فایل‌های استاتیک Blazor WASM)
 
-در push و pull request به `master` فقط build و test اجرا می‌شود؛ دیپلوی فقط با اجرای دستی workflow همان پروژه انجام می‌شود. دیتابیس‌ها در اولین استارت Api به‌صورت خودکار مایگریت می‌شوند.
+در push و pull request به `master` فقط build، تست و typecheck فروشگاه اجرا می‌شود؛ دیپلوی فقط با اجرای دستی workflow همان پروژه انجام می‌شود. دیتابیس‌ها در اولین استارت Api به‌صورت خودکار مایگریت می‌شوند.
 
 ---
 
@@ -22,7 +22,7 @@
 1. روی ساب‌دامنه‌ی `api` بروید → **Additional .NET** (یا "Microsoft .NET").
 2. نسخه‌ی ASP.NET Core را روی **.NET (Core) 10** بگذارید (اگر در لیست نبود، گزینه‌ی نزدیک‌ترین نسخه را انتخاب و به پشتیبانی هاست پیام دهید).
 3. **Application path** را روی پوشه‌ای که فایل‌های Api آپلود می‌شود تنظیم کنید (پیشنهاد: `httpdocs/api`).
-4. مطمئن شوید پوشه‌ی `httpdocs` ساب‌دامنه‌های `shop` و `admin` خالی است (فایل‌ها توسط CI آپلود می‌شوند).
+4. مطمئن شوید پوشه‌ی `httpdocs` سایت فروشگاه و ساب‌دامنهٔ `admin` خالی است (فایل‌ها توسط CI آپلود می‌شوند). اگر روی همان دامنه‌ای هستید که قبلاً Blazor WebApp را سرو می‌کرد، لازم نیست چیزی را دستی پاک کنید؛ اولین اجرای **Deploy Storefront** با `mirror --delete` فایل‌های قدیمی (`_framework/`، `_content/`) را حذف می‌کند.
 
 ### ج) ساخت دیتابیس مشترک SQL Server
 روی هاست Plesk به **Databases → Add Database** بروید و یک دیتابیس و یک کاربر SQL بسازید. هر ۱۲ ماژول از همین دیتابیس و login استفاده می‌کنند؛ جداول ماژول‌ها در schemaهای جدا نگهداری می‌شوند.
@@ -72,7 +72,7 @@
 | نام Variable | مثال |
 |-------------|------|
 | `API_BASE_URL` | Optional override; defaults to `https://api.hobootein.ir/` |
-| `WEBAPP_URL` | `https://shop.myshop.ir` |
+| `WEBAPP_URL` | `https://hobootein.ir` (پیش‌فرض workflow؛ ریشهٔ سایت فروشگاه) |
 | `BACKOFFICE_URL` | `https://admin.myshop.ir` |
 | `FTP_DIR_API` | `./Api.hobootein.ir/` |
 | `FTP_DIR_WEBAPP` | `./httpdocs/` |
@@ -101,13 +101,25 @@
 ## ۴) اجرای اولین دیپلوی
 
 1. تغییرات را commit و push کنید تا CI اجرا شود.
-2. در تب **Actions**، workflow پروژهٔ موردنظر را انتخاب کنید: **Deploy API**، **Deploy WebApp** یا **Deploy BackOffice**.
+2. در تب **Actions**، workflow پروژهٔ موردنظر را انتخاب کنید: **Deploy API**، **Deploy Storefront** یا **Deploy BackOffice**.
 3. روی **Run workflow** بزنید. همان پروژه به‌ترتیب Build، Publish و Deploy می‌شود.
 4. بعد از آپلود Api، در پنل Plesk روی ساب‌دامنه‌ی `api` گزینه‌ی **Restart Application** (یا Recycle App Pool) را بزنید تا مایگریشن‌ها اجرا شوند.
 
 ### بررسی سلامت
 - `https://api.myshop.ir/swagger` فقط در Development نمایش داده می‌شود؛ برای بررسی سلامت می‌توانید یک endpoint ساده مثل `https://api.myshop.ir/` را باز کنید.
 - ورود به BackOffice: `https://admin.myshop.ir` با `ADMIN_EMAIL` و `ADMIN_PASSWORD`.
+
+### دیپلوی فروشگاه React (جایگزین WebApp بلیزور)
+
+فروشگاه مشتری دیگر Blazor نیست؛ پروژهٔ `Presentations/WebApp.React` است و با workflow **Deploy Storefront** منتشر می‌شود. این workflow:
+
+1. با `npm ci` و `npm run build` سایت استاتیک را در `Presentations/WebApp.React/dist` می‌سازد (شامل `index.html`، `web.config`، `sw.js`، `sitemap.xml` و HTML پیش‌ساختهٔ هر مسیر محصول، دسته و استوری).
+2. خروجی را بررسی می‌کند؛ اگر `dist/index.html`، `dist/web.config`، `dist/sw.js` یا `dist/sitemap.xml` نباشد، یا prerender هیچ مسیری نساخته باشد، کار متوقف می‌شود و چیزی روی سایت زنده آپلود نمی‌شود.
+3. با `lftp mirror --delete` محتوای `dist` را روی `FTP_DIR_WEBAPP` (پیش‌فرض `./httpdocs/`) می‌نویسد. چون `--delete` فعال است، فایل‌های باقی‌ماندهٔ Blazor WebApp در همان اجرا حذف می‌شوند.
+
+`web.config` همراه خروجی، هدرهای امنیتی، CSP و قانون SPA fallback را روی IIS تنظیم می‌کند؛ بنابراین مسیرهایی مثل `/products/{id}` پس از refresh هم به `index.html` می‌رسند.
+
+> **هشدار:** چون `--delete` فعال است، `FTP_DIR_WEBAPP` باید فقط ریشهٔ سایت فروشگاه باشد. هیچ پوشهٔ دیگری (مثل فایل‌های Api یا BackOffice) را داخل آن قرار ندهید؛ در غیر این صورت در دیپلوی بعدی حذف می‌شود.
 
 ---
 

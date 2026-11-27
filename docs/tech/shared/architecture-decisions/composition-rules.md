@@ -32,7 +32,7 @@ Services/<Module>/<Module>/
 - Service projects do **not** reference other service projects.
 - Cross-module contracts live in `Shared/Shared/Contracts` and are implemented by the producing module.
 - `Presentations/Api` references all services and is the composition root.
-- `Shared/Storefront` does not reference Shared backend, EF, or any host; WebApp and BackOffice do not reference each other.
+- `Shared/Storefront` does not reference Shared backend, EF, or any host; the storefront (`WebApp.React`) and BackOffice do not reference each other.
 - `Tests/Storefront.Tests` verifies this boundary.
 
 ### 5.3 Registration pattern

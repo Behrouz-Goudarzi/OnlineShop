@@ -13,7 +13,7 @@
 |**نسخه سند**|1.0 (نهایی برای تحلیل)|
 |**تاریخ تهیه**|۱۴۰۵/۰۸/۰۱ (تاریخ شمسی) — ۲۰۲۶/۱۰/۲۲|
 |**وضعیت سند**|Draft — برای بررسی و تأیید صادراً صادر شده است|
-|**دامنه بررسی**|کل Solution OnlineShop شامل ۱۳ سرویس Backend، API सम composition، دو میزبان Blazor WASM (WebApp، BackOffice)، کتابخانه Storefront، Shared Kernel و تست‌ها|
+|**دامنه بررسی**|کل Solution OnlineShop شامل ۱۳ سرویس Backend، API सम composition، فروشگاه React (WebApp.React)، BackOffice بلیزور WASM، کتابخانه Storefront، Shared Kernel و تست‌ها|
 |**منابع بررسی**|کد منبع C# (417 فایل)، Razor (156 فایل)، Fایل‌های csproj (19)، Migrationهای EF Core، فایل appsettings.json، فایل OnlineShop.slnx، README.md، فایل .opencode/context/PROJECT.md، فایل‌های localization، فایل‌های پیکربندی API، مدل‌های دیتابیس استخراج‌شده از Migrationها|
 |**محدودیت‌های تحلیل**|تغییر در کد انجام نشده است؛ فقط بررسی خواندنی. دسترسی به دیتابیسِ испол produced (Production) وجود ندارد. موارد حقوقی/مالیاتی immature هستند و نیازمند راستی‌آزمایی exterior هستند. Some UI pages are demo-only (BackOfficeDemoStore) و persisted نیستند.|
 |**مخاطبان سند**|تیم توسعه، تحلیلگر کسب‌وکار، مدیریت محصول، QA، طراح UI/UX، DevOps، مسئول امنیت، صاحب کسب‌وکار|
@@ -38,9 +38,9 @@
 - پنل مدیریت (BackOffice) برای کالا، انبار، سفارش، تبلیغات، محتوا و تنظیمات
 
 ### ۲.۴ وضعیت فعلی پروژه
-- .NET 10، C#، Modular Monolith با Vertical Slice Architecture، CQRS/CQS، Minimal API، Blazor WebAssembly
+- .NET 10، C#، Modular Monolith با Vertical Slice Architecture، CQRS/CQS، Minimal API، Blazor WebAssembly (BackOffice)، React + TypeScript (فروشگاه)
 - ۱۳ سرویس Bounded Context: Catalog, Inventory, Accounting, Orders, Payments, Cart, Identity, Engagement, Content, Advertising, Shipping, SiteSettings + Shared Kernel + Storefront UI library
-- API sample-only برای بخش‌های Retail (فقط Read محصول و دسته‌بندی فعال است؛ cart/order/payment/address/delivery در Backend endpoint واقعی ندارند، DemoStoreApiClient به جای آن در WebApp استفاده می‌شود)
+- API sample-only برای بخش‌های Retail (فقط Read محصول و دسته‌بندی فعال است؛ cart/order/payment/address/delivery در Backend endpoint واقعی ندارند، DemoStoreApiClient به جای آن در WebApp بلیزور استفاده می‌شد که اکنون حذف شده است)
 - دیتابیس‌های جداگانه SQL Server در هر سرویس (Schema-per-service)
 - احراز هویت JWT با Refresh token، نقش‌های Customer/BackOffice/Admin
 

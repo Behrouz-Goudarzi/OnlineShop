@@ -1,5 +1,10 @@
 name: Deploy Storefront
 
+# Publishes the React storefront into the slot the former Blazor WebApp used: the WebApp
+# site root (FTP_DIR_WEBAPP, default ./httpdocs/). The mirror runs with --delete, so the
+# first run removes the leftover Blazor artifacts (_framework/, _content/) and the React
+# build becomes the only thing served from that directory.
+
 on:
   workflow_dispatch:
 
@@ -29,6 +34,26 @@ jobs:
       - name: Build storefront
         working-directory: Presentations/WebApp.React
         run: npm run build
+
+      # The mirror below deletes anything the build did not produce, so an incomplete
+      # dist/ would take the live site down. Refuse to publish one.
+      - name: Verify build output
+        working-directory: Presentations/WebApp.React
+        shell: bash
+        run: |
+          set -euo pipefail
+          for required in dist/index.html dist/web.config dist/sw.js dist/sitemap.xml; do
+            if [[ ! -f "$required" ]]; then
+              echo "Missing $required - refusing to mirror an incomplete build over the live site."
+              exit 1
+            fi
+          done
+          routes="$(find dist -name index.html | wc -l | tr -d '[:space:]')"
+          echo "Prerendered HTML routes: $routes"
+          if [[ "$routes" -lt 2 ]]; then
+            echo "Only the shell was built; prerender produced no routes."
+            exit 1
+          fi
 
       - name: Install lftp
         run: sudo apt-get update -qq && sudo apt-get install -y lftp

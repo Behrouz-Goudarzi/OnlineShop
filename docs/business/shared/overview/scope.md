@@ -49,7 +49,7 @@
 - carte session بر اساس X-Cart-Id.
 
 ### ۳.۶ محدودیت‌ها
-- WebApp در حالت Production نیاز به BackendApi:BaseUrl معتبر دارد (DemoStore فقط Development).
+- فروشگاه (WebApp.React) در حالت Production نیاز به `VITE_API_BASE_URL` معتبر و HTTPS دارد.
 - توکن JWT در browser storage persist نمی‌شود.
 - CORS فقط پورت‌های مشخص localhost مجاز است.
 - Quantity در Cart از نوع `int` است (وزن کسرانی grams پشتیبانی نمی‌شود).
@@ -109,5 +109,5 @@ Solution `OnlineShop.slnx` شامل دایرکتوری‌های زیر است:
 - **Minimal API**: بدون Controller، بدون MediatR، استفاده از `IEndpointRouteBuilder.Map*`.
 - **Validation**: `ValidationEndpointFilter<TRequest>` با FluentValidation.
 - **Domain Events**: `IDomainEvent` + `IDomainEventDispatcher` برایpublish رویدادها پس از `SaveChanges`.
-- **Frontend**: Blazor WebAssembly PWA، ارتباط با API از طریق HttpClient،状態 (CartState, AuthSession) در سرویس‌های Scoped.
+- **Frontend**: فروشگاه React + TypeScript PWA (`Presentations/WebApp.React`) و پنل مدیریت Blazor WebAssembly PWA؛ ارتباط با API از طریق HTTP و نگهداری نشست در سمت کلاینت.
 - **Authentication**: JWT Bearer (15 دقیقه)، Refresh Token (14 روز)، hashed در دیتابیس.
