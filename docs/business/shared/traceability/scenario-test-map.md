@@ -1,0 +1,38 @@
+# Scenario → test coverage map
+
+Generated from `docs/business/shared/challenges/*.md` on 2026-11-28.
+The status column in each challenge file is the source of truth; this page is the summary.
+
+| Area | Scenarios | Covered | Partial | Open |
+| --- | --- | --- | --- | --- |
+| accounting | 8 | 2 | 0 | 6 |
+| catalog-content-shipping | 15 | 4 | 3 | 8 |
+| checkout-and-payment | 16 | 1 | 1 | 14 |
+| data-and-platform | 12 | 0 | 1 | 11 |
+| identity-and-security | 14 | 2 | 5 | 7 |
+| inventory-and-cart | 10 | 1 | 1 | 8 |
+| orders-and-fulfilment | 12 | 0 | 4 | 8 |
+| pricing-and-promotions | 10 | 0 | 2 | 8 |
+| returns-and-refunds | 13 | 0 | 2 | 11 |
+| **Total** | **110** | **10** | **19** | **81** |
+
+## What "Covered" means here
+
+A scenario is **Covered** only when a test with the listed ID exists and passes. The 10
+covered scenarios come from the existing `Tests/Domain.Tests` suite and the back-office
+Vitest suite:
+
+- `T-ACC-007`, `T-ACC-008` — journal balance and immutability (`JournalPanel.test.tsx`, `AggregateInvariantTests`).
+- `T-CAT-004` — image upload policy (`ImageUploadPolicyTests`).
+- `T-CAT-006` — story slide needs media (`StoriesPanel.test.tsx`).
+- `T-SHP-003` — slot end after start (`SlotsPanel.test.tsx`).
+- `T-SHP-004` — free-shipping threshold (`ShippingDomainTests`).
+- `T-CRT-002` — cart quantity min/max/increment (`AggregateInvariantTests`).
+- `T-CHK-003` — order creation policy (`CustomerOrBackOffice`).
+
+The remaining **81 open** scenarios are the backlog. They are not claimed as done.
+
+## Rule
+
+No scenario may move from **Open** to **Covered** without a test that fails before the
+change and passes after it. The ledger entry for that work package must name the scenario ID.

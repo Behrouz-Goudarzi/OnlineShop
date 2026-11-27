@@ -1,0 +1,30 @@
+# Accounting — challenge scenarios
+
+## Normal flow
+
+1. A paid order posts sales revenue, VAT payable, inventory cost and a receivable/cash line.
+2. A refund posts a reversing entry.
+3. A stock movement posts inventory value changes.
+4. Daily closing locks the period; later corrections must be reversing entries in the next period.
+
+## Challenge scenarios
+
+| Trigger | What can go wrong | Rule | API | Message | Compensation | Test | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Order/payment/inventory event processed twice | Double posting | Handlers are idempotent on the event id; a processed event is skipped | `200` | — | None | `T-ACC-001` | Open |
+| Events arrive out of order | Wrong balances | Posting is keyed by business date, not arrival order; missing prerequisites are parked | `202` | Admin: «سند در انتظار رویداد پیش‌نیاز است.» | Retry queue | `T-ACC-002` | Open |
+| Posting fails after the order succeeded | Silent revenue loss | Outbox retries; failures land in a reconciliation queue with an admin screen | `200` (order) | Admin: «سند حسابداری این سفارش ثبت نشد.» | Retry + manual reconciliation | `T-ACC-003` | Open |
+| Tax rate changes for old orders | Retroactive restatement | The rate used at order time is stored on the order line | `200` | — | None | `T-ACC-004` | Open |
+| Daily closing while payments are pending | Period closed with unsettled money | Closing warns and blocks when pending payments exist for the day | `409` `accounting.pending_payments` | «پرداخت‌های در انتظار وجود دارد؛ بستن دوره ممکن نیست.» | None | `T-ACC-005` | Open |
+| Posting into a closed period | Immutable period broken | Rejected; a reversing entry in the open period is suggested | `409` `accounting.period_closed` | «این دوره بسته شده است.» | None | `T-ACC-006` | Open |
+| Journal entry with unequal debit and credit | Broken ledger | `JournalEntry.Post` requires sum(debit) = sum(credit) | `400` `accounting.unbalanced` | «جمع بدهکار و بستانکار برابر نیست.» | None | `T-ACC-007` | Covered (`JournalPanel.test.tsx` + domain test) |
+| Editing a posted entry | Tampered history | Posted entries are immutable | `409` `accounting.entry_posted` | «سند ثبت‌شده قابل ویرایش نیست.» | None | `T-ACC-008` | Covered |
+
+## KPIs
+
+| Metric | Computation | Screen |
+| --- | --- | --- |
+| Trial balance difference | sum(debit) − sum(credit) | accounting (`/accounting`) |
+| Unposted orders | paid orders without a journal entry | accounting (`screen: —`) |
+| VAT payable | sum of VAT lines per period | accounting (`screen: —`) |
+| Reconciliation backlog | events in the retry queue | accounting (`screen: —`) |

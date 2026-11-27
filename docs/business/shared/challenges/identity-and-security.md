@@ -1,0 +1,36 @@
+# Identity and security — challenge scenarios
+
+## Normal flow
+
+1. Customer registers or logs in with password or OTP; the API returns a short-lived access token and a refresh token.
+2. The client refreshes silently before expiry; logout revokes the refresh token.
+3. Admin signs in through the back-office endpoint and receives role claims.
+4. Every endpoint requires authentication (FallbackPolicy) and, for admin writes, an explicit role policy.
+
+## Challenge scenarios
+
+| Trigger | What can go wrong | Rule | API | Message | Compensation | Test | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| OTP brute force | Account takeover | `otp-verify` rate limit plus 5 attempts per code | `429` `auth.too_many_attempts` | «تعداد تلاش‌ها بیش از حد مجاز است. کمی بعد دوباره امتحان کنید.» | Code invalidated | `T-IDN-001` | Partial (attempt counter exists) |
+| SMS bombing | Cost and harassment | `otp-request` rate limit per phone and per IP | `429` `auth.otp_throttled` | «درخواست کد زیاد بوده است.» | None | `T-IDN-002` | Covered by rate limiter |
+| SIM swap / phone-number change | Account takeover | Phone change requires the current password plus OTP to the old number | `409` `auth.phone_change_requires_verification` | «برای تغییر شماره، تأیید شمارهٔ فعلی لازم است.» | None | `T-IDN-003` | Open |
+| Session theft | Long-lived stolen token | Short access TTL plus refresh rotation; logout revokes | `401` | «نشست شما منقضی شده است؛ دوباره وارد شوید.» | Refresh family revoked | `T-IDN-004` | Partial (rotation exists) |
+| IDOR on orders, addresses, invoices, files | Reading another customer's data | Ownership filter in the handler, not only in the UI | `404` | «منبع پیدا نشد.» | None | `T-SEC-001` | Partial (orders filtered by `CustomerId`) |
+| Mass assignment / over-posting price or role | Privilege escalation | Request DTOs are explicit; unknown fields rejected; price never accepted from the client | `400` `request.unknown_field` | «درخواست نامعتبر است.» | None | `T-SEC-002` | Open |
+| Lower-privilege admin calls a higher-privilege endpoint | Unauthorized action | Every admin group carries a policy; `AdminOnly` for settings | `403` | «دسترسی لازم را ندارید.» | None | `T-SEC-003` | Covered by policies (no test) |
+| Role changed while a token is still valid | Stale privileges | Short TTL plus revoke-on-role-change | `401` | «دسترسی شما تغییر کرد؛ دوباره وارد شوید.» | Refresh tokens revoked | `T-SEC-004` | Open |
+| Deactivated customer with open orders | Ghost account | Deactivation keeps order history readable but blocks new orders | `403` `auth.account_disabled` | «حساب شما غیرفعال شده است.» | None | `T-SEC-005` | Open |
+| Admin impersonation | Unaudited access | Impersonation is read-only and writes an audit entry | `200` | Admin: «شما در حالت مشاهدهٔ حساب کاربر هستید.» | Audit record | `T-SEC-006` | Open |
+| Upload with a fake extension, huge size, or SVG with scripts | Stored XSS / disk exhaustion | Extension and magic bytes checked; size capped; SVG rejected; served with `nosniff` and a restrictive CSP | `415` `upload.type_not_allowed` | «فقط تصویر JPG/PNG/WebP تا ۵ مگابایت.» | File discarded | `T-SEC-007` | Partial (`ImageUploadPolicy` tested) |
+| CSV import with formula injection | Spreadsheet code execution | Cells starting with `=`, `+`, `-`, `@` are prefixed with `'` | `200` | — | Sanitised export | `T-SEC-008` | Open |
+| Refresh token replay after rotation | Token reuse | A reused refresh token revokes the whole family | `401` | «نشست شما بسته شد؛ دوباره وارد شوید.» | Family revoked | `T-SEC-009` | Open |
+| Login lockout after repeated failures | Brute force | Lockout after N failures for M minutes | `429` | «حساب موقتاً قفل شد.» | None | `T-SEC-010` | Partial (rate limit only) |
+
+## KPIs
+
+| Metric | Computation | Screen |
+| --- | --- | --- |
+| Failed login rate | failed ÷ attempted logins | dashboard (`screen: —`) |
+| OTP delivery success | delivered ÷ requested | notifications (`screen: —`) |
+| Privilege-denied count | 403 responses per day | audit (`screen: —`) |
+| Active sessions | refresh tokens not revoked | account (`screen: —`) |
