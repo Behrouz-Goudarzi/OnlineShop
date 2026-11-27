@@ -1,0 +1,20 @@
+- date: 2026-11-28
+- request: Convert the Blazor admin to React in a separate backoffice.react project, implement every API admin capability, apply security controls, and verify all batches.
+- TASK_CLASS: large-code
+- business-delta: Q1: user-confirmed implementing every admin API capability, including operations the Blazor UI never surfaced -> none
+- business-delta: Q2: user-confirmed dashboard/reports/customers use real API data only; pages without an API are omitted -> none
+- business-delta: Q4/Q5/Q7: dedicated BackOffice password+OTP login, access token in memory, refresh token persisted, dev CORS localhost:5174 -> none
+- business-delta: Q3/Q8/Q9/Q10: domain-group delivery, central resource->action API with feature-first UI, Vitest tests, backend limited to CORS/security -> none
+- tech-delta: Presentations/backoffice.react/{package.json,vite.config.ts,src/api,src/auth,src/app}: Vite/React admin shell, centralized HTTP client, auth and role guards -> none
+- tech-delta: Presentations/backoffice.react/src/{features/catalog,api/resources/catalog}: catalog CRUD, images, tags, discounts, bundles, relations and statuses -> none
+- tech-delta: Presentations/backoffice.react/src/features/{orders,customers,inventory,accounting,payments} + matching api resources: real API workflows and tests -> none
+- tech-delta: Presentations/backoffice.react/src/features/{content,engagement,advertising,settings,shipping,reports,home} + matching api resources: remaining workflows, sanitized markdown, analytics -> none
+- tech-delta: Presentations/backoffice.react/public/_headers: CSP/security headers and cache rules; Presentations/Api/appsettings.Development.json: CORS 5174 -> Q7
+- tiers: this session's model (single-mode, no switch, no subagent); later executor model not named in the report -> unknown
+- files: Presentations/backoffice.react/, Presentations/Api/appsettings.Development.json
+- verification: npm.cmd run typecheck -> passed; npm.cmd run test -- --run -> 22 files / 46 tests passed; npm.cmd run build -> passed
+- verification: npm.cmd audit --omit=dev -> 0 vulnerabilities; dist/_headers present; no source maps; no dangerous HTML/logging; browser/API pass not run
+- decisions: all batches 0-8 implemented; no source change outside the new React project and the single CORS entry -> none
+- risks: live API/browser pass not run; CSP connect-src placeholder; reports capped at 500 orders; TimeSpan HH:mm:ss assumption -> none
+- unknown: executor model and manual browser/API verification are not named in the report -> unknown
+- outcome: executed

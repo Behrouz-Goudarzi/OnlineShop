@@ -1,6 +1,0 @@
-<ol class="admin-activity-feed">
-@foreach (var item in Items) { <li><span class="admin-activity-icon admin-tone-@(item.Tone is "violet" or "pink" or "lime" ? item.Tone : "cyan")"><SfIcons Name="@item.Icon" /></span><div><strong>@item.Title</strong><p>@item.Detail</p></div><time>@item.Time</time></li> }
-</ol>
-@code {
-    [Parameter] public IReadOnlyList<AdminActivity> Items { get; set; } = [];
-}

@@ -1,0 +1,240 @@
+.hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(var(--blur));
+}
+
+.heroIcon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  flex: 0 0 auto;
+  color: var(--accent);
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: inset 2px 2px 6px var(--neu-dark), inset -2px -2px 6px var(--neu-light);
+}
+
+.hero h2,
+.hero p {
+  margin: 0;
+}
+
+.hero h2 {
+  font-size: 1.05rem;
+}
+
+.hero p {
+  color: var(--muted);
+}
+
+.note {
+  margin-block-start: 0.45rem !important;
+  font-size: 0.85rem;
+}
+
+.links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.7rem;
+}
+
+.kpi {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.kpi strong {
+  font-size: 1.2rem;
+}
+
+.kpiIcon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--accent);
+  background: var(--surface-inset);
+  border-radius: 0.7rem;
+}
+
+.kpiIcon svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.kpiLabel {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.panel {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.panelHead h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.panelLink {
+  color: var(--accent-strong);
+  font-size: 0.82rem;
+}
+
+.orderList {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orderList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.6rem;
+  background: var(--surface-inset);
+  border-radius: var(--radius-sm);
+}
+
+.orderList li > div {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.orderList strong,
+.orderList span {
+  overflow-wrap: anywhere;
+}
+
+.amount {
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  background: var(--surface-strong);
+  color: var(--muted);
+}
+
+.success {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.warning {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+
+.info {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.neutral {
+  color: var(--muted);
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 560px) {
+  .orderList li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .amount {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+.linkCard {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 0.75rem;
+  padding: 0.9rem 1rem;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-soft);
+}
+
+.linkCard:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.linkCard span {
+  font-weight: 700;
+}
+
+.linkCard small {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.linkCard svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--accent);
+}

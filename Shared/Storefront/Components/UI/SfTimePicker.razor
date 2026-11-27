@@ -1,7 +1,0 @@
-<label class="sf-field">@Label<input class="sf-input" type="time" value="@Value?.ToString("HH:mm", CultureInfo.InvariantCulture)" @onchange="Changed" /></label>
-@code {
-    [Parameter] public string Label { get; set; } = "Time";
-    [Parameter] public TimeOnly? Value { get; set; }
-    [Parameter] public EventCallback<TimeOnly?> ValueChanged { get; set; }
-    private async Task Changed(ChangeEventArgs e) { Value = TimeOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var v) ? v : null; await ValueChanged.InvokeAsync(Value); }
-}

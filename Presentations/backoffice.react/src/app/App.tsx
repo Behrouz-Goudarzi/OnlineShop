@@ -1,0 +1,123 @@
+import { Route, Routes } from 'react-router-dom';
+import { AdminLayout } from './layout/AdminLayout';
+import { NotFoundPage } from './NotFoundPage';
+import { RequireAuth } from '../auth/RequireAuth';
+import { RequireRole } from '../auth/RequireRole';
+import { Roles } from '../auth/permissions';
+import { LoginPage } from '../features/auth/LoginPage';
+import { AccountPage } from '../features/auth/AccountPage';
+import { OverviewPage } from '../features/home/OverviewPage';
+import { CatalogPage } from '../features/catalog/CatalogPage';
+import { ProductEditorPage } from '../features/catalog/ProductEditorPage';
+import { CategoriesPage } from '../features/catalog/CategoriesPage';
+import { OrdersPage } from '../features/orders/OrdersPage';
+import { CustomersPage } from '../features/customers/CustomersPage';
+import { InventoryPage } from '../features/inventory/InventoryPage';
+import { AccountingPage } from '../features/accounting/AccountingPage';
+import { PaymentsPage } from '../features/payments/PaymentsPage';
+import { ContentPage } from '../features/content/ContentPage';
+import { EngagementPage } from '../features/engagement/EngagementPage';
+import { AdvertisingPage } from '../features/advertising/AdvertisingPage';
+import { SettingsPage } from '../features/settings/SettingsPage';
+import { ShippingPage } from '../features/shipping/ShippingPage';
+import { ReportsPage } from '../features/reports/ReportsPage';
+import { ErrorBoundary } from '../components/ui/ErrorBoundary';
+
+const backOfficeRoles = [Roles.admin, Roles.backOffice];
+const warehouseRoles = [Roles.admin, Roles.backOffice, Roles.warehouse];
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+
+        <Route element={<RequireAuth><AdminLayout /></RequireAuth>}>
+          <Route index element={
+            <RequireRole roles={backOfficeRoles}>
+              <OverviewPage />
+            </RequireRole>
+          } />
+          <Route path="account" element={<AccountPage />} />
+          <Route path="catalog" element={
+            <RequireRole roles={backOfficeRoles}>
+              <CatalogPage />
+            </RequireRole>
+          } />
+          <Route path="catalog/categories" element={
+            <RequireRole roles={backOfficeRoles}>
+              <CategoriesPage />
+            </RequireRole>
+          } />
+          <Route path="catalog/new" element={
+            <RequireRole roles={backOfficeRoles}>
+              <ProductEditorPage />
+            </RequireRole>
+          } />
+          <Route path="catalog/:productId" element={
+            <RequireRole roles={backOfficeRoles}>
+              <ProductEditorPage />
+            </RequireRole>
+          } />
+          <Route path="orders" element={
+            <RequireRole roles={backOfficeRoles}>
+              <OrdersPage />
+            </RequireRole>
+          } />
+          <Route path="customers" element={
+            <RequireRole roles={backOfficeRoles}>
+              <CustomersPage />
+            </RequireRole>
+          } />
+          <Route path="inventory" element={
+            <RequireRole roles={warehouseRoles} message="میز کار انبار برای نقش‌های انبار و مدیریت در دسترس است.">
+              <InventoryPage />
+            </RequireRole>
+          } />
+          <Route path="accounting" element={
+            <RequireRole roles={backOfficeRoles}>
+              <AccountingPage />
+            </RequireRole>
+          } />
+          <Route path="payments" element={
+            <RequireRole roles={backOfficeRoles}>
+              <PaymentsPage />
+            </RequireRole>
+          } />
+          <Route path="content" element={
+            <RequireRole roles={backOfficeRoles}>
+              <ContentPage />
+            </RequireRole>
+          } />
+          <Route path="engagement" element={
+            <RequireRole roles={backOfficeRoles}>
+              <EngagementPage />
+            </RequireRole>
+          } />
+          <Route path="advertising" element={
+            <RequireRole roles={backOfficeRoles}>
+              <AdvertisingPage />
+            </RequireRole>
+          } />
+          <Route path="settings" element={
+            <RequireRole roles={backOfficeRoles}>
+              <SettingsPage />
+            </RequireRole>
+          } />
+          <Route path="shipping" element={
+            <RequireRole roles={backOfficeRoles}>
+              <ShippingPage />
+            </RequireRole>
+          } />
+          <Route path="reports" element={
+            <RequireRole roles={backOfficeRoles}>
+              <ReportsPage />
+            </RequireRole>
+          } />
+        </Route>
+
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </ErrorBoundary>
+  );
+}

@@ -1,3 +1,0 @@
-.cart-drawer-icon{position:relative;display:inline-flex;align-items:center;justify-content:center}
-.cart-drawer-icon strong{position:absolute;inset-inline-end:-10px;top:-9px;display:grid;place-items:center;min-width:20px;min-height:20px;padding:2px 5px;border-radius:999px;background:var(--primary);color:#fff;font-size:.65rem;line-height:1}
-.cart-page-link{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;text-decoration:none}

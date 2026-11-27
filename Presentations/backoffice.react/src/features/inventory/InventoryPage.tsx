@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Boxes, ClipboardList, RefreshCw, Scale, Settings2, Warehouse } from 'lucide-react';
+import { listStockLocations } from '../../api/resources/inventory/actions/listStockLocations';
+import { listSuppliers } from '../../api/resources/inventory/actions/listSuppliers';
+import { listProducts } from '../../api/resources/catalog/actions/listProducts';
+import { PageError, PageLoading } from '../../components/ui/PageState';
+import { BalancesPanel } from './BalancesPanel';
+import { LedgerPanel } from './LedgerPanel';
+import { AdjustmentPanel } from './AdjustmentPanel';
+import { ReceiptsPanel } from './ReceiptsPanel';
+import { SettingsPanel } from './SettingsPanel';
+import type { InventoryLookups } from './lookups';
+import styles from './InventoryPage.module.css';
+
+type TabId = 'balances' | 'receipts' | 'adjust' | 'ledger' | 'setup';
+
+const tabs: Array<{ id: TabId; label: string; icon: typeof Boxes }> = [
+  { id: 'balances', label: 'موجودی', icon: Boxes },
+  { id: 'receipts', label: 'رسید خرید', icon: ClipboardList },
+  { id: 'adjust', label: 'اصلاح سریع', icon: Scale },
+  { id: 'ledger', label: 'دفتر انبار', icon: Warehouse },
+  { id: 'setup', label: 'محل‌ها و تأمین‌کنندگان', icon: Settings2 }
+];
+
+const emptyLookups: InventoryLookups = { locations: [], suppliers: [] };
+
+export function InventoryPage() {
+  const [tab, setTab] = useState<TabId>('balances');
+  const [lookups, setLookups] = useState<InventoryLookups>(emptyLookups);
+  const [productNames, setProductNames] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    Promise.all([
+      listStockLocations(controller.signal),
+      listSuppliers(controller.signal),
+      listProducts({ pageSize: 100 }, controller.signal)
+    ])
+      .then(([locations, suppliers, products]) => {
+        setLookups({ locations, suppliers });
+        setProductNames(Object.fromEntries(products.items.map((item) => [item.id, item.name])));
+      })
+      .catch((cause) => {
+        if (cause instanceof DOMException && cause.name === 'AbortError') return;
+        setError(cause instanceof Error && cause.message ? cause.message : 'بارگذاری اطلاعات انبار انجام نشد.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [refreshKey]);
+
+  const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <h1>انبار</h1>
+          <p>موجودی، رسید خرید و اصلاح‌های سریع برای نگه‌دارندهٔ انبار.</p>
+        </div>
+        <button type="button" className="button button-secondary" onClick={refresh}>
+          <RefreshCw aria-hidden="true" />
+          به‌روزرسانی
+        </button>
+      </header>
+
+      <div className={styles.tabs} role="tablist" aria-label="بخش‌های انبار">
+        {tabs.map((item) => {
+          const Icon = item.icon;
+          const selected = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              id={`inventory-tab-${item.id}`}
+              aria-selected={selected}
+              aria-controls="inventory-panel"
+              className={`${styles.tab} ${selected ? styles.tabActive : ''}`}
+              onClick={() => setTab(item.id)}
+            >
+              <Icon aria-hidden="true" />
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div id="inventory-panel" role="tabpanel" aria-labelledby={`inventory-tab-${tab}`}>
+        {loading ? (
+          <PageLoading label="در حال بارگذاری اطلاعات انبار…" />
+        ) : error ? (
+          <PageError message={error} onRetry={refresh} />
+        ) : tab === 'balances' ? (
+          <BalancesPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} />
+        ) : tab === 'receipts' ? (
+          <ReceiptsPanel lookups={lookups} refreshKey={refreshKey} onChanged={refresh} />
+        ) : tab === 'adjust' ? (
+          <AdjustmentPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} onChanged={refresh} />
+        ) : tab === 'ledger' ? (
+          <LedgerPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} />
+        ) : (
+          <SettingsPanel lookups={lookups} onChanged={refresh} />
+        )}
+      </div>
+    </div>
+  );
+}

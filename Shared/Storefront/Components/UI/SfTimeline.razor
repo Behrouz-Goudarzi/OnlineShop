@@ -1,4 +1,0 @@
-<ol class="sf-timeline">@foreach (var item in Items) { <li><span class="sf-timeline-dot" aria-hidden="true"></span><article><small>@item.Time</small><h3>@item.Title</h3><p>@item.Description</p></article></li> }</ol>
-@code {
-    [Parameter] public IReadOnlyList<SfTimelineItem> Items { get; set; } = [];
-}

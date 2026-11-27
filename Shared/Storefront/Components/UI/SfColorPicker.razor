@@ -1,7 +1,0 @@
-<label class="sf-field">@Label<input class="sf-input sf-color" type="color" value="@Value" @oninput="Changed" /><output>@Value</output></label>
-@code {
-    [Parameter] public string Label { get; set; } = "Color";
-    [Parameter] public string Value { get; set; } = "#426741";
-    [Parameter] public EventCallback<string> ValueChanged { get; set; }
-    private async Task Changed(ChangeEventArgs e) { Value = e.Value?.ToString() ?? Value; await ValueChanged.InvokeAsync(Value); }
-}

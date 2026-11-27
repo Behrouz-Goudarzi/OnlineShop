@@ -1,7 +1,6 @@
 <Solution>
   <Folder Name="/Presentations/">
     <Project Path="Presentations/Api/Api.csproj" />
-    <Project Path="Presentations/BackOffice/BackOffice.csproj" Id="55719d71-7a45-4ce2-a3d2-21f07e5f9d5a" />
   </Folder>
   <Folder Name="/Services/" />
   <Folder Name="/Services/Catalog/">
@@ -42,10 +41,8 @@
   </Folder>
   <Folder Name="/Shared/">
     <Project Path="Shared/Shared/Shared.csproj" />
-    <Project Path="Shared/Storefront/Storefront.csproj" />
   </Folder>
   <Folder Name="/Tests/">
-    <Project Path="Tests/Storefront.Tests/Storefront.Tests.csproj" />
     <Project Path="Tests/Domain.Tests/Domain.Tests.csproj" />
   </Folder>
 </Solution>

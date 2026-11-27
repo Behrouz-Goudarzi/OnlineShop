@@ -1,15 +1,273 @@
 name: Deploy BackOffice
 
+# Publishes the React admin (Presentations/backoffice.react) into the slot the Blazor
+# BackOffice used: the Admin site root. The mirror runs with --delete, so the first run
+# removes the leftover Blazor artifacts (_framework/, _content/, appsettings.json) and the
+# React build becomes the only thing served from that directory.
+
 on:
   workflow_dispatch:
+    inputs:
+      remote_dir:
+        description: 'Target directory on the server. Leave empty to detect the admin site root.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
-  backoffice:
-    name: BackOffice build, publish, deploy
-    uses: ./.github/workflows/deploy-project.yml
-    with:
-      project: backoffice
-    secrets: inherit
+  deploy:
+    name: BackOffice build and deploy
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.hobootein.ir' }}
+      VITE_APP_NAME: مدیریت فروشگاه
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: Presentations/backoffice.react/package-lock.json
+
+      - name: Install dependencies
+        working-directory: Presentations/backoffice.react
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: Presentations/backoffice.react
+        run: npm run typecheck
+
+      - name: Build admin
+        working-directory: Presentations/backoffice.react
+        run: npm run build
+
+      # The mirror below deletes anything the build did not produce, so an incomplete
+      # dist/ would take the live admin down. Refuse to publish one.
+      - name: Verify build output
+        working-directory: Presentations/backoffice.react
+        shell: bash
+        run: |
+          set -euo pipefail
+          for required in dist/index.html dist/web.config dist/_headers dist/service-worker.js; do
+            if [[ ! -f "$required" ]]; then
+              echo "Missing $required - refusing to mirror an incomplete build over the live admin."
+              exit 1
+            fi
+          done
+          assets="$(find dist/assets -maxdepth 1 -type f -name '*.js' | wc -l | tr -d '[:space:]')"
+          echo "Built JS assets: $assets"
+          if [[ "$assets" -lt 1 ]]; then
+            echo "No JavaScript bundle was produced."
+            exit 1
+          fi
+          # The API origin is inlined at build time. A bundle without it would call the
+          # fallback address, so prove the configured origin is really there.
+          api_origin="${VITE_API_BASE_URL%/}"
+          if ! grep -rqsF "$api_origin" dist/assets; then
+            echo "::error::The bundle does not contain $api_origin. Set the API_BASE_URL repository variable."
+            exit 1
+          fi
+          echo "API origin baked into the bundle: $api_origin"
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y lftp
+
+      # An FTP login can be rooted at the site itself or one level above it. Uploading into
+      # the wrong folder leaves the old Blazor admin live, so the target is read from the
+      # server before anything is written.
+      - name: Resolve remote directory
+        id: remote
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PORT: ${{ vars.FTP_PORT || '21' }}
+          FTP_DIR_BACKOFFICE: ${{ vars.FTP_DIR_BACKOFFICE || 'auto' }}
+          INPUT_DIR: ${{ inputs.remote_dir }}
+          BACKOFFICE_URL: ${{ vars.BACKOFFICE_URL || 'https://admin.hobootein.ir' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${FTP_SERVER:?Set the FTP_SERVER GitHub secret}"
+          : "${FTP_USERNAME:?Set the FTP_USERNAME GitHub secret}"
+          : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
+
+          listing() {
+            # `cd` then `ls -1`: lftp's `cls <path>` is a glob, so a trailing slash would
+            # list directories only and hide the files we care about.
+            lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set cmd:fail-exit yes; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; cd $1; ls -1; bye" 2>/dev/null || true
+          }
+
+          # A folder that already holds the admin has one of these at its top level.
+          looks_like_admin() {
+            printf '%s\n' "$1" | grep -qE '^(index\.html|web\.config|_framework|_content|assets|appsettings\.json)$'
+          }
+
+          host="${BACKOFFICE_URL:-}"
+          host="${host#*://}"
+          host="${host%%/*}"
+          host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
+
+          last_segment() { printf '%s' "${1%/}" | sed 's#.*/##'; }
+
+          target=''
+
+          # 1) A value typed into the run dialog always wins.
+          if [ -n "$INPUT_DIR" ]; then
+            target="$INPUT_DIR"
+            echo "Using the remote_dir input: $target"
+          fi
+
+          # 2) The repository variable, unless it points at build output.
+          if [ -z "$target" ] && [ "$FTP_DIR_BACKOFFICE" != "auto" ]; then
+            if [ "$(last_segment "$FTP_DIR_BACKOFFICE")" = "dist" ]; then
+              echo "::warning::FTP_DIR_BACKOFFICE is $FTP_DIR_BACKOFFICE, which is build output, not a site root. Detecting the real root instead."
+            elif looks_like_admin "$(listing "$FTP_DIR_BACKOFFICE")"; then
+              target="$FTP_DIR_BACKOFFICE"
+              echo "Using FTP_DIR_BACKOFFICE: $target"
+            else
+              echo "::warning::FTP_DIR_BACKOFFICE ($FTP_DIR_BACKOFFICE) does not look like a site root. Detecting instead."
+            fi
+          fi
+
+          # 3) Read the tree and pick the folder that actually serves the admin.
+          if [ -z "$target" ]; then
+            root_list="$(listing './')"
+            echo "FTP home contents:"
+            printf '%s\n' "$root_list" | sed 's/^/  /'
+
+            # 3a) The folder named after the admin host, as Plesk does for subdomains.
+            if [ -n "$host" ]; then
+              for entry in $root_list; do
+                lower="$(printf '%s' "$entry" | tr '[:upper:]' '[:lower:]')"
+                if [ "$lower" = "$host" ] && looks_like_admin "$(listing "./$entry")"; then
+                  target="./$entry/"
+                  echo "Matched the BACKOFFICE_URL host: $target"
+                  break
+                fi
+              done
+            fi
+
+            # 3b) The folder that still holds the Blazor admin build.
+            if [ -z "$target" ]; then
+              for entry in $root_list; do
+                case "$entry" in .*|logs|tmp|tmpdir|dist) continue ;; esac
+                if printf '%s\n' "$(listing "./$entry")" | grep -qx '_framework'; then
+                  target="./$entry/"
+                  echo "Found the Blazor admin build: $target"
+                  break
+                fi
+              done
+            fi
+
+            # 3c) Any folder whose name mentions admin and holds a site.
+            if [ -z "$target" ]; then
+              for entry in $root_list; do
+                lower="$(printf '%s' "$entry" | tr '[:upper:]' '[:lower:]')"
+                case "$lower" in
+                  .*|logs|tmp|tmpdir|*api*) continue ;;
+                  *admin*) ;;
+                  *) continue ;;
+                esac
+                if looks_like_admin "$(listing "./$entry")"; then
+                  target="./$entry/"
+                  echo "Matched an admin-named folder: $target"
+                  break
+                fi
+              done
+            fi
+
+            # 3d) The FTP home itself.
+            if [ -z "$target" ] && looks_like_admin "$root_list"; then
+              target='./'
+            fi
+          fi
+
+          # 4) Nothing detected: honour a configured value so an empty target still works.
+          if [ -z "$target" ] && [ "$FTP_DIR_BACKOFFICE" != "auto" ]; then
+            target="$FTP_DIR_BACKOFFICE"
+            echo "::warning::Nothing was detected on the server; falling back to FTP_DIR_BACKOFFICE: $target"
+          fi
+
+          if [ -z "$target" ]; then
+            echo "::error::Could not find the admin root on the server. Set the FTP_DIR_BACKOFFICE variable or the remote_dir input (for example ./Admin.hobootein.ir/)."
+            exit 1
+          fi
+
+          echo "Admin root: $target"
+          if printf '%s\n' "$(listing "$target")" | grep -qx '_framework'; then
+            echo "The old Blazor build (_framework) is still there and --delete will remove it."
+          fi
+          echo "dir=$target" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy over FTP
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PORT: ${{ vars.FTP_PORT || '21' }}
+          TARGET_DIR: ${{ steps.remote.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${FTP_SERVER:?Set the FTP_SERVER GitHub secret}"
+          : "${FTP_USERNAME:?Set the FTP_USERNAME GitHub secret}"
+          : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
+          : "${TARGET_DIR:?The remote directory was not resolved}"
+
+          ftp() {
+            lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set cmd:fail-exit yes; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; $1; bye"
+          }
+
+          ftp "mkdir -p $TARGET_DIR" >/dev/null 2>&1 || true
+
+          echo "Remote directory before upload:"
+          ftp "cd $TARGET_DIR; pwd; ls -1" | sed 's/^/  /'
+
+          # --delete removes everything the build did not produce, so refuse an unrelated
+          # folder. An empty folder is fine; a folder with admin files is fine.
+          before="$(ftp "cd $TARGET_DIR; ls -1" || true)"
+          if [ -n "$before" ] && ! printf '%s\n' "$before" | grep -qE '^(index\.html|web\.config|_framework|_content|assets|appsettings\.json|_headers)$'; then
+            echo "::error::$TARGET_DIR is not empty and holds nothing that looks like the admin. Refusing to mirror --delete into it."
+            printf '%s\n' "$before" | sed 's/^/  /'
+            exit 1
+          fi
+
+          # .well-known/ is left alone so certificate validation keeps working.
+          ftp "cd $TARGET_DIR; mirror -R --delete --no-perms --parallel=4 --verbose --exclude-glob=.well-known/ --exclude-glob=.htaccess Presentations/backoffice.react/dist ."
+
+          echo "Remote directory after upload:"
+          ftp "cd $TARGET_DIR; pwd; ls -1" | sed 's/^/  /'
+
+      # Fail the run when the site did not actually change, instead of reporting success.
+      - name: Verify the remote root
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PORT: ${{ vars.FTP_PORT || '21' }}
+          TARGET_DIR: ${{ steps.remote.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          after="$(lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set cmd:fail-exit yes; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; cd $TARGET_DIR; ls -1; bye" 2>/dev/null || true)"
+          echo "Remote contents of $TARGET_DIR:"
+          printf '%s\n' "$after" | sed 's/^/  /'
+
+          if ! printf '%s\n' "$after" | grep -qx 'index.html'; then
+            echo "::error::index.html is not in $TARGET_DIR after the upload."
+            exit 1
+          fi
+          if printf '%s\n' "$after" | grep -qx '_framework'; then
+            echo "::error::_framework from the old Blazor admin is still in $TARGET_DIR."
+            exit 1
+          fi
+          if ! printf '%s\n' "$after" | grep -qx 'assets'; then
+            echo "::error::assets/ is missing from $TARGET_DIR after the upload."
+            exit 1
+          fi
+
+          echo "Admin published to $TARGET_DIR"

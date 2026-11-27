@@ -1,13 +1,14 @@
 # publish-self-contained.ps1
-# اجرای این اسکریپت همه‌ی پروژه‌ها را به صورت self-contained (با runtime داخلی) منتشر می‌کند.
-# خروجی: .\publish\api ، .\publish\backoffice
+# اجرای این اسکریپت API را به صورت self-contained (با runtime داخلی) منتشر می‌کند.
+# خروجی: .\publish\api
 # سپس می‌توانید پوشهٔ publish\api را با FTP روی هاست آپلود کنید (نیازی به نصب .NET روی هاست نیست).
+# پنل مدیریت React (Presentations/backoffice.react) با npm build ساخته و به صورت استاتیک منتشر می‌شود.
 
 param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
     [string]$OutputRoot = ".\publish",
-    [string]$Projects = "api,backoffice"
+    [string]$Projects = "api"
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,23 +21,17 @@ New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
 
 $projectMap = @{
     api = "Presentations/Api/Api.csproj"
-    backoffice = "Presentations/BackOffice/BackOffice.csproj"
 }
 $selectedProjects = @($Projects -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
-if ($selectedProjects.Count -eq 0) { throw "Projects cannot be empty. Use api,backoffice." }
+if ($selectedProjects.Count -eq 0) { throw "Projects cannot be empty. Use api." }
 foreach ($project in $selectedProjects) {
-    if (-not $projectMap.ContainsKey($project)) { throw "Unknown project '$project'. Allowed: api,backoffice." }
+    if (-not $projectMap.ContainsKey($project)) { throw "Unknown project '$project'. Allowed: api." }
     $projectOutput = Join-Path $OutputRoot $project
     if (Test-Path $projectOutput) { Remove-Item -LiteralPath $projectOutput -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $projectOutput | Out-Null
 
     Write-Host "=== انتشار $project ===" -ForegroundColor Cyan
-    if ($project -eq "api") {
-        dotnet publish $projectMap[$project] -c $Configuration -r $Runtime --self-contained true -o $projectOutput
-    }
-    else {
-        dotnet publish $projectMap[$project] -c $Configuration -o $projectOutput
-    }
+    dotnet publish $projectMap[$project] -c $Configuration -r $Runtime --self-contained true -o $projectOutput
     if ($LASTEXITCODE -ne 0) { throw "$project publish failed" }
 }
 

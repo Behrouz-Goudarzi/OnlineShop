@@ -1,9 +1,0 @@
-<span class="sf-avatar" aria-label="@Alt">
-    @if (!string.IsNullOrWhiteSpace(Src)) { <img src="@Src" alt="@Alt" loading="lazy" /> }
-    else { @ChildContent }
-</span>
-@code {
-    [Parameter] public string? Src { get; set; }
-    [Parameter] public string Alt { get; set; } = "";
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-}

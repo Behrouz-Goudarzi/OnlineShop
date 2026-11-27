@@ -7,9 +7,10 @@
 - .NET 10، Modular Monolith (بدون microservice).
 - ۱۲ bounded context در `Services/<Name>/<Name>/`: Catalog, Inventory, Orders, Cart, Payments,
   Accounting, Identity, Engagement, Content, Advertising, Shipping, SiteSettings.
-- میزبان‌ها: `Presentations/Api` (composition root)، `Presentations/WebApp` (:50001)،
-  `Presentations/BackOffice` (:5091). API محلی: `https://localhost:7126/`.
-- مشترک: `Shared/Shared` (seedwork + contracts)، `Shared/Storefront` (UI kit + HTTP clients).
+- میزبان‌ها: `Presentations/Api` (composition root)، `Presentations/WebApp.React` (:5173، فروشگاه)،
+  `Presentations/backoffice.react` (:5174، پنل مدیریت). API محلی: `https://localhost:7126/`.
+- مشترک: `Shared/Shared` (seedwork + contracts). پروژه‌های Blazor `Presentations/WebApp`،
+  `Presentations/BackOffice` و کتابخانهٔ `Shared/Storefront` حذف شده‌اند.
 - تست‌ها: `Tests/Domain.Tests`.
 
 ## ۲. قواعد ثابت

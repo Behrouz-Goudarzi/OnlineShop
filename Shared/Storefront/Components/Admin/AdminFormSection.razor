@@ -1,7 +1,0 @@
-<AdminPanel Title="@Title" Description="@Description" Class="admin-form-section"><div class="sf-grid">@ChildContent</div>@if (Actions is not null) { <div class="admin-form-actions">@Actions</div> }</AdminPanel>
-@code {
-    [Parameter] public string? Title { get; set; }
-    [Parameter] public string? Description { get; set; }
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-    [Parameter] public RenderFragment? Actions { get; set; }
-}

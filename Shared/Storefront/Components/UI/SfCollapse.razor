@@ -1,5 +1,0 @@
-<div class="sf-collapse @(Open ? "sf-expanded" : "")" aria-hidden="@(!Open)" inert="@(Open ? null : "")"><div><div class="sf-collapse-content">@ChildContent</div></div></div>
-@code {
-    [Parameter] public bool Open { get; set; }
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-}

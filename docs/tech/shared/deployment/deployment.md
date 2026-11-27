@@ -4,9 +4,9 @@
 
 - **Api** → ساب‌دامنه `api.example.com` (برنامه‌ی ASP.NET Core با یک دیتابیس مشترک SQL Server)
 - **Storefront** → ریشهٔ سایت یا ساب‌دامنهٔ فروشگاه، مثلاً `httpdocs` روی `example.com` (فایل‌های استاتیک React که با `npm run build` در `Presentations/WebApp.React/dist` ساخته می‌شوند). این workflow جایگزین **Deploy WebApp** قدیمی است و همان پوشه‌ای را پر می‌کند که قبلاً اپلیکیشن Blazor WebApp در آن بود.
-- **BackOffice** → ساب‌دامنه `admin.example.com` (فایل‌های استاتیک Blazor WASM)
+- **BackOffice** → ساب‌دامنه `admin.example.com` (فایل‌های استاتیک React که با `npm run build` در `Presentations/backoffice.react/dist` ساخته می‌شوند؛ جایگزین پنل Blazor قبلی)
 
-در push و pull request به `master` فقط build، تست و typecheck فروشگاه اجرا می‌شود؛ دیپلوی فقط با اجرای دستی workflow همان پروژه انجام می‌شود. دیتابیس‌ها در اولین استارت Api به‌صورت خودکار مایگریت می‌شوند.
+در push و pull request به `master` فقط build و تست API و typecheck/تست هر دو فرانت‌اند اجرا می‌شود؛ دیپلوی فقط با اجرای دستی workflow همان پروژه انجام می‌شود. دیتابیس‌ها در اولین استارت Api به‌صورت خودکار مایگریت می‌شوند.
 
 ---
 
@@ -107,7 +107,7 @@
 
 ### بررسی سلامت
 - `https://api.myshop.ir/swagger` فقط در Development نمایش داده می‌شود؛ برای بررسی سلامت می‌توانید یک endpoint ساده مثل `https://api.myshop.ir/` را باز کنید.
-- ورود به BackOffice: `https://admin.myshop.ir` با `ADMIN_EMAIL` و `ADMIN_PASSWORD`.
+- ورود به پنل مدیریت (React): `https://admin.myshop.ir` با `ADMIN_EMAIL` و `ADMIN_PASSWORD`.
 
 ### دیپلوی فروشگاه React (جایگزین WebApp بلیزور)
 
@@ -157,13 +157,13 @@ Set the GitHub Actions Variables `WEBAPP_URL=https://hobootein.ir` and `BACKOFFI
 
 The React storefront is a static site: `npm run build` writes `dist/` with the prerendered HTML of every product, category and story route, the sitemap and the service worker. Keep ModSecurity enabled; the storefront only needs plain `.html`, `.js`, `.css`, `.png`, `.svg` and `.webmanifest` responses.
 
-Keep rule `930130` enabled: it correctly blocks direct requests for `web.config`. The BackOffice published service worker omits `web.config` from its precache requests.
+Keep rule `930130` enabled: it correctly blocks direct requests for `web.config`. Neither front end requests `web.config` from the browser; IIS reads it on the server.
 
 ### CORS
 origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن را با `WEBAPP_URL` و `BACKOFFICE_URL` پر می‌کند.
 
 ### وب‌سرور (IIS/Plesk)
-BackOffice یک `web.config` دارد که MIME typeهای لازم Blazor WASM (`.wasm`, `.dat`, `.blat`, `.dll`) را ثبت می‌کند و قانون SPA fallback دارد تا URLهایی مثل `/products` به `index.html` برگردند.
+پنل مدیریت React یک `web.config` در `Presentations/backoffice.react/public/web.config` دارد که در بیلد به `dist` کپی می‌شود: هدرهای امنیتی، CSP با مبدأ API و قانون SPA fallback تا مسیرهایی مثل `/orders` یا `/catalog/{id}` بعد از رفرش به `index.html` برگردند.
 
 فروشگاه React برای هر مسیر عمومی یک `index.html` از پیش ساخته‌شده دارد (`/products/{id}/index.html`، `/categories/{id}/index.html`، `/stories/{slug}/index.html`)، پس رفرش صفحه‌ی داخلی روی IIS بدون rewrite هم کار می‌کند. برای مسیرهای ناشناخته یک قانون SPA fallback به `index.html` ریشه اضافه کنید تا ۴۰۴ واقعی به صفحه‌ی «پیدا نشد» برسد.
 
@@ -182,7 +182,7 @@ BackOffice یک `web.config` دارد که MIME typeهای لازم Blazor WASM 
 .\publish-self-contained.ps1
 ```
 
-این اسکریپت Api را به صورت **self-contained** (با runtime داخلی) منتشر می‌کند، یعنی روی هاست نیازی به نصب .NET 10 نیست. خروجی در `.\publish\api` و `.\publish\backoffice` قرار می‌گیرد؛ فقط کافی است آن‌ها را با FTP آپلود کنید. فروشگاه React با `npm run build` در `Presentations/WebApp.React/dist` ساخته می‌شود و همان پوشه روی داکیومنت‌روت سایت آپلود می‌شود.
+این اسکریپت Api را به صورت **self-contained** (با runtime داخلی) منتشر می‌کند، یعنی روی هاست نیازی به نصب .NET 10 نیست. خروجی در `.\publish\api` قرار می‌گیرد؛ فقط کافی است آن را با FTP آپلود کنید. فروشگاه React با `npm run build` در `Presentations/WebApp.React/dist` و پنل مدیریت React در `Presentations/backoffice.react/dist` ساخته می‌شوند و همان پوشه‌ها روی داکیومنت‌روت سایت‌ها آپلود می‌شوند.
 
 > **نکتهٔ مهم:** حتی در حالت self-contained، روی IIS/Plesk ماژول **ASP.NET Core Hosting Bundle** (ANCM) باید روی سرور نصب باشد (این ماژول بخشی از .NET Hosting Bundle است و معمولاً روی هاست‌های Plesk ویندوز نصب است). اگر هاست این ماژول را هم نداشت، تنها راه استفاده از VPS یا هاستی با پشتیبانی ASP.NET Core است.
 
@@ -198,10 +198,10 @@ BackOffice یک `web.config` دارد که MIME typeهای لازم Blazor WASM 
 
 ## Project selection and static configuration
 
-Deploy manually from **Actions** by selecting **Deploy API**, **Deploy Storefront**, or **Deploy BackOffice**, then clicking **Run workflow**. Each workflow runs the build, publish and deploy steps for that project only. Pushes and pull requests to `master` run CI without deploying. The local publishing script accepts a comma-separated selection with `-Projects`, for example `./publish-self-contained.ps1 -Projects "api,backoffice"`.
+Deploy manually from **Actions** by selecting **Deploy API**, **Deploy Storefront**, or **Deploy BackOffice**, then clicking **Run workflow**. Each workflow runs the build, publish and deploy steps for that project only. Pushes and pull requests to `master` run CI without deploying. The local publishing script publishes the API only: `./publish-self-contained.ps1 -Projects "api"`. Both React front ends are built with `npm run build`.
 
 FTP deployment uses `lftp mirror --delete` with its default file comparison, which considers file size and modification time. Files that differ by size or timestamp are uploaded; files removed from the publish output are removed from the destination. FTP mirror does not compare file contents directly.
 
-The React storefront takes its public configuration from build-time environment variables: `VITE_API_BASE_URL` (default `https://api.hobootein.ir`) and `VITE_SITE_URL` (the public storefront origin used by canonical links, Open Graph and the sitemap). Both are public by design. The BackOffice keeps its runtime configuration in `Presentations/BackOffice/wwwroot/appsettings.json`, which the deploy workflow rewrites before `dotnet publish`. Put database credentials, signing keys, and other secrets in server-side API configuration; never put them in a frontend file.
+Both React front ends take their public configuration from build-time environment variables. The storefront uses `VITE_API_BASE_URL` (default `https://api.hobootein.ir`) and `VITE_SITE_URL` (public origin for canonical links, Open Graph and the sitemap). The admin panel uses `VITE_API_BASE_URL` and `VITE_APP_NAME`, and Deploy BackOffice builds it with the `API_BASE_URL` repository variable. All of these values are public by design. Put database credentials, signing keys, and other secrets in server-side API configuration; never put them in a frontend file.
 
 The API's checked-in `appsettings.json` files contain defaults only. For local development, store database connection strings and `Authentication:SigningKey` with .NET User Secrets (the API project has a `UserSecretsId`) or environment variables. Production continues to receive API-only settings from GitHub Actions secrets. Because sensitive values were previously present in tracked API settings, rotate the affected database password(s) and signing key; removing them from the current files does not erase prior Git history.

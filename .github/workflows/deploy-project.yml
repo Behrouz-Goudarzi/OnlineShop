@@ -27,7 +27,6 @@ jobs:
           set -euo pipefail
           case "$PROJECT" in
             api) project_file=Presentations/Api/Api.csproj ;;
-            backoffice) project_file=Presentations/BackOffice/BackOffice.csproj ;;
             *) echo "Unsupported project: $PROJECT"; exit 1 ;;
           esac
           dotnet build "$project_file" -c Release
@@ -43,21 +42,6 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Set public API URL before publish
-        if: ${{ inputs.project == 'backoffice' }}
-        env:
-          PROJECT: ${{ inputs.project }}
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.hobootein.ir/' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          case "$PROJECT" in
-            backoffice) app_settings=Presentations/BackOffice/wwwroot/appsettings.json ;;
-            *) echo "Unsupported frontend: $PROJECT"; exit 1 ;;
-          esac
-          jq --arg url "$API_BASE_URL" '.BackendApi.BaseUrl = $url | .BackendApi.UseDemoApi = false' "$app_settings" > "$app_settings.tmp"
-          mv "$app_settings.tmp" "$app_settings"
-
       - name: Publish project
         env:
           PROJECT: ${{ inputs.project }}
@@ -69,30 +53,8 @@ jobs:
             api)
               dotnet publish Presentations/Api/Api.csproj -c Release -r win-x64 --self-contained true -o publish/output
               ;;
-            backoffice)
-              dotnet publish Presentations/BackOffice/BackOffice.csproj -c Release -o publish/output
-              ;;
             *) echo "Unsupported project: $PROJECT"; exit 1 ;;
           esac
-
-      # The Blazor publish output links _framework/ and _content/ to the build folder instead
-      # of copying them. actions/upload-artifact does not follow symlinks, so those two
-      # folders would be missing from the artifact and the app would fail to boot with
-      # "Failed to fetch dynamically imported module: /_framework/dotnet.js".
-      - name: Materialise symlinked publish output
-        shell: bash
-        run: |
-          set -euo pipefail
-          links="$(find publish/output -type l | wc -l | tr -d '[:space:]')"
-          echo "Symlinks in the publish output: $links"
-          if [ "$links" != "0" ]; then
-            mkdir -p publish/flat
-            cp -RL publish/output/. publish/flat/
-            rm -rf publish/output
-            mv publish/flat publish/output
-            echo "Replaced symlinks with real files."
-          fi
-          echo "_framework files: $(find publish/output -path '*_framework*' -type f | wc -l | tr -d '[:space:]')"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -221,7 +183,6 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_PORT: ${{ vars.FTP_PORT || '21' }}
           FTP_DIR_API: ${{ vars.FTP_DIR_API || './Api.hobootein.ir/' }}
-          FTP_DIR_BACKOFFICE: ${{ vars.FTP_DIR_BACKOFFICE || './Admin.hobootein.ir/' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -230,7 +191,6 @@ jobs:
           : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
           case "$PROJECT" in
             api) source_dir=publish/output; remote_dir="$FTP_DIR_API"; probe=Api.dll ;;
-            backoffice) source_dir=publish/output/wwwroot; remote_dir="$FTP_DIR_BACKOFFICE"; probe=_framework/blazor.boot.json ;;
             *) echo "Unsupported project: $PROJECT"; exit 1 ;;
           esac
 

@@ -29,7 +29,7 @@
 - **Storefront** — UI kit + کامپوننت‌های فروشگاه + typed HTTP clients؛ مصرف‌کنندهٔ API است، سرویس بک‌اند ندارد (`Shared/Storefront/Infrastructure/Api/StoreApiClients.cs`).
 - **Api** — composition root: ثبت persistence همهٔ ماژول‌ها + map endpointها + CORS + exception handling (`Presentations/Api/Registration.cs`, `Program.cs`).
 - **WebApp.React** — فروشگاه مشتری با React + TypeScript، از مسیرهای عمومی `/api/*` مصرف می‌کند (`Presentations/WebApp.React/src/api/`). پروژهٔ Blazor `Presentations/WebApp` حذف شده است.
-- **BackOffice** — پنل ادمین Blazor WASM با clientهای مجزا به `/api/admin/*` و auth (`Presentations/BackOffice/Data/*.cs`).
+- **backoffice.react** — پنل ادمین React + TypeScript با یک فایل اکشن به ازای هر اندپوینت ادمین (`Presentations/backoffice.react/src/api/resources/*/actions/*.ts`). پروژهٔ Blazor `Presentations/BackOffice` و کتابخانهٔ `Shared/Storefront` حذف شده‌اند.
 
 ## ۲. ادغام‌های Observed
 
@@ -46,9 +46,9 @@
 | Payments → **Orders** | Contracts `IOrderPaymentReader` و `IOrderPaymentSettler` (Provider=Orders, Consumer=Payments) | `Services/Orders/Orders/Features/Orders/OrderPaymentReader.cs`, `OrderPaymentSettler.cs`؛ مصرف در `StartPaymentEndpoint.cs` و `ConfirmPaymentEndpoint.cs` |
 | Inventory → Catalog | `CatalogProductId` محلی (value object) بدون رفرنس به Catalog | `Services/Inventory/Inventory/Domain/Shared/StronglyTypeds/InventoryIds.cs` |
 | Advertising → Content/Product | پارامترهای `contentPageId`/`productId` در query placement؛ اعتبارسنجی بین‌context انجام نمی‌شود | `Shared/Storefront/Infrastructure/Api/StoreApiClients.cs:40-46`, `Services/Advertising/Advertising/Features/AdvertisingEndpoints.cs:15` |
-| Storefront → API | HTTP typed clients؛ مسیرهای کانفیگ‌شونده در `StorefrontOptions.Endpoints` | `Shared/Storefront/StorefrontOptions.cs:11-24` |
+| Storefront → API | `fetch` با یک فایل اکشن به ازای هر اندپوینت | `Presentations/WebApp.React/src/api/resources/*/actions/*.ts` |
 | WebApp.React → API | `fetch` با یک فایل اکشن به ازای هر اندپوینت و رفرش یک‌بارهٔ توکن | `Presentations/WebApp.React/src/api/client.ts`, `src/api/resources/*/actions/*.ts` |
-| BackOffice → API | HTTP + Bearer token (`BackOfficeBearerHandler`) به `/api/admin/*` | `Presentations/BackOffice/Data/` (۱۳ client) |
+| BackOffice → API | `fetch` + Bearer token با رفرش یک‌بارهٔ توکن به `/api/admin/*` | `Presentations/backoffice.react/src/api/client.ts`, `src/api/resources/*/actions/*.ts` |
 | Domain events (درون‌فرآیندی) | `EfDbContext` پس از `SaveChanges` رویدادها را dispatch می‌کند؛ **هیچ `IDomainEventHandler<>` ثبت‌شده‌ای در کل solution وجود ندارد** | `Shared/Shared/Seedwork/Database/EfDbContext.cs:16-40`, `DomainEvents.cs`; جست‌وجوی `IDomainEventHandler` فقط Shared و تست را نشان می‌دهد |
 | Currency سراسری | `CurrencyOptions` (Display/.payment=TOM/IRR) → singleton `Currency` تزریق‌شده در Cart/Orders/Catalog | `Presentations/Api/Registration.cs:30-31`, `Services/Cart/Cart/Domain/Carts/Cart.cs:19` |
 

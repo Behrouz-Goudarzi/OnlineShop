@@ -1,7 +1,0 @@
-<nav aria-label="@Label"><ol class="sf-breadcrumbs">
-    @for (var i = 0; i < Items.Count; i++) { var item = Items[i]; <li>@if (i == Items.Count - 1 || item.Href is null) { <span aria-current="@(i == Items.Count - 1 ? "page" : null)">@item.Label</span> } else { <a href="@item.Href">@item.Label</a> }</li> }
-</ol></nav>
-@code {
-    [Parameter] public string Label { get; set; } = "Breadcrumbs";
-    [Parameter] public IReadOnlyList<SfNavItem> Items { get; set; } = [];
-}

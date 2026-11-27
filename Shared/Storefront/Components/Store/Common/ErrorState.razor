@@ -1,5 +1,0 @@
-<div class="error-state" role="alert"><p>@Message</p><SfButton Variant="secondary" OnClick="_ => Retry.InvokeAsync()">@Text["Try again"]</SfButton></div>
-@code {
-    [Parameter, EditorRequired] public string Message { get; set; } = "Something went wrong.";
-    [Parameter] public EventCallback Retry { get; set; }
-}

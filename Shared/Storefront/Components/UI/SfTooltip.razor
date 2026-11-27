@@ -1,6 +1,0 @@
-<span class="sf-tooltip-host" tabindex="0" aria-describedby="@id">@ChildContent<span id="@id" role="tooltip" class="sf-tooltip">@Label</span></span>
-@code {
-    [Parameter] public string Label { get; set; } = "";
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-    private readonly string id = $"sf-tip-{Guid.NewGuid():N}";
-}

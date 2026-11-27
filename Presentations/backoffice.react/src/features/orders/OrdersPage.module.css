@@ -1,0 +1,415 @@
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(9rem, auto);
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.65rem;
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.search svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+.search input {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+}
+
+.filters select {
+  min-height: 2.6rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.filterNote {
+  margin: -0.4rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.table {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 0.75rem;
+  text-align: start;
+  border-block-end: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.table th {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.customerCell {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 11rem;
+}
+
+.customerCell svg {
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0.4rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0.6rem;
+  flex: 0 0 auto;
+}
+
+.customerCell div {
+  display: grid;
+  min-width: 0;
+}
+
+.customerCell strong {
+  font-size: 0.88rem;
+}
+
+.customerCell small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: var(--surface-inset);
+  color: var(--muted);
+}
+
+.neutral {
+  color: var(--muted);
+  background: var(--surface-inset);
+}
+
+.info {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.success {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.warning {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+
+.danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.detail {
+  display: grid;
+  gap: 1rem;
+}
+
+.details {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.details div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.details dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.details dd {
+  margin: 0;
+  text-align: end;
+  font-size: 0.88rem;
+}
+
+.mono {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.76rem;
+  word-break: break-all;
+}
+
+.note {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  background: var(--surface-inset);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.statusForm {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.82rem;
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+.createForm {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.fieldset {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.fieldset legend {
+  padding-inline: 0.35rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.productSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.productSearch input,
+.addRow select,
+.addRow input {
+  min-height: 2.75rem;
+  padding: 0.45rem 0.65rem;
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 1px 1px 4px var(--neu-dark), inset -1px -1px 3px var(--neu-light);
+}
+
+.addRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(5rem, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.addRow input {
+  text-align: center;
+}
+
+.lines table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.lines th,
+.lines td {
+  padding: 0.45rem 0.35rem;
+  text-align: start;
+  font-size: 0.82rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.lines th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+
+.lines td:last-child,
+.lines th:last-child {
+  text-align: end;
+}
+
+.lines td button {
+  min-height: 2.25rem;
+  width: 2.25rem;
+}
+
+.total {
+  margin: 0.5rem 0 0;
+  text-align: end;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  font-size: 0.88rem;
+}
+
+.checkbox input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--accent);
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-block-start: 0.5rem;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 720px) {
+  .filters {
+    grid-template-columns: 1fr;
+  }
+
+  .tableWrap {
+    overflow: visible;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .table {
+    min-width: 0;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+  }
+
+  .table tr {
+    margin-block-end: 0.65rem;
+    padding: 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.35rem 0;
+    border: 0;
+  }
+
+  .table td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+
+  .table td:first-child {
+    display: block;
+    padding-block-end: 0.5rem;
+  }
+
+  .table td:first-child::before,
+  .table td:last-child::before {
+    display: none;
+  }
+
+  .rowActions {
+    justify-content: flex-start;
+  }
+
+  .addRow {
+    grid-template-columns: 1fr;
+  }
+
+  .productSearch {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

@@ -1,7 +1,0 @@
-@inherits SfBrowserComponent
-<details class="sf-popover" @ref="Root"><summary>@Activator</summary><div class="sf-surface sf-popover-content">@ChildContent</div></details>
-@code {
-    [Parameter] public RenderFragment? Activator { get; set; }
-    [Parameter] public RenderFragment? ChildContent { get; set; }
-    protected override string Behavior => "popover";
-}

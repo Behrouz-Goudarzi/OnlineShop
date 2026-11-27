@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light;
+  --font-sans: Vazirmatn, "Segoe UI", Tahoma, sans-serif;
+  --bg: #edf2f0;
+  --surface: rgba(255, 255, 255, 0.72);
+  --surface-strong: rgba(255, 255, 255, 0.9);
+  --surface-inset: rgba(226, 235, 231, 0.72);
+  --text: #17312d;
+  --muted: #60736f;
+  --accent: #0f766e;
+  --accent-strong: #115e59;
+  --accent-soft: rgba(15, 118, 110, 0.12);
+  --danger: #b42318;
+  --danger-soft: rgba(180, 35, 24, 0.1);
+  --success: #087443;
+  --warning: #a15c00;
+  --line: rgba(23, 49, 45, 0.13);
+  --line-strong: rgba(23, 49, 45, 0.22);
+  --shadow-soft: 0 10px 30px rgba(23, 49, 45, 0.08);
+  --shadow-float: 0 18px 45px rgba(23, 49, 45, 0.14);
+  --neu-light: rgba(255, 255, 255, 0.8);
+  --neu-dark: rgba(115, 139, 132, 0.2);
+  --radius-sm: 0.65rem;
+  --radius-md: 0.95rem;
+  --radius-lg: 1.35rem;
+  --blur: 16px;
+  --sidebar-width: 17rem;
+  --header-height: 4.25rem;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0c1715;
+  --surface: rgba(23, 43, 39, 0.72);
+  --surface-strong: rgba(25, 48, 43, 0.92);
+  --surface-inset: rgba(9, 24, 21, 0.7);
+  --text: #e7f2ee;
+  --muted: #9eb3ad;
+  --accent: #5eead4;
+  --accent-strong: #99f6e4;
+  --accent-soft: rgba(94, 234, 212, 0.12);
+  --danger: #fca5a5;
+  --danger-soft: rgba(252, 165, 165, 0.12);
+  --success: #6ee7b7;
+  --warning: #fbbf24;
+  --line: rgba(231, 242, 238, 0.12);
+  --line-strong: rgba(231, 242, 238, 0.22);
+  --shadow-soft: 0 12px 34px rgba(0, 0, 0, 0.28);
+  --shadow-float: 0 20px 50px rgba(0, 0, 0, 0.38);
+  --neu-light: rgba(255, 255, 255, 0.06);
+  --neu-dark: rgba(0, 0, 0, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0c1715;
+    --surface: rgba(23, 43, 39, 0.72);
+    --surface-strong: rgba(25, 48, 43, 0.92);
+    --surface-inset: rgba(9, 24, 21, 0.7);
+    --text: #e7f2ee;
+    --muted: #9eb3ad;
+    --accent: #5eead4;
+    --accent-strong: #99f6e4;
+    --accent-soft: rgba(94, 234, 212, 0.12);
+    --danger: #fca5a5;
+    --danger-soft: rgba(252, 165, 165, 0.12);
+    --success: #6ee7b7;
+    --warning: #fbbf24;
+    --line: rgba(231, 242, 238, 0.12);
+    --line-strong: rgba(231, 242, 238, 0.22);
+    --shadow-soft: 0 12px 34px rgba(0, 0, 0, 0.28);
+    --shadow-float: 0 20px 50px rgba(0, 0, 0, 0.38);
+    --neu-light: rgba(255, 255, 255, 0.06);
+    --neu-dark: rgba(0, 0, 0, 0.28);
+  }
+}
