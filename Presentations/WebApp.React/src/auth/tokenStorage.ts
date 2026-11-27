@@ -13,8 +13,15 @@ export function readSession(): PersistedSession | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as PersistedSession;
-    return parsed.refreshToken ? parsed : null;
+    const parsed = JSON.parse(raw) as Partial<PersistedSession> | null;
+    if (!parsed || typeof parsed.refreshToken !== 'string' || parsed.refreshToken.length < 40) {
+      window.localStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return {
+      refreshToken: parsed.refreshToken,
+      expiresAt: typeof parsed.expiresAt === 'string' ? parsed.expiresAt : null
+    };
   } catch {
     return null;
   }

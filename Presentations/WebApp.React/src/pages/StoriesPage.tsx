@@ -5,7 +5,9 @@ import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
+import { Icon } from '../icons/Icon';
 import { breadcrumbSchema, collectionPageSchema } from '../lib/schema';
+import { mediaUrl } from '../lib/site';
 
 const crumbs = [
   { name: 'خانه', path: '/' },
@@ -76,9 +78,9 @@ export function StoriesPage() {
                 }}
               >
                 {story.coverImageUrl ? (
-                  <img src={story.coverImageUrl} alt="" loading="lazy" decoding="async" width={162} height={288} />
+                  <img src={mediaUrl(story.coverImageUrl)} alt="" loading="lazy" decoding="async" width={162} height={288} />
                 ) : (
-                  <span className="story-card-fallback" aria-hidden="true">🍲</span>
+                  <span className="story-card-fallback" aria-hidden="true"><Icon name="Recipes" /></span>
                 )}
                 <span className="story-card-scrim" aria-hidden="true" />
                 <span className="story-card-meta">

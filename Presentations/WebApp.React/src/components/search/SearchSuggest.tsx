@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import type { Category, Product } from '../../api/types';
+import { Icon, type IconName } from '../../icons/Icon';
 
 const RECENT_KEY = 'shop:recent-searches';
 const MAX_RECENT = 5;
@@ -32,6 +33,13 @@ type Option =
   | { kind: 'category'; id: string; label: string; hint?: string | null; href: string }
   | { kind: 'recent'; id: string; label: string; hint?: string | null; href: string }
   | { kind: 'all'; id: string; label: string; hint?: string | null; href: string };
+
+const kindIcon: Record<Option['kind'], IconName> = {
+  product: 'Box',
+  category: 'Basket',
+  recent: 'Recent',
+  all: 'Search'
+};
 
 interface SearchSuggestProps {
   /** 'header' navigates on submit; 'page' hands the term to the caller. */
@@ -202,7 +210,7 @@ export function SearchSuggest({ variant = 'header', initialValue = '', onSearch,
           onKeyDown={onKeyDown}
         />
         <button type="submit" className="search-submit" aria-label="جست‌وجو">
-          🔍
+          <Icon name="Search" size={20} />
         </button>
       </form>
 
@@ -222,7 +230,7 @@ export function SearchSuggest({ variant = 'header', initialValue = '', onSearch,
               }}
             >
               <span className="search-suggest-icon" aria-hidden="true">
-                {option.kind === 'product' ? '📦' : option.kind === 'category' ? '🧺' : option.kind === 'recent' ? '🕘' : '🔎'}
+                <Icon name={kindIcon[option.kind] ?? 'Search'} size={20} />
               </span>
               <span className="search-suggest-label">{option.label}</span>
               {option.hint ? <small>{option.hint}</small> : null}

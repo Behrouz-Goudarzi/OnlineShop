@@ -5,9 +5,12 @@ import { Price, formatMoney } from '../components/ui/Price';
 import { Seo } from '../components/ui/Seo';
 import { StepProgress } from '../components/ui/StepProgress';
 import { QuantityPicker } from '../components/ui/QuantityPicker';
+import { FreeShippingProgress } from '../components/shop/sales/FreeShippingProgress';
 import { useAuth } from '../auth/AuthProvider';
 import { useCart } from '../state/CartProvider';
+import { Icon } from '../icons/Icon';
 import { formatNumber, formatQuantity, type QuantityPolicy } from '../lib/quantity';
+import { mediaUrl } from '../lib/site';
 
 const eachPolicy: QuantityPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 999 };
 
@@ -35,9 +38,9 @@ export function CartPage() {
             {cart.items.map((line) => (
               <li key={line.id} className="cart-line">
                 {line.product.imageUrl ? (
-                  <img src={line.product.imageUrl} alt={line.product.name} loading="lazy" decoding="async" width={80} height={80} />
+                  <img src={mediaUrl(line.product.imageUrl)} alt={line.product.name} loading="lazy" decoding="async" width={80} height={80} />
                 ) : (
-                  <span className="product-media-fallback" aria-hidden="true">🌾</span>
+                  <span className="product-media-fallback" aria-hidden="true"><Icon name="Wheat" size={20} /></span>
                 )}
                 <div className="cart-line-body">
                   <Link to={`/products/${encodeURIComponent(line.product.id)}`}>{line.product.name}</Link>
@@ -71,6 +74,8 @@ export function CartPage() {
               <div><dt>تخفیف</dt><dd>{formatMoney(cart.discount, cart.currency)}</dd></div>
               <div className="summary-total"><dt>مبلغ قابل پرداخت</dt><dd>{formatMoney(cart.subtotal - cart.discount, cart.currency)}</dd></div>
             </dl>
+            {/* skill: sales-boosters - renders only when a free-shipping threshold is configured. */}
+            <FreeShippingProgress subtotal={cart.subtotal} currency={cart.currency} />
             <p className="muted">هزینه ارسال در مرحله بعد و بر اساس منطقه و روش ارسال محاسبه می‌شود.</p>
             {isAuthenticated ? (
               <Link className="button button-primary full-width" to="/checkout">ادامه و انتخاب ارسال</Link>

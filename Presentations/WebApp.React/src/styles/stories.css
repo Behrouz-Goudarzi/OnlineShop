@@ -18,6 +18,9 @@
   scroll-snap-type: x proximity;
   scrollbar-width: none;
   -ms-overflow-style: none;
+  /* D7: no scrollbar, but the inline-end fade shows the rail continues. */
+  mask-image: linear-gradient(to left, transparent 0, #000 40px);
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 40px);
 }
 
 .story-rail-track::-webkit-scrollbar {

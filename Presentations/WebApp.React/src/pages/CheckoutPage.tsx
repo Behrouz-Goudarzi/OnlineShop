@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
-import { listAddresses } from '../api/resources/addresses/actions/listAddresses';
 import { placeOrder } from '../api/resources/orders/actions/placeOrder';
 import { listPaymentChannels } from '../api/resources/payments/actions/listPaymentChannels';
 import { startPayment } from '../api/resources/payments/actions/startPayment';
@@ -12,6 +11,8 @@ import { listZones } from '../api/resources/shipping/actions/listZones';
 import type { OrderReceipt, ShippingQuote } from '../api/types';
 import { Button } from '../components/ui/Button';
 import { ErrorState } from '../components/ui/ErrorState';
+import { FloatingField } from '../components/ui/FloatingField';
+import { GlassSelect } from '../components/ui/GlassSelect';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { formatMoney } from '../components/ui/Price';
 import { Seo } from '../components/ui/Seo';
@@ -23,11 +24,12 @@ import { useCart } from '../state/CartProvider';
 export function CheckoutPage() {
   const { cart, refresh } = useCart();
   const { user } = useAuth();
-  const addresses = useAsync((signal) => listAddresses(signal), []);
   const zones = useAsync((signal) => listZones(signal), []);
   const channels = useAsync((signal) => listPaymentChannels(signal), []);
 
-  const [addressId, setAddressId] = useState('');
+  // The API has no address book, so the delivery address lives in this form only.
+  const [address, setAddress] = useState('');
+  const [addressError, setAddressError] = useState<string | null>(null);
   const [zoneId, setZoneId] = useState('');
   const [methodId, setMethodId] = useState('');
   const [slotId, setSlotId] = useState('');
@@ -37,10 +39,6 @@ export function CheckoutPage() {
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
   // One key per checkout attempt: a retry after a network failure cannot create a second order.
   const idempotencyKey = useRef(crypto.randomUUID());
-
-  useEffect(() => {
-    if (!addressId && addresses.data?.length) setAddressId(addresses.data[0]?.id ?? '');
-  }, [addresses.data, addressId]);
 
   useEffect(() => {
     if (!zoneId && zones.data?.length) setZoneId(zones.data[0]?.id ?? '');
@@ -80,13 +78,19 @@ export function CheckoutPage() {
     [zoneId, methodId, slotId, cart.subtotal]
   );
 
+  function checkAddress(): boolean {
+    const valid = address.trim().length > 0;
+    setAddressError(valid ? null : 'آدرس تحویل را وارد کنید.');
+    return valid;
+  }
+
   async function submit() {
+    if (!checkAddress()) return;
     if (!zoneId || !methodId || !slotId || cart.items.length === 0) return;
     setPlacing(true);
     setError(null);
     try {
       const created = await placeOrder({
-        addressId,
         deliverySlotId: slotId,
         customerName: user?.displayName || 'مشتری آنلاین',
         confirm: true,
@@ -151,26 +155,34 @@ export function CheckoutPage() {
       <div className="checkout-layout">
         <section className="checkout-panel">
           <h2>آدرس تحویل</h2>
-          {addresses.loading ? <PageSkeleton rows={1} /> : null}
-          {addresses.error ? <ErrorState message={addresses.error} onRetry={addresses.reload} /> : null}
-          {addresses.data && addresses.data.length > 0 ? (
-            <select value={addressId} onChange={(event) => setAddressId(event.target.value)} aria-label="آدرس تحویل">
-              {addresses.data.map((address) => (
-                <option key={address.id} value={address.id}>{address.label} — {address.summary}</option>
-              ))}
-            </select>
-          ) : (
-            <p className="muted">آدرس ذخیره‌شده‌ای ندارید؛ سفارش با اطلاعات تماس حساب شما ثبت می‌شود.</p>
-          )}
+          <FloatingField
+            label="آدرس تحویل"
+            value={address}
+            onChange={(next) => {
+              setAddress(next);
+              if (addressError && next.trim()) setAddressError(null);
+            }}
+            onBlur={() => {
+              if (!address.trim()) setAddressError('آدرس تحویل را وارد کنید.');
+            }}
+            error={addressError}
+            hint="این آدرس فقط برای همین سفارش در همین صفحه نگه داشته می‌شود و در حساب شما ذخیره نمی‌شود."
+            autoComplete="street-address"
+            required
+          />
 
           <h2>محدوده ارسال</h2>
           {zones.loading ? <PageSkeleton rows={1} /> : null}
           {zones.error ? <ErrorState message={zones.error} onRetry={zones.reload} /> : null}
-          <select value={zoneId} onChange={(event) => setZoneId(event.target.value)} aria-label="محدوده ارسال">
-            {(zones.data ?? []).map((zone) => (
-              <option key={zone.id} value={zone.id}>{zone.name}{zone.city ? ` — ${zone.city}` : ''}</option>
-            ))}
-          </select>
+          <GlassSelect
+            label="محدوده ارسال"
+            value={zoneId}
+            onChange={setZoneId}
+            options={(zones.data ?? []).map((zone) => ({
+              value: zone.id,
+              label: `${zone.name}${zone.city ? ` — ${zone.city}` : ''}`
+            }))}
+          />
 
           <h2>روش ارسال</h2>
           {methods.loading ? <PageSkeleton rows={1} /> : null}
@@ -200,11 +212,15 @@ export function CheckoutPage() {
           <h2>بازه تحویل</h2>
           {slots.loading ? <PageSkeleton rows={1} /> : null}
           {slots.data && slots.data.length === 0 ? <p className="muted">بازه تحویلی برای این انتخاب موجود نیست.</p> : null}
-          <select value={slotId} onChange={(event) => setSlotId(event.target.value)} aria-label="بازه تحویل">
-            {(slots.data ?? []).map((slot) => (
-              <option key={slot.id} value={slot.id}>{slot.name} — {slot.startTime.slice(0, 5)} تا {slot.endTime.slice(0, 5)}</option>
-            ))}
-          </select>
+          <GlassSelect
+            label="بازه تحویل"
+            value={slotId}
+            onChange={setSlotId}
+            options={(slots.data ?? []).map((slot) => ({
+              value: slot.id,
+              label: `${slot.name} — ${slot.startTime.slice(0, 5)} تا ${slot.endTime.slice(0, 5)}`
+            }))}
+          />
 
           <h2>روش پرداخت</h2>
           {channels.loading ? <PageSkeleton rows={1} /> : null}

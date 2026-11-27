@@ -2,13 +2,14 @@
 // Three slides, one idea each, skip always visible, the choice is remembered, and the
 // track becomes a static list under prefers-reduced-motion.
 import { useEffect, useRef, useState } from 'react';
+import { Icon, type IconName } from '../../icons/Icon';
 
 const STORAGE_KEY = 'onlineshop.onboarding.v1';
 
-const slides = [
-  { title: 'خرید ساده', body: 'محصول را انتخاب کنید و در چند ثانیه سفارش را ثبت کنید.', icon: '🧺' },
-  { title: 'ارسال به موقع', body: 'منطقه و بازه تحویل را خودتان انتخاب می‌کنید.', icon: '🚚' },
-  { title: 'پیگیری سفارش', body: 'وضعیت هر سفارش را از حساب کاربری خود ببینید.', icon: '📦' }
+const slides: { title: string; body: string; icon: IconName }[] = [
+  { title: 'خرید ساده', body: 'محصول را انتخاب کنید و در چند ثانیه سفارش را ثبت کنید.', icon: 'Basket' },
+  { title: 'ارسال به موقع', body: 'منطقه و بازه تحویل را خودتان انتخاب می‌کنید.', icon: 'Truck' },
+  { title: 'پیگیری سفارش', body: 'وضعیت هر سفارش را از حساب کاربری خود ببینید.', icon: 'Box' }
 ];
 
 export function OnboardingCarousel() {
@@ -61,7 +62,7 @@ export function OnboardingCarousel() {
             className="onboarding-slide"
             aria-hidden={position !== index}
           >
-            <span className="onboarding-icon" aria-hidden="true">{slide.icon}</span>
+            <span className="onboarding-icon" aria-hidden="true"><Icon name={slide.icon} size={24} /></span>
             <h2>{slide.title}</h2>
             <p>{slide.body}</p>
           </article>

@@ -1,0 +1,54 @@
+/*
+ * skill: loading-states
+ * Skeletons reuse the global `.shimmer` sweep from styles/utilities.css; the spinner is a
+ * border ring that rotates. Both stop moving under prefers-reduced-motion.
+ */
+
+.skeleton {
+  display: block;
+  border-radius: var(--radius-xs);
+  background: var(--surface-muted);
+}
+
+.text {
+  display: grid;
+  gap: var(--space-xs);
+  width: 100%;
+}
+
+.line {
+  height: 12px;
+}
+
+.lineShort {
+  width: 62%;
+}
+
+.spinner {
+  display: inline-block;
+  flex: none;
+  border-radius: var(--radius-circle);
+  border: 2px solid color-mix(in srgb, var(--primary) 28%, transparent);
+  border-top-color: var(--primary);
+  animation: loading-spin 700ms linear infinite;
+}
+
+@keyframes loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 1600ms;
+  }
+}

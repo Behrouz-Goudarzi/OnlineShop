@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { screenFor } from '../navigation/links';
+import type { IconName } from '../icons/Icon';
 
 export interface TrailEntry {
   path: string;
   title: string;
-  icon: string;
+  icon: IconName;
+  description: string;
 }
 
 interface HistoryTrailValue {

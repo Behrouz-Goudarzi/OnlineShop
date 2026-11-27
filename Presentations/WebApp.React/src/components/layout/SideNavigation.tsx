@@ -3,11 +3,13 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { APP_NAME } from '../../api/config';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
 import { useAsync } from '../../hooks/useAsync';
+import { Icon } from '../../icons/Icon';
 import { accountLinks, mainLinks } from '../../navigation/links';
 import { useCart } from '../../state/CartProvider';
 import { useRecentScreens } from '../../state/RecentScreensProvider';
 import { useSite } from '../../state/SiteProvider';
 import { useTheme } from '../../state/ThemeProvider';
+import { mediaUrl } from '../../lib/site';
 import { useSearchOverlay } from '../search/SearchOverlay';
 
 /**
@@ -120,14 +122,14 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
         <header className="side-nav-head">
           <span className="brand">
             {settings?.logoUrl ? (
-              <img className="brand-logo" src={settings.logoUrl} alt="" width={32} height={32} />
+              <img className="brand-logo" src={mediaUrl(settings.logoUrl)} alt="" width={32} height={32} />
             ) : (
-              <span className="brand-mark" aria-hidden="true">🌾</span>
+              <span className="brand-mark" aria-hidden="true"><Icon name="Wheat" /></span>
             )}
             <span id="side-nav-title">{settings?.siteName || APP_NAME}</span>
           </span>
           <button type="button" className="icon-button" onClick={onClose} aria-label="بستن منو">
-            ✕
+            <Icon name="Close" />
           </button>
         </header>
 
@@ -139,23 +141,23 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
             search.open('header');
           }}
         >
-          <span aria-hidden="true">🔍</span>
+          <Icon name="Search" size={20} />
           <span>جست‌وجوی محصول، مثلاً عدس یا زعفران…</span>
         </button>
 
         <div className="side-nav-tiles">
           <NavLink to="/cart" className="side-nav-tile" onClick={onClose}>
-            <span className="side-nav-tile-icon" aria-hidden="true">🛒</span>
+            <span className="side-nav-tile-icon" aria-hidden="true"><Icon name="Cart" /></span>
             <strong>{itemCount > 0 ? `${itemCount} کالا` : 'خالی'}</strong>
             <small>سبد خرید</small>
           </NavLink>
           <NavLink to="/orders" className="side-nav-tile" onClick={onClose}>
-            <span className="side-nav-tile-icon" aria-hidden="true">📦</span>
+            <span className="side-nav-tile-icon" aria-hidden="true"><Icon name="Box" /></span>
             <strong>پیگیری</strong>
             <small>سفارش‌ها</small>
           </NavLink>
           <NavLink to="/wishlist" className="side-nav-tile" onClick={onClose}>
-            <span className="side-nav-tile-icon" aria-hidden="true">❤️</span>
+            <span className="side-nav-tile-icon" aria-hidden="true"><Icon name="Heart" /></span>
             <strong>نگه‌داشته</strong>
             <small>ذخیره‌شده‌ها</small>
           </NavLink>
@@ -166,9 +168,9 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
             <div className="side-nav-recent-head">
               <h2 id="side-nav-recent-title">صفحه‌های اخیر</h2>
               <div className="side-nav-deck-nav">
-                <button type="button" onClick={() => rotate(-1)} aria-label="صفحهٔ بعدی در پشته" disabled={deck.length < 2}>›</button>
-                <button type="button" onClick={() => rotate(1)} aria-label="صفحهٔ قبلی در پشته" disabled={deck.length < 2}>‹</button>
-                <button type="button" onClick={clear} aria-label="پاک کردن تاریخچهٔ صفحه‌ها">✕</button>
+                <button type="button" onClick={() => rotate(-1)} aria-label="صفحهٔ بعدی در پشته" disabled={deck.length < 2}><Icon name="ChevronNext" size={16} /></button>
+                <button type="button" onClick={() => rotate(1)} aria-label="صفحهٔ قبلی در پشته" disabled={deck.length < 2}><Icon name="ChevronPrev" size={16} /></button>
+                <button type="button" onClick={clear} aria-label="پاک کردن تاریخچهٔ صفحه‌ها"><Icon name="Close" size={16} /></button>
               </div>
             </div>
             <div
@@ -201,10 +203,10 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
                     go(screen.path);
                   }}
                 >
-                  <span className="side-nav-card-icon" aria-hidden="true">{screen.icon}</span>
+                  <span className="side-nav-card-icon" aria-hidden="true"><Icon name={screen.icon} size={20} /></span>
                   <span className="side-nav-card-body">
                     <strong>{screen.title}</strong>
-                    <small dir="ltr">{screen.path}</small>
+                    <small>{screen.description ?? screen.path}</small>
                   </span>
                 </button>
               ))}
@@ -237,7 +239,7 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
               onClick={onClose}
               className={({ isActive }) => (isActive ? 'active' : undefined)}
             >
-              <span className="side-nav-icon" aria-hidden="true">{link.icon}</span>
+              <span className="side-nav-icon" aria-hidden="true"><Icon name={link.icon} size={20} /></span>
               <span>
                 <strong>{link.label}</strong>
                 {link.hint ? <small>{link.hint}</small> : null}
@@ -250,13 +252,14 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
           <nav aria-label="حساب کاربری">
             {accountLinks.map((link) => (
               <NavLink key={link.to} to={link.to} onClick={onClose}>
-                <span aria-hidden="true">{link.icon}</span>
+                <Icon name={link.icon} size={20} />
                 {link.label}
               </NavLink>
             ))}
           </nav>
           <button type="button" className="button button-secondary full-width" onClick={toggle}>
-            {theme === 'dark' ? '☀️ حالت روشن' : '🌙 حالت تیره'}
+            <Icon name={theme === 'dark' ? 'Sun' : 'Moon'} size={20} />
+            {theme === 'dark' ? 'حالت روشن' : 'حالت تیره'}
           </button>
         </div>
       </div>

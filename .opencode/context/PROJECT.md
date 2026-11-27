@@ -28,7 +28,7 @@
   - `IInventoryReservationService` بدون provider/consumer.
   - هیچ `IDomainEventHandler<>` ثبت نشده؛ رویدادها dispatch می‌شوند و مصرف نمی‌شوند.
   - Content/Advertising/Shipping/SiteSettings پوشهٔ Migrations ندارند.
-  - `Presentations/Api/appsettings.Development.json` حاوی credential متنی است؛ مقدار آن در هیچ سندی تکرار نشود.
+  - `Presentations/Api/appsettings.Development.json` دیگر credential متنی ندارد؛ ۱۲ connection string و `SigningKey` به user-secrets (`OnlineShop.Api.LocalDevelopment`) منتقل شده‌اند. مقدارها در هیچ سندی تکرار نشوند و کلید/رمز قدیمی که در تاریخچه‌ی git مانده باید rotate شود.
 
 ## ۴. نقشهٔ اسناد کسب‌وکار
 | موضوع | فایل |

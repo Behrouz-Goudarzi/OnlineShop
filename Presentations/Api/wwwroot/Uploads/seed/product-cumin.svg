@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="زیره سبز">
+  <title>زیره سبز</title>
+  <defs>
+  <linearGradient id="body" x1="0" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#e88f4c"/>
+    <stop offset="1" stop-color="#b33a1f"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fdf8ee"/>
+    <stop offset="1" stop-color="#f1e6d2"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="38%" r="58%">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient></defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="330" r="270" fill="url(#glow)"/>
+  
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="url(#body)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="#ffffff" opacity="0.12"/>
+    <rect x="272" y="252" width="256" height="66" rx="22" fill="#b33a1f"/>
+    <rect x="300" y="392" width="200" height="150" rx="18" fill="#fffdf8" opacity="0.94"/>
+    <ellipse cx="473.5" cy="466.3" rx="17.4" ry="12.5" fill="#b33a1f" opacity="0.92" transform="rotate(67.8 473.5 466.3)"/><ellipse cx="333.8" cy="478.4" rx="13.4" ry="9.6" fill="#e88f4c" opacity="0.92" transform="rotate(58.6 333.8 478.4)"/><ellipse cx="380.0" cy="477.9" rx="10.7" ry="7.7" fill="#b33a1f" opacity="0.92" transform="rotate(115.3 380.0 477.9)"/><ellipse cx="465.2" cy="469.1" rx="12.0" ry="8.6" fill="#e88f4c" opacity="0.92" transform="rotate(7.1 465.2 469.1)"/><ellipse cx="397.2" cy="477.1" rx="10.6" ry="7.6" fill="#b33a1f" opacity="0.92" transform="rotate(16.3 397.2 477.1)"/><ellipse cx="408.7" cy="433.6" rx="10.1" ry="7.3" fill="#e88f4c" opacity="0.92" transform="rotate(97.1 408.7 433.6)"/><ellipse cx="455.9" cy="486.1" rx="14.6" ry="10.5" fill="#b33a1f" opacity="0.92" transform="rotate(167.9 455.9 486.1)"/><ellipse cx="358.3" cy="451.6" rx="17.8" ry="12.8" fill="#e88f4c" opacity="0.92" transform="rotate(118.6 358.3 451.6)"/><ellipse cx="381.7" cy="433.1" rx="10.2" ry="7.3" fill="#b33a1f" opacity="0.92" transform="rotate(115.2 381.7 433.1)"/><ellipse cx="470.7" cy="477.7" rx="17.6" ry="12.7" fill="#e88f4c" opacity="0.92" transform="rotate(123.5 470.7 477.7)"/><ellipse cx="349.4" cy="442.4" rx="12.1" ry="8.7" fill="#b33a1f" opacity="0.92" transform="rotate(82.2 349.4 442.4)"/><ellipse cx="342.4" cy="435.6" rx="18.9" ry="13.6" fill="#e88f4c" opacity="0.92" transform="rotate(57.6 342.4 435.6)"/><ellipse cx="439.3" cy="482.3" rx="11.7" ry="8.4" fill="#b33a1f" opacity="0.92" transform="rotate(174.9 439.3 482.3)"/><ellipse cx="374.7" cy="493.6" rx="18.5" ry="13.3" fill="#e88f4c" opacity="0.92" transform="rotate(116.1 374.7 493.6)"/><ellipse cx="411.2" cy="478.8" rx="16.2" ry="11.6" fill="#b33a1f" opacity="0.92" transform="rotate(42.6 411.2 478.8)"/><ellipse cx="459.9" cy="474.4" rx="11.4" ry="8.2" fill="#e88f4c" opacity="0.92" transform="rotate(69.9 459.9 474.4)"/><ellipse cx="413.5" cy="486.2" rx="11.2" ry="8.0" fill="#b33a1f" opacity="0.92" transform="rotate(61.1 413.5 486.2)"/><ellipse cx="410.7" cy="460.5" rx="10.1" ry="7.2" fill="#e88f4c" opacity="0.92" transform="rotate(43.8 410.7 460.5)"/><ellipse cx="383.2" cy="440.9" rx="9.5" ry="6.8" fill="#b33a1f" opacity="0.92" transform="rotate(29.6 383.2 440.9)"/><ellipse cx="469.3" cy="458.2" rx="15.2" ry="11.0" fill="#e88f4c" opacity="0.92" transform="rotate(134.6 469.3 458.2)"/><ellipse cx="384.9" cy="460.2" rx="10.7" ry="7.7" fill="#b33a1f" opacity="0.92" transform="rotate(113.4 384.9 460.2)"/><ellipse cx="453.4" cy="486.1" rx="10.4" ry="7.5" fill="#e88f4c" opacity="0.92" transform="rotate(118.1 453.4 486.1)"/><ellipse cx="464.2" cy="444.6" rx="16.9" ry="12.1" fill="#b33a1f" opacity="0.92" transform="rotate(118.8 464.2 444.6)"/><ellipse cx="394.8" cy="419.5" rx="13.3" ry="9.6" fill="#e88f4c" opacity="0.92" transform="rotate(9.6 394.8 419.5)"/><ellipse cx="450.2" cy="475.3" rx="15.9" ry="11.4" fill="#b33a1f" opacity="0.92" transform="rotate(88.9 450.2 475.3)"/><ellipse cx="455.7" cy="484.5" rx="9.7" ry="7.0" fill="#e88f4c" opacity="0.92" transform="rotate(45.5 455.7 484.5)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="4"/>
+  <text x="400" y="716" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="42" font-weight="700" fill="#2f2a22" direction="rtl">زیره سبز</text>
+  <text x="400" y="762" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="24" fill="#8a7f6a" direction="rtl">حبوبات و خواربار تازه</text>
+</svg>

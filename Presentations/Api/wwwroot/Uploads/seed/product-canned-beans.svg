@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="کنسرو لوبیا چیتی">
+  <title>کنسرو لوبیا چیتی</title>
+  <defs>
+  <linearGradient id="body" x1="0" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#93c26d"/>
+    <stop offset="1" stop-color="#4d7c3a"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fdf8ee"/>
+    <stop offset="1" stop-color="#f1e6d2"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="38%" r="58%">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient></defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="330" r="270" fill="url(#glow)"/>
+  
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="url(#body)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="#ffffff" opacity="0.12"/>
+    <rect x="272" y="252" width="256" height="66" rx="22" fill="#4d7c3a"/>
+    <rect x="300" y="392" width="200" height="150" rx="18" fill="#fffdf8" opacity="0.94"/>
+    <ellipse cx="472.5" cy="466.3" rx="13.2" ry="9.5" fill="#4d7c3a" opacity="0.92" transform="rotate(148.9 472.5 466.3)"/><ellipse cx="419.7" cy="508.8" rx="12.5" ry="9.0" fill="#93c26d" opacity="0.92" transform="rotate(128.1 419.7 508.8)"/><ellipse cx="404.0" cy="425.1" rx="12.7" ry="9.1" fill="#4d7c3a" opacity="0.92" transform="rotate(124.9 404.0 425.1)"/><ellipse cx="459.8" cy="436.7" rx="9.5" ry="6.8" fill="#93c26d" opacity="0.92" transform="rotate(154.1 459.8 436.7)"/><ellipse cx="438.9" cy="425.0" rx="12.6" ry="9.1" fill="#4d7c3a" opacity="0.92" transform="rotate(99.6 438.9 425.0)"/><ellipse cx="427.2" cy="502.2" rx="15.1" ry="10.9" fill="#93c26d" opacity="0.92" transform="rotate(25.1 427.2 502.2)"/><ellipse cx="357.3" cy="440.3" rx="13.3" ry="9.6" fill="#4d7c3a" opacity="0.92" transform="rotate(160.7 357.3 440.3)"/><ellipse cx="437.7" cy="467.3" rx="18.5" ry="13.3" fill="#93c26d" opacity="0.92" transform="rotate(23.1 437.7 467.3)"/><ellipse cx="374.1" cy="439.8" rx="10.9" ry="7.9" fill="#4d7c3a" opacity="0.92" transform="rotate(16.3 374.1 439.8)"/><ellipse cx="346.4" cy="468.7" rx="19.9" ry="14.3" fill="#93c26d" opacity="0.92" transform="rotate(51.0 346.4 468.7)"/><ellipse cx="411.3" cy="461.6" rx="16.3" ry="11.7" fill="#4d7c3a" opacity="0.92" transform="rotate(23.3 411.3 461.6)"/><ellipse cx="374.0" cy="449.4" rx="13.1" ry="9.4" fill="#93c26d" opacity="0.92" transform="rotate(174.9 374.0 449.4)"/><ellipse cx="417.7" cy="439.3" rx="15.8" ry="11.3" fill="#4d7c3a" opacity="0.92" transform="rotate(177.1 417.7 439.3)"/><ellipse cx="413.4" cy="456.3" rx="15.6" ry="11.2" fill="#93c26d" opacity="0.92" transform="rotate(146.8 413.4 456.3)"/><ellipse cx="450.9" cy="460.9" rx="17.1" ry="12.3" fill="#4d7c3a" opacity="0.92" transform="rotate(151.9 450.9 460.9)"/><ellipse cx="401.2" cy="471.4" rx="12.8" ry="9.2" fill="#93c26d" opacity="0.92" transform="rotate(9.1 401.2 471.4)"/><ellipse cx="329.5" cy="468.8" rx="9.8" ry="7.1" fill="#4d7c3a" opacity="0.92" transform="rotate(45.5 329.5 468.8)"/><ellipse cx="436.9" cy="483.2" rx="15.4" ry="11.1" fill="#93c26d" opacity="0.92" transform="rotate(73.5 436.9 483.2)"/><ellipse cx="385.3" cy="490.7" rx="18.5" ry="13.3" fill="#4d7c3a" opacity="0.92" transform="rotate(86.8 385.3 490.7)"/><ellipse cx="369.2" cy="502.9" rx="9.6" ry="6.9" fill="#93c26d" opacity="0.92" transform="rotate(6.0 369.2 502.9)"/><ellipse cx="369.4" cy="460.3" rx="17.7" ry="12.8" fill="#4d7c3a" opacity="0.92" transform="rotate(143.2 369.4 460.3)"/><ellipse cx="422.1" cy="478.5" rx="11.1" ry="8.0" fill="#93c26d" opacity="0.92" transform="rotate(174.9 422.1 478.5)"/><ellipse cx="446.2" cy="453.5" rx="12.9" ry="9.3" fill="#4d7c3a" opacity="0.92" transform="rotate(110.6 446.2 453.5)"/><ellipse cx="360.2" cy="421.3" rx="17.8" ry="12.8" fill="#93c26d" opacity="0.92" transform="rotate(107.3 360.2 421.3)"/><ellipse cx="378.4" cy="459.8" rx="13.8" ry="9.9" fill="#4d7c3a" opacity="0.92" transform="rotate(169.1 378.4 459.8)"/><ellipse cx="384.2" cy="418.5" rx="14.0" ry="10.1" fill="#93c26d" opacity="0.92" transform="rotate(27.2 384.2 418.5)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="4"/>
+  <text x="400" y="716" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="42" font-weight="700" fill="#2f2a22" direction="rtl">کنسرو لوبیا چیتی</text>
+  <text x="400" y="762" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="24" fill="#8a7f6a" direction="rtl">حبوبات و خواربار تازه</text>
+</svg>

@@ -5,7 +5,9 @@ import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
+import { Icon } from '../icons/Icon';
 import { breadcrumbSchema, collectionPageSchema } from '../lib/schema';
+import { mediaUrl } from '../lib/site';
 
 const crumbs = [
   { name: 'خانه', path: '/' },
@@ -41,9 +43,9 @@ export function CategoriesPage() {
           {categories.data.map((category) => (
             <Link key={category.id} to={`/categories/${encodeURIComponent(category.id)}`} className="category-card">
               {category.imageUrl ? (
-                <img src={category.imageUrl} alt={category.imageAlternativeText || category.name} loading="lazy" decoding="async" width={96} height={96} />
+                <img src={mediaUrl(category.imageUrl)} alt={category.imageAlternativeText || category.name} loading="lazy" decoding="async" width={96} height={96} />
               ) : (
-                <span className="category-card-icon" aria-hidden="true">🌰</span>
+                <span className="category-card-icon" aria-hidden="true"><Icon name="Nut" /></span>
               )}
               <h2>{category.name}</h2>
               <span className="text-link">مشاهده محصولات</span>

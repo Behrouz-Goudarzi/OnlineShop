@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { getPlacement } from '../../api/resources/content/actions/getPlacement';
 import { useAsync } from '../../hooks/useAsync';
+import { mediaUrl } from '../../lib/site';
 
 /**
  * Renders the published content pages an editor placed for one spot of the storefront
@@ -34,7 +35,7 @@ export function PlacedContent({
           <li key={page.id}>
             <Link to={`/pages/${encodeURIComponent(page.slug)}`}>
               {page.coverImageUrl ? (
-                <img src={page.coverImageUrl} alt="" loading="lazy" decoding="async" width={320} height={200} />
+                <img src={mediaUrl(page.coverImageUrl)} alt="" loading="lazy" decoding="async" width={320} height={200} />
               ) : null}
               <strong>{page.title}</strong>
               {page.summary ? <p>{page.summary}</p> : null}

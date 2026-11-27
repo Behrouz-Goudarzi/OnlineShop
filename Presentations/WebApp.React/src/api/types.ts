@@ -20,6 +20,15 @@ export interface BundleItem {
   unit?: string | null;
 }
 
+/** One gallery image of a product, as returned by GetProductResponse. */
+export interface ProductImage {
+  id: string;
+  url: string;
+  alternativeText?: string | null;
+  displayOrder: number;
+  isDefault: boolean;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -39,6 +48,8 @@ export interface Product {
   bundleItems?: BundleItem[] | null;
   /** Sellable stock after open orders are subtracted. Zero means the card shows «ناموجود». */
   stockQuantity?: number | null;
+  /** Gallery images; when empty the page falls back to `imageUrl`. */
+  images?: ProductImage[] | null;
 }
 
 export interface Category {
@@ -111,13 +122,6 @@ export interface CartSnapshot {
   currency: string;
 }
 
-export interface Promotion {
-  id: string;
-  title: string;
-  description: string;
-  categoryId?: string | null;
-}
-
 export interface Advertisement {
   id: string;
   name: string;
@@ -129,12 +133,6 @@ export interface Advertisement {
   productId?: string | null;
   contentPageId?: string | null;
   requireDisclosure: boolean;
-}
-
-export interface Address {
-  id: string;
-  label: string;
-  summary: string;
 }
 
 export interface DeliverySlot {
@@ -196,7 +194,6 @@ export interface OrderLineRequest {
 }
 
 export interface OrderRequest {
-  addressId: string;
   deliverySlotId: string;
   customerName?: string;
   paymentChannelId?: string | null;
@@ -304,6 +301,14 @@ export interface ContentPageModel {
 }
 
 export interface ContentPlacement {
+  items: ContentPageModel[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+/** The articles endpoint returns the same paged envelope as a placement. */
+export interface ArticlePage {
   items: ContentPageModel[];
   totalCount: number;
   page: number;

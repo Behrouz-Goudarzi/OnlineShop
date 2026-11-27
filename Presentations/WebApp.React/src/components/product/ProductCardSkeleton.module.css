@@ -1,0 +1,65 @@
+/*
+ * skill: loading-states
+ * Mirrors ProductCard's geometry (4:3 media, 24px body padding, 48px action) so the grid
+ * does not jump when real cards replace the placeholders. The sweep comes from the global
+ * `.shimmer` utility in styles/utilities.css.
+ */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  box-shadow: var(--glass-sheen), var(--elevation-1);
+}
+
+.media {
+  aspect-ratio: 4 / 3;
+  border-radius: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--card-padding);
+}
+
+.line {
+  height: 12px;
+  border-radius: var(--radius-xs);
+}
+
+.title {
+  height: 16px;
+  width: 92%;
+}
+
+.titleShort {
+  height: 16px;
+  width: 64%;
+}
+
+.meta {
+  width: 40%;
+}
+
+.price {
+  height: 22px;
+  width: 55%;
+  margin-block: var(--space-2xs);
+}
+
+.action {
+  height: 48px;
+  border-radius: var(--radius-control);
+  margin-block-start: var(--space-2xs);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card {
+    background: var(--surface);
+  }
+}

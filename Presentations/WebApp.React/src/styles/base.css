@@ -1,3 +1,24 @@
+/*
+ * Vazirmatn is self-hosted so the storefront never waits on a third-party font CDN.
+ * Files live in public/fonts/ next to OFL.txt (SIL Open Font License 1.1).
+ * font-display: swap keeps text visible during the (small) download.
+ */
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   /*
    * Palette: "بازار عطاری" - cream paper, pistachio green, saffron, terracotta.
@@ -46,7 +67,15 @@
   --neo-dark: rgba(122, 92, 48, 0.2);
   --neo-out: 4px 4px 10px var(--neo-dark), -4px -4px 10px var(--neo-light);
   --neo-out-sm: 2px 2px 6px var(--neo-dark), -2px -2px 6px var(--neo-light);
+  /* One-pixel lift for controls; same light source, ~75% of the small shadow's alpha. */
+  --neo-out-xs: 1px 1px 4px color-mix(in srgb, var(--neo-dark) 75%, transparent),
+    -1px -1px 4px color-mix(in srgb, var(--neo-light) 75%, transparent);
   --neo-in: inset 4px 4px 9px var(--neo-dark), inset -4px -4px 9px var(--neo-light);
+  /*
+   * Focus ring as a shadow, so the control border never has to change.
+   * Decorative ring only: the 3:1 control boundary stays on --border-control.
+   */
+  --focus-halo: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
 
   --max-width: 1180px;
   color-scheme: light;
@@ -91,6 +120,36 @@ html,
 body {
   margin: 0;
   padding: 0;
+  /* D7: nothing may push a horizontal scrollbar onto the page. `clip` keeps sticky working. */
+  overflow-x: clip;
+}
+
+html {
+  /* D8: the gutter is reserved up front, so opening the drawer never shifts the page. */
+  scrollbar-gutter: stable;
+  /* D7: a thin glass scrollbar for the document itself. */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 30%, transparent) transparent;
+}
+
+html::-webkit-scrollbar {
+  width: 10px;
+}
+
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 28%, transparent);
+  background-clip: content-box;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text) 44%, transparent);
+  background-clip: content-box;
 }
 
 body {
@@ -162,8 +221,18 @@ select:focus-visible,
 textarea:focus-visible,
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--focus-halo), var(--neo-out-sm);
+}
+
+/*
+ * The only outline left in the sheet: Windows High Contrast drops shadows, so the
+ * system focus ring has to come back. CanvasText is the forced-colours text colour.
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText;
+  }
 }
 
 .button {
@@ -174,7 +243,7 @@ a:focus-visible {
   min-height: 48px;
   min-width: 48px;
   padding: 0 20px;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 1px solid transparent;
   font: inherit;
   font-weight: 600;
@@ -334,4 +403,47 @@ a:focus-visible {
 .inline-note {
   color: var(--success);
   font-size: 0.85rem;
+}
+
+/*
+ * skill: glass-neumorphism - chrome behaves like an app surface, so dragging across a
+ * header or a menu must not paint a text selection. Content re-asserts selection below.
+ */
+.site-header,
+.bottom-navigation,
+.side-nav,
+.side-nav *,
+.sheet,
+.sheet *,
+.menu,
+.menu *,
+.popover,
+.popover *,
+.button,
+.icon-button,
+.category-chip,
+.search-chip,
+.tabs button,
+.stepper,
+.toast,
+.breadcrumbs,
+.section-heading {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Content stays selectable: shoppers copy prices, addresses and answers. */
+input,
+textarea,
+.prose,
+.content-page,
+.static-page,
+.product-detail-info,
+.faq-list,
+.comment,
+.fact-list,
+.footer-support,
+.answer-summary {
+  user-select: text;
+  -webkit-user-select: text;
 }

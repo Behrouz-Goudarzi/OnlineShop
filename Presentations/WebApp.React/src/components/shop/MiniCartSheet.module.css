@@ -1,0 +1,276 @@
+/*
+ * skill: bottom-sheet + glass-neumorphism
+ * Mobile cart sheet: drag the handle down to dismiss, Escape or the backdrop to close.
+ * Focus stays inside while open; the body scroll is locked by the component.
+ */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: color-mix(in srgb, #100d08 55%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: backdrop-in var(--dur-base) var(--ease-standard);
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  max-height: 86vh;
+  padding-block-end: calc(var(--space-md) + env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--glass-border);
+  border-block-end: none;
+  border-start-start-radius: var(--radius-card);
+  border-start-end-radius: var(--radius-card);
+  background: var(--glass-bg-strong);
+  box-shadow: var(--glass-sheen), 0 -12px 40px rgba(84, 58, 24, 0.28);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  animation: sheet-in var(--dur-slow) var(--ease-spring);
+  will-change: transform;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------- Handle ---------- */
+
+.handleArea {
+  display: grid;
+  place-items: center;
+  padding-block: var(--space-xs);
+  cursor: grab;
+  touch-action: none;
+}
+
+.handleArea:active {
+  cursor: grabbing;
+}
+
+.handle {
+  width: 44px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 28%, transparent);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: 0 var(--space-md) var(--space-xs);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: var(--radius-circle);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+/* ---------- Lines ---------- */
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-md);
+  overscroll-behavior: contain;
+}
+
+.lines {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  gap: var(--space-xs);
+  align-items: center;
+  padding: var(--space-xs);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+  background: var(--surface-muted);
+}
+
+.lineBody {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lineName {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lineMeta {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.lineActions {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+}
+
+.remove {
+  min-height: 44px;
+  padding-inline: var(--space-xs);
+  border: none;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.remove:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.empty {
+  padding: var(--space-lg) 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* ---------- Footer ---------- */
+
+.footer {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md) 0;
+  border-block-start: 1px solid var(--border);
+  margin-block-start: var(--space-xs);
+}
+
+.totalRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.totalRow dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.totalRow dd {
+  margin: 0;
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-xs);
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding-inline: var(--space-sm);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+
+.actions a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.primaryAction {
+  background: linear-gradient(145deg, var(--primary), var(--primary-strong));
+  border-color: transparent;
+  color: var(--primary-contrast);
+}
+
+/* ---------- Fallbacks ---------- */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sheet {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .sheet,
+  .backdrop {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .backdrop {
+    animation: none;
+  }
+}

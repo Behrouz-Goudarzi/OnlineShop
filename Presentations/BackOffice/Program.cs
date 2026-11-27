@@ -11,6 +11,10 @@ builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
 var apiBaseUrl = builder.Configuration["BackendApi:BaseUrl"] ?? "https://localhost:7126/";
+if (!Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var apiUri)
+    || (apiUri.Scheme != Uri.UriSchemeHttps && apiUri.Host is not ("localhost" or "127.0.0.1")))
+    throw new InvalidOperationException("BackendApi:BaseUrl must be an absolute HTTPS URL.");
+OnlineShop.Storefront.Components.UI.SfMedia.BaseUrl = apiBaseUrl;
 builder.Services.AddSingleton<ITokenStorage, LocalStorageTokenStorage>();
 builder.Services.AddSingleton<AuthSession>();
 builder.Services.AddHttpClient(SessionRenewalService.ClientName, client =>

@@ -1,0 +1,61 @@
+/*
+ * skill: sales-boosters
+ * Progress towards free shipping. The bar animates with a transform only.
+ */
+
+.wrap {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-control);
+  background: var(--glass-bg);
+  box-shadow: var(--glass-sheen);
+}
+
+.text {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text);
+}
+
+.amount {
+  font-weight: var(--weight-bold);
+  color: var(--accent-text);
+}
+
+.track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  transform-origin: left center;
+  transition: transform var(--dur-slow) var(--ease-standard);
+}
+
+:global([dir='rtl']) .fill {
+  transform-origin: right center;
+}
+
+.done .fill {
+  background: linear-gradient(90deg, var(--success), var(--primary));
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .wrap {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+}

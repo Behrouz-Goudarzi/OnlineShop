@@ -1,0 +1,245 @@
+/*
+ * skill: button-system
+ * One primary action per screen; every state designed (default, hover, active, loading,
+ * disabled, focus-visible). Sizes 36/44/56 but never under 48px on touch. Hover never
+ * changes the border, so the control edge stays a stable 3:1 boundary.
+ */
+
+.root {
+  position: relative; /* anchors the .ripple span */
+  overflow: hidden; /* keeps the ripple inside the rounded box */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-width: 48px;
+  min-height: 48px;
+  padding-inline: var(--space-lg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font: inherit;
+  /* D9: medium weight reads calmer than semibold at the same size. */
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+/* ---------- Sizes ---------- */
+
+.sm {
+  min-height: 36px;
+  padding-inline: var(--space-md);
+  font-size: var(--text-sm);
+}
+
+.md {
+  min-height: 44px;
+}
+
+.lg {
+  min-height: 56px;
+  padding-inline: var(--space-xl);
+  font-size: var(--text-lg);
+}
+
+/* Touch has no hover to preview intent, so every size grows to a 48px target. */
+@media (hover: none) {
+  .sm,
+  .md {
+    min-height: 48px;
+  }
+}
+
+.block {
+  display: flex;
+  width: 100%;
+}
+
+/* ---------- Variants ---------- */
+
+.solid {
+  /* D9: a shallow fill and a hairline shadow instead of a deep neomorphic lift. */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 88%, #ffffff), var(--primary));
+  color: var(--primary-contrast);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Destructive keeps the solid shape and swaps the tone; white on --danger is 5.9:1. */
+.solidDanger {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--danger) 88%, #ffffff), var(--danger));
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.outline {
+  background: var(--glass-bg);
+  border-color: color-mix(in srgb, var(--border-control) 72%, transparent);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.glass {
+  background: var(--glass-bg);
+  border-color: color-mix(in srgb, var(--glass-border) 72%, transparent);
+  color: var(--text);
+  box-shadow: var(--glass-sheen), 0 1px 2px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-saturate));
+}
+
+.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--primary);
+  box-shadow: none;
+}
+
+/* ---------- States ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .solid:hover:not(:disabled) {
+    background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--primary) 92%, #000000));
+    transform: translateY(-1px);
+  }
+
+  .solidDanger:hover:not(:disabled) {
+    background: linear-gradient(180deg, var(--danger), color-mix(in srgb, var(--danger) 92%, #000000));
+    transform: translateY(-1px);
+  }
+
+  .outline:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+    transform: translateY(-1px);
+  }
+
+  .glass:hover:not(:disabled) {
+    background: var(--glass-bg-strong);
+    transform: translateY(-1px);
+  }
+
+  .ghost:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+  }
+}
+
+.root:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: var(--neo-in);
+  transition-duration: 1ms;
+}
+
+.solid:active:not(:disabled),
+.solidDanger:active:not(:disabled) {
+  background: var(--primary-strong);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+.solidDanger:active:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 82%, #000000);
+}
+
+.outline:active:not(:disabled),
+.glass:active:not(:disabled),
+.ghost:active:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
+}
+
+.root:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo), 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.root:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+.loading {
+  cursor: progress;
+}
+
+/* ---------- Parts ---------- */
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: var(--radius-circle);
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: button-spin 700ms linear infinite;
+}
+
+@keyframes button-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/*
+ * Legacy hook: pages still pass `className="is-active"` to mark a toggled button.
+ * Scoped to the variants where a primary-coloured label reads correctly.
+ */
+.outline:global(.is-active),
+.glass:global(.is-active),
+.ghost:global(.is-active) {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+
+/* ---------- Fallbacks ---------- */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .outline,
+  .glass {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .outline,
+  .glass {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root,
+  .root:hover,
+  .root:active {
+    transform: none;
+    transition: none;
+  }
+
+  /* Keep the activity cue, slow it down. */
+  .spinner {
+    animation-duration: 1600ms;
+  }
+}

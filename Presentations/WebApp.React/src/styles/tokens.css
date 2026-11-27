@@ -1,0 +1,82 @@
+/*
+ * skill: design-tokens
+ * Thin alias layer over base.css. base.css stays the canonical palette and dark theme;
+ * this file only names the typography, spacing, radius, elevation, glass and motion
+ * values so components can reference intent instead of raw numbers.
+ * Nothing here redefines a colour.
+ */
+
+:root {
+  /* Typography ------------------------------------------------------------ */
+  --font-sans: Vazirmatn, 'IRANSans', 'Segoe UI', Tahoma, system-ui, sans-serif;
+  --font-numeric: 'Vazirmatn', 'Segoe UI', Tahoma, system-ui, sans-serif;
+
+  --text-xs: 0.75rem; /* 12px - captions, badges */
+  --text-sm: 0.85rem; /* 13.6px - labels, meta */
+  --text-base: 0.9375rem; /* 15px - body, matches base.css */
+  --text-lg: 1.125rem; /* 18px - card titles */
+  --text-xl: 1.3rem; /* 20.8px - section headings */
+  --text-2xl: 1.9rem; /* 30.4px - page titles */
+
+  --leading-tight: 1.4;
+  --leading-base: 1.8;
+  --leading-loose: 2;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Spacing: 8-point grid, aliased onto the existing 4/8/16/24/32/48 scale. */
+  --space-0: 0;
+  --space-half: 2px;
+  --space-2xs: var(--space-1); /* 4px */
+  --space-xs: var(--space-2); /* 8px */
+  --space-sm: 12px;
+  --space-md: var(--space-3); /* 16px */
+  --space-lg: var(--space-4); /* 24px */
+  --space-xl: var(--space-5); /* 32px */
+  --space-2xl: var(--space-6); /* 48px */
+  --space-3xl: 64px;
+
+  /* Radius ---------------------------------------------------------------- */
+  --radius-xs: 6px;
+  --radius-control: var(--radius-sm); /* 10px */
+  --radius-surface: var(--radius); /* 16px */
+  --radius-card: var(--card-radius); /* 20px */
+  --radius-pill: 999px;
+  --radius-circle: 50%;
+
+  /* Elevation ------------------------------------------------------------- */
+  --elevation-1: var(--shadow);
+  --elevation-2: var(--shadow-lift);
+  --elevation-glass: var(--glass-shadow);
+  --elevation-focus: var(--focus-halo);
+
+  /* Glass presets: chrome stays denser than content surfaces. */
+  --glass-surface-bg: var(--glass-bg);
+  --glass-chrome-bg: var(--glass-bg-strong);
+  --glass-saturate: 170%;
+  --glass-blur-chrome: var(--glass-blur); /* 22px */
+  --glass-blur-control: 12px;
+
+  /* Motion: transform/opacity only, 150-400ms. */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* one gentle overshoot */
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 300ms;
+  --dur-slower: 400ms;
+  --transition-lift: transform var(--dur-base) var(--ease-standard);
+  --transition-fade: opacity var(--dur-base) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    /* Collapse to a near-instant state change instead of moving elements. */
+    --dur-fast: 1ms;
+    --dur-base: 1ms;
+    --dur-slow: 1ms;
+    --dur-slower: 1ms;
+  }
+}

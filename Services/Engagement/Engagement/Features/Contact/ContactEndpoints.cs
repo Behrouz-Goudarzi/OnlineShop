@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using OnlineShop.Services.Engagement.Domain;
@@ -12,7 +13,7 @@ internal static class ContactEndpoints
 {
     internal static IEndpointRouteBuilder MapContactEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPost("/api/contact/messages", AddAsync).AllowAnonymous();
+        endpoints.MapPost("/api/contact/messages", AddAsync).AllowAnonymous().RequireRateLimiting("public-write");
         endpoints.MapGet("/api/admin/contact/messages", ListAsync).RequireAuthorization("BackOffice");
         endpoints.MapPut("/api/admin/contact/messages/{messageId:guid}", HandleAsync).RequireAuthorization("BackOffice");
         return endpoints;

@@ -5,12 +5,13 @@ import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
 import { useAsync } from '../../hooks/useAsync';
+import { Icon, type IconName } from '../../icons/Icon';
 import { useCart } from '../../state/CartProvider';
 
 export interface SheetLink {
   to: string;
   label: string;
-  icon: string;
+  icon: IconName;
 }
 
 export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () => void }) {
@@ -68,17 +69,17 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
 
         <div className="sheet-tiles">
           <Link to="/cart" className="sheet-tile" onClick={onClose}>
-            <span aria-hidden="true">🛒</span>
+            <Icon name="Cart" />
             <strong>{itemCount > 0 ? `${itemCount} کالا` : 'خالی'}</strong>
             <small>سبد خرید</small>
           </Link>
           <Link to="/orders" className="sheet-tile" onClick={onClose}>
-            <span aria-hidden="true">📦</span>
+            <Icon name="Box" />
             <strong>پیگیری</strong>
             <small>سفارش‌ها</small>
           </Link>
           <Link to="/wishlist" className="sheet-tile" onClick={onClose}>
-            <span aria-hidden="true">❤️</span>
+            <Icon name="Heart" />
             <strong>نگه‌داشته</strong>
             <small>ذخیره‌شده‌ها</small>
           </Link>
@@ -97,7 +98,7 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
         <nav aria-label="مقصدهای بیشتر" className="sheet-links">
           {links.map((link) => (
             <Link key={link.to} to={link.to} className="sheet-item" onClick={onClose}>
-              <span aria-hidden="true">{link.icon}</span>
+              <Icon name={link.icon} size={20} />
               <span>{link.label}</span>
             </Link>
           ))}

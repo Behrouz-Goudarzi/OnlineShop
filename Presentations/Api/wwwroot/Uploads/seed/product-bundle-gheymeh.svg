@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="پکیج قیمه">
+  <title>پکیج قیمه</title>
+  <defs>
+  <linearGradient id="body" x1="0" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#93c26d"/>
+    <stop offset="1" stop-color="#4d7c3a"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fdf8ee"/>
+    <stop offset="1" stop-color="#f1e6d2"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="38%" r="58%">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient></defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="330" r="270" fill="url(#glow)"/>
+  
+    <path d="M256 300h288l24 300a36 36 0 0 1-36 40H268a36 36 0 0 1-36-40Z" fill="url(#body)"/>
+    <path d="M256 300h288l6 76H250Z" fill="#4d7c3a" opacity="0.85"/>
+    <rect x="292" y="404" width="216" height="150" rx="20" fill="#fffdf8" opacity="0.94"/>
+    <ellipse cx="475.6" cy="478.3" rx="9.6" ry="6.9" fill="#4d7c3a" opacity="0.92" transform="rotate(105.7 475.6 478.3)"/><ellipse cx="418.4" cy="501.6" rx="17.0" ry="12.2" fill="#93c26d" opacity="0.92" transform="rotate(14.0 418.4 501.6)"/><ellipse cx="443.7" cy="506.7" rx="18.2" ry="13.1" fill="#4d7c3a" opacity="0.92" transform="rotate(49.8 443.7 506.7)"/><ellipse cx="438.4" cy="438.6" rx="16.1" ry="11.6" fill="#93c26d" opacity="0.92" transform="rotate(134.5 438.4 438.6)"/><ellipse cx="426.3" cy="475.7" rx="18.1" ry="13.0" fill="#4d7c3a" opacity="0.92" transform="rotate(100.5 426.3 475.7)"/><ellipse cx="388.3" cy="458.0" rx="11.5" ry="8.3" fill="#93c26d" opacity="0.92" transform="rotate(9.4 388.3 458.0)"/><ellipse cx="449.7" cy="478.3" rx="10.7" ry="7.7" fill="#4d7c3a" opacity="0.92" transform="rotate(91.9 449.7 478.3)"/><ellipse cx="356.5" cy="479.8" rx="10.9" ry="7.9" fill="#93c26d" opacity="0.92" transform="rotate(179.0 356.5 479.8)"/><ellipse cx="326.9" cy="470.2" rx="11.9" ry="8.5" fill="#4d7c3a" opacity="0.92" transform="rotate(168.7 326.9 470.2)"/><ellipse cx="366.4" cy="481.8" rx="16.9" ry="12.2" fill="#93c26d" opacity="0.92" transform="rotate(43.8 366.4 481.8)"/><ellipse cx="372.4" cy="507.0" rx="12.7" ry="9.2" fill="#4d7c3a" opacity="0.92" transform="rotate(131.4 372.4 507.0)"/><ellipse cx="426.2" cy="503.1" rx="12.6" ry="9.0" fill="#93c26d" opacity="0.92" transform="rotate(92.4 426.2 503.1)"/><ellipse cx="453.6" cy="477.5" rx="15.7" ry="11.3" fill="#4d7c3a" opacity="0.92" transform="rotate(56.8 453.6 477.5)"/><ellipse cx="446.9" cy="478.3" rx="13.1" ry="9.4" fill="#93c26d" opacity="0.92" transform="rotate(145.9 446.9 478.3)"/><ellipse cx="354.4" cy="465.9" rx="9.2" ry="6.6" fill="#4d7c3a" opacity="0.92" transform="rotate(118.9 354.4 465.9)"/><ellipse cx="378.7" cy="491.2" rx="18.1" ry="13.1" fill="#93c26d" opacity="0.92" transform="rotate(111.9 378.7 491.2)"/><ellipse cx="456.7" cy="497.7" rx="9.6" ry="6.9" fill="#4d7c3a" opacity="0.92" transform="rotate(175.5 456.7 497.7)"/><ellipse cx="339.0" cy="471.6" rx="15.6" ry="11.2" fill="#93c26d" opacity="0.92" transform="rotate(167.8 339.0 471.6)"/><ellipse cx="350.5" cy="451.6" rx="17.3" ry="12.5" fill="#4d7c3a" opacity="0.92" transform="rotate(74.8 350.5 451.6)"/><ellipse cx="368.6" cy="471.2" rx="18.9" ry="13.6" fill="#93c26d" opacity="0.92" transform="rotate(25.1 368.6 471.2)"/>
+    <rect x="330" y="272" width="140" height="20" rx="10" fill="#93c26d" opacity="0.9"/>
+  <text x="400" y="716" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="42" font-weight="700" fill="#2f2a22" direction="rtl">پکیج قیمه</text>
+  <text x="400" y="762" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="24" fill="#8a7f6a" direction="rtl">حبوبات و خواربار تازه</text>
+</svg>

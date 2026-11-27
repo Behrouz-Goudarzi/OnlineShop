@@ -1,4 +1,4 @@
-import { APP_NAME } from '../api/config';
+import { API_BASE_URL, APP_NAME } from '../api/config';
 
 /**
  * One place for everything a crawler or an answer engine reads: the public origin, the brand,
@@ -30,6 +30,17 @@ export const SITE = {
 export function absoluteUrl(path = '/'): string {
   const clean = path.startsWith('/') ? path : `/${path}`;
   return `${SITE_URL}${clean}`;
+}
+
+/**
+ * Media is stored as a root-relative path (`/Uploads/...`) so the same catalog works on every host.
+ * The storefront runs on its own origin, so those paths are resolved against the API origin here.
+ * Absolute URLs (what the admin uploader returns) pass through untouched.
+ */
+export function mediaUrl(url?: string | null): string | undefined {
+  const value = url?.trim();
+  if (!value) return undefined;
+  return value.startsWith('/') ? `${API_BASE_URL}${value}` : value;
 }
 
 /** schema.org wants an ISO 4217 code; the API stores Toman for the Iranian market. */

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="سبزی خشک قورمه‌سبزی">
+  <title>سبزی خشک قورمه‌سبزی</title>
+  <defs>
+  <linearGradient id="body" x1="0" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#93c26d"/>
+    <stop offset="1" stop-color="#4d7c3a"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fdf8ee"/>
+    <stop offset="1" stop-color="#f1e6d2"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="38%" r="58%">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient></defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="330" r="270" fill="url(#glow)"/>
+  
+    <path d="M256 300h288l24 300a36 36 0 0 1-36 40H268a36 36 0 0 1-36-40Z" fill="url(#body)"/>
+    <path d="M256 300h288l6 76H250Z" fill="#4d7c3a" opacity="0.85"/>
+    <rect x="292" y="404" width="216" height="150" rx="20" fill="#fffdf8" opacity="0.94"/>
+    <ellipse cx="452.5" cy="478.2" rx="13.5" ry="9.7" fill="#4d7c3a" opacity="0.92" transform="rotate(119.2 452.5 478.2)"/><ellipse cx="366.8" cy="509.3" rx="14.5" ry="10.5" fill="#93c26d" opacity="0.92" transform="rotate(76.9 366.8 509.3)"/><ellipse cx="350.2" cy="481.9" rx="18.6" ry="13.4" fill="#4d7c3a" opacity="0.92" transform="rotate(138.9 350.2 481.9)"/><ellipse cx="403.0" cy="487.6" rx="11.8" ry="8.5" fill="#93c26d" opacity="0.92" transform="rotate(175.5 403.0 487.6)"/><ellipse cx="321.2" cy="471.3" rx="18.5" ry="13.3" fill="#4d7c3a" opacity="0.92" transform="rotate(147.7 321.2 471.3)"/><ellipse cx="428.3" cy="455.5" rx="19.0" ry="13.7" fill="#93c26d" opacity="0.92" transform="rotate(155.0 428.3 455.5)"/><ellipse cx="467.8" cy="478.4" rx="17.4" ry="12.5" fill="#4d7c3a" opacity="0.92" transform="rotate(91.5 467.8 478.4)"/><ellipse cx="392.2" cy="470.0" rx="14.6" ry="10.5" fill="#93c26d" opacity="0.92" transform="rotate(31.9 392.2 470.0)"/><ellipse cx="383.3" cy="445.0" rx="10.3" ry="7.4" fill="#4d7c3a" opacity="0.92" transform="rotate(72.6 383.3 445.0)"/><ellipse cx="459.0" cy="481.8" rx="19.5" ry="14.0" fill="#93c26d" opacity="0.92" transform="rotate(134.0 459.0 481.8)"/><ellipse cx="467.6" cy="452.3" rx="15.1" ry="10.8" fill="#4d7c3a" opacity="0.92" transform="rotate(25.7 467.6 452.3)"/><ellipse cx="408.3" cy="510.3" rx="18.9" ry="13.6" fill="#93c26d" opacity="0.92" transform="rotate(91.9 408.3 510.3)"/><ellipse cx="417.2" cy="471.8" rx="16.5" ry="11.9" fill="#4d7c3a" opacity="0.92" transform="rotate(161.0 417.2 471.8)"/><ellipse cx="414.4" cy="461.1" rx="9.4" ry="6.7" fill="#93c26d" opacity="0.92" transform="rotate(86.6 414.4 461.1)"/><ellipse cx="411.9" cy="474.5" rx="13.2" ry="9.5" fill="#4d7c3a" opacity="0.92" transform="rotate(15.5 411.9 474.5)"/><ellipse cx="408.0" cy="471.5" rx="13.5" ry="9.7" fill="#93c26d" opacity="0.92" transform="rotate(58.8 408.0 471.5)"/><ellipse cx="330.9" cy="493.8" rx="10.5" ry="7.6" fill="#4d7c3a" opacity="0.92" transform="rotate(110.8 330.9 493.8)"/><ellipse cx="450.9" cy="454.5" rx="15.4" ry="11.1" fill="#93c26d" opacity="0.92" transform="rotate(170.0 450.9 454.5)"/><ellipse cx="329.9" cy="499.6" rx="19.8" ry="14.2" fill="#4d7c3a" opacity="0.92" transform="rotate(61.2 329.9 499.6)"/><ellipse cx="464.5" cy="501.9" rx="10.1" ry="7.2" fill="#93c26d" opacity="0.92" transform="rotate(20.5 464.5 501.9)"/>
+    <rect x="330" y="272" width="140" height="20" rx="10" fill="#93c26d" opacity="0.9"/>
+  <text x="400" y="716" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="42" font-weight="700" fill="#2f2a22" direction="rtl">سبزی خشک قورمه‌سبزی</text>
+  <text x="400" y="762" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="24" fill="#8a7f6a" direction="rtl">حبوبات و خواربار تازه</text>
+</svg>

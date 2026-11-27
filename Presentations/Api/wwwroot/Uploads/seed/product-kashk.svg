@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="کشک مایع">
+  <title>کشک مایع</title>
+  <defs>
+  <linearGradient id="body" x1="0" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#e9e2d2"/>
+    <stop offset="1" stop-color="#b9ac93"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fdf8ee"/>
+    <stop offset="1" stop-color="#f1e6d2"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="38%" r="58%">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient></defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="330" r="270" fill="url(#glow)"/>
+  
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="url(#body)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="#ffffff" opacity="0.12"/>
+    <rect x="272" y="252" width="256" height="66" rx="22" fill="#b9ac93"/>
+    <rect x="300" y="392" width="200" height="150" rx="18" fill="#fffdf8" opacity="0.94"/>
+    <ellipse cx="469.1" cy="466.3" rx="16.4" ry="11.8" fill="#b9ac93" opacity="0.92" transform="rotate(6.8 469.1 466.3)"/><ellipse cx="437.2" cy="454.7" rx="16.1" ry="11.6" fill="#e9e2d2" opacity="0.92" transform="rotate(83.5 437.2 454.7)"/><ellipse cx="368.6" cy="463.9" rx="9.2" ry="6.6" fill="#b9ac93" opacity="0.92" transform="rotate(59.4 368.6 463.9)"/><ellipse cx="393.6" cy="446.4" rx="13.6" ry="9.8" fill="#e9e2d2" opacity="0.92" transform="rotate(101.5 393.6 446.4)"/><ellipse cx="327.1" cy="454.2" rx="9.1" ry="6.6" fill="#b9ac93" opacity="0.92" transform="rotate(3.8 327.1 454.2)"/><ellipse cx="440.8" cy="485.3" rx="16.4" ry="11.8" fill="#e9e2d2" opacity="0.92" transform="rotate(117.4 440.8 485.3)"/><ellipse cx="363.7" cy="459.8" rx="9.4" ry="6.8" fill="#b9ac93" opacity="0.92" transform="rotate(84.6 363.7 459.8)"/><ellipse cx="425.8" cy="456.5" rx="11.6" ry="8.4" fill="#e9e2d2" opacity="0.92" transform="rotate(83.5 425.8 456.5)"/><ellipse cx="335.0" cy="467.5" rx="12.6" ry="9.1" fill="#b9ac93" opacity="0.92" transform="rotate(69.9 335.0 467.5)"/><ellipse cx="459.2" cy="443.2" rx="19.2" ry="13.8" fill="#e9e2d2" opacity="0.92" transform="rotate(151.3 459.2 443.2)"/><ellipse cx="354.4" cy="427.0" rx="16.9" ry="12.2" fill="#b9ac93" opacity="0.92" transform="rotate(72.5 354.4 427.0)"/><ellipse cx="427.4" cy="506.2" rx="17.8" ry="12.8" fill="#e9e2d2" opacity="0.92" transform="rotate(29.7 427.4 506.2)"/><ellipse cx="392.6" cy="434.8" rx="19.8" ry="14.2" fill="#b9ac93" opacity="0.92" transform="rotate(59.0 392.6 434.8)"/><ellipse cx="324.1" cy="455.4" rx="10.2" ry="7.4" fill="#e9e2d2" opacity="0.92" transform="rotate(176.6 324.1 455.4)"/><ellipse cx="351.2" cy="495.8" rx="10.2" ry="7.3" fill="#b9ac93" opacity="0.92" transform="rotate(48.2 351.2 495.8)"/><ellipse cx="346.4" cy="452.3" rx="19.5" ry="14.0" fill="#e9e2d2" opacity="0.92" transform="rotate(51.1 346.4 452.3)"/><ellipse cx="367.2" cy="482.5" rx="19.3" ry="13.9" fill="#b9ac93" opacity="0.92" transform="rotate(159.8 367.2 482.5)"/><ellipse cx="391.8" cy="418.4" rx="9.9" ry="7.2" fill="#e9e2d2" opacity="0.92" transform="rotate(17.5 391.8 418.4)"/><ellipse cx="400.1" cy="508.2" rx="15.3" ry="11.0" fill="#b9ac93" opacity="0.92" transform="rotate(132.0 400.1 508.2)"/><ellipse cx="406.8" cy="463.4" rx="13.2" ry="9.5" fill="#e9e2d2" opacity="0.92" transform="rotate(76.4 406.8 463.4)"/><ellipse cx="391.4" cy="475.3" rx="18.9" ry="13.6" fill="#b9ac93" opacity="0.92" transform="rotate(110.6 391.4 475.3)"/><ellipse cx="421.3" cy="501.7" rx="12.8" ry="9.2" fill="#e9e2d2" opacity="0.92" transform="rotate(8.9 421.3 501.7)"/><ellipse cx="456.8" cy="449.6" rx="19.8" ry="14.3" fill="#b9ac93" opacity="0.92" transform="rotate(136.6 456.8 449.6)"/><ellipse cx="443.3" cy="493.7" rx="19.3" ry="13.9" fill="#e9e2d2" opacity="0.92" transform="rotate(93.2 443.3 493.7)"/><ellipse cx="326.6" cy="482.0" rx="12.5" ry="9.0" fill="#b9ac93" opacity="0.92" transform="rotate(152.5 326.6 482.0)"/><ellipse cx="370.1" cy="469.0" rx="14.1" ry="10.2" fill="#e9e2d2" opacity="0.92" transform="rotate(71.9 370.1 469.0)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="4"/>
+  <text x="400" y="716" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="42" font-weight="700" fill="#2f2a22" direction="rtl">کشک مایع</text>
+  <text x="400" y="762" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="24" fill="#8a7f6a" direction="rtl">حبوبات و خواربار تازه</text>
+</svg>

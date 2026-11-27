@@ -9,7 +9,7 @@ using OnlineShop.Shared.Seedwork.ValueObjects;
 namespace OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
 internal static class CreateOrderHandler
 {
-    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IShippingQuoteReader shippingQuotes, IInventoryReservationService reservations, Currency currency, CancellationToken cancellationToken)
+    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IPaymentChannelSnapshotReader paymentChannels, IShippingQuoteReader shippingQuotes, IInventoryReservationService reservations, Currency currency, CancellationToken cancellationToken)
     {
         var idempotencyKey = httpRequest.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 128)
@@ -41,7 +41,15 @@ internal static class CreateOrderHandler
             var discount = (product.DiscountTiers ?? []).OrderByDescending(x => x.MinimumQuantity).FirstOrDefault(x => line.Quantity >= x.MinimumQuantity)?.Percentage ?? 0;
             order.AddLine(CatalogProductId.From(product.ProductId), product.Name, product.UnitPrice, line.Quantity, discount);
         }
-        if (request.PaymentChannelId.HasValue) order.SetPaymentChannel(PaymentChannelId.From(request.PaymentChannelId.Value));
+        // The channel lives in Payments, so its existence is cross-context data, not an Order invariant.
+        // Checking it here keeps an unpayable order from ever being written.
+        if (request.PaymentChannelId.HasValue)
+        {
+            var channel = await paymentChannels.GetAsync(request.PaymentChannelId.Value, cancellationToken);
+            if (channel is null || !channel.IsActive)
+                return Results.Problem("کانال پرداخت انتخاب‌شده وجود ندارد یا غیرفعال است.", statusCode: StatusCodes.Status400BadRequest);
+            order.SetPaymentChannel(PaymentChannelId.From(request.PaymentChannelId.Value));
+        }
         if (request.ShippingMethodId.HasValue != request.ShippingZoneId.HasValue
             || (request.DeliverySlotId.HasValue && !request.ShippingMethodId.HasValue))
             return Results.Problem("روش ارسال و منطقهٔ تحویل باید با هم انتخاب شوند.", statusCode: StatusCodes.Status400BadRequest);

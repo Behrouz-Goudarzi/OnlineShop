@@ -35,6 +35,16 @@ export function formatQuantity(
   return `${formatNumber(quantity)} ${unitTitle?.trim() || 'عدد'}`;
 }
 
+/**
+ * The amount actually charged for the smallest order the admin allows.
+ * Weighted products are priced per kilogram, so the minimum is converted from grams;
+ * piece products are charged per unit. A missing or non-positive minimum counts as one.
+ */
+export function minimumOrderAmount(price: number, policy: QuantityPolicy | null | undefined): number {
+  const minimum = policy?.minimumQuantity && policy.minimumQuantity > 0 ? policy.minimumQuantity : 1;
+  return policy?.byWeight ? Math.round((price * minimum) / gramsPerKilogram) : price * minimum;
+}
+
 export function toGrams(amount: number, unit: WeightUnit): number {
   return Math.round(unit === 'kilogram' ? amount * gramsPerKilogram : amount);
 }

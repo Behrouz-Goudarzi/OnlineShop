@@ -1,0 +1,49 @@
+/*
+ * skill: sales-boosters
+ * Four boxes that count down to the configured deal end. Renders nothing when the config
+ * value is empty, so it costs no layout on a fresh deployment.
+ */
+
+.timer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs);
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--radius-control);
+  background: var(--glass-bg);
+  box-shadow: var(--glass-sheen);
+}
+
+.unit {
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  padding: 2px var(--space-2xs);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--spice) 12%, transparent);
+}
+
+.value {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.separator {
+  color: var(--muted);
+  font-weight: var(--weight-bold);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .timer {
+    background: var(--surface);
+  }
+}

@@ -6,6 +6,7 @@ import { API_BASE_URL } from './api/config';
 import { AuthProvider } from './auth/AuthProvider';
 import { SearchOverlayProvider } from './components/search/SearchOverlay';
 import { StoryViewerProvider } from './components/story/StoryViewerProvider';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { CartProvider } from './state/CartProvider';
 import { CompareProvider } from './state/CompareProvider';
 import { HistoryTrailProvider } from './state/HistoryTrailProvider';
@@ -14,6 +15,8 @@ import { SiteProvider } from './state/SiteProvider';
 import { ThemeProvider } from './state/ThemeProvider';
 import { WishlistProvider } from './state/WishlistProvider';
 import './styles/base.css';
+import './styles/tokens.css';
+import './styles/utilities.css';
 import './styles/layout.css';
 import './styles/components.css';
 import './styles/ui.css';
@@ -22,6 +25,7 @@ import './styles/interaction.css';
 import './styles/navigation.css';
 import './styles/stories.css';
 import './styles/seo.css';
+import './styles/tailwind.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element #root is missing from index.html.');
@@ -47,9 +51,11 @@ createRoot(container).render(
                   <RecentScreensProvider>
                     <HistoryTrailProvider>
                       <SearchOverlayProvider>
-                        <StoryViewerProvider>
-                          <App />
-                        </StoryViewerProvider>
+                        <ToastProvider>
+                          <StoryViewerProvider>
+                            <App />
+                          </StoryViewerProvider>
+                        </ToastProvider>
                       </SearchOverlayProvider>
                     </HistoryTrailProvider>
                   </RecentScreensProvider>

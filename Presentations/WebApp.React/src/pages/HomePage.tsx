@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
-import { listPromotions } from '../api/resources/promotions/actions/listPromotions';
 import { listStories } from '../api/resources/stories/actions/listStories';
 import { AdBanner } from '../components/ui/AdBanner';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
@@ -10,9 +9,11 @@ import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { ProductGrid } from '../components/product/ProductGrid';
 import { Seo } from '../components/ui/Seo';
 import { StoryRail } from '../components/story/StoryRail';
+import { Icon } from '../icons/Icon';
 import { PlacedContent } from '../components/content/PlacedContent';
 import { useAsync } from '../hooks/useAsync';
 import { faqSchema, itemListSchema } from '../lib/schema';
+import { mediaUrl } from '../lib/site';
 
 const homeFaq = [
   {
@@ -34,8 +35,13 @@ const homeFaq = [
 export function HomePage() {
   const categories = useAsync((signal) => listCategories(signal), []);
   const products = useAsync((signal) => listProducts({ pageSize: 8 }, signal), []);
-  const promotions = useAsync((signal) => listPromotions(signal), []);
   const stories = useAsync((signal) => listStories(signal), []);
+
+  // skill: sales-scenario-layouts - a featured row only when the catalogue really has a
+  // discount; the section disappears instead of showing an empty shelf.
+  const featured = (products.data?.items ?? []).filter(
+    (product) => product.originalPrice != null && product.originalPrice > product.price
+  );
 
   const jsonLd = [
     ...(products.data && products.data.items.length > 0
@@ -69,13 +75,23 @@ export function HomePage() {
             <Link className="button button-secondary" to="/stories">دستور پخت‌ها</Link>
           </div>
         </div>
-        <div className="hero-art" aria-hidden="true">🧺</div>
+        <div className="hero-art" aria-hidden="true"><Icon name="Basket" size={24} strokeWidth={1.2} /></div>
       </section>
 
       <AdBanner placement={1} />
 
       {/* skill: card-layout-system - recipe stories as a swipeable rail under the hero. */}
       <StoryRail stories={stories.data ?? []} />
+
+      {featured.length > 0 ? (
+        <section className="section" aria-labelledby="home-featured">
+          <div className="section-heading">
+            <h2 id="home-featured">پیشنهادهای ویژه</h2>
+            <Link className="text-link" to="/offers">همهٔ تخفیف‌ها</Link>
+          </div>
+          <ProductGrid products={featured} />
+        </section>
+      ) : null}
 
       <section className="section">
         <div className="section-heading">
@@ -87,11 +103,16 @@ export function HomePage() {
         {categories.data ? (
           <div className="category-strip">
             {categories.data.map((category) => (
-              <Link key={category.id} to={`/categories/${encodeURIComponent(category.id)}`} className="category-chip">
+              <Link
+                key={category.id}
+                to={`/categories/${encodeURIComponent(category.id)}`}
+                className="category-chip"
+                title={category.name}
+              >
                 {category.imageUrl ? (
-                  <img src={category.imageUrl} alt={category.imageAlternativeText || category.name} loading="lazy" decoding="async" width={56} height={56} />
+                  <img src={mediaUrl(category.imageUrl)} alt={category.imageAlternativeText || category.name} loading="lazy" decoding="async" width={56} height={56} />
                 ) : (
-                  <span aria-hidden="true">🌰</span>
+                  <span aria-hidden="true"><Icon name="Nut" size={20} /></span>
                 )}
                 <span>{category.name}</span>
               </Link>
@@ -99,23 +120,6 @@ export function HomePage() {
           </div>
         ) : null}
       </section>
-
-      {promotions.data && promotions.data.length > 0 ? (
-        <section className="section">
-          <h2>کمپین‌های این هفته</h2>
-          <div className="promotion-grid">
-            {promotions.data.map((promotion) => (
-              <article key={promotion.id} className="promotion-card">
-                <h3>{promotion.title}</h3>
-                <p>{promotion.description}</p>
-                {promotion.categoryId ? (
-                  <Link className="text-link" to={`/categories/${encodeURIComponent(promotion.categoryId)}`}>دیدن محصولات</Link>
-                ) : null}
-              </article>
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       <section className="section">
         <div className="section-heading">

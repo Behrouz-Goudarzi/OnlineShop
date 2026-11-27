@@ -4,8 +4,9 @@ import { getProduct } from '../../api/resources/catalog/actions/getProduct';
 import { getStory } from '../../api/resources/stories/actions/getStory';
 import type { Product, StorySummary } from '../../api/types';
 import { useAsync } from '../../hooks/useAsync';
+import { Icon } from '../../icons/Icon';
 import { formatNumber, formatQuantity } from '../../lib/quantity';
-import { absoluteUrl } from '../../lib/site';
+import { absoluteUrl, mediaUrl } from '../../lib/site';
 import { useCart } from '../../state/CartProvider';
 import { Button } from '../ui/Button';
 import { Price } from '../ui/Price';
@@ -191,7 +192,7 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
       text: data.summary ?? `${data.title} — دستور پخت گام‌به‌گام همراه با پکیج مواد اولیه.`,
       url
     };
-    const image = slide?.kind === 'Image' ? await mediaFile(slide.mediaUrl, data.slug) : null;
+    const image = slide?.kind === 'Image' ? await mediaFile(mediaUrl(slide.mediaUrl) ?? slide.mediaUrl, data.slug) : null;
     if (image && navigator.canShare?.({ files: [image] })) payload.files = [image];
     try {
       if (navigator.share) {
@@ -290,7 +291,7 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
         <header className="story-head">
           <div className="story-head-title">
             {story.data?.coverImageUrl ? (
-              <img src={story.data.coverImageUrl} alt="" width={36} height={36} decoding="async" />
+              <img src={mediaUrl(story.data.coverImageUrl)} alt="" width={36} height={36} decoding="async" />
             ) : null}
             <div>
               <strong>{story.data?.title ?? 'در حال بارگذاری…'}</strong>
@@ -307,14 +308,14 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
                 aria-label={muted ? 'پخش موسیقی پس‌زمینه' : 'قطع موسیقی پس‌زمینه'}
                 title={muted ? 'پخش موسیقی' : 'قطع موسیقی'}
               >
-                {muted ? '🔇' : '🎵'}
+                <Icon name={muted ? 'Mute' : 'Music'} size={20} />
               </button>
             ) : null}
             <button type="button" className="story-icon-button" onClick={shareStory} aria-label="اشتراک‌گذاری استوری">
-              ↗
+              <Icon name="Open" size={20} />
             </button>
             <button type="button" className="story-icon-button" onClick={onClose} aria-label="بستن استوری">
-              ✕
+              <Icon name="Close" size={20} />
             </button>
           </div>
         </header>
@@ -337,9 +338,9 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
               {products.map((product) => (
                 <li key={product.id}>
                   {product.imageUrl ? (
-                    <img src={product.imageUrl} alt={product.name} loading="lazy" decoding="async" width={48} height={48} />
+                    <img src={mediaUrl(product.imageUrl)} alt={product.name} loading="lazy" decoding="async" width={48} height={48} />
                   ) : (
-                    <span className="product-media-fallback" aria-hidden="true">🌾</span>
+                    <span className="product-media-fallback" aria-hidden="true"><Icon name="Wheat" size={20} /></span>
                   )}
                   <div>
                     <Link to={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link>
@@ -392,7 +393,7 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
                 <video
                   key={slide.id}
                   ref={videoRef}
-                  src={slide.mediaUrl}
+                  src={mediaUrl(slide.mediaUrl)}
                   autoPlay
                   muted
                   playsInline
@@ -406,7 +407,7 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
                   onEnded={goNext}
                 />
               ) : (
-                <img key={slide.id} src={slide.mediaUrl} alt={slide.caption ?? story.data?.title ?? ''} decoding="async" />
+                <img key={slide.id} src={mediaUrl(slide.mediaUrl)} alt={slide.caption ?? story.data?.title ?? ''} decoding="async" />
               )}
             </div>
             <div className="story-scrim" aria-hidden="true" />
@@ -416,8 +417,9 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
 
         {!atPackage ? (
           <div className="story-controls">
+            {/* D3: previous points right, next points left, on every surface in RTL. */}
             <button type="button" className="story-icon-button" onClick={goPrevious} aria-label="گام قبلی">
-              ›
+              <Icon name="ChevronPrev" size={20} />
             </button>
             <button
               type="button"
@@ -426,10 +428,10 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
               aria-pressed={paused}
               aria-label={paused ? 'ادامهٔ پخش' : 'توقف پخش'}
             >
-              {paused ? '▶' : '❚❚'}
+              <Icon name={paused ? 'Play' : 'Pause'} size={20} />
             </button>
             <button type="button" className="story-icon-button" onClick={goNext} aria-label="گام بعدی">
-              ‹
+              <Icon name="ChevronNext" size={20} />
             </button>
           </div>
         ) : null}

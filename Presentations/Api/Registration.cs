@@ -12,6 +12,7 @@ using OnlineShop.Services.Advertising;
 using OnlineShop.Services.Shipping;
 using OnlineShop.Services.SiteSettings;
 using OnlineShop.Api.Infrastructure.Exceptions;
+using OnlineShop.Api.Infrastructure.Security;
 using OnlineShop.Api.Features.Uploads;
 using OnlineShop.Shared.Seedwork.Database;
 using OnlineShop.Shared.Seedwork;
@@ -75,6 +76,7 @@ public static class Registration
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
+        services.AddApiRateLimiting(configuration);
         var configuredOrigins = configuration.GetSection("Cors:Origins").Get<string[]>();
         var origins = (configuredOrigins is { Length: > 0 }
                 ? configuredOrigins
@@ -86,7 +88,8 @@ public static class Registration
         services.AddCors(options => options.AddPolicy("WebApp", policy => policy
             .WithOrigins(origins)
             .AllowAnyHeader()
-            .AllowAnyMethod()));
+            .AllowAnyMethod()
+            .SetPreflightMaxAge(TimeSpan.FromHours(1))));
         return services;
     }
 

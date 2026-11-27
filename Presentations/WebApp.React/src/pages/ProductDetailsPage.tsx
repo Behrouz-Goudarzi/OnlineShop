@@ -13,18 +13,21 @@ import { AdBanner } from '../components/ui/AdBanner';
 import { ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Price } from '../components/ui/Price';
-import { QuantityPicker } from '../components/ui/QuantityPicker';
+import { ImageGallery } from '../components/shop/ImageGallery';
+import { WeightSelector } from '../components/shop/WeightSelector';
+import { ImageActions } from '../components/ui/ImageActions';
 import { Seo } from '../components/ui/Seo';
 import { StoryRail } from '../components/story/StoryRail';
 import { PlacedContent } from '../components/content/PlacedContent';
 import { useAuth } from '../auth/AuthProvider';
 import { useAsync } from '../hooks/useAsync';
+import { Icon } from '../icons/Icon';
 import { useCart } from '../state/CartProvider';
 import { useCompare } from '../state/CompareProvider';
 import { useWishlist } from '../state/WishlistProvider';
-import { formatQuantity, formatNumber } from '../lib/quantity';
+import { formatQuantity, formatNumber, minimumOrderAmount } from '../lib/quantity';
 import { breadcrumbSchema, faqSchema, productSchema } from '../lib/schema';
-import { absoluteUrl, currencyTitle } from '../lib/site';
+import { absoluteUrl, currencyTitle, mediaUrl } from '../lib/site';
 
 const eachPolicy: ProductQuantityPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 99 };
 
@@ -113,6 +116,12 @@ export function ProductDetailsPage() {
 
   const data = product.data;
   const pricePerKilogram = data.pricePerKilogram ?? null;
+  // D1: the headline is the charge for the minimum order; the per-kilogram line stays secondary.
+  const minimumAmount = minimumOrderAmount(data.price, policy);
+  const minimumOriginal =
+    data.originalPrice === null || data.originalPrice === undefined
+      ? null
+      : minimumOrderAmount(data.originalPrice, policy);
   const categoryName = categories.data?.find((category) => category.id === data.categoryId)?.name ?? null;
   const faq = productFaq(data);
   const crumbs = [
@@ -153,7 +162,7 @@ export function ProductDetailsPage() {
       <Seo
         title={`خرید ${data.name} | قیمت و مشخصات`}
         description={data.description}
-        image={data.imageUrl || null}
+        image={mediaUrl(data.imageUrl) || null}
         type="product"
         jsonLd={jsonLd}
         canonicalPath={`/products/${encodeURIComponent(data.id)}`}
@@ -162,44 +171,43 @@ export function ProductDetailsPage() {
       <Breadcrumbs items={crumbs} />
 
       <div className="product-detail">
-        <div className="product-detail-media">
-          {data.imageUrl ? (
-            <img src={data.imageUrl} alt={data.name} loading="eager" decoding="async" width={640} height={480} />
-          ) : (
-            <span className="product-media-fallback" aria-hidden="true">🌾</span>
-          )}
+        <div className="product-detail-media relative">
+          <ImageGallery images={data.images} fallbackUrl={data.imageUrl} alt={data.name} />
+          {/* skill: image-actions - save and compare stay over the picture, 48px each. */}
+          <div className="absolute end-3 top-3">
+            <ImageActions productId={data.id} productName={data.name} />
+          </div>
         </div>
         <div className="product-detail-info">
           <p className="eyebrow">خوبی‌های هر روز</p>
           <h1>{data.name}</h1>
           <p className="answer-summary">{data.description}</p>
           <p className="muted">{data.unit} · {data.available ? 'موجود' : 'ناموجود'}</p>
-          <Price amount={data.price} original={data.originalPrice} currency={data.currency} />
+          <Price amount={minimumAmount} original={minimumOriginal} currency={data.currency} />
           {policy.byWeight && pricePerKilogram ? (
             <p className="muted">قیمت هر کیلوگرم: {formatNumber(pricePerKilogram)} {data.currency === 'TOM' ? 'تومان' : data.currency}</p>
           ) : null}
 
-          {/* skill: input-fields - stepper plus a gram/kilogram switch; both map to one stored base quantity. */}
-          <div className="quantity-row">
-            <span className="muted">مقدار</span>
-            <QuantityPicker
-              value={quantity}
-              onChange={setQuantity}
-              policy={policy}
-              unitTitle={data.unit}
-              busy={cart.busy}
-              label="مقدار سفارش"
-            />
-          </div>
+          {/* skill: input-fields - WeightSelector stores one base quantity; cart.add still receives grams. */}
+          <WeightSelector
+            value={quantity}
+            onChange={setQuantity}
+            policy={policy}
+            unitPrice={data.price}
+            currency={data.currency}
+            unitTitle={data.unit}
+            busy={cart.busy}
+            label="مقدار سفارش"
+          />
 
           <div className="product-detail-actions">
             <Button
-              icon="🛒"
+              icon={<Icon name="Cart" size={20} />}
               disabled={!data.available || cart.busy}
               loading={adding}
               onClick={handleAdd}
             >
-              افزودن به سبد
+              افزودن {formatQuantity(quantity, policy, data.unit)} به سبد خرید
             </Button>
             <Button
               variant="secondary"
@@ -234,6 +242,27 @@ export function ProductDetailsPage() {
             </div>
           </dl>
         </div>
+      </div>
+
+      {/* skill: sales-scenario-layouts - one sticky action on a phone, above the floating bar. */}
+      {/* D6: the bar follows the bottom nav instead of a hard-coded offset, so no dead band appears. */}
+      <div
+        className="glass-dense fixed inset-x-3 z-40 flex items-center gap-3 rounded-card p-3 md:hidden"
+        style={{ bottom: 'calc(var(--bottom-nav-space, 0px) + 12px)' }}
+      >
+        <div className="grid">
+          <span className="text-xs text-muted">قیمت</span>
+          <Price amount={minimumAmount} currency={data.currency} />
+        </div>
+        <Button
+          block
+          className="ms-auto"
+          disabled={!data.available || cart.busy}
+          loading={adding}
+          onClick={handleAdd}
+        >
+          {data.available ? `افزودن ${formatQuantity(quantity, policy, data.unit)}` : 'اطلاع از موجودی'}
+        </Button>
       </div>
 
       <AdBanner placement={2} productId={data.id} />

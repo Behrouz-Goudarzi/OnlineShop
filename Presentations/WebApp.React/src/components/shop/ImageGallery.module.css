@@ -1,0 +1,386 @@
+/*
+ * skill: gallery + glass-neumorphism
+ * 4:3 (or 1:1) viewer with a cross-fade, a thumbnail strip with a sliding indicator,
+ * glass arrows and dots, swipe, cursor-following zoom, and a full-screen lightbox.
+ * Only transform and opacity animate.
+ */
+
+.root {
+  display: grid;
+  gap: var(--space-xs);
+  width: 100%;
+}
+
+.frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-surface);
+  background: var(--surface-muted);
+  touch-action: pan-y;
+  cursor: zoom-in;
+}
+
+.frame:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.fourThree {
+  aspect-ratio: 4 / 3;
+}
+
+.square {
+  aspect-ratio: 1 / 1;
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-standard), transform var(--dur-slow) var(--ease-standard);
+  pointer-events: none;
+  user-select: none;
+}
+
+.slideActive {
+  opacity: 1;
+}
+
+.fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--muted);
+}
+
+/* ---------- Glass arrows ---------- */
+
+.arrow {
+  position: absolute;
+  inset-block-start: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-circle);
+  background: var(--glass-bg-strong);
+  color: var(--text);
+  box-shadow: var(--glass-sheen), 0 4px 14px rgba(84, 58, 24, 0.2);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: transform var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
+}
+
+.arrowPrev {
+  inset-inline-start: var(--space-xs);
+}
+
+.arrowNext {
+  inset-inline-end: var(--space-xs);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .arrow:hover {
+    transform: translateY(-50%) scale(1.08);
+  }
+}
+
+.arrow:active {
+  transform: translateY(-50%) scale(0.94);
+}
+
+.arrow:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+/* ---------- Dots ---------- */
+
+.dots {
+  position: absolute;
+  inset-block-end: var(--space-xs);
+  inset-inline: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.dot {
+  width: 24px;
+  height: 24px; /* 24px hit area with a small visual dot inside */
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dot::after {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 0 auto;
+  border-radius: var(--radius-circle);
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+  transition: transform var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
+}
+
+.dotActive::after {
+  background: var(--primary);
+  transform: scale(1.5);
+}
+
+.dot:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+  border-radius: var(--radius-circle);
+}
+
+/* ---------- Zoom trigger ---------- */
+
+.zoomButton {
+  position: absolute;
+  inset-block-end: var(--space-xs);
+  inset-inline-end: var(--space-xs);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-circle);
+  background: var(--glass-bg-strong);
+  color: var(--text);
+  box-shadow: var(--glass-sheen), 0 4px 14px rgba(84, 58, 24, 0.2);
+  cursor: pointer;
+}
+
+.zoomButton:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+/* ---------- Thumbnails ---------- */
+
+.thumbs {
+  display: flex;
+  gap: var(--space-2xs);
+  overflow-x: auto;
+  padding-block-end: 2px;
+  scrollbar-width: none;
+}
+
+.thumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.thumb {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-standard);
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Sliding indicator: a bar that grows under the selected thumbnail. */
+.thumb::after {
+  content: '';
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  height: 3px;
+  background: var(--primary);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+
+.thumbActive {
+  border-color: var(--primary);
+}
+
+.thumbActive::after {
+  transform: scaleX(1);
+}
+
+.thumb:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+/* ---------- Lightbox ---------- */
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  background: color-mix(in srgb, #100d08 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: lightbox-in var(--dur-base) var(--ease-standard);
+}
+
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.lightboxBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  color: #f4efe4;
+}
+
+.counter {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.lightboxClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-circle);
+  background: var(--glass-bg-strong);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.lightboxClose:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+.lightboxStage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.lightboxImage {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-surface);
+  animation: lightbox-image-in var(--dur-base) var(--ease-standard);
+}
+
+@keyframes lightbox-image-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.lightboxDots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.lightboxDots .dot::after {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.lightboxDots .dotActive::after {
+  background: #ffffff;
+}
+
+.live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Fallbacks ---------- */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .arrow,
+  .zoomButton,
+  .lightboxClose {
+    background: var(--surface);
+  }
+
+  .lightbox {
+    background: #100d08;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .arrow,
+  .zoomButton,
+  .lightboxClose {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .lightbox {
+    background: #100d08;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide,
+  .arrow,
+  .dot::after,
+  .thumb::after,
+  .lightbox,
+  .lightboxImage {
+    transition: none;
+    animation: none;
+    transform: none;
+  }
+
+  .arrow {
+    transform: translateY(-50%);
+  }
+}

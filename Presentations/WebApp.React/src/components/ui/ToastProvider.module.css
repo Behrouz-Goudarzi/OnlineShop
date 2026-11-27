@@ -1,0 +1,206 @@
+/*
+ * skill: toast
+ * Stacked messages that enter from the inline-end edge, carry a progress bar that pauses
+ * with the timer, and never grow past three. Only transform and opacity animate.
+ */
+
+.viewport {
+  position: fixed;
+  inset-inline: 12px;
+  inset-block-end: 208px; /* clears the bottom navigation on phones */
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .viewport {
+    inset-inline: auto;
+    inset-inline-end: 16px;
+    inset-block-end: 16px;
+    width: min(380px, calc(100vw - 32px));
+  }
+}
+
+.toast {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-sm) var(--space-md);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-control);
+  background: var(--glass-bg-strong);
+  color: var(--text);
+  box-shadow: var(--glass-sheen), var(--elevation-2);
+  backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-saturate));
+  pointer-events: auto;
+  animation: toast-in var(--dur-slow) var(--ease-standard);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* In RTL the inline-end edge is the left side, so the toast slides in from the left. */
+:global([dir='rtl']) .toast {
+  animation-name: toast-in-rtl;
+}
+
+@keyframes toast-in-rtl {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.icon {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+.success .icon {
+  color: var(--success);
+}
+
+.error .icon {
+  color: var(--danger);
+}
+
+.warning .icon {
+  color: var(--accent-text);
+}
+
+.info .icon {
+  color: var(--primary);
+}
+
+.message {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  margin: -10px -10px 0 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
+}
+
+:global([dir='rtl']) .close {
+  margin: -10px 0 0 -10px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .close:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+}
+
+.close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
+/* ---------- Progress ---------- */
+
+.progressTrack {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  height: 3px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.progressBar {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transform-origin: left center;
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+:global([dir='rtl']) .progressBar {
+  transform-origin: right center;
+}
+
+.success .progressBar {
+  color: var(--success);
+}
+
+.error .progressBar {
+  color: var(--danger);
+}
+
+.warning .progressBar {
+  color: var(--accent);
+}
+
+.info .progressBar {
+  color: var(--primary);
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ---------- Fallbacks ---------- */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .toast {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .toast {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+
+  /* The bar still shows the remaining time, it just does not slide. */
+  .progressBar {
+    animation-name: toast-progress;
+  }
+}

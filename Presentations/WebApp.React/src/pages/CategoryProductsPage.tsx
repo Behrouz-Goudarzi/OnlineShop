@@ -3,6 +3,7 @@ import { listCategories } from '../api/resources/catalog/actions/listCategories'
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
+import { GlassSelect } from '../components/ui/GlassSelect';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Pagination } from '../components/ui/Pagination';
 import { ProductGrid } from '../components/product/ProductGrid';
@@ -58,22 +59,22 @@ export function CategoryProductsPage() {
       </header>
 
       <div className="filter-bar">
-        <label>
-          <span>ترتیب</span>
-          <select
-            value={sort}
-            onChange={(event) => {
-              const next = new URLSearchParams(params);
-              next.set('sort', event.target.value);
-              next.delete('page');
-              setParams(next, { replace: true });
-            }}
-          >
-            <option value="name">نام</option>
-            <option value="price-asc">ارزان‌ترین</option>
-            <option value="price-desc">گران‌ترین</option>
-          </select>
-        </label>
+        {/* skill: glass-select - no native select in the visible UI. */}
+        <GlassSelect
+          label="ترتیب"
+          value={sort}
+          onChange={(next) => {
+            const merged = new URLSearchParams(params);
+            merged.set('sort', next);
+            merged.delete('page');
+            setParams(merged, { replace: true });
+          }}
+          options={[
+            { value: 'name', label: 'نام' },
+            { value: 'price-asc', label: 'ارزان‌ترین' },
+            { value: 'price-desc', label: 'گران‌ترین' }
+          ]}
+        />
       </div>
 
       {products.loading ? <PageSkeleton rows={3} /> : null}

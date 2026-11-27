@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { screenFor } from '../navigation/links';
+import type { IconName } from '../icons/Icon';
 
 export interface RecentScreen {
   path: string;
   title: string;
-  icon: string;
+  icon: IconName;
+  description?: string;
 }
 
 const STORAGE_KEY = 'shop:recent-screens';

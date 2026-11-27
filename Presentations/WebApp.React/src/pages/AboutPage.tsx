@@ -5,7 +5,9 @@ import { ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
-import { absoluteUrl } from '../lib/site';
+import { Icon, resolveIcon } from '../icons/Icon';
+import { absoluteUrl, mediaUrl } from '../lib/site';
+import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { breadcrumbSchema } from '../lib/schema';
 import { APP_NAME } from '../api/config';
 import { useSite } from '../state/SiteProvider';
@@ -31,10 +33,10 @@ function parseHighlights(raw?: string | null): Highlight[] {
 }
 
 const fallbackHighlights: Highlight[] = [
-  { icon: '🌾', title: 'انتخاب از منبع', text: 'حبوبات و خشکبار از کشاورز و عمده‌فروش معتبر، با بررسی نمونه پیش از بسته‌بندی.' },
-  { icon: '⚖️', title: 'فروش گرمی و کیلویی', text: 'هر مقدار که لازم دارید؛ قیمت بر پایهٔ هر کیلو و وزن دقیق محاسبه می‌شود.' },
-  { icon: '🚚', title: 'ارسال محافظت‌شده', text: 'بسته‌بندی مقاوم و ارسال به سراسر ایران.' },
-  { icon: '🔎', title: 'قیمت شفاف', text: 'قیمت هر کیلو، وزن و جمع سبد پیش از پرداخت کامل مشخص است.' }
+  { icon: 'Wheat', title: 'انتخاب از منبع', text: 'حبوبات و خشکبار از کشاورز و عمده‌فروش معتبر، با بررسی نمونه پیش از بسته‌بندی.' },
+  { icon: 'Compare', title: 'فروش گرمی و کیلویی', text: 'هر مقدار که لازم دارید؛ قیمت بر پایهٔ هر کیلو و وزن دقیق محاسبه می‌شود.' },
+  { icon: 'Truck', title: 'ارسال محافظت‌شده', text: 'بسته‌بندی مقاوم و ارسال به سراسر ایران.' },
+  { icon: 'Search', title: 'قیمت شفاف', text: 'قیمت هر کیلو، وزن و جمع سبد پیش از پرداخت کامل مشخص است.' }
 ];
 
 const fallbackBody = `
@@ -107,10 +109,10 @@ export function AboutPage() {
         </div>
         <div className="about-hero-media">
           {settings?.aboutHeroImageUrl ? (
-            <img src={settings.aboutHeroImageUrl} alt={title} width={640} height={480} decoding="async" />
+            <img src={mediaUrl(settings.aboutHeroImageUrl)} alt={title} width={640} height={480} decoding="async" />
           ) : (
             <div className="about-hero-fallback" aria-hidden="true">
-              <span>🌾</span><span>🥜</span><span>🌶️</span>
+              <span><Icon name="Wheat" /></span><span><Icon name="Nut" /></span><span><Icon name="Flame" /></span>
             </div>
           )}
         </div>
@@ -123,7 +125,7 @@ export function AboutPage() {
         <ul className="about-highlights">
           {(highlights.length > 0 ? highlights : fallbackHighlights).map((item) => (
             <li key={item.title}>
-              <span className="about-highlight-icon" aria-hidden="true">{item.icon}</span>
+              <span className="about-highlight-icon" aria-hidden="true"><Icon name={resolveIcon(item.icon)} /></span>
               <strong>{item.title}</strong>
               {item.text ? <p>{item.text}</p> : null}
             </li>
@@ -134,7 +136,7 @@ export function AboutPage() {
       <section className="section about-story" aria-labelledby="about-story-title">
         <div>
           <h2 id="about-story-title">چگونه کار می‌کنیم</h2>
-          <div className="prose" dangerouslySetInnerHTML={{ __html: body }} />
+          <div className="prose" dangerouslySetInnerHTML={{ __html: sanitizeHtml(body) }} />
         </div>
         <aside className="about-facts" aria-label="اطلاعات فروشگاه">
           <h2>در یک نگاه</h2>
@@ -164,7 +166,7 @@ export function AboutPage() {
               <li key={page.id}>
                 <Link to={`/pages/${encodeURIComponent(page.slug)}`}>
                   {page.coverImageUrl ? (
-                    <img src={page.coverImageUrl} alt="" loading="lazy" decoding="async" width={320} height={200} />
+                    <img src={mediaUrl(page.coverImageUrl)} alt="" loading="lazy" decoding="async" width={320} height={200} />
                   ) : null}
                   <strong>{page.title}</strong>
                   {page.summary ? <p>{page.summary}</p> : null}

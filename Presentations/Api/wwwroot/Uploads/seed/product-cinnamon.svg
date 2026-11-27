@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="دارچین">
+  <title>دارچین</title>
+  <defs>
+  <linearGradient id="body" x1="0" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#e88f4c"/>
+    <stop offset="1" stop-color="#b33a1f"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fdf8ee"/>
+    <stop offset="1" stop-color="#f1e6d2"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="38%" r="58%">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient></defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="330" r="270" fill="url(#glow)"/>
+  
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="url(#body)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="#ffffff" opacity="0.12"/>
+    <rect x="272" y="252" width="256" height="66" rx="22" fill="#b33a1f"/>
+    <rect x="300" y="392" width="200" height="150" rx="18" fill="#fffdf8" opacity="0.94"/>
+    <ellipse cx="467.9" cy="466.3" rx="9.1" ry="6.5" fill="#b33a1f" opacity="0.92" transform="rotate(165.2 467.9 466.3)"/><ellipse cx="451.7" cy="448.0" rx="12.9" ry="9.3" fill="#e88f4c" opacity="0.92" transform="rotate(116.4 451.7 448.0)"/><ellipse cx="390.7" cy="444.6" rx="17.5" ry="12.6" fill="#b33a1f" opacity="0.92" transform="rotate(21.8 390.7 444.6)"/><ellipse cx="427.0" cy="504.5" rx="11.4" ry="8.2" fill="#e88f4c" opacity="0.92" transform="rotate(91.7 427.0 504.5)"/><ellipse cx="387.8" cy="459.7" rx="17.4" ry="12.5" fill="#b33a1f" opacity="0.92" transform="rotate(4.3 387.8 459.7)"/><ellipse cx="357.8" cy="499.8" rx="14.6" ry="10.5" fill="#e88f4c" opacity="0.92" transform="rotate(109.6 357.8 499.8)"/><ellipse cx="403.1" cy="485.0" rx="13.6" ry="9.8" fill="#b33a1f" opacity="0.92" transform="rotate(50.2 403.1 485.0)"/><ellipse cx="434.0" cy="501.7" rx="18.8" ry="13.6" fill="#e88f4c" opacity="0.92" transform="rotate(161.4 434.0 501.7)"/><ellipse cx="354.8" cy="479.9" rx="13.1" ry="9.4" fill="#b33a1f" opacity="0.92" transform="rotate(56.1 354.8 479.9)"/><ellipse cx="378.0" cy="475.8" rx="17.7" ry="12.7" fill="#e88f4c" opacity="0.92" transform="rotate(57.7 378.0 475.8)"/><ellipse cx="363.1" cy="499.7" rx="15.2" ry="10.9" fill="#b33a1f" opacity="0.92" transform="rotate(126.5 363.1 499.7)"/><ellipse cx="467.5" cy="452.9" rx="12.0" ry="8.6" fill="#e88f4c" opacity="0.92" transform="rotate(78.4 467.5 452.9)"/><ellipse cx="430.0" cy="420.4" rx="14.2" ry="10.3" fill="#b33a1f" opacity="0.92" transform="rotate(88.9 430.0 420.4)"/><ellipse cx="421.2" cy="476.2" rx="14.5" ry="10.4" fill="#e88f4c" opacity="0.92" transform="rotate(86.1 421.2 476.2)"/><ellipse cx="385.7" cy="445.8" rx="17.2" ry="12.4" fill="#b33a1f" opacity="0.92" transform="rotate(31.7 385.7 445.8)"/><ellipse cx="418.0" cy="478.5" rx="16.7" ry="12.0" fill="#e88f4c" opacity="0.92" transform="rotate(12.5 418.0 478.5)"/><ellipse cx="421.3" cy="506.7" rx="19.2" ry="13.8" fill="#b33a1f" opacity="0.92" transform="rotate(44.8 421.3 506.7)"/><ellipse cx="472.3" cy="449.7" rx="15.6" ry="11.2" fill="#e88f4c" opacity="0.92" transform="rotate(154.7 472.3 449.7)"/><ellipse cx="360.8" cy="483.5" rx="14.7" ry="10.6" fill="#b33a1f" opacity="0.92" transform="rotate(126.0 360.8 483.5)"/><ellipse cx="466.7" cy="475.1" rx="17.8" ry="12.9" fill="#e88f4c" opacity="0.92" transform="rotate(176.0 466.7 475.1)"/><ellipse cx="402.5" cy="416.0" rx="10.6" ry="7.6" fill="#b33a1f" opacity="0.92" transform="rotate(169.5 402.5 416.0)"/><ellipse cx="417.7" cy="516.3" rx="13.3" ry="9.6" fill="#e88f4c" opacity="0.92" transform="rotate(167.5 417.7 516.3)"/><ellipse cx="468.4" cy="443.4" rx="14.3" ry="10.3" fill="#b33a1f" opacity="0.92" transform="rotate(63.6 468.4 443.4)"/><ellipse cx="368.0" cy="484.3" rx="17.8" ry="12.8" fill="#e88f4c" opacity="0.92" transform="rotate(37.4 368.0 484.3)"/><ellipse cx="358.8" cy="436.4" rx="12.9" ry="9.3" fill="#b33a1f" opacity="0.92" transform="rotate(14.1 358.8 436.4)"/><ellipse cx="368.8" cy="461.2" rx="17.5" ry="12.6" fill="#e88f4c" opacity="0.92" transform="rotate(13.4 368.8 461.2)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="4"/>
+  <text x="400" y="716" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="42" font-weight="700" fill="#2f2a22" direction="rtl">دارچین</text>
+  <text x="400" y="762" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="24" fill="#8a7f6a" direction="rtl">حبوبات و خواربار تازه</text>
+</svg>

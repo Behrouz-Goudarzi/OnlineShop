@@ -1,4 +1,5 @@
 using OnlineShop.Shared.Seedwork.Web;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace OnlineShop.Api.Features.Uploads;
 
@@ -12,6 +13,7 @@ internal static class UploadImageEndpoint
     {
         endpoints.MapPost("/api/admin/uploads/images", HandleAsync)
             .RequireAuthorization("BackOffice")
+            .RequireRateLimiting("uploads")
             .DisableAntiforgery()
             .WithName("UploadImage");
         return endpoints;

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { absoluteUrl, SITE } from '../../lib/site';
+import { absoluteUrl, mediaUrl, SITE } from '../../lib/site';
 import { useSite } from '../../state/SiteProvider';
 
 export interface SeoProps {
@@ -66,7 +66,7 @@ export function Seo({
   const base = (settings?.canonicalBaseUrl?.trim() || '').replace(/\/+$/, '');
   const path = canonicalPath ?? location.pathname;
   const canonical = base ? `${base}${path.startsWith('/') ? path : `/${path}`}` : absoluteUrl(path);
-  const socialImage = image ?? settings?.openGraphImageUrl ?? absoluteUrl(SITE.ogImage);
+  const socialImage = mediaUrl(image) ?? mediaUrl(settings?.openGraphImageUrl) ?? absoluteUrl(SITE.ogImage);
   const summary = description?.trim() || settings?.defaultMetaDescription?.trim() || SITE.defaultDescription;
   const keywordText = keywords && keywords.length > 0 ? keywords.join('، ') : '';
 

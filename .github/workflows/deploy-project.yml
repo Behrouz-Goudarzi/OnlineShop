@@ -104,6 +104,7 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           WEBAPP_URL: ${{ vars.WEBAPP_URL || 'https://hobootein.ir' }}
           BACKOFFICE_URL: ${{ vars.BACKOFFICE_URL || 'https://admin.hobootein.ir' }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.hobootein.ir/' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -115,8 +116,10 @@ jobs:
           : "${ADMIN_PASSWORD:?Set the ADMIN_PASSWORD GitHub secret}"
           WEBAPP_URL="$(printf '%s' "$WEBAPP_URL" | xargs)"
           BACKOFFICE_URL="$(printf '%s' "$BACKOFFICE_URL" | xargs)"
+          API_BASE_URL="$(printf '%s' "$API_BASE_URL" | xargs)"
           WEBAPP_URL="${WEBAPP_URL%/}"
           BACKOFFICE_URL="${BACKOFFICE_URL%/}"
+          API_BASE_URL="${API_BASE_URL%/}"
           if [[ ! "$WEBAPP_URL" =~ ^https://[^/]+$ ]]; then
             echo 'WEBAPP_URL must be a non-empty HTTPS origin, e.g. https://hobootein.ir'
             exit 1
@@ -125,6 +128,11 @@ jobs:
             echo 'BACKOFFICE_URL must be a non-empty HTTPS origin, e.g. https://admin.hobootein.ir'
             exit 1
           fi
+          if [[ ! "$API_BASE_URL" =~ ^https://[^/]+$ ]]; then
+            echo 'API_BASE_URL must be a non-empty HTTPS origin, e.g. https://api.hobootein.ir'
+            exit 1
+          fi
+          allowed_hosts="${WEBAPP_URL#https://};${BACKOFFICE_URL#https://};${API_BASE_URL#https://};localhost;127.0.0.1"
           build_cs() {
             printf 'Server=%s;Database=%s;User Id=%s;Password=%s;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=true' \
               "$DB_SERVER" "$DB_NAME" "$DB_USER" "$DB_PASSWORD"
@@ -137,6 +145,7 @@ jobs:
             --arg adminPassword "$ADMIN_PASSWORD" \
             --arg webappUrl "$WEBAPP_URL" \
             --arg backofficeUrl "$BACKOFFICE_URL" \
+            --arg allowedHosts "$allowed_hosts" \
             '{
               ConnectionStrings: {
                 Catalog: $cs, Inventory: $cs, Accounting: $cs, Orders: $cs,
@@ -148,7 +157,7 @@ jobs:
               Database: { MigrateOnStartup: true },
               Seed: { CreateDemoUsers: false, Admin: { Email: $adminEmail, Password: $adminPassword } },
               Logging: { LogLevel: { Default: "Information", "Microsoft.AspNetCore": "Warning" } },
-              AllowedHosts: "*"
+              AllowedHosts: $allowedHosts
             }' > publish/output/appsettings.Production.json
 
       - name: Ensure shared database exists on Plesk

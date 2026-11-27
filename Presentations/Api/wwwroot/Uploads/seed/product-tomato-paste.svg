@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="رب گوجه‌فرنگی ۸۰۰ گرمی">
+  <title>رب گوجه‌فرنگی ۸۰۰ گرمی</title>
+  <defs>
+  <linearGradient id="body" x1="0" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#93c26d"/>
+    <stop offset="1" stop-color="#4d7c3a"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fdf8ee"/>
+    <stop offset="1" stop-color="#f1e6d2"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="38%" r="58%">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient></defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="330" r="270" fill="url(#glow)"/>
+  
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="url(#body)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="#ffffff" opacity="0.12"/>
+    <rect x="272" y="252" width="256" height="66" rx="22" fill="#4d7c3a"/>
+    <rect x="300" y="392" width="200" height="150" rx="18" fill="#fffdf8" opacity="0.94"/>
+    <ellipse cx="460.5" cy="466.2" rx="18.6" ry="13.4" fill="#4d7c3a" opacity="0.92" transform="rotate(163.8 460.5 466.2)"/><ellipse cx="428.0" cy="487.8" rx="11.4" ry="8.2" fill="#93c26d" opacity="0.92" transform="rotate(63.7 428.0 487.8)"/><ellipse cx="344.8" cy="492.0" rx="15.3" ry="11.0" fill="#4d7c3a" opacity="0.92" transform="rotate(117.9 344.8 492.0)"/><ellipse cx="405.8" cy="513.4" rx="19.3" ry="13.9" fill="#93c26d" opacity="0.92" transform="rotate(143.4 405.8 513.4)"/><ellipse cx="327.9" cy="466.7" rx="15.2" ry="10.9" fill="#4d7c3a" opacity="0.92" transform="rotate(75.5 327.9 466.7)"/><ellipse cx="379.7" cy="487.1" rx="13.1" ry="9.5" fill="#93c26d" opacity="0.92" transform="rotate(50.1 379.7 487.1)"/><ellipse cx="448.5" cy="449.4" rx="11.3" ry="8.1" fill="#4d7c3a" opacity="0.92" transform="rotate(105.3 448.5 449.4)"/><ellipse cx="431.9" cy="508.4" rx="9.5" ry="6.8" fill="#93c26d" opacity="0.92" transform="rotate(108.7 431.9 508.4)"/><ellipse cx="427.2" cy="485.9" rx="16.8" ry="12.1" fill="#4d7c3a" opacity="0.92" transform="rotate(78.1 427.2 485.9)"/><ellipse cx="413.0" cy="516.3" rx="9.1" ry="6.5" fill="#93c26d" opacity="0.92" transform="rotate(99.5 413.0 516.3)"/><ellipse cx="382.8" cy="472.2" rx="11.4" ry="8.2" fill="#4d7c3a" opacity="0.92" transform="rotate(112.0 382.8 472.2)"/><ellipse cx="391.5" cy="478.3" rx="10.2" ry="7.4" fill="#93c26d" opacity="0.92" transform="rotate(36.4 391.5 478.3)"/><ellipse cx="393.2" cy="500.3" rx="9.9" ry="7.1" fill="#4d7c3a" opacity="0.92" transform="rotate(5.1 393.2 500.3)"/><ellipse cx="356.2" cy="489.2" rx="18.7" ry="13.4" fill="#93c26d" opacity="0.92" transform="rotate(86.8 356.2 489.2)"/><ellipse cx="462.4" cy="466.9" rx="19.1" ry="13.8" fill="#4d7c3a" opacity="0.92" transform="rotate(130.1 462.4 466.9)"/><ellipse cx="396.9" cy="467.2" rx="12.4" ry="8.9" fill="#93c26d" opacity="0.92" transform="rotate(74.3 396.9 467.2)"/><ellipse cx="329.3" cy="460.9" rx="15.0" ry="10.8" fill="#4d7c3a" opacity="0.92" transform="rotate(12.8 329.3 460.9)"/><ellipse cx="410.0" cy="487.4" rx="15.4" ry="11.1" fill="#93c26d" opacity="0.92" transform="rotate(115.2 410.0 487.4)"/><ellipse cx="402.0" cy="431.8" rx="17.8" ry="12.8" fill="#4d7c3a" opacity="0.92" transform="rotate(99.6 402.0 431.8)"/><ellipse cx="344.7" cy="478.3" rx="14.8" ry="10.7" fill="#93c26d" opacity="0.92" transform="rotate(88.7 344.7 478.3)"/><ellipse cx="456.8" cy="433.7" rx="17.4" ry="12.5" fill="#4d7c3a" opacity="0.92" transform="rotate(75.3 456.8 433.7)"/><ellipse cx="348.1" cy="500.4" rx="16.9" ry="12.2" fill="#93c26d" opacity="0.92" transform="rotate(93.7 348.1 500.4)"/><ellipse cx="457.6" cy="450.7" rx="18.7" ry="13.5" fill="#4d7c3a" opacity="0.92" transform="rotate(0.3 457.6 450.7)"/><ellipse cx="474.9" cy="454.1" rx="15.7" ry="11.3" fill="#93c26d" opacity="0.92" transform="rotate(162.7 474.9 454.1)"/><ellipse cx="397.2" cy="432.9" rx="18.8" ry="13.6" fill="#4d7c3a" opacity="0.92" transform="rotate(19.6 397.2 432.9)"/><ellipse cx="352.1" cy="427.0" rx="18.7" ry="13.5" fill="#93c26d" opacity="0.92" transform="rotate(143.0 352.1 427.0)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="4"/>
+  <text x="400" y="716" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="42" font-weight="700" fill="#2f2a22" direction="rtl">رب گوجه‌فرنگی ۸۰۰ گرمی</text>
+  <text x="400" y="762" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="24" fill="#8a7f6a" direction="rtl">حبوبات و خواربار تازه</text>
+</svg>

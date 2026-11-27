@@ -1,0 +1,28 @@
+- date: 2026-11-26
+- request: Apply the frontend skill library to the React storefront: Tailwind v4 plus the approved packages, then the navigation drag controls, content editor and static pages, product cards with image actions and a compare bar, category chips, full-screen search with recent terms, form primitives and toasts.
+- TASK_CLASS: large-code
+- business-delta: none
+- tech-delta: Presentations/WebApp.React/vite.config.ts: Tailwind plugin plus vendor chunk split -> none
+- tech-delta: Presentations/WebApp.React/src/styles/tailwind.css: theme mapping onto the existing tokens, preflight skipped, glass/glass-dense/neu/scrollbar utilities -> none
+- tech-delta: Presentations/WebApp.React/src/icons: one lucide map and a single Icon component -> none
+- tech-delta: Presentations/WebApp.React/src/components/ui: GlassSelect, ToastProvider, ImageActions, CompareBar, CategoryChips, MarkdownEditor -> none
+- tech-delta: Presentations/WebApp.React/src/components/content/StaticPage.tsx: TOC from real headings, aria-current, print rules, FaqList -> none
+- tech-delta: Presentations/WebApp.React/src/components/layout/HistoryEdge.tsx: back/forward pair with long-press preview and drop-to-navigate -> none
+- tech-delta: Presentations/WebApp.React/src/pages: ContentEditorPage (local draft), RulesPage and FaqPage -> none
+- tech-delta: Presentations/WebApp.React/src/App.tsx: /rules, /faq and /editor routes, Markdown pages lazy-loaded -> none
+- tech-delta: Presentations/WebApp.React/src/pages/BrowsePage.tsx: category chips and two GlassSelects replace the native selects -> none
+- tech-delta: Presentations/WebApp.React/src/pages/ProductDetailsPage.tsx: image actions over the gallery and a sticky mobile buy bar -> none
+- tech-delta: Presentations/WebApp.React/src/components/search/SearchOverlay.tsx: recent searches with per-item removal and clear-all -> none
+- tech-delta: Presentations/WebApp.React/src/pages/CheckoutPage.tsx and CategoryProductsPage.tsx: the last four native selects replaced by GlassSelect -> none
+- tech-delta: Presentations/WebApp.React/scripts/prerender.mjs: /rules and /faq added to the static route list -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React/{vite.config.ts, package.json, scripts/prerender.mjs, src}
+- verification: npm run typecheck -> clean
+- verification: npm run build -> 0 errors, entry chunk 398 kB (122 kB gzip), no size warning, 71 prerendered routes
+- verification: browser check on the preview build -> /rules TOC 20px radius and 112px scroll margin, /faq 5 details, /search 2 comboboxes and 0 native selects, chips 48px
+- verification: grep for <select in src -> 0 remaining
+- verification: contrast measured for every token pair used by the new components; lowest is 3.23:1 for a control border, all text pairs above 5:1
+- decisions: Tailwind preflight stays off so the existing storefront CSS keeps its reset; Markdown pages are lazy chunks so the storefront first load does not carry react-markdown
+- risks: the compare bar and the product buy bar both sit above the mobile nav, so the bar is hidden on product pages to avoid stacking two actions
+- unknown: keyboard and drag behaviour was not exercised in a real browser session, only type-checked and DOM-inspected
+- outcome: executed

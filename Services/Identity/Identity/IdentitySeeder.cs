@@ -58,12 +58,18 @@ public static class IdentitySeeder
                 Email = email,
                 EmailConfirmed = true,
                 DisplayName = displayName,
-                IsActive = true
+                IsActive = true,
+                LockoutEnabled = true
             };
 
             var result = await users.CreateAsync(user, password);
             if (!result.Succeeded)
                 throw new InvalidOperationException($"Unable to seed identity user '{email}': {string.Join(", ", result.Errors.Select(x => x.Description))}");
+        }
+        else if (!user.LockoutEnabled)
+        {
+            user.LockoutEnabled = true;
+            await users.UpdateAsync(user);
         }
 
         foreach (var role in roles)

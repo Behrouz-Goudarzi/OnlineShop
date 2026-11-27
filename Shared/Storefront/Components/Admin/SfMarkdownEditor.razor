@@ -1,0 +1,134 @@
+@inject IJSRuntime JS
+
+<div class="sf-md-editor @Class">
+    <div class="sf-md-head">
+        <div class="sf-md-toolbar" role="group" aria-label="ابزارهای قالب‌بندی متن">
+            @foreach (var tool in Tools)
+            {
+                <SfIconButton Label="@tool.Label" Class="sf-md-tool" OnClick="() => ApplyAsync(tool)">
+                    <SfIcons Name="@tool.Icon" />
+                </SfIconButton>
+            }
+        </div>
+        <div class="sf-md-modes" role="tablist" aria-label="حالت ویرایش">
+            <button type="button" role="tab" aria-selected="@(mode == EditorMode.Edit)" class="@(mode == EditorMode.Edit ? "is-active" : null)" @onclick="() => mode = EditorMode.Edit">نوشتن</button>
+            <button type="button" role="tab" aria-selected="@(mode == EditorMode.Split)" class="@(mode == EditorMode.Split ? "is-active" : null)" @onclick="() => mode = EditorMode.Split">کنار هم</button>
+            <button type="button" role="tab" aria-selected="@(mode == EditorMode.Preview)" class="@(mode == EditorMode.Preview ? "is-active" : null)" @onclick="() => mode = EditorMode.Preview">پیش‌نمایش</button>
+        </div>
+    </div>
+
+    <div class="sf-md-body @ModeClass">
+        @* The textarea stays mounted in every mode so the toolbar always has a live element
+           reference; preview mode hides it with CSS instead of removing it from the tree. *@
+        <div class="sf-md-pane sf-md-pane-edit">
+            <label class="sr-only" for="@fieldId">@Label</label>
+            <textarea id="@fieldId"
+                      class="sf-md-input"
+                      dir="rtl"
+                      rows="@Rows"
+                      value="@Value"
+                      placeholder="@Placeholder"
+                      aria-describedby="@(string.IsNullOrEmpty(Help) ? null : $"{fieldId}-help")"
+                      @oninput="OnInput"
+                      @ref="area"></textarea>
+        </div>
+        @if (mode != EditorMode.Edit)
+        {
+            <div class="sf-md-pane sf-md-preview" aria-label="پیش‌نمایش متن">
+                @if (MarkdownPreview.LooksLikeHtml(Value))
+                {
+                    <p class="sf-md-note">این متن به‌صورت HTML ذخیره شده است و همان‌طور نمایش داده می‌شود.</p>
+                    <div class="sf-md-rendered" dir="auto">@((MarkupString)Value!)</div>
+                }
+                else if (string.IsNullOrWhiteSpace(Value))
+                {
+                    <p class="sf-md-note">هنوز متنی نوشته نشده است. از نوار ابزار یا تایپ مستقیم Markdown استفاده کنید.</p>
+                }
+                else
+                {
+                    <div class="sf-md-rendered" dir="auto">@((MarkupString)MarkdownPreview.ToHtml(Value))</div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="sf-md-foot">
+        <span>@WordCount واژه</span>
+        @if (!string.IsNullOrEmpty(Help)) { <small id="@fieldId-help">@Help</small> }
+        <span class="sf-md-hint">Ctrl+B درشت · Ctrl+I مورب · Ctrl+K پیوند</span>
+    </div>
+</div>
+
+@code {
+    private enum EditorMode { Edit, Split, Preview }
+
+    private sealed record Tool(string Label, string Icon, string Before, string After, bool LinePrefix = false);
+
+    private static readonly Tool[] Tools =
+    [
+        new("درشت", "bold", "**", "**"),
+        new("مورب", "italic", "_", "_"),
+        new("سرتیتر", "heading", "## ", "", LinePrefix: true),
+        new("فهرست", "list", "- ", "", LinePrefix: true),
+        new("پیوند", "link", "[", "](https://)"),
+        new("تصویر", "image", "![", "](/Uploads/)"),
+        new("نقل قول", "quote", "> ", "", LinePrefix: true),
+        new("کد", "code", "`", "`")
+    ];
+
+    private readonly string fieldId = $"md-{Guid.NewGuid():N}";
+    private EditorMode mode = EditorMode.Split;
+    private ElementReference area;
+    private IJSObjectReference? module;
+
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "متن محتوا";
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public string? Placeholder { get; set; } = "متن را با Markdown بنویسید…";
+    [Parameter] public int Rows { get; set; } = 16;
+    [Parameter] public string? Class { get; set; }
+
+    private string ModeClass => mode switch
+    {
+        EditorMode.Split => "is-split",
+        EditorMode.Preview => "is-preview",
+        _ => "is-edit"
+    };
+
+    private int WordCount => string.IsNullOrWhiteSpace(Value)
+        ? 0
+        : Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/OnlineShop.Storefront/js/markdown-editor.js");
+    }
+
+    private async Task OnInput(ChangeEventArgs args)
+    {
+        Value = args.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    private async Task ApplyAsync(Tool tool)
+    {
+        if (mode == EditorMode.Preview) mode = EditorMode.Edit;
+        if (module is null)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/OnlineShop.Storefront/js/markdown-editor.js");
+        }
+        var next = tool.LinePrefix
+            ? await module.InvokeAsync<string>("prefixLine", area, tool.Before)
+            : await module.InvokeAsync<string>("wrap", area, tool.Before, tool.After);
+        Value = next;
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null) return;
+        try { await module.DisposeAsync(); } catch (JSDisconnectedException) { }
+    }
+}

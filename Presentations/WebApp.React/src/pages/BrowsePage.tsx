@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
@@ -7,6 +7,8 @@ import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Pagination } from '../components/ui/Pagination';
 import { ProductGrid } from '../components/product/ProductGrid';
+import { CategoryChips } from '../components/ui/CategoryChips';
+import { GlassSelect } from '../components/ui/GlassSelect';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
 import { breadcrumbSchema, collectionPageSchema } from '../lib/schema';
@@ -15,6 +17,7 @@ const PAGE_SIZE = 12;
 
 export function BrowsePage() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const search = params.get('q') ?? '';
   const categoryId = params.get('category') ?? '';
   const sort = params.get('sort') ?? 'name';
@@ -52,28 +55,40 @@ export function BrowsePage() {
         <h1>{search ? `نتیجه جست‌وجو برای «${search}»` : 'همه محصولات'}</h1>
       </header>
 
+      {/* skill: category-chips - the row snaps, hides its scrollbar and offers "بیشتر" on overflow. */}
+      <CategoryChips
+        items={(categories.data ?? []).map((category) => ({ id: category.id, label: category.name }))}
+        selectedId={categoryId}
+        onSelect={(id) => update({ category: id })}
+        onMore={() => navigate('/categories')}
+      />
+
       <div className="filter-bar">
         <div>
           <span className="filter-label">جست‌وجو</span>
           <SearchSuggest variant="page" initialValue={search} onSearch={(term) => update({ q: term })} />
         </div>
-        <label>
-          <span>دسته</span>
-          <select value={categoryId} onChange={(event) => update({ category: event.target.value })}>
-            <option value="">همه دسته‌ها</option>
-            {(categories.data ?? []).map((category) => (
-              <option key={category.id} value={category.id}>{category.name}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>ترتیب</span>
-          <select value={sort} onChange={(event) => update({ sort: event.target.value })}>
-            <option value="name">نام</option>
-            <option value="price-asc">ارزان‌ترین</option>
-            <option value="price-desc">گران‌ترین</option>
-          </select>
-        </label>
+        {/* skill: glass-select - no native select in the visible UI; keyboard and type-ahead kept. */}
+        <GlassSelect
+          label="دسته"
+          value={categoryId}
+          onChange={(id) => update({ category: id })}
+          placeholder="همه دسته‌ها"
+          options={[
+            { value: '', label: 'همه دسته‌ها' },
+            ...(categories.data ?? []).map((category) => ({ value: category.id, label: category.name }))
+          ]}
+        />
+        <GlassSelect
+          label="ترتیب"
+          value={sort}
+          onChange={(next) => update({ sort: next })}
+          options={[
+            { value: 'name', label: 'نام' },
+            { value: 'price-asc', label: 'ارزان‌ترین' },
+            { value: 'price-desc', label: 'گران‌ترین' }
+          ]}
+        />
       </div>
 
       {products.loading ? <PageSkeleton rows={3} /> : null}

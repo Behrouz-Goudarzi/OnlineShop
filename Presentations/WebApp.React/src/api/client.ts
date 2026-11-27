@@ -56,6 +56,8 @@ async function readProblem(response: Response): Promise<ApiError> {
       ? 'دسترسی به این بخش برای حساب شما مجاز نیست.'
       : response.status === 404
         ? 'موردی با این مشخصات پیدا نشد.'
+        : response.status === 429
+          ? 'تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.'
         : 'درخواست انجام نشد. دوباره تلاش کنید.';
 
   let details: unknown;
@@ -89,6 +91,8 @@ async function send(path: string, options: RequestOptions, retried: boolean): Pr
     method: options.method ?? 'GET',
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
     signal: options.signal
   });
 

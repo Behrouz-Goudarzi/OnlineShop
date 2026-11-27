@@ -1,0 +1,15 @@
+- date: 2026-11-26
+- request: Build the frontend skill library for a React + TypeScript + Tailwind RTL Persian storefront: 17 skill groups with purpose, rules, do/don't, copy-ready TSX, accessibility notes and a checklist, indexed in a README, then stop for confirmation before applying them to the project.
+- TASK_CLASS: docs
+- business-delta: none
+- tech-delta: skills/frontend: 21 new skill files (design tokens, icon system, custom components, hidden scrollbar, back/forward drag, markdown editor, glassmorphism, neumorphism, modern card, image actions, category chips, glass select and menu, floating label, password, search input, inline validation, OTP, stepper, tags, date mask, full-screen search, toast, static pages, sales layouts) -> none
+- tech-delta: skills/frontend/README.md: rewritten as the index with every skill, its trigger and path, the approved dependency table and the shared non-negotiables -> none
+- tech-delta: skills/frontend: the 12 older skill files gained an explicit Accessibility notes section -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: skills/frontend/README.md, skills/frontend/*.md
+- verification: scripted check confirmed 37 skill files each contain Purpose, Rules, Copy-ready, Accessibility and Checklist
+- verification: not run - no project code changed in Phase 1
+- decisions: Tailwind v4 CSS-first tokens map onto the existing base.css variables, so the library keeps the current palette and adds no second colour system
+- risks: the React app has no Tailwind, lucide-react, zustand, react-markdown, rehype-sanitize or @floating-ui/react yet; Phase 2 needs those dependencies or a CSS-token adaptation of the snippets
+- unknown: Phase 2 was not started, pending the user's confirmation
+- outcome: executed

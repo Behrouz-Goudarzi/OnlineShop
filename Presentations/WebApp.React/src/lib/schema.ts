@@ -1,5 +1,5 @@
 import type { Product, PublicSiteSettings, StoryDetail } from '../api/types';
-import { absoluteUrl, SITE, schemaMoney } from './site';
+import { absoluteUrl, mediaUrl, SITE, schemaMoney } from './site';
 
 type Json = Record<string, unknown>;
 
@@ -21,8 +21,8 @@ export function siteGraph(settings: PublicSiteSettings | null = null): Json {
         name: settings?.siteName || SITE.name,
         legalName: settings?.siteName || SITE.legalName,
         url: absoluteUrl('/'),
-        logo: { '@type': 'ImageObject', url: settings?.logoUrl || absoluteUrl(SITE.logo), width: 512, height: 512 },
-        image: settings?.openGraphImageUrl || absoluteUrl(SITE.ogImage),
+        logo: { '@type': 'ImageObject', url: mediaUrl(settings?.logoUrl) || absoluteUrl(SITE.logo), width: 512, height: 512 },
+        image: mediaUrl(settings?.openGraphImageUrl) || absoluteUrl(SITE.ogImage),
         ...(socialProfiles.length > 0 ? { sameAs: socialProfiles } : {}),
         ...(settings?.address ? { address: { '@type': 'PostalAddress', streetAddress: settings.address, addressCountry: 'IR' } } : {}),
         ...(settings?.supportPhone || settings?.supportEmail
@@ -80,7 +80,7 @@ export function productSchema(product: Product, options: { path: string; categor
     description: product.description,
     sku: product.id,
     productID: product.id,
-    image: product.imageUrl ? [product.imageUrl] : [absoluteUrl(SITE.ogImage)],
+    image: mediaUrl(product.imageUrl) ? [mediaUrl(product.imageUrl)!] : [absoluteUrl(SITE.ogImage)],
     ...(options.categoryName ? { category: options.categoryName } : {}),
     brand: { '@type': 'Brand', name: SITE.name },
     ...(policy
@@ -162,7 +162,7 @@ export function articleSchema(page: { title: string; summary?: string | null; pa
     headline: page.title,
     description: page.summary ?? undefined,
     mainEntityOfPage: absoluteUrl(page.path),
-    image: page.image ? [page.image] : [absoluteUrl(SITE.ogImage)],
+    image: mediaUrl(page.image) ? [mediaUrl(page.image)!] : [absoluteUrl(SITE.ogImage)],
     inLanguage: SITE.language,
     author: { '@id': `${absoluteUrl('/')}#organization` },
     publisher: { '@id': `${absoluteUrl('/')}#organization` }
@@ -181,7 +181,7 @@ export function recipeSchema(story: StoryDetail, products: Product[]): Json {
       position: index + 1,
       name: slide.caption!.trim().slice(0, 90),
       text: slide.caption!.trim(),
-      ...(slide.kind === 'Image' ? { image: slide.mediaUrl } : {})
+      ...(slide.kind === 'Image' ? { image: mediaUrl(slide.mediaUrl) } : {})
     }));
 
   const videoSlide = story.slides.find((slide) => slide.kind === 'Video');
@@ -192,14 +192,14 @@ export function recipeSchema(story: StoryDetail, products: Product[]): Json {
     '@id': `${absoluteUrl(`/stories/${encodeURIComponent(story.slug)}`)}#recipe`,
     name: story.title,
     description: story.summary ?? `${story.title} — دستور پخت گام‌به‌گام با مواد اولیهٔ فروشگاه.`,
-    image: story.coverImageUrl ? [story.coverImageUrl] : [absoluteUrl(SITE.ogImage)],
+    image: mediaUrl(story.coverImageUrl) ? [mediaUrl(story.coverImageUrl)!] : [absoluteUrl(SITE.ogImage)],
     ...(videoSlide
       ? {
           video: {
             '@type': 'VideoObject',
             name: story.title,
-            contentUrl: videoSlide.mediaUrl,
-            thumbnailUrl: story.coverImageUrl ?? absoluteUrl(SITE.ogImage),
+            contentUrl: mediaUrl(videoSlide.mediaUrl),
+            thumbnailUrl: mediaUrl(story.coverImageUrl) ?? absoluteUrl(SITE.ogImage),
             uploadDate: new Date().toISOString()
           }
         }

@@ -1,6 +1,8 @@
 ﻿import { Link } from 'react-router-dom';
 import { APP_NAME } from '../../api/config';
 import type { PublicSiteSettings } from '../../api/types';
+import { Icon } from '../../icons/Icon';
+import { mediaUrl } from '../../lib/site';
 
 const year = new Intl.DateTimeFormat('fa-IR', { year: 'numeric' }).format(new Date());
 
@@ -17,17 +19,17 @@ export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
         <div className="footer-brand">
           <span className="brand">
             {settings?.logoUrl ? (
-              <img className="brand-logo" src={settings.logoUrl} alt="" width={32} height={32} loading="lazy" decoding="async" />
+              <img className="brand-logo" src={mediaUrl(settings.logoUrl)} alt="" width={32} height={32} loading="lazy" decoding="async" />
             ) : (
-              <span className="brand-mark" aria-hidden="true">🌾</span>
+              <span className="brand-mark" aria-hidden="true"><Icon name="Wheat" /></span>
             )}
             <strong>{siteName}</strong>
           </span>
           <p>{settings?.siteDescription || 'حبوبات، خشکبار و ادویهٔ تازه با وزن دقیق و قیمت شفاف.'}</p>
           <ul className="footer-badges" aria-label="مزیت‌های خرید">
-            <li><span aria-hidden="true">⚖️</span> فروش گرمی و کیلویی</li>
-            <li><span aria-hidden="true">🚚</span> ارسال به سراسر ایران</li>
-            <li><span aria-hidden="true">🔒</span> پرداخت امن</li>
+            <li><span aria-hidden="true"><Icon name="Compare" size={16} /></span> فروش گرمی و کیلویی</li>
+            <li><span aria-hidden="true"><Icon name="Truck" size={16} /></span> ارسال به سراسر ایران</li>
+            <li><span aria-hidden="true"><Icon name="Lock" size={16} /></span> پرداخت امن</li>
           </ul>
         </div>
 
@@ -35,7 +37,7 @@ export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
           <h2>پشتیبانی</h2>
           {settings?.supportPhone ? (
             <a className="footer-action" href={`tel:${settings.supportPhone.replace(/\s+/g, '')}`}>
-              <span aria-hidden="true">📞</span>
+              <span aria-hidden="true"><Icon name="Phone" size={20} /></span>
               <span>
                 <small>تماس تلفنی</small>
                 <strong dir="ltr">{settings.supportPhone}</strong>
@@ -44,7 +46,7 @@ export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
           ) : null}
           {settings?.supportEmail ? (
             <a className="footer-action" href={`mailto:${settings.supportEmail}`}>
-              <span aria-hidden="true">✉️</span>
+              <span aria-hidden="true"><Icon name="Mail" size={20} /></span>
               <span>
                 <small>ایمیل</small>
                 <strong dir="ltr">{settings.supportEmail}</strong>

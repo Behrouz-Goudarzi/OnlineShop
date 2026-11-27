@@ -1,0 +1,27 @@
+- date: 2026-11-26
+- request: Wipe the old database content and fill the store with real, final data for a grocery, dried-fruit and spice shop — categories, sub-categories, products, story recipe packages and the supporting site copy — together with their images.
+- TASK_CLASS: large-code
+- business-delta: the store opens on a real assortment: 18 categories in four groups, 44 published products with per-kilo prices and quantity tiers, and four recipe stories that each end on a buyable ingredient package
+- tech-delta: scripts/seed-media.mjs: deterministic SVG generator for 18 category, 44 product and 21 story images under Presentations/Api/wwwroot/Uploads/seed -> none
+- tech-delta: Services/Catalog/Catalog/Seeding/CatalogStorefrontSeeder.cs: one transaction that purges catalog rows then inserts categories, products, tiers, tags, images, bundles and cross-sell links, with a SeedHistory ledger -> none
+- tech-delta: Services/Content/Content/Seeding/ContentStorefrontSeeder.cs: purges stories and pages, then inserts four published recipe stories and five storefront pages -> none
+- tech-delta: Services/Inventory/Inventory/Seeding/InventoryStorefrontSeeder.cs: drops stock rows and reservations for retired products, opens an adjustment balance per new product -> none
+- tech-delta: Services/Cart/Cart/Seeding/CartStorefrontCleanup.cs and Services/Engagement/Engagement/Seeding/EngagementStorefrontCleanup.cs: clear cart lines, favourites and comments that point at retired products -> none
+- tech-delta: Services/SiteSettings/SiteSettings/Seeding/SiteSettingsStorefrontSeeder.cs: fills about, contact, rules and SEO defaults only when empty or still the placeholder text -> none
+- tech-delta: Presentations/Api/Infrastructure/Seeding/StorefrontDataSeeder.cs: startup orchestrator behind Seed:StorefrontContent, versioned so a restart does not wipe the store, failures are logged and never block boot -> none
+- tech-delta: Presentations/Api/Api.csproj: re-includes wwwroot/Uploads/seed on publish so the seeded artwork ships with the API -> none
+- tech-delta: Shared/Storefront/Components/UI/SfMedia.cs and SfImage.razor: root-relative upload paths resolve against the API base address in Blazor and BackOffice -> none
+- tech-delta: Presentations/WebApp.React/src/lib/site.ts mediaUrl plus its call sites: the React storefront prefixes API_BASE_URL on every seeded image, story frame and SEO image -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: scripts/seed-media.mjs, Services/{Catalog,Content,Inventory,Cart,Engagement,SiteSettings}, Presentations/Api, Presentations/BackOffice/Program.cs, Shared/Storefront/Components/UI, Presentations/WebApp.React/src
+- verification: dotnet build OnlineShop.slnx --no-restore -> 0 warnings, 0 errors
+- verification: throwaway LocalDB run -> seed finished with 44 products and 18 categories, 44 images, 130 tags, 36 related rows, 18 bundle items, 4 stories, 3 home pages, 44 stock ledger rows
+- verification: GET api/catalog/products, api/catalog/categories, api/stories, api/content/placements/Home, api/site-settings and a seeded SVG all returned 200 with the expected data
+- verification: restart logged "Storefront content seed v1 is already applied." and left the rows untouched
+- verification: tsc --noEmit, vite build and scripts/prerender.mjs (44 products, 18 categories, 69 routes) all passed
+- verification: dotnet publish Presentations/Api/Api.csproj -c Release -> 0 warnings, 0 errors, and wwwroot/Uploads/seed lands in the publish output
+- decisions: seed art is generated SVG so the data is reproducible and tiny; weight products store a per-gram price derived from the per-kilo price; the seed is opt-in through configuration and versioned so editors keep their changes
+- risks: runtime uploads (wwwroot/Uploads outside seed) are still excluded from publish by design, so a production deploy keeps them only if the host directory is persisted
+- risks: story share as a file may be rejected for image/svg+xml in some browsers; the existing fallback copies the link instead
+- unknown: the product detail API does not return related products yet, so the seeded cross-sell rows are not shown in the storefront
+- outcome: executed

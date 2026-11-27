@@ -182,8 +182,8 @@
 }
 
 .side-nav-card:focus-visible {
-  outline: 3px solid var(--primary);
-  outline-offset: 3px;
+  outline: none;
+  box-shadow: var(--focus-halo), var(--neo-out-sm);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -423,7 +423,7 @@
 @media (hover: hover) and (pointer: fine) {
   .search-chip:hover,
   .search-quick-links a:hover {
-    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, var(--surface));
   }
 }
 
@@ -719,8 +719,8 @@
 
 .contact-field input:focus-visible,
 .contact-field textarea:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: var(--focus-halo), var(--neo-in);
 }
 
 .contact-field [aria-invalid='true'] {
@@ -970,111 +970,116 @@
 
 @media (hover: hover) and (pointer: fine) {
   .side-nav-chips a:hover {
-    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, var(--surface));
   }
 }
 
-/* ---------- 8. Left edge history handle ---------- */
+/* ---------- 8. Edge back/forward handles ---------- */
 
+/* The wrapper is the positioning context, so the preview stays attached to its button. */
 .history-edge {
-  position: fixed;
-  top: 50%;
-  left: 0;
-  z-index: 45;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.history-edge-handle {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 84px;
-  padding: 0;
-  border: 1px solid var(--glass-border);
-  border-left: 0;
-  border-radius: 0 12px 12px 0;
-  background: var(--glass-bg-strong);
-  box-shadow: 6px 0 18px rgba(20, 24, 20, 0.14);
-  cursor: grab;
-  pointer-events: auto;
-  touch-action: none;
-  transition: width 160ms ease, background 160ms ease;
+  display: flex;
+  align-items: center;
 }
 
-.history-edge-handle span {
+.history-edge-button {
+  position: relative;
+  z-index: 1;
+}
+
+/* Idle mark: a vertical line, identical on both edges. */
+.history-edge-mark {
+  display: block;
   width: 3px;
-  height: 36px;
+  height: 22px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--primary) 70%, transparent);
+  background: color-mix(in srgb, var(--primary) 72%, transparent);
+  transition: height 160ms ease, background 160ms ease;
 }
 
-.history-edge-handle.is-armed {
-  width: 20px;
-  background: color-mix(in srgb, var(--primary) 26%, var(--glass-bg-strong));
-}
-
-.history-edge-handle:active {
-  cursor: grabbing;
-}
-
-.history-edge-handle:focus-visible {
-  outline: 3px solid var(--primary);
-  outline-offset: 2px;
+.history-edge-button:focus-visible .history-edge-mark {
+  background: var(--primary);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .history-edge-handle:hover {
-    width: 20px;
+  .history-edge-button:hover .history-edge-mark {
+    height: 28px;
   }
 }
 
-.history-peek {
+/*
+ * Drag preview, anchored to the button and vertically centred on the button's own height,
+ * so the title and description always line up with the control that opened them.
+ */
+.history-edge-preview {
   position: absolute;
   top: 50%;
-  left: 24px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 190px;
-  max-width: 260px;
-  padding: 12px 16px;
+  z-index: 2;
+  width: 15rem;
+  padding: 10px 14px;
   border: 1px solid var(--glass-border);
   border-radius: 16px;
-  background: var(--glass-bg-strong);
-  box-shadow: var(--glass-shadow);
+  color: var(--text);
   transform: translateY(-50%);
-  transition: opacity 140ms ease, border-color 140ms ease;
-  pointer-events: none;
-  opacity: 0;
+  box-shadow: var(--glass-shadow);
+  animation: history-preview-in 140ms ease-out;
 }
 
-.history-edge.is-dragging .history-peek {
-  opacity: 1;
+.history-edge.is-back .history-edge-preview {
+  left: calc(100% + 10px);
 }
 
-.history-peek.is-armed {
+.history-edge.is-forward .history-edge-preview {
+  right: calc(100% + 10px);
+}
+
+.history-edge-preview.is-armed {
   border-color: var(--primary);
   box-shadow: 0 10px 26px color-mix(in srgb, var(--primary) 30%, transparent);
 }
 
-.history-peek-icon {
-  font-size: 1.2rem;
+.history-edge-preview-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.history-peek-body {
-  display: grid;
-  gap: 1px;
-}
-
-.history-peek-body small {
+.history-edge-preview-text {
+  display: -webkit-box;
+  margin: 2px 0 0;
+  overflow: hidden;
   color: var(--muted);
-  font-size: 0.66rem;
+  font-size: 0.72rem;
+  line-height: 1.7;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
-.history-peek-body strong {
-  font-size: 0.84rem;
+.history-edge-preview-hint {
+  margin: 6px 0 0;
+  color: var(--primary);
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+@keyframes history-preview-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .history-edge-mark {
+    transition: none;
+  }
+
+  .history-edge-preview {
+    animation: none;
+  }
 }
 
 /* ---------- 9. Floating footer card ---------- */

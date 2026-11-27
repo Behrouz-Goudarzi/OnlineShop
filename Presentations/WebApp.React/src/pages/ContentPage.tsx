@@ -6,6 +6,9 @@ import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
 import { articleSchema, breadcrumbSchema } from '../lib/schema';
+import { mediaUrl } from '../lib/site';
+import { sanitizeHtml } from '../lib/sanitizeHtml';
+import { NotFoundPage } from './NotFoundPage';
 
 export function ContentPage() {
   const { slug = '' } = useParams();
@@ -20,7 +23,8 @@ export function ContentPage() {
       </>
     );
   }
-  if (!page.data) return null;
+  // D2: a missing slug is a friendly not-found page, not a blank screen.
+  if (!page.data) return <NotFoundPage />;
 
   const path = `/pages/${encodeURIComponent(page.data.slug)}`;
   const crumbs = [
@@ -33,7 +37,7 @@ export function ContentPage() {
       <Seo
         title={page.data.seoTitle || `${page.data.title} | فروشگاه`}
         description={page.data.seoDescription || page.data.summary}
-        image={page.data.coverImageUrl || null}
+        image={mediaUrl(page.data.coverImageUrl) || null}
         type="article"
         canonicalPath={path}
         publishedTime={page.data.publishedAt ?? null}
@@ -50,9 +54,9 @@ export function ContentPage() {
           {page.data.summary ? <p>{page.data.summary}</p> : null}
         </header>
         {page.data.coverImageUrl ? (
-          <img className="content-cover" src={page.data.coverImageUrl} alt={page.data.title} loading="lazy" decoding="async" />
+          <img className="content-cover" src={mediaUrl(page.data.coverImageUrl)} alt={page.data.title} loading="lazy" decoding="async" />
         ) : null}
-        <div className="prose" dangerouslySetInnerHTML={{ __html: page.data.body }} />
+        <div className="prose" dangerouslySetInnerHTML={{ __html: sanitizeHtml(page.data.body) }} />
       </article>
     </>
   );

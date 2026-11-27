@@ -28,9 +28,19 @@ internal sealed class SimulatedPaymentGateway : IPaymentGateway
     public SimulatedPaymentGateway(IConfiguration configuration)
     {
         var configured = configuration["Payments:Gateway:Secret"];
-        _secret = string.IsNullOrWhiteSpace(configured)
-            ? RandomNumberGenerator.GetBytes(32)
-            : Encoding.UTF8.GetBytes(configured);
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            // Derive a stable, domain-separated key so callbacks survive a restart and the
+            // simulated gateway never falls back to a per-process random secret.
+            var signingKey = configuration["Authentication:SigningKey"];
+            if (string.IsNullOrWhiteSpace(signingKey))
+                throw new InvalidOperationException("Payments:Gateway:Secret or Authentication:SigningKey must be configured.");
+            configured = Convert.ToBase64String(
+                HMACSHA256.HashData(Encoding.UTF8.GetBytes(signingKey), Encoding.UTF8.GetBytes("OnlineShop.Payments.Gateway")));
+        }
+        if (configured.Length < 32)
+            throw new InvalidOperationException("Payments:Gateway:Secret must be at least 32 characters.");
+        _secret = Encoding.UTF8.GetBytes(configured);
         _returnUrl = configuration["Payments:Gateway:ReturnUrl"] is { Length: > 0 } url
             ? url
             : "http://localhost:5173/payment/callback";

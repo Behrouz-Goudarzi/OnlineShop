@@ -31,5 +31,16 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
 
     /// <summary>Keeps the domain guard message visible to the caller instead of hiding the reason behind a generic sentence.</summary>
     private static string Explain(string? message, string fallback) =>
-        string.IsNullOrWhiteSpace(message) ? fallback : message;
+        Sanitize(message) ?? fallback;
+
+    /// <summary>
+    /// Strips control characters and caps the length so an exception message cannot inject
+    /// response headers or flood the client with internal detail.
+    /// </summary>
+    private static string? Sanitize(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return null;
+        var cleaned = new string(message.Where(character => !char.IsControl(character)).ToArray()).Trim();
+        return cleaned.Length is > 0 and <= 300 ? cleaned : null;
+    }
 }

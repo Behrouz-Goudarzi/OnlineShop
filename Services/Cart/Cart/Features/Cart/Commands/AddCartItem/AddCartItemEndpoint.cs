@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using OnlineShop.Services.Cart.Domain.Carts.StronglyTypeds;
 using OnlineShop.Services.Cart.Features.Cart;
@@ -10,7 +11,7 @@ namespace OnlineShop.Services.Cart.Features.Cart.Commands.AddCartItem;
 
 internal static class AddCartItemEndpoint
 {
-    internal static IEndpointRouteBuilder MapAddCartItemEndpoint(this IEndpointRouteBuilder endpoints) { endpoints.MapPost("/api/cart/items", HandleAsync).AllowAnonymous(); return endpoints; }
+    internal static IEndpointRouteBuilder MapAddCartItemEndpoint(this IEndpointRouteBuilder endpoints) { endpoints.MapPost("/api/cart/items", HandleAsync).AllowAnonymous().RequireRateLimiting("public-write"); return endpoints; }
     private static async Task<IResult> HandleAsync(HttpRequest request, CartItemRequest body, ICartDbContext db, IProductSnapshotReader products, Currency currency, CancellationToken ct)
     {
         if (!Guid.TryParse(body.ProductId, out var productId) || body.Quantity < 1)

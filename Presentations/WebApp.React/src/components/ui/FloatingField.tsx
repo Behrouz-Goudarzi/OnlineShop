@@ -2,6 +2,7 @@
 // Floating label (never a placeholder-only field), 48px control, inline error wired with
 // aria-invalid + aria-describedby, and dir="ltr" for email, password and codes in an RTL page.
 import { useId, useState, type InputHTMLAttributes } from 'react';
+import { Icon } from '../../icons/Icon';
 
 export interface FloatingFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'placeholder'> {
   label: string;
@@ -86,7 +87,7 @@ export function PasswordField({ label, value, onChange, error, autoComplete = 'c
         aria-label={visible ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
         onClick={() => setVisible((current) => !current)}
       >
-        <span aria-hidden="true">{visible ? '🙈' : '👁️'}</span>
+        <Icon name={visible ? 'Hide' : 'Show'} size={20} />
       </button>
       <div className="strength" data-score={score} aria-hidden="true">
         {[1, 2, 3, 4].map((step) => (

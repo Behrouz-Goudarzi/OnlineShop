@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using OnlineShop.Services.Cart.Domain.Carts.StronglyTypeds;
 using OnlineShop.Services.Cart.Domain.Carts.Entities;
@@ -10,7 +11,7 @@ namespace OnlineShop.Services.Cart.Features.Cart.Commands.SetCartItemQuantity;
 
 internal static class SetCartItemQuantityEndpoint
 {
-    internal static IEndpointRouteBuilder MapSetCartItemQuantityEndpoint(this IEndpointRouteBuilder endpoints) { endpoints.MapPut("/api/cart/items/{productId:guid}", HandleAsync).AllowAnonymous(); return endpoints; }
+    internal static IEndpointRouteBuilder MapSetCartItemQuantityEndpoint(this IEndpointRouteBuilder endpoints) { endpoints.MapPut("/api/cart/items/{productId:guid}", HandleAsync).AllowAnonymous().RequireRateLimiting("public-write"); return endpoints; }
     private static async Task<IResult> HandleAsync(HttpRequest request, Guid productId, QuantityRequest body, ICartDbContext db, OnlineShop.Shared.Contracts.IProductSnapshotReader products, Currency currency, CancellationToken ct)
     {
         var cart = await CartEndpointSupport.LoadAsync(request, db, currency, ct); var typed = CatalogProductId.From(productId);

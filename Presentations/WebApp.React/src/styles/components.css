@@ -52,6 +52,15 @@
   gap: 12px;
   overflow-x: auto;
   padding-block: 6px;
+  /* D7: the rail scrolls but shows no scrollbar; the inline-end fade says there is more. */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  mask-image: linear-gradient(to left, transparent 0, #000 32px);
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 32px);
+}
+
+.category-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .category-chip {
@@ -59,6 +68,8 @@
   align-items: center;
   gap: 8px;
   min-height: 48px;
+  /* D7: a long name truncates instead of stretching the rail. */
+  max-width: 11rem;
   padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid var(--border);
@@ -67,9 +78,16 @@
   font-size: 0.85rem;
 }
 
+.category-chip > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .category-chip img {
   width: 28px;
   height: 28px;
+  flex: 0 0 auto;
   border-radius: 50%;
   object-fit: cover;
 }
@@ -472,9 +490,9 @@
 }
 
 .stepper-input:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: 12px;
+  outline: none;
+  box-shadow: var(--focus-halo), var(--neo-in);
+  border-radius: 10px;
 }
 
 .quantity-hint {
@@ -800,4 +818,141 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* skill: icon-system - containers that used to hold an emoji now size the SVG glyph. */
+.hero-art svg {
+  width: clamp(88px, 14vw, 168px);
+  height: auto;
+  color: color-mix(in srgb, var(--primary) 72%, var(--text));
+}
+
+.brand-mark svg {
+  display: block;
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.category-card-icon svg {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+
+.product-media-fallback svg {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+
+.story-card-fallback svg {
+  width: 2.2rem;
+  height: 2.2rem;
+}
+
+.about-hero-fallback svg {
+  width: clamp(2rem, 5vw, 3.2rem);
+  height: auto;
+}
+
+.about-highlight-icon svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.onboarding-icon svg {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+
+.step-dot svg {
+  width: 16px;
+  height: 16px;
+}
+
+.side-nav-icon svg,
+.side-nav-card-icon svg,
+.side-nav-tile-icon svg,
+.sheet-tile svg {
+  display: block;
+}
+
+/* skill: markdown-editor - typography for content pages rendered from Markdown. */
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose p {
+  margin-block: 0.6em;
+}
+
+.prose h2,
+.prose h3,
+.prose h4 {
+  line-height: 1.5;
+}
+
+.prose ul,
+.prose ol {
+  margin-block: 0.6em;
+  padding-inline-start: 1.4em;
+}
+
+.prose li {
+  margin-block: 0.25em;
+}
+
+.prose a {
+  color: var(--primary-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prose blockquote {
+  margin-block: 0.8em;
+  padding: 6px 14px;
+  border-inline-start: 3px solid var(--primary);
+  border-radius: 8px;
+  background: var(--soft-green);
+  color: var(--secondary);
+}
+
+.prose code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  font-size: 0.85em;
+}
+
+.prose pre {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  overflow: auto;
+}
+
+.prose pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 0.8em;
+  font-size: 0.9em;
+}
+
+.prose th,
+.prose td {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  text-align: start;
+}
+
+.prose th {
+  background: var(--surface-muted);
+}
+
+.prose img {
+  max-width: 100%;
+  height: auto;
 }

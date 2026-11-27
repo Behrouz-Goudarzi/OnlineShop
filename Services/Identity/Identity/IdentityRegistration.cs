@@ -8,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using OnlineShop.Services.Identity.Domain;
 using OnlineShop.Services.Identity.Persistence;
+using System.Security.Claims;
 using System.Text;
 
 namespace OnlineShop.Services.Identity;
@@ -31,6 +32,11 @@ public static class IdentityRegistration
             options.Password.RequireDigit = true;
             options.Password.RequireUppercase = true;
             options.Password.RequireNonAlphanumeric = true;
+            options.Password.RequireLowercase = true;
+            options.Password.RequiredUniqueChars = 4;
+            options.Lockout.AllowedForNewUsers = true;
+            options.Lockout.MaxFailedAccessAttempts = 5;
+            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         }).AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<IdentityDbContext>().AddDefaultTokenProviders();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
         {
@@ -38,7 +44,10 @@ public static class IdentityRegistration
             {
                 ValidateIssuer = true, ValidIssuer = issuer, ValidateAudience = true, ValidAudience = issuer,
                 ValidateIssuerSigningKey = true, IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
-                ValidateLifetime = true, ClockSkew = TimeSpan.FromMinutes(1)
+                ValidateLifetime = true, ClockSkew = TimeSpan.FromMinutes(1),
+                RequireExpirationTime = true, RequireSignedTokens = true,
+                ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                NameClaimType = ClaimTypes.Name, RoleClaimType = ClaimTypes.Role
             };
         });
         services.AddAuthorization(options =>

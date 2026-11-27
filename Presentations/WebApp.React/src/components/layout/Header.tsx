@@ -7,6 +7,9 @@ import { useSearchOverlay } from '../search/SearchOverlay';
 import { useCart } from '../../state/CartProvider';
 import { useSite } from '../../state/SiteProvider';
 import { useTheme } from '../../state/ThemeProvider';
+import { Icon } from '../../icons/Icon';
+import { mediaUrl } from '../../lib/site';
+import { MiniCartSheet } from '../shop/MiniCartSheet';
 import { SideNavigation } from './SideNavigation';
 
 /**
@@ -20,6 +23,7 @@ export function Header() {
   const { settings } = useSite();
   const search = useSearchOverlay();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
 
   return (
     <>
@@ -32,14 +36,14 @@ export function Header() {
             aria-label="باز کردن منوی اصلی"
             aria-haspopup="dialog"
           >
-            <span aria-hidden="true">☰</span>
+            <Icon name="Menu" />
           </button>
 
           <NavLink to="/" className="brand" aria-label={settings?.siteName || APP_NAME}>
             {settings?.logoUrl ? (
-              <img className="brand-logo" src={settings.logoUrl} alt="" width={32} height={32} decoding="async" />
+              <img className="brand-logo" src={mediaUrl(settings.logoUrl)} alt="" width={32} height={32} decoding="async" />
             ) : (
-              <span className="brand-mark" aria-hidden="true">🌾</span>
+              <span className="brand-mark" aria-hidden="true"><Icon name="Wheat" /></span>
             )}
             <span className="brand-name">{settings?.siteName || APP_NAME}</span>
           </NavLink>
@@ -51,7 +55,7 @@ export function Header() {
               onClick={toggle}
               aria-label={theme === 'dark' ? 'حالت روشن' : 'حالت تیره'}
             >
-              <span aria-hidden="true">{theme === 'dark' ? '☀️' : '🌙'}</span>
+              <Icon name={theme === 'dark' ? 'Sun' : 'Moon'} />
             </button>
             <button
               type="button"
@@ -59,20 +63,29 @@ export function Header() {
               onClick={() => search.open('header')}
               aria-label="جست‌وجو در فروشگاه"
             >
-              <span aria-hidden="true">🔍</span>
+              <Icon name="Search" />
             </button>
-            <NavLink to="/cart" className="cart-link" aria-label={`سبد خرید، ${itemCount} کالا`}>
-              <span aria-hidden="true">🛒</span>
+            <NavLink to="/cart" className="cart-link" aria-label={`سبد خرید، ${itemCount} کالا`}
+              onClick={(event) => {
+                // Below 768px the cart opens the mini sheet; desktop keeps the /cart page.
+                if (window.matchMedia('(max-width: 767px)').matches) {
+                  event.preventDefault();
+                  setCartOpen(true);
+                }
+              }}
+            >
+              <Icon name="Cart" />
               {itemCount > 0 ? <span className="nav-badge">{itemCount}</span> : null}
             </NavLink>
             <NavLink to={isAuthenticated ? '/account' : '/login'} className="account-link">
-              <span aria-hidden="true">👤</span>
+              <Icon name="Account" />
               <span className="account-label">{isAuthenticated ? user?.displayName || 'حساب من' : 'ورود'}</span>
             </NavLink>
           </div>
         </div>
       </header>
       {menuOpen ? createPortal(<SideNavigation open onClose={() => setMenuOpen(false)} />, document.body) : null}
+      <MiniCartSheet open={cartOpen} onClose={() => setCartOpen(false)} />
     </>
   );
 }

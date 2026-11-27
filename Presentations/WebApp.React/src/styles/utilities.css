@@ -1,0 +1,178 @@
+/*
+ * skill: motion-utilities
+ * Global motion helpers shared by every later batch. Rules kept here on purpose:
+ *  - only `transform` and `opacity` are animated (compositor friendly);
+ *  - durations come from tokens.css (150-400ms, collapsed under reduced motion);
+ *  - hover effects are gated behind `(hover: hover) and (pointer: fine)`;
+ *  - every animation degrades to a static state under `prefers-reduced-motion`.
+ */
+
+/* Lift on hover: fine pointers only, so touch devices never get a stuck state. */
+.hover-lift {
+  transition: var(--transition-lift), box-shadow var(--dur-base) var(--ease-standard);
+  will-change: transform;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--elevation-2);
+  }
+}
+
+.hover-lift:active {
+  transform: translateY(-1px);
+}
+
+/* Skeleton shimmer: a light band sweeps across, painted by a pseudo element. */
+.shimmer {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-muted);
+  isolation: isolate;
+}
+
+.shimmer::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 60%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--surface) 70%, transparent),
+    transparent
+  );
+  opacity: 0;
+  transform: translateX(-120%);
+  animation: shimmer-sweep 1400ms var(--ease-standard) infinite;
+  pointer-events: none;
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-120%);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(220%);
+  }
+}
+
+/* Attention pulse for a single live element (cart badge, new price). */
+.pulse-glow {
+  animation: pulse-glow 900ms var(--ease-spring) 1;
+}
+
+@keyframes pulse-glow {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  45% {
+    transform: scale(1.12);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Entrance for content that mounts after data arrives. */
+.fade-in-up {
+  animation: fade-in-up var(--dur-slow) var(--ease-standard) both;
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/*
+ * Ripple: the host needs `position: relative; overflow: hidden;` and the
+ * useRipple hook (Batch 2) appends a <span class="ripple"> at the pointer.
+ */
+.ripple {
+  position: absolute;
+  border-radius: var(--radius-circle);
+  background: currentColor;
+  opacity: 0.28;
+  transform: scale(0);
+  pointer-events: none;
+  animation: ripple-expand 520ms var(--ease-standard) forwards;
+}
+
+@keyframes ripple-expand {
+  from {
+    opacity: 0.28;
+    transform: scale(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+/*
+ * Solid fallback for glass surfaces when the engine has no backdrop-filter.
+ * base.css and tailwind.css own the real glass recipe; this only guarantees an
+ * opaque, readable surface instead of a washed-out transparent one.
+ */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-dense,
+  .glass-surface {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-dense,
+  .glass-surface {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hover-lift,
+  .hover-lift:hover,
+  .hover-lift:active {
+    transform: none;
+    transition: none;
+  }
+
+  .shimmer::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  .pulse-glow,
+  .fade-in-up,
+  .ripple {
+    animation: none;
+  }
+
+  .fade-in-up {
+    opacity: 1;
+    transform: none;
+  }
+
+  .ripple {
+    opacity: 0;
+  }
+}

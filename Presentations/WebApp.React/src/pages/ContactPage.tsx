@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
 import { sendContactMessage } from '../api/resources/contact/actions/sendContactMessage';
 import { getPlacement } from '../api/resources/content/actions/getPlacement';
+import { RichBody } from '../components/content/RichBody';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { Button } from '../components/ui/Button';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
+import { Icon } from '../icons/Icon';
 import { absoluteUrl } from '../lib/site';
 import { breadcrumbSchema } from '../lib/schema';
 import { APP_NAME } from '../api/config';
@@ -130,7 +132,7 @@ export function ContactPage() {
           <ul>
             {settings?.supportPhone ? (
               <li>
-                <span aria-hidden="true">📞</span>
+                <span aria-hidden="true"><Icon name="Phone" /></span>
                 <div>
                   <strong>تلفن پشتیبانی</strong>
                   <a dir="ltr" href={`tel:${settings.supportPhone.replace(/\s+/g, '')}`}>{settings.supportPhone}</a>
@@ -139,7 +141,7 @@ export function ContactPage() {
             ) : null}
             {settings?.supportEmail ? (
               <li>
-                <span aria-hidden="true">✉️</span>
+                <span aria-hidden="true"><Icon name="Mail" /></span>
                 <div>
                   <strong>ایمیل</strong>
                   <a dir="ltr" href={`mailto:${settings.supportEmail}`}>{settings.supportEmail}</a>
@@ -148,7 +150,7 @@ export function ContactPage() {
             ) : null}
             {settings?.telegramUrl ? (
               <li>
-                <span aria-hidden="true">💬</span>
+                <span aria-hidden="true"><Icon name="MessageCircle" /></span>
                 <div>
                   <strong>تلگرام</strong>
                   <a href={settings.telegramUrl} target="_blank" rel="noreferrer">گفت‌وگو در تلگرام</a>
@@ -157,7 +159,7 @@ export function ContactPage() {
             ) : null}
             {settings?.instagramUrl ? (
               <li>
-                <span aria-hidden="true">📷</span>
+                <span aria-hidden="true"><Icon name="Camera" /></span>
                 <div>
                   <strong>اینستاگرام</strong>
                   <a href={settings.instagramUrl} target="_blank" rel="noreferrer">صفحهٔ فروشگاه</a>
@@ -166,7 +168,7 @@ export function ContactPage() {
             ) : null}
             {settings?.address ? (
               <li>
-                <span aria-hidden="true">📍</span>
+                <span aria-hidden="true"><Icon name="MapPin" /></span>
                 <div>
                   <strong>نشانی</strong>
                   <span>{settings.address}</span>
@@ -175,7 +177,7 @@ export function ContactPage() {
             ) : null}
           </ul>
           {settings?.contactPageContent ? (
-            <div className="prose contact-note" dangerouslySetInnerHTML={{ __html: settings.contactPageContent }} />
+            <RichBody className="prose contact-note" body={settings.contactPageContent} />
           ) : null}
         </section>
 
@@ -183,7 +185,7 @@ export function ContactPage() {
           <h2 id="contact-form-title">پیام بفرستید</h2>
           {sent ? (
             <div className="contact-success" role="status">
-              <span aria-hidden="true">✅</span>
+              <span aria-hidden="true"><Icon name="Success" /></span>
               <p>پیام شما ثبت شد. در اولین فرصت کاری پاسخ می‌دهیم.</p>
               <Button variant="secondary" onClick={() => setSent(false)}>
                 ارسال پیام دیگر

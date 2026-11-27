@@ -4,6 +4,27 @@ import { listCategories } from '../../api/resources/catalog/actions/listCategori
 import { useAsync } from '../../hooks/useAsync';
 import { mainLinks } from '../../navigation/links';
 import { SearchSuggest } from './SearchSuggest';
+import { Icon } from '../../icons/Icon';
+
+const RECENT_KEY = 'onlineshop.recent-searches';
+
+function readRecent(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRecent(items: string[]) {
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(items));
+  } catch {
+    // Recent searches are a convenience; blocked storage only loses them on reload.
+  }
+}
 
 export type SearchOrigin = 'header' | 'bottom';
 
@@ -46,6 +67,7 @@ function SearchOverlay({ origin, onClose }: { origin: SearchOrigin; onClose: () 
   const panelRef = useRef<HTMLDivElement | null>(null);
   const categories = useAsync((signal) => listCategories(signal), []);
   const startedAt = useRef(location.pathname + location.search);
+  const [recent, setRecent] = useState<string[]>(readRecent);
 
   // A suggestion opens a product or a category; the overlay must not stay on top of it.
   useEffect(() => {
@@ -76,6 +98,9 @@ function SearchOverlay({ origin, onClose }: { origin: SearchOrigin; onClose: () 
   function go(term: string) {
     const query = term.trim();
     if (!query) return;
+    const next = [query, ...recent.filter((item) => item !== query)].slice(0, 8);
+    setRecent(next);
+    writeRecent(next);
     onClose();
     navigate(`/search?q=${encodeURIComponent(query)}`);
   }
@@ -90,13 +115,58 @@ function SearchOverlay({ origin, onClose }: { origin: SearchOrigin; onClose: () 
             <h2>دنبال چه چیزی هستید؟</h2>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="بستن جست‌وجو">
-            ✕
+            <Icon name="Close" size={20} />
           </button>
         </header>
 
         <div className="search-overlay-field">
           <SearchSuggest variant="page" autoFocus onSearch={go} />
         </div>
+
+        {/* skill: search-fullscreen - recent terms, each removable, plus one clear-all. */}
+        {recent.length > 0 ? (
+          <section className="search-overlay-section" aria-labelledby="search-recent">
+            <div className="flex items-center justify-between">
+              <h3 id="search-recent">جست‌وجوهای اخیر</h3>
+              <button
+                type="button"
+                className="min-h-12 rounded-control px-3 text-xs text-muted hover:text-danger"
+                onClick={() => {
+                  setRecent([]);
+                  writeRecent([]);
+                }}
+              >
+                پاک کردن همه
+              </button>
+            </div>
+            <ul className="grid">
+              {recent.map((item) => (
+                <li key={item} className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => go(item)}
+                    className="flex min-h-12 flex-1 items-center gap-3 text-start text-sm text-ink hover:text-primary"
+                  >
+                    <Icon name="Recent" size={20} className="text-muted" />
+                    {item}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`حذف ${item} از جستجوهای اخیر`}
+                    onClick={() => {
+                      const next = recent.filter((value) => value !== item);
+                      setRecent(next);
+                      writeRecent(next);
+                    }}
+                    className="grid h-12 w-12 place-items-center rounded-control text-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <Icon name="Close" size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <section className="search-overlay-section" aria-labelledby="search-quick-categories">
           <h3 id="search-quick-categories">دسته‌های پرطرفدار</h3>
@@ -121,7 +191,7 @@ function SearchOverlay({ origin, onClose }: { origin: SearchOrigin; onClose: () 
             {mainLinks.slice(0, 6).map((link) => (
               <li key={link.to}>
                 <Link to={link.to} onClick={onClose}>
-                  <span aria-hidden="true">{link.icon}</span>
+                  <Icon name={link.icon} size={20} />
                   <span>
                     <strong>{link.label}</strong>
                     {link.hint ? <small>{link.hint}</small> : null}

@@ -1,0 +1,159 @@
+/*
+ * skill: glass-neumorphism
+ * Glass icon control: translucent fill, 1px glass border, inner top highlight, icon
+ * drop-shadow, hover scale(1.08), pressed scale(0.94). Never smaller than 44px on touch.
+ */
+
+.root {
+  position: relative; /* anchors the .ripple span */
+  overflow: hidden; /* keeps the ripple inside the rounded shape */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  /* D9: hairline edge and a shallow shadow instead of a deep neomorphic lift. */
+  border: 1px solid color-mix(in srgb, var(--glass-border) 72%, transparent);
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--text);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 2px 6px rgba(84, 58, 24, 0.1);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+/* ---------- Shapes ---------- */
+
+.circle {
+  border-radius: var(--radius-circle);
+}
+
+.square {
+  border-radius: var(--radius-control);
+}
+
+/* ---------- Sizes ---------- */
+
+.sm {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.md {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.lg {
+  width: 52px;
+  height: 52px;
+  min-width: 52px;
+  min-height: 52px;
+}
+
+/* Touch cannot hover to preview intent, so the smallest size grows to 44px. */
+@media (hover: none) {
+  .sm {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ---------- States ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .root:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.26);
+    transform: scale(1.04);
+  }
+}
+
+.root:active:not(:disabled) {
+  transform: scale(0.94);
+  background: rgba(255, 255, 255, 0.3);
+  box-shadow:
+    inset 0 2px 6px rgba(84, 58, 24, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition-duration: 1ms;
+}
+
+.root:focus-visible {
+  outline: none;
+  box-shadow:
+    var(--focus-halo),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 2px 6px rgba(84, 58, 24, 0.1);
+}
+
+.root:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Toggled state (favourite, compare) keeps the glass face and gains a tinted ring. */
+.active {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, rgba(255, 255, 255, 0.2));
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+  pointer-events: none;
+}
+
+/* ---------- Theme and fallbacks ---------- */
+
+:global([data-theme='dark']) .root {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global([data-theme='dark']) .root:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.22);
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .root {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .root {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root,
+  .root:hover,
+  .root:active {
+    transform: none;
+    transition: none;
+  }
+}

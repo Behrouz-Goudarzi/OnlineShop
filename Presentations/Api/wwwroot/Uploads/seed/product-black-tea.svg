@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="چای سیاه قلم">
+  <title>چای سیاه قلم</title>
+  <defs>
+  <linearGradient id="body" x1="0" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#7d5638"/>
+    <stop offset="1" stop-color="#3f2a1d"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fdf8ee"/>
+    <stop offset="1" stop-color="#f1e6d2"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="38%" r="58%">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient></defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="330" r="270" fill="url(#glow)"/>
+  
+    <path d="M256 300h288l24 300a36 36 0 0 1-36 40H268a36 36 0 0 1-36-40Z" fill="url(#body)"/>
+    <path d="M256 300h288l6 76H250Z" fill="#3f2a1d" opacity="0.85"/>
+    <rect x="292" y="404" width="216" height="150" rx="20" fill="#fffdf8" opacity="0.94"/>
+    <ellipse cx="442.7" cy="478.1" rx="16.2" ry="11.6" fill="#3f2a1d" opacity="0.92" transform="rotate(36.6 442.7 478.1)"/><ellipse cx="416.7" cy="450.4" rx="14.0" ry="10.1" fill="#7d5638" opacity="0.92" transform="rotate(134.7 416.7 450.4)"/><ellipse cx="416.4" cy="449.4" rx="14.3" ry="10.3" fill="#3f2a1d" opacity="0.92" transform="rotate(45.4 416.4 449.4)"/><ellipse cx="393.3" cy="480.9" rx="11.2" ry="8.1" fill="#7d5638" opacity="0.92" transform="rotate(80.1 393.3 480.9)"/><ellipse cx="448.0" cy="443.4" rx="14.2" ry="10.3" fill="#3f2a1d" opacity="0.92" transform="rotate(135.7 448.0 443.4)"/><ellipse cx="338.3" cy="494.3" rx="12.5" ry="9.0" fill="#7d5638" opacity="0.92" transform="rotate(167.5 338.3 494.3)"/><ellipse cx="416.6" cy="491.4" rx="16.3" ry="11.8" fill="#3f2a1d" opacity="0.92" transform="rotate(153.8 416.6 491.4)"/><ellipse cx="398.2" cy="504.7" rx="15.6" ry="11.2" fill="#7d5638" opacity="0.92" transform="rotate(74.7 398.2 504.7)"/><ellipse cx="343.8" cy="489.2" rx="13.2" ry="9.5" fill="#3f2a1d" opacity="0.92" transform="rotate(13.5 343.8 489.2)"/><ellipse cx="345.3" cy="504.0" rx="19.6" ry="14.1" fill="#7d5638" opacity="0.92" transform="rotate(68.3 345.3 504.0)"/><ellipse cx="354.0" cy="440.2" rx="18.1" ry="13.0" fill="#3f2a1d" opacity="0.92" transform="rotate(70.1 354.0 440.2)"/><ellipse cx="351.0" cy="464.1" rx="12.0" ry="8.6" fill="#7d5638" opacity="0.92" transform="rotate(112.7 351.0 464.1)"/><ellipse cx="355.9" cy="450.8" rx="19.0" ry="13.7" fill="#3f2a1d" opacity="0.92" transform="rotate(75.0 355.9 450.8)"/><ellipse cx="331.0" cy="456.7" rx="16.4" ry="11.8" fill="#7d5638" opacity="0.92" transform="rotate(56.7 331.0 456.7)"/><ellipse cx="372.3" cy="484.4" rx="14.1" ry="10.2" fill="#3f2a1d" opacity="0.92" transform="rotate(4.6 372.3 484.4)"/><ellipse cx="456.5" cy="465.7" rx="18.8" ry="13.5" fill="#7d5638" opacity="0.92" transform="rotate(1.4 456.5 465.7)"/><ellipse cx="356.1" cy="485.7" rx="18.6" ry="13.4" fill="#3f2a1d" opacity="0.92" transform="rotate(94.5 356.1 485.7)"/><ellipse cx="458.3" cy="465.5" rx="9.9" ry="7.1" fill="#7d5638" opacity="0.92" transform="rotate(100.9 458.3 465.5)"/><ellipse cx="402.8" cy="479.9" rx="14.0" ry="10.0" fill="#3f2a1d" opacity="0.92" transform="rotate(157.6 402.8 479.9)"/><ellipse cx="443.0" cy="512.0" rx="12.7" ry="9.1" fill="#7d5638" opacity="0.92" transform="rotate(61.9 443.0 512.0)"/>
+    <rect x="330" y="272" width="140" height="20" rx="10" fill="#7d5638" opacity="0.9"/>
+  <text x="400" y="716" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="42" font-weight="700" fill="#2f2a22" direction="rtl">چای سیاه قلم</text>
+  <text x="400" y="762" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="24" fill="#8a7f6a" direction="rtl">حبوبات و خواربار تازه</text>
+</svg>

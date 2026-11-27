@@ -174,10 +174,12 @@ const staticRoutes = [
   { path: '/categories', title: 'دسته‌بندی محصولات | حبوبات، خشکبار و ادویه', description: 'همهٔ دسته‌های فروشگاه: خوار و بار، خشکبار و ادویه‌جات.', h1: 'دسته‌بندی‌ها', priority: '0.8', changefreq: 'weekly' },
   { path: '/search', title: 'فروشگاه | همه محصولات', description: 'جست‌وجو و خرید حبوبات، خشکبار، ادویه‌جات و خواربار.', h1: 'همه محصولات', priority: '0.8', changefreq: 'weekly' },
   { path: '/offers', title: 'پیشنهادهای ویژه | محصولات دارای تخفیف', description: 'کالاهایی که قیمت فعلی‌شان از قیمت پیشین کمتر است.', h1: 'پیشنهادهای ویژه', priority: '0.7', changefreq: 'daily' },
-  { path: '/stories', title: 'داستان‌های آشپزی و دستور پخت | فروشگاه', description: 'دستور پخت گام‌به‌گام با تصویر و ویدئو و پکیج مواد اولیه.', h1: 'داستان‌های آشپزی', priority: '0.7', changefreq: 'weekly' }
-  ,
+  { path: '/stories', title: 'داستان‌های آشپزی و دستور پخت | فروشگاه', description: 'دستور پخت گام‌به‌گام با تصویر و ویدئو و پکیج مواد اولیه.', h1: 'داستان‌های آشپزی', priority: '0.7', changefreq: 'weekly' },
+  { path: '/articles', title: 'مقالات و راهنمای خرید | فروشگاه', description: 'مقاله‌ها و راهنماهای نگهداری حبوبات و خشکبار، شناخت ادویه‌ها و پخت غذاهای ایرانی.', h1: 'مقالات', priority: '0.6', changefreq: 'weekly' },
   { path: '/about', title: 'درباره ما | فروشگاه حبوبات، خشکبار و ادویه', description: 'داستان فروشگاه، شیوهٔ انتخاب حبوبات و خشکبار، فروش گرمی و کیلویی و قیمت شفاف.', h1: 'دربارهٔ ما', priority: '0.6', changefreq: 'monthly' },
-  { path: '/contact', title: 'ارتباط با ما | پشتیبانی فروشگاه', description: 'تلفن، ایمیل، شبکه‌های اجتماعی و فرم پیام برای ارتباط با پشتیبانی فروشگاه.', h1: 'ارتباط با ما', priority: '0.6', changefreq: 'monthly' }
+  { path: '/contact', title: 'ارتباط با ما | پشتیبانی فروشگاه', description: 'تلفن، ایمیل، شبکه‌های اجتماعی و فرم پیام برای ارتباط با پشتیبانی فروشگاه.', h1: 'ارتباط با ما', priority: '0.6', changefreq: 'monthly' },
+  { path: '/rules', title: 'قوانین خرید | ثبت سفارش، پرداخت و ارسال', description: 'شرایط ثبت سفارش، پرداخت، ارسال، انصراف و مرجوعی در فروشگاه.', h1: 'قوانین خرید', priority: '0.5', changefreq: 'monthly' },
+  { path: '/faq', title: 'پرسش‌های پرتکرار | راهنمای خرید', description: 'پاسخ کوتاه به پرسش‌های رایج دربارهٔ سفارش، پرداخت، وزن محصول و ارسال.', h1: 'پرسش‌های پرتکرار', priority: '0.5', changefreq: 'monthly' }
 ];
 
 for (const route of staticRoutes) {

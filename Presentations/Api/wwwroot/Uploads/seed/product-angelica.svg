@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" role="img" aria-label="گلپر">
+  <title>گلپر</title>
+  <defs>
+  <linearGradient id="body" x1="0" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#e88f4c"/>
+    <stop offset="1" stop-color="#b33a1f"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fdf8ee"/>
+    <stop offset="1" stop-color="#f1e6d2"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="50%" cy="38%" r="58%">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient></defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="330" r="270" fill="url(#glow)"/>
+  
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="url(#body)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="#ffffff" opacity="0.12"/>
+    <rect x="272" y="252" width="256" height="66" rx="22" fill="#b33a1f"/>
+    <rect x="300" y="392" width="200" height="150" rx="18" fill="#fffdf8" opacity="0.94"/>
+    <ellipse cx="411.2" cy="466.1" rx="14.7" ry="10.6" fill="#b33a1f" opacity="0.92" transform="rotate(150.3 411.2 466.1)"/><ellipse cx="477.7" cy="462.4" rx="13.9" ry="10.0" fill="#e88f4c" opacity="0.92" transform="rotate(0.8 477.7 462.4)"/><ellipse cx="416.5" cy="470.7" rx="14.9" ry="10.8" fill="#b33a1f" opacity="0.92" transform="rotate(28.8 416.5 470.7)"/><ellipse cx="436.7" cy="428.7" rx="12.6" ry="9.0" fill="#e88f4c" opacity="0.92" transform="rotate(102.4 436.7 428.7)"/><ellipse cx="417.3" cy="462.1" rx="14.8" ry="10.7" fill="#b33a1f" opacity="0.92" transform="rotate(28.3 417.3 462.1)"/><ellipse cx="407.8" cy="480.5" rx="16.6" ry="11.9" fill="#e88f4c" opacity="0.92" transform="rotate(84.6 407.8 480.5)"/><ellipse cx="430.2" cy="455.7" rx="15.6" ry="11.2" fill="#b33a1f" opacity="0.92" transform="rotate(105.6 430.2 455.7)"/><ellipse cx="419.6" cy="465.3" rx="16.9" ry="12.1" fill="#e88f4c" opacity="0.92" transform="rotate(75.8 419.6 465.3)"/><ellipse cx="453.2" cy="456.0" rx="18.3" ry="13.2" fill="#b33a1f" opacity="0.92" transform="rotate(174.3 453.2 456.0)"/><ellipse cx="370.7" cy="429.7" rx="17.5" ry="12.6" fill="#e88f4c" opacity="0.92" transform="rotate(9.3 370.7 429.7)"/><ellipse cx="434.0" cy="432.3" rx="9.0" ry="6.5" fill="#b33a1f" opacity="0.92" transform="rotate(37.8 434.0 432.3)"/><ellipse cx="396.1" cy="516.8" rx="14.9" ry="10.7" fill="#e88f4c" opacity="0.92" transform="rotate(36.9 396.1 516.8)"/><ellipse cx="355.4" cy="501.3" rx="9.1" ry="6.6" fill="#b33a1f" opacity="0.92" transform="rotate(80.9 355.4 501.3)"/><ellipse cx="343.5" cy="446.8" rx="11.4" ry="8.2" fill="#e88f4c" opacity="0.92" transform="rotate(146.1 343.5 446.8)"/><ellipse cx="355.8" cy="423.8" rx="15.2" ry="10.9" fill="#b33a1f" opacity="0.92" transform="rotate(53.5 355.8 423.8)"/><ellipse cx="424.9" cy="459.1" rx="17.1" ry="12.3" fill="#e88f4c" opacity="0.92" transform="rotate(127.4 424.9 459.1)"/><ellipse cx="430.9" cy="503.4" rx="14.1" ry="10.1" fill="#b33a1f" opacity="0.92" transform="rotate(77.5 430.9 503.4)"/><ellipse cx="413.9" cy="452.1" rx="15.6" ry="11.2" fill="#e88f4c" opacity="0.92" transform="rotate(112.9 413.9 452.1)"/><ellipse cx="433.2" cy="460.3" rx="15.3" ry="11.0" fill="#b33a1f" opacity="0.92" transform="rotate(113.2 433.2 460.3)"/><ellipse cx="462.1" cy="441.2" rx="12.6" ry="9.1" fill="#e88f4c" opacity="0.92" transform="rotate(93.2 462.1 441.2)"/><ellipse cx="372.3" cy="477.5" rx="10.9" ry="7.9" fill="#b33a1f" opacity="0.92" transform="rotate(57.3 372.3 477.5)"/><ellipse cx="436.9" cy="458.0" rx="18.5" ry="13.3" fill="#e88f4c" opacity="0.92" transform="rotate(68.7 436.9 458.0)"/><ellipse cx="459.7" cy="446.0" rx="19.4" ry="14.0" fill="#b33a1f" opacity="0.92" transform="rotate(173.9 459.7 446.0)"/><ellipse cx="437.3" cy="481.6" rx="19.8" ry="14.3" fill="#e88f4c" opacity="0.92" transform="rotate(161.9 437.3 481.6)"/><ellipse cx="359.9" cy="473.8" rx="18.9" ry="13.6" fill="#b33a1f" opacity="0.92" transform="rotate(163.6 359.9 473.8)"/><ellipse cx="380.6" cy="455.2" rx="12.8" ry="9.2" fill="#e88f4c" opacity="0.92" transform="rotate(77.6 380.6 455.2)"/>
+    <rect x="286" y="300" width="228" height="330" rx="34" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="4"/>
+  <text x="400" y="716" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="42" font-weight="700" fill="#2f2a22" direction="rtl">گلپر</text>
+  <text x="400" y="762" text-anchor="middle" font-family="Vazirmatn, 'Segoe UI', Tahoma, sans-serif" font-size="24" fill="#8a7f6a" direction="rtl">حبوبات و خواربار تازه</text>
+</svg>

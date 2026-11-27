@@ -1,0 +1,29 @@
+- date: 2026-11-26
+- request: Review the Api, BackOffice and React storefront for security problems and apply full hardening across all three, following security standards.
+- TASK_CLASS: large-code
+- business-delta: none
+- tech-delta: Presentations/Api/Infrastructure/Security/SecurityHeaders.cs: new middleware adding nosniff, X-Frame-Options DENY, no-referrer, Permissions-Policy, COOP, CORP, X-Permitted-Cross-Domain-Policies, strict API CSP and a static-media CSP, and stripping Server/X-Powered-By -> none
+- tech-delta: Presentations/Api/Infrastructure/Security/RateLimiting.cs: new per-IP fixed-window policies auth 10/min, otp-request 5/min, otp-verify 10/min, refresh 30/min, public-write 20/min, uploads 30/min with 429 and Retry-After -> none
+- tech-delta: Presentations/Api/Program.cs: Kestrel AddServerHeader=false, HSTS, ForwardedHeaders only from configured KnownProxies/Networks unless TrustAll, reordered pipeline, no-store on /api/auth, upload body limit -> none
+- tech-delta: Presentations/Api/Registration.cs: registers rate limiting and CORS preflight max-age -> none
+- tech-delta: Presentations/Api/appsettings.Development.json: all 12 connection strings and SigningKey moved to user-secrets, file now holds empty strings and localhost-only AllowedHosts -> none
+- tech-delta: Presentations/Api/appsettings.json and web.config: HSTS/ForwardedHeaders/RateLimiting config, explicit AllowedHosts, directoryBrowse off, requestFiltering blocks config/json/xml/log/env/cs/csproj, hidden segments, upload size cap -> none
+- tech-delta: Services/Identity/Identity/Features/Auth/AuthEndpoints.cs and IdentityRegistration.cs: password policy, lockout 5/15min with AccessFailed/423, JWT RequireExpirationTime/signed/algo allow-list plus jti/iat, OTP stored as PBKDF2-SHA256 with random salt and per-email cooldown, refresh-token reuse revokes all user tokens, ChangePassword revokes tokens -> none
+- tech-delta: Services/Payments/Payments/Infrastructure/PaymentGateway.cs: gateway secret falls back to an HMAC of the signing key and enforces >=32 chars -> none
+- tech-delta: Presentations/Api public endpoints (uploads, contact, ad impression/click, cart add/set/remove) attach the new rate-limit policies -> none
+- tech-delta: Presentations/BackOffice/wwwroot/index.html, web.config, Program.cs and wwwroot/js: inline scripts/importmap extracted to files, CSP allowing wasm-unsafe-eval for Blazor, requestFiltering, directoryBrowse off, HSTS, and BackendApi BaseUrl must be absolute HTTPS -> none
+- tech-delta: Presentations/WebApp.React/src/lib/sanitizeHtml.ts plus ContentPage/AboutPage/ContactPage: DOMPurify allow-list sanitizes all CMS HTML before dangerouslySetInnerHTML -> none
+- tech-delta: Presentations/WebApp.React/src/api/client.ts, config.ts, auth/tokenStorage.ts, components/ui/AdBanner.tsx, public/web.config: 429 message, credentials omit, no-referrer, HTTPS-only API URL in prod, refresh-token shape check, ad URL scheme validation, CSP and request filtering -> none
+- tech-delta: Shared/Storefront/Infrastructure/Api/LocalStorageTokenStorage.cs: rejects refresh tokens shorter than 40 chars -> none
+- tech-delta: .github/workflows/deploy-project.yml: API_BASE_URL must be HTTPS and AllowedHosts is computed from the deploy URLs instead of "*" -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/Api/{Program.cs,Registration.cs,appsettings.json,appsettings.Development.json,web.config,Infrastructure/Security,Infrastructure/Exceptions/ApiExceptionHandler.cs,Features/Uploads}, Services/{Identity,Payments,Engagement,Advertising,Cart}, Presentations/BackOffice/{Program.cs,wwwroot}, Presentations/WebApp.React/{src,public,index.html,package.json}, Shared/Storefront/Infrastructure/Api/LocalStorageTokenStorage.cs, .github/workflows/deploy-project.yml
+- verification: dotnet build Presentations/Api/Api.csproj and Presentations/BackOffice/BackOffice.csproj with a temp OutputPath -> 0 warnings, 0 errors (full-solution build blocked by running Api/VS file locks)
+- verification: dotnet test OnlineShop.slnx --no-build -> 80 tests passed (23 + 57)
+- verification: npm.cmd run typecheck and npm.cmd run build in Presentations/WebApp.React -> passed (prerender 44 products, 18 categories, 69 routes)
+- verification: XML parse of the three web.config files -> OK; git diff --check -> clean; secret scan of the diff -> only removed lines carried the old credentials
+- decisions: refresh token stays in localStorage (DEC-IDN-001) with XSS mitigated by DOMPurify and a strict CMS allow-list; the React CSP keeps inline scripts only to preserve JSON-LD
+- risks: the old DB password and signing key remain in git history of appsettings.Development.json and must be rotated
+- risks: OTP challenges are still held in memory and are lost on restart or across instances
+- unknown: full-solution dotnet build not re-run after the last edit because a running Api and Visual Studio held output locks
+- outcome: executed

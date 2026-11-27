@@ -35,7 +35,7 @@ button,
   }
 
   .button-secondary:hover:not(:disabled) {
-    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 10%, var(--surface));
   }
 
   .button-ghost:hover:not(:disabled) {
@@ -47,7 +47,7 @@ button,
   }
 
   .icon-button:hover:not(:disabled) {
-    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, var(--surface));
   }
 
   .text-button:hover:not(:disabled),
@@ -62,17 +62,13 @@ button,
   }
 
   .category-chip:hover {
-    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, var(--surface));
   }
 
   .category-card:hover,
   .product-card:hover {
     transform: translateY(-4px);
     box-shadow: var(--glass-sheen), var(--glass-shadow), var(--neo-out);
-  }
-
-  .category-card:hover {
-    border-color: var(--primary);
   }
 
   .stepper button:hover:not(:disabled) {
@@ -84,7 +80,6 @@ button,
   }
 
   .sheet-item:hover {
-    border-color: var(--primary);
     background: color-mix(in srgb, var(--primary) 12%, var(--surface));
   }
 
@@ -141,13 +136,12 @@ button,
 
 .button-secondary:active:not(:disabled),
 .button-ghost:active:not(:disabled) {
-  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
 }
 
 .sheet-item:active,
 .menu button:active,
 .popover button:active {
-  border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 16%, var(--surface));
 }
 

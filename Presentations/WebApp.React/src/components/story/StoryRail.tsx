@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { StorySummary } from '../../api/types';
+import { Icon } from '../../icons/Icon';
+import { mediaUrl } from '../../lib/site';
 import { storyPath, useStoryViewer } from './StoryViewerProvider';
 
 /**
@@ -32,9 +34,9 @@ export function StoryRail({ stories, title = 'داستان‌های آشپزی' 
               }}
             >
               {story.coverImageUrl ? (
-                <img src={story.coverImageUrl} alt="" loading="lazy" decoding="async" width={162} height={288} />
+                <img src={mediaUrl(story.coverImageUrl)} alt="" loading="lazy" decoding="async" width={162} height={288} />
               ) : (
-                <span className="story-card-fallback" aria-hidden="true">🍲</span>
+                <span className="story-card-fallback" aria-hidden="true"><Icon name="Recipes" /></span>
               )}
               <span className="story-card-scrim" aria-hidden="true" />
               <span className="story-card-meta">

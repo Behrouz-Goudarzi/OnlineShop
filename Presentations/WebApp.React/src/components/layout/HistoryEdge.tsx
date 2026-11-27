@@ -1,77 +1,145 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { useHistoryTrail } from '../../state/HistoryTrailProvider';
+// skill: back-forward-drag
+// Back sits on the physical left edge and Forward on the physical right edge, whatever the
+// writing direction. The idle mark is a vertical line. A quick tap navigates; a long press
+// reveals a preview attached to the button, and releasing the drag inside the page goes there.
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { cn } from '../../lib/cn';
+import { useHistoryTrail, type TrailEntry } from '../../state/HistoryTrailProvider';
 
-const THRESHOLD = 70;
-const LIMIT = 150;
+const LONG_PRESS_MS = 250;
+const MOVE_TOLERANCE = 6;
+/** How far the pointer must travel inward before a release counts as a drop. */
+const ARM_DISTANCE = 70;
 
-/**
- * A thin line on the left edge of the page. Pull it left to peek at the screen the
- * shopper came from, or right to peek at the screen they returned from; release past
- * the threshold to go there. With no history in either direction the line is absent.
- */
-export function HistoryEdge() {
-  const { back, forward, goBack, goForward } = useHistoryTrail();
-  const [dx, setDx] = useState(0);
-  const startRef = useRef<number | null>(null);
+interface EdgeButtonProps {
+  direction: 'back' | 'forward';
+  target: TrailEntry | null;
+  onGo: () => void;
+}
 
-  if (!back && !forward) return null;
+function EdgeButton({ direction, target, onGo }: EdgeButtonProps) {
+  const timer = useRef<number | undefined>(undefined);
+  const origin = useRef({ x: 0, y: 0 });
+  /** True once the long press fired; a plain tap never sets it. */
+  const dragging = useRef(false);
+  const [preview, setPreview] = useState(false);
+  const [armed, setArmed] = useState(false);
 
-  // Pulling left peeks at the screen you came from; pulling right peeks at the one you returned from.
-  const target = dx < 0 ? back : dx > 0 ? forward : null;
-  const armed = Math.abs(dx) >= THRESHOLD && Boolean(target);
+  const cancel = useCallback(() => {
+    window.clearTimeout(timer.current);
+    dragging.current = false;
+    setArmed(false);
+    setPreview(false);
+  }, []);
+
+  useEffect(() => cancel, [cancel]);
+
+  useEffect(() => {
+    if (!preview) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') cancel();
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [preview, cancel]);
 
   function onPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
-    startRef.current = event.clientX;
+    if (!target) return;
+    origin.current = { x: event.clientX, y: event.clientY };
+    dragging.current = false;
     event.currentTarget.setPointerCapture(event.pointerId);
+    timer.current = window.setTimeout(() => {
+      dragging.current = true;
+      setPreview(true);
+    }, LONG_PRESS_MS);
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (startRef.current === null) return;
-    const next = Math.max(-LIMIT, Math.min(LIMIT, event.clientX - startRef.current));
-    setDx(next);
+    if (!dragging.current) {
+      const moved = Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y);
+      if (moved > MOVE_TOLERANCE) cancel();
+      return;
+    }
+    // Back sits on the left, so inward is positive x; forward mirrors it.
+    const inward = direction === 'back' ? event.clientX - origin.current.x : origin.current.x - event.clientX;
+    if (inward < MOVE_TOLERANCE) {
+      // Returning to the origin before release clears the preview and cancels the drop.
+      setArmed(false);
+      setPreview(false);
+      return;
+    }
+    setArmed(inward >= ARM_DISTANCE);
+    setPreview(true);
   }
 
   function onPointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (startRef.current === null) return;
-    const travelled = Math.max(-LIMIT, Math.min(LIMIT, event.clientX - startRef.current));
-    startRef.current = null;
-    setDx(0);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+    if (!dragging.current) {
+      window.clearTimeout(timer.current);
+      onGo();
+      return;
     }
-    if (travelled <= -THRESHOLD && back) goBack();
-    else if (travelled >= THRESHOLD && forward) goForward();
+    const inward = direction === 'back' ? event.clientX - origin.current.x : origin.current.x - event.clientX;
+    const inside = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-history-drop]');
+    const shouldGo = inward >= ARM_DISTANCE && inside !== null && inside !== undefined;
+    cancel();
+    if (shouldGo) onGo();
   }
 
-  function cancel() {
-    startRef.current = null;
-    setDx(0);
-  }
+  const label = direction === 'back' ? 'بازگشت' : 'جلو';
+  const disabledHint = direction === 'back' ? 'مسیری برای بازگشت نیست' : 'مسیری برای جلو رفتن نیست';
 
   return (
-    <div className={`history-edge${dx !== 0 ? ' is-dragging' : ''}`}>
-      {target ? (
-        <div className={`history-peek${armed ? ' is-armed' : ''}`}>
-          <span className="history-peek-icon" aria-hidden="true">{target.icon}</span>
-          <span className="history-peek-body">
-            <small>{dx < 0 ? 'صفحهٔ قبل' : 'برگشت از'}</small>
-            <strong>{target.title}</strong>
-          </span>
-        </div>
-      ) : null}
+    <div className={cn('history-edge', direction === 'back' ? 'is-back' : 'is-forward')}>
       <button
         type="button"
-        className={`history-edge-handle${armed ? ' is-armed' : ''}`}
-        style={{ transform: `translate(${Math.max(0, dx)}px, -50%)` }}
+        aria-label={label}
+        title={target ? `${label} به ${target.title}` : disabledHint}
+        disabled={!target}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={cancel}
-        aria-label="کشیدن برای دیدن صفحهٔ قبلی یا بعدی"
-        title={back ? `برگشت به ${back.title}` : forward ? `رفتن به ${forward.title}` : undefined}
+        className={cn(
+          'glass history-edge-button grid h-12 w-12 touch-none place-items-center rounded-control text-ink',
+          'transition-transform duration-150 motion-reduce:transition-none active:scale-95',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
+          'disabled:cursor-not-allowed disabled:opacity-45'
+        )}
       >
-        <span aria-hidden="true" />
+        <span className="history-edge-mark" aria-hidden="true" />
       </button>
+
+      {preview && target ? (
+        <div
+          role="status"
+          className={cn('history-edge-preview glass-dense pointer-events-none', armed && 'is-armed')}
+        >
+          <p className="history-edge-preview-title">{target.title}</p>
+          <p className="history-edge-preview-text">{target.description}</p>
+          <p className="history-edge-preview-hint">{armed ? 'رها کنید تا باز شود' : 'بیشتر بکشید'}</p>
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+export function HistoryEdge() {
+  const { back, forward, goBack, goForward } = useHistoryTrail();
+
+  if (!back && !forward) return null;
+
+  return (
+    <>
+      <div className="pointer-events-none fixed left-3 top-1/2 z-40 hidden -translate-y-1/2 md:block">
+        <div className="pointer-events-auto">
+          <EdgeButton direction="back" target={back} onGo={goBack} />
+        </div>
+      </div>
+      <div className="pointer-events-none fixed right-3 top-1/2 z-40 hidden -translate-y-1/2 md:block">
+        <div className="pointer-events-auto">
+          <EdgeButton direction="forward" target={forward} onGo={goForward} />
+        </div>
+      </div>
+    </>
   );
 }

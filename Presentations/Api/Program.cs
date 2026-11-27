@@ -1,13 +1,19 @@
 using OnlineShop.Api;
+using OnlineShop.Api.Infrastructure.Seeding;
+using OnlineShop.Api.Infrastructure.Security;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Serilog.Events;
 using OnlineShop.Services.Identity;
 using OnlineShop.Shared.Seedwork.Web;
+using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
@@ -22,6 +28,12 @@ builder.Host.UseSerilog((_, _, loggerConfiguration) => loggerConfiguration
     .Enrich.FromLogContext()
     .WriteTo.Console());
 builder.Services.AddApiServices(builder.Configuration, builder.Environment);
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(builder.Configuration.GetValue("Hsts:MaxAgeDays", 365));
+    options.IncludeSubDomains = builder.Configuration.GetValue("Hsts:IncludeSubDomains", true);
+    options.Preload = builder.Configuration.GetValue("Hsts:Preload", false);
+});
 
 // A remote database makes the default 30s graceful-shutdown window look like a hang when the
 // debugger stops the app. Development gets a short, predictable stop; other environments keep
@@ -34,7 +46,21 @@ if (builder.Environment.IsDevelopment())
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    // Plesk/IIS هدر X-Forwarded-* را خودش ست می‌کند؛ لیست پیش‌فرض شبکه‌ها باید پاک شود تا اعمال شود.
+    // Only proxies listed in configuration may supply X-Forwarded-*; otherwise a client could
+    // spoof its IP and bypass per-IP rate limits. The framework defaults to loopback.
+    if (!builder.Configuration.GetValue("ForwardedHeaders:TrustAll", false))
+    {
+        foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+            if (IPAddress.TryParse(proxy, out var address))
+                options.KnownProxies.Add(address);
+
+        foreach (var network in builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [])
+            if (System.Net.IPNetwork.TryParse(network, out var parsed))
+                options.KnownIPNetworks.Add(parsed);
+
+        return;
+    }
+
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
@@ -64,6 +90,12 @@ using (var identityScope = app.Services.CreateScope())
     await IdentitySeeder.SeedAsync(identityScope.ServiceProvider);
 }
 
+// کاتالوگ و محتوای واقعی فروشگاه فقط با Seed:StorefrontContent و یک‌بار (نسخه‌دار) جایگزین می‌شود.
+using (var seedScope = app.Services.CreateScope())
+{
+    await StorefrontDataSeeder.RunAsync(seedScope.ServiceProvider, app.Configuration, app.Logger);
+}
+
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
@@ -72,17 +104,28 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "OnlineShop API v1"));
 }
 
+app.UseSecurityHeaders(app.Environment.IsDevelopment());
+app.UseExceptionHandler();
 app.UseForwardedHeaders();
 // Development already serves HTTPS through the launch profile; redirecting there only adds a
 // dev-certificate dependency and breaks the plain http profile the storefront clients cannot use.
 if (!app.Environment.IsDevelopment())
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
 // CORS must run before static files so uploaded media is readable from the storefront origin;
 // the story viewer draws those images on a canvas to export a shareable frame.
 app.UseCors("WebApp");
-app.UseStaticFiles();
+app.UseRateLimiter();
+app.UseWhen(
+    context => context.Request.Path.StartsWithSegments("/api/auth"),
+    branch => branch.Use(async (context, next) =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        await next();
+    }));
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SecurityHeaders.ApplyStaticFileHeaders });
 
 // A story clip may reach 50 MB while Kestrel's default body limit is 30 MB. Only the admin upload
 // routes get the larger ceiling, so the rest of the API keeps the stricter default.
@@ -97,7 +140,6 @@ app.UseWhen(
 
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseExceptionHandler();
 app.MapApiEndpoints();
 
 app.Run();

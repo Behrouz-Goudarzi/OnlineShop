@@ -20,7 +20,9 @@ public sealed class LocalStorageTokenStorage(IJSRuntime js) : ITokenStorage
             var raw = await js.InvokeAsync<string?>("localStorage.getItem", cancellationToken, StorageKey);
             if (string.IsNullOrWhiteSpace(raw)) return null;
             var stored = JsonSerializer.Deserialize<PersistedSession>(raw);
-            return stored is null || string.IsNullOrWhiteSpace(stored.RefreshToken) ? null : stored;
+            return stored is null || string.IsNullOrWhiteSpace(stored.RefreshToken) || stored.RefreshToken.Length < 40
+                ? null
+                : stored;
         }
         catch (Exception ex) when (ex is JSException or JsonException or InvalidOperationException or TaskCanceledException)
         {
