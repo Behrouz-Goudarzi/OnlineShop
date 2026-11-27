@@ -2,10 +2,13 @@
 
 Documentation is read through its index chain: this index, then a tree index, then a module index, then a feature index, then the documents it lists.
 
-Last updated: 2026-11-17
+Last updated: 2026-11-28
 
 | Area | Index |
 | --- | --- |
 | Business documentation | [business/README.md](business/README.md) |
 | Technical documentation | [tech/README.md](tech/README.md) |
 | Migration record | [MIGRATION-2026-11-17.md](MIGRATION-2026-11-17.md) |
+| Project review (2026-11-28) | [analysis/review-2026-11-28.md](analysis/review-2026-11-28.md) |
+| Delivery report (2026-11-28) | [analysis/final-2026-11-28.md](analysis/final-2026-11-28.md) |
+| Shared design system | [../Presentations/design-system/README.md](../Presentations/design-system/README.md) |

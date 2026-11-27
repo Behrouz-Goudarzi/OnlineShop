@@ -2319,3 +2319,24 @@ Create or update `docs/CONTEXT-MAP.md` for scope: کل سولوشن؛ اول م�
 - ارکستراتور دسترسی read/glob/grep/execute/web را از دست داد تا نتواند مستقیم پاسخ دهد؛
   فقط خواندن `.opencode/pipeline/models.md` مجاز است.
 - در اجرای غیرتعاملی، Stage 4 با `APPROVAL_REQUIRED` متوقف می‌شود و بدون تأیید اجرا نمی‌کند.
+
+
+## 2026-11-28 — بازبینی، سخت‌سازی و سیستم طراحی مشترک
+
+- بازبینی کامل راه‌حل در برابر `docs/business` در `docs/analysis/review-2026-11-28.md` ثبت شد:
+  ۱۳۸ endpoint در ۸۹ فایل، شمارش per-service، و اثبات اینکه هیچ endpoint بدون احراز هویت باز نیست
+  (FallbackPolicy + سیاست گروهی هر ماژول). نتیجهٔ grep سطحی قبلی false positive بود.
+- شکاف‌های واقعی مستند شد: فاکتور فروش، مرجوعی/RMA، کوپن، باشگاه مشتریان، کیف پول، کارت هدیه،
+  معرفی دوستان، سبد رهاشده، اعلان بازگشت به موجودی، خبرنامه، دفترچهٔ آدرس، AuditLog،
+  SKU/Brand/Variant/SEO محصول، گزارش سمت سرور، sitemap داینامیک، ارسال جزئی و یادداشت سفارش.
+- سیستم طراحی مشترک ساخته شد: `Presentations/design-system/{tokens.css,components.css,README.md}`
+  با توکن‌های `--ds-*` (نئومورفیسم روی کنترل‌ها، شیشه روی لایه‌ها، تم روشن/تاریک، RTL،
+  `prefers-reduced-motion`، `prefers-contrast`، `forced-colors`، fallback برای `backdrop-filter`).
+  هر دو اپ همان فایل‌ها را import می‌کنند.
+- در پنل مدیریت: ۱۱ کامپوننت مشترک در `src/components/ds/` و صفحهٔ زندهٔ `/style-guide`.
+- اسناد کسب‌وکار جدید: `docs/business/pricing/`، `docs/business/customers/`،
+  `docs/business/reports/`، `docs/business/shared/rbac/` و
+  `docs/business/shared/traceability/additions-2026-11-28.md`.
+- اعتبارسنجی: `dotnet build` صفر هشدار/خطا؛ `dotnet list package --vulnerable` بدون یافته؛
+  backoffice typecheck+build و ۵۶/۵۶ تست؛ storefront typecheck+build موفق.
+- `npm audit` در این محیط کامل نشد (timeout رجیستری) و به‌عنوان «بررسی‌نشده» ثبت شد.

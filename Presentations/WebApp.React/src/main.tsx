@@ -14,6 +14,9 @@ import { RecentScreensProvider } from './state/RecentScreensProvider';
 import { SiteProvider } from './state/SiteProvider';
 import { ThemeProvider } from './state/ThemeProvider';
 import { WishlistProvider } from './state/WishlistProvider';
+// Shared design system: the same tokens and .ds-* components the admin uses.
+import '../../design-system/tokens.css';
+import '../../design-system/components.css';
 import './styles/base.css';
 import './styles/tokens.css';
 import './styles/utilities.css';

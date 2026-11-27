@@ -6,7 +6,12 @@ import tailwindcss from '@tailwindcss/vite';
 // Presentations/Api/appsettings.Development.json under Cors:Origins.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { port: 5173, strictPort: true },
+  server: {
+    port: 5173,
+    strictPort: true,
+    // The shared design system lives outside this package root.
+    fs: { allow: ['..', '../..'] }
+  },
   build: {
     outDir: 'dist',
     sourcemap: false,

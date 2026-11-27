@@ -11,6 +11,7 @@ import {
   Monitor,
   Moon,
   Package,
+  Palette,
   Scale,
   Settings,
   ShoppingCart,
@@ -47,7 +48,8 @@ const backOfficeNav: NavItem[] = [
   { to: '/advertising', label: 'تبلیغات', icon: Tag },
   { to: '/shipping', label: 'ارسال و تحویل', icon: Truck },
   { to: '/reports', label: 'گزارش‌ها', icon: LayoutGrid },
-  { to: '/settings', label: 'تنظیمات', icon: Settings }
+  { to: '/settings', label: 'تنظیمات', icon: Settings },
+  { to: '/style-guide', label: 'راهنمای ظاهر', icon: Palette }
 ];
 
 const warehouseNav: NavItem[] = [
@@ -68,7 +70,8 @@ const titles: Record<string, string> = {
   '/shipping': 'ارسال و تحویل',
   '/reports': 'گزارش‌ها',
   '/settings': 'تنظیمات',
-  '/account': 'حساب من'
+  '/account': 'حساب من',
+  '/style-guide': 'راهنمای ظاهر'
 };
 
 export function AdminLayout() {

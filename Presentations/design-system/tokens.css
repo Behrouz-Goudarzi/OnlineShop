@@ -1,0 +1,228 @@
+/*
+ * OnlineShop shared design tokens.
+ *
+ * This file is the single source of truth for both presentations:
+ *   Presentations/backoffice.react  -> src/styles/tokens.css imports it
+ *   Presentations/WebApp.React      -> src/styles/tokens.css imports it
+ *
+ * Everything is namespaced --ds-* so it never collides with the app-local
+ * variables that already exist in each presentation.
+ *
+ * Rules that the components rely on:
+ *   - Neumorphism is for controls (buttons, inputs, toggles, data cards, stat tiles).
+ *   - Glass is for layers (header, sidebar, modal, drawer, dropdown, toast, hero overlay).
+ *   - Shadow never carries state on its own: every control also has a border and a
+ *     focus ring, so it survives forced-colors and low-contrast displays.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Typography ---------------------------------------------------------- */
+  --ds-font-sans: Vazirmatn, 'IRANSans', 'Segoe UI', Tahoma, system-ui, sans-serif;
+  --ds-font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+
+  --ds-text-xs: 0.75rem;
+  --ds-text-sm: 0.8125rem;
+  --ds-text-base: 0.9375rem;
+  --ds-text-lg: 1.0625rem;
+  --ds-text-xl: 1.25rem;
+  --ds-text-2xl: 1.5rem;
+  --ds-text-3xl: 2rem;
+
+  --ds-leading-tight: 1.35;
+  --ds-leading-base: 1.75;
+
+  --ds-weight-regular: 400;
+  --ds-weight-medium: 500;
+  --ds-weight-semibold: 600;
+  --ds-weight-bold: 700;
+
+  /* Palette: one calm grocery surface, one teal accent, semantic states. */
+  --ds-color-bg: #eef2ef;
+  --ds-color-surface: #f7faf8;
+  --ds-color-surface-raised: #ffffff;
+  --ds-color-surface-sunken: #e4eae6;
+
+  --ds-color-text: #16241f;
+  --ds-color-text-muted: #566661;
+  --ds-color-text-inverse: #f6fbf9;
+
+  --ds-color-accent: #0f766e;
+  --ds-color-accent-strong: #0b5d57;
+  --ds-color-accent-contrast: #ffffff;
+  --ds-color-accent-soft: rgba(15, 118, 110, 0.12);
+
+  --ds-color-success: #0f6b3f;
+  --ds-color-success-soft: rgba(15, 107, 63, 0.12);
+  --ds-color-warning: #8a5200;
+  --ds-color-warning-soft: rgba(138, 82, 0, 0.14);
+  --ds-color-danger: #a4231b;
+  --ds-color-danger-soft: rgba(164, 35, 27, 0.12);
+  --ds-color-info: #1d5c8f;
+  --ds-color-info-soft: rgba(29, 92, 143, 0.12);
+
+  --ds-color-border: rgba(22, 36, 31, 0.14);
+  --ds-color-border-strong: rgba(22, 36, 31, 0.26);
+  --ds-color-focus: #0f766e;
+
+  /* Neumorphism: a light source top-left, so the light shadow sits top-left. */
+  --ds-neu-bg: #eef2ef;
+  --ds-neu-light: rgba(255, 255, 255, 0.9);
+  --ds-neu-dark: rgba(120, 140, 132, 0.32);
+
+  --ds-shadow-raised:
+    -2px -2px 6px var(--ds-neu-light),
+    3px 3px 8px var(--ds-neu-dark);
+  --ds-shadow-raised-hover:
+    -3px -3px 8px var(--ds-neu-light),
+    4px 4px 12px var(--ds-neu-dark);
+  --ds-shadow-pressed:
+    inset 2px 2px 5px var(--ds-neu-dark),
+    inset -2px -2px 5px var(--ds-neu-light);
+  --ds-shadow-flat:
+    inset 0 1px 0 var(--ds-neu-light),
+    0 1px 2px var(--ds-neu-dark);
+
+  /* Glass: layers only. */
+  --ds-glass-bg: rgba(255, 255, 255, 0.62);
+  --ds-glass-bg-strong: rgba(255, 255, 255, 0.82);
+  --ds-glass-border: rgba(255, 255, 255, 0.55);
+  --ds-glass-shadow: 0 18px 45px rgba(22, 36, 31, 0.16);
+  --ds-glass-blur: 18px;
+
+  /* Radius: nested corners use inner = outer - padding. */
+  --ds-radius-xs: 6px;
+  --ds-radius-sm: 10px;
+  --ds-radius-md: 14px;
+  --ds-radius-lg: 20px;
+  --ds-radius-xl: 28px;
+  --ds-radius-pill: 999px;
+
+  /* Spacing: 8-point grid. */
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 24px;
+  --ds-space-6: 32px;
+  --ds-space-7: 40px;
+  --ds-space-8: 48px;
+  --ds-space-9: 64px;
+
+  /* Motion. */
+  --ds-dur-fast: 120ms;
+  --ds-dur-base: 200ms;
+  --ds-dur-slow: 320ms;
+  --ds-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* Layers. */
+  --ds-z-base: 0;
+  --ds-z-sticky: 100;
+  --ds-z-dropdown: 200;
+  --ds-z-overlay: 300;
+  --ds-z-modal: 400;
+  --ds-z-toast: 500;
+
+  /* Touch target: every interactive element is at least 48px tall. */
+  --ds-tap: 48px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --ds-color-bg: #0b1512;
+  --ds-color-surface: #12201c;
+  --ds-color-surface-raised: #172923;
+  --ds-color-surface-sunken: #091310;
+
+  --ds-color-text: #e6f1ec;
+  --ds-color-text-muted: #9fb3ac;
+  --ds-color-text-inverse: #0b1512;
+
+  --ds-color-accent: #4fd1c0;
+  --ds-color-accent-strong: #7ee3d4;
+  --ds-color-accent-contrast: #06231f;
+  --ds-color-accent-soft: rgba(79, 209, 192, 0.16);
+
+  --ds-color-success: #6ee7a8;
+  --ds-color-success-soft: rgba(110, 231, 168, 0.16);
+  --ds-color-warning: #f5c26b;
+  --ds-color-warning-soft: rgba(245, 194, 107, 0.16);
+  --ds-color-danger: #fca5a5;
+  --ds-color-danger-soft: rgba(252, 165, 165, 0.16);
+  --ds-color-info: #8ec5f0;
+  --ds-color-info-soft: rgba(142, 197, 240, 0.16);
+
+  --ds-color-border: rgba(230, 241, 236, 0.14);
+  --ds-color-border-strong: rgba(230, 241, 236, 0.28);
+  --ds-color-focus: #7ee3d4;
+
+  --ds-neu-bg: #12201c;
+  --ds-neu-light: rgba(255, 255, 255, 0.05);
+  --ds-neu-dark: rgba(0, 0, 0, 0.55);
+
+  --ds-glass-bg: rgba(18, 32, 28, 0.66);
+  --ds-glass-bg-strong: rgba(18, 32, 28, 0.86);
+  --ds-glass-border: rgba(255, 255, 255, 0.1);
+  --ds-glass-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --ds-color-bg: #0b1512;
+    --ds-color-surface: #12201c;
+    --ds-color-surface-raised: #172923;
+    --ds-color-surface-sunken: #091310;
+
+    --ds-color-text: #e6f1ec;
+    --ds-color-text-muted: #9fb3ac;
+    --ds-color-text-inverse: #0b1512;
+
+    --ds-color-accent: #4fd1c0;
+    --ds-color-accent-strong: #7ee3d4;
+    --ds-color-accent-contrast: #06231f;
+    --ds-color-accent-soft: rgba(79, 209, 192, 0.16);
+
+    --ds-color-success: #6ee7a8;
+    --ds-color-success-soft: rgba(110, 231, 168, 0.16);
+    --ds-color-warning: #f5c26b;
+    --ds-color-warning-soft: rgba(245, 194, 107, 0.16);
+    --ds-color-danger: #fca5a5;
+    --ds-color-danger-soft: rgba(252, 165, 165, 0.16);
+    --ds-color-info: #8ec5f0;
+    --ds-color-info-soft: rgba(142, 197, 240, 0.16);
+
+    --ds-color-border: rgba(230, 241, 236, 0.14);
+    --ds-color-border-strong: rgba(230, 241, 236, 0.28);
+    --ds-color-focus: #7ee3d4;
+
+    --ds-neu-bg: #12201c;
+    --ds-neu-light: rgba(255, 255, 255, 0.05);
+    --ds-neu-dark: rgba(0, 0, 0, 0.55);
+
+    --ds-glass-bg: rgba(18, 32, 28, 0.66);
+    --ds-glass-bg-strong: rgba(18, 32, 28, 0.86);
+    --ds-glass-border: rgba(255, 255, 255, 0.1);
+    --ds-glass-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* Motion is decorative: collapse it when the user asks for less. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-dur-fast: 1ms;
+    --ds-dur-base: 1ms;
+    --ds-dur-slow: 1ms;
+  }
+}
+
+/* Blur is expensive on mobile and unsupported in some engines: fall back to a solid layer. */
+@media (max-width: 640px) {
+  :root {
+    --ds-glass-blur: 10px;
+  }
+}

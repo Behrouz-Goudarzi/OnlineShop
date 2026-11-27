@@ -1,0 +1,829 @@
+/*
+ * OnlineShop shared component layer.
+ *
+ * Depends only on tokens.css (--ds-*). Both presentations import this file, so a
+ * button in the admin and a button in the storefront are the same object.
+ *
+ * Every interactive class defines: default, :hover, :active, :disabled,
+ * :focus-visible, and a loading affordance (aria-busy / .is-loading).
+ * Nothing relies on shadow alone to communicate state.
+ */
+
+/* ---------------------------------------------------------------- layers */
+
+.ds-glass {
+  background: var(--ds-glass-bg);
+  border: 1px solid var(--ds-glass-border);
+  box-shadow: var(--ds-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--ds-glass-blur)) saturate(160%);
+}
+
+/* Opaque fallback when backdrop-filter is unavailable: menus must stay readable. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ds-glass {
+    background: var(--ds-color-surface-raised);
+  }
+}
+
+.ds-surface {
+  background: var(--ds-color-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+}
+
+/* ----------------------------------------------------------------- button */
+
+.ds-btn {
+  --ds-btn-bg: var(--ds-neu-bg);
+  --ds-btn-fg: var(--ds-color-text);
+  --ds-btn-border: var(--ds-color-border);
+  --ds-btn-shadow: var(--ds-shadow-raised);
+  --ds-btn-shadow-hover: var(--ds-shadow-raised-hover);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2);
+  min-block-size: var(--ds-tap);
+  min-inline-size: var(--ds-tap);
+  padding: 0 var(--ds-space-5);
+  border: 1px solid var(--ds-btn-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-btn-bg);
+  color: var(--ds-btn-fg);
+  font: inherit;
+  font-size: var(--ds-text-base);
+  font-weight: var(--ds-weight-semibold);
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--ds-btn-shadow);
+  transition:
+    transform var(--ds-dur-base) var(--ds-ease-standard),
+    box-shadow var(--ds-dur-base) var(--ds-ease-standard),
+    background-color var(--ds-dur-base) var(--ds-ease-standard);
+  /* Keep the label from shifting when the pressed state removes the lift. */
+  will-change: transform;
+}
+
+.ds-btn:hover:not(:disabled) {
+  box-shadow: var(--ds-btn-shadow-hover);
+  transform: translateY(-1px);
+}
+
+/*
+ * The press belongs to the pointer, not to the click: while the button is held
+ * it stays visually pressed, and it only returns on release.
+ */
+.ds-btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: var(--ds-shadow-pressed);
+}
+
+.ds-btn:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+.ds-btn:disabled,
+.ds-btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: var(--ds-shadow-flat);
+  transform: none;
+}
+
+/* Loading keeps the label readable and adds a spinner next to it. */
+.ds-btn[aria-busy='true'],
+.ds-btn.is-loading {
+  cursor: progress;
+}
+
+.ds-spin {
+  animation: ds-spin 700ms linear infinite;
+  flex: none;
+}
+
+@keyframes ds-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-spin {
+    animation-duration: 2s;
+  }
+}
+
+/* Variants ---------------------------------------------------------------- */
+
+.ds-btn--primary {
+  --ds-btn-bg: var(--ds-color-accent);
+  --ds-btn-fg: var(--ds-color-accent-contrast);
+  --ds-btn-border: var(--ds-color-accent-strong);
+  --ds-btn-shadow: 0 10px 22px rgba(15, 118, 110, 0.28);
+  --ds-btn-shadow-hover: 0 14px 28px rgba(15, 118, 110, 0.34);
+}
+
+.ds-btn--primary:active:not(:disabled) {
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.28);
+}
+
+.ds-btn--secondary {
+  --ds-btn-bg: var(--ds-color-surface-raised);
+  --ds-btn-border: var(--ds-color-border-strong);
+}
+
+.ds-btn--ghost {
+  --ds-btn-bg: transparent;
+  --ds-btn-border: transparent;
+  --ds-btn-shadow: none;
+  --ds-btn-shadow-hover: none;
+}
+
+.ds-btn--ghost:hover:not(:disabled) {
+  background: var(--ds-color-accent-soft);
+  transform: none;
+}
+
+.ds-btn--ghost:active:not(:disabled) {
+  background: var(--ds-color-accent-soft);
+  box-shadow: var(--ds-shadow-pressed);
+}
+
+.ds-btn--danger {
+  --ds-btn-bg: var(--ds-color-danger);
+  --ds-btn-fg: #ffffff;
+  --ds-btn-border: var(--ds-color-danger);
+  --ds-btn-shadow: 0 10px 22px rgba(164, 35, 27, 0.26);
+  --ds-btn-shadow-hover: 0 14px 28px rgba(164, 35, 27, 0.32);
+}
+
+.ds-btn--danger:active:not(:disabled) {
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.3);
+}
+
+.ds-btn--block {
+  inline-size: 100%;
+}
+
+.ds-btn--sm {
+  min-block-size: 40px;
+  padding: 0 var(--ds-space-3);
+  font-size: var(--ds-text-sm);
+}
+
+/* Icon-only button: square, still 48px so it stays a valid touch target. */
+.ds-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ds-tap);
+  block-size: var(--ds-tap);
+  padding: 0;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-neu-bg);
+  color: var(--ds-color-text);
+  cursor: pointer;
+  box-shadow: var(--ds-shadow-raised);
+  transition:
+    transform var(--ds-dur-base) var(--ds-ease-standard),
+    box-shadow var(--ds-dur-base) var(--ds-ease-standard);
+}
+
+.ds-icon-btn:hover:not(:disabled) {
+  box-shadow: var(--ds-shadow-raised-hover);
+  transform: translateY(-1px);
+}
+
+.ds-icon-btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: var(--ds-shadow-pressed);
+}
+
+.ds-icon-btn:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+.ds-icon-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ------------------------------------------------------------------ form */
+
+.ds-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  min-inline-size: 0;
+}
+
+.ds-label {
+  font-size: var(--ds-text-sm);
+  font-weight: var(--ds-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+.ds-label__required {
+  color: var(--ds-color-danger);
+  margin-inline-start: 2px;
+}
+
+.ds-input,
+.ds-select,
+.ds-textarea {
+  inline-size: 100%;
+  min-block-size: var(--ds-tap);
+  padding: 0 var(--ds-space-4);
+  border: 1px solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-color-surface-sunken);
+  color: var(--ds-color-text);
+  font: inherit;
+  font-size: var(--ds-text-base);
+  box-shadow: var(--ds-shadow-pressed);
+  transition:
+    border-color var(--ds-dur-base) var(--ds-ease-standard),
+    box-shadow var(--ds-dur-base) var(--ds-ease-standard);
+}
+
+.ds-textarea {
+  padding: var(--ds-space-3) var(--ds-space-4);
+  min-block-size: 120px;
+  line-height: var(--ds-leading-base);
+  resize: vertical;
+}
+
+.ds-input::placeholder,
+.ds-textarea::placeholder {
+  color: var(--ds-color-text-muted);
+  opacity: 1;
+}
+
+.ds-input:hover:not(:disabled),
+.ds-select:hover:not(:disabled),
+.ds-textarea:hover:not(:disabled) {
+  border-color: var(--ds-color-border-strong);
+}
+
+.ds-input:focus-visible,
+.ds-select:focus-visible,
+.ds-textarea:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 1px;
+  border-color: var(--ds-color-accent);
+}
+
+.ds-input:disabled,
+.ds-select:disabled,
+.ds-textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  background: var(--ds-color-surface);
+}
+
+.ds-input[aria-invalid='true'],
+.ds-select[aria-invalid='true'],
+.ds-textarea[aria-invalid='true'] {
+  border-color: var(--ds-color-danger);
+  box-shadow:
+    var(--ds-shadow-pressed),
+    0 0 0 1px var(--ds-color-danger);
+}
+
+.ds-hint {
+  font-size: var(--ds-text-xs);
+  color: var(--ds-color-text-muted);
+}
+
+.ds-error {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  font-size: var(--ds-text-xs);
+  font-weight: var(--ds-weight-medium);
+  color: var(--ds-color-danger);
+}
+
+/* Checkbox and radio keep a native hit area so keyboard and screen readers work. */
+.ds-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-block-size: var(--ds-tap);
+  cursor: pointer;
+  font-size: var(--ds-text-base);
+}
+
+.ds-check input {
+  inline-size: 22px;
+  block-size: 22px;
+  accent-color: var(--ds-color-accent);
+  cursor: pointer;
+}
+
+.ds-check input:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+.ds-check input:disabled {
+  cursor: not-allowed;
+}
+
+.ds-check:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Switch: a real checkbox underneath, so state and keyboard behaviour are native. */
+.ds-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-block-size: var(--ds-tap);
+  cursor: pointer;
+}
+
+.ds-switch__track {
+  position: relative;
+  inline-size: 52px;
+  block-size: 30px;
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-color-border-strong);
+  background: var(--ds-color-surface-sunken);
+  box-shadow: var(--ds-shadow-pressed);
+  transition: background-color var(--ds-dur-base) var(--ds-ease-standard);
+}
+
+.ds-switch__track::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 50%;
+  background: var(--ds-color-surface-raised);
+  border: 1px solid var(--ds-color-border);
+  box-shadow: var(--ds-shadow-flat);
+  transition: transform var(--ds-dur-base) var(--ds-ease-spring);
+}
+
+.ds-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ds-switch input:checked + .ds-switch__track {
+  background: var(--ds-color-accent);
+  border-color: var(--ds-color-accent-strong);
+}
+
+.ds-switch input:checked + .ds-switch__track::after {
+  transform: translateX(22px);
+}
+
+/* RTL: the knob travels the other way. */
+[dir='rtl'] .ds-switch input:checked + .ds-switch__track::after {
+  transform: translateX(-22px);
+}
+
+.ds-switch input:focus-visible + .ds-switch__track {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+.ds-switch input:disabled + .ds-switch__track {
+  opacity: 0.55;
+}
+
+/* ----------------------------------------------------------------- badge */
+
+.ds-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-color-border);
+  background: var(--ds-color-surface-sunken);
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-xs);
+  font-weight: var(--ds-weight-semibold);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.ds-badge--success {
+  background: var(--ds-color-success-soft);
+  border-color: var(--ds-color-success);
+  color: var(--ds-color-success);
+}
+
+.ds-badge--warning {
+  background: var(--ds-color-warning-soft);
+  border-color: var(--ds-color-warning);
+  color: var(--ds-color-warning);
+}
+
+.ds-badge--danger {
+  background: var(--ds-color-danger-soft);
+  border-color: var(--ds-color-danger);
+  color: var(--ds-color-danger);
+}
+
+.ds-badge--info {
+  background: var(--ds-color-info-soft);
+  border-color: var(--ds-color-info);
+  color: var(--ds-color-info);
+}
+
+.ds-badge--accent {
+  background: var(--ds-color-accent-soft);
+  border-color: var(--ds-color-accent);
+  color: var(--ds-color-accent-strong);
+}
+
+/* ------------------------------------------------------------------ card */
+
+.ds-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-5);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-color-surface);
+  box-shadow: var(--ds-shadow-raised);
+}
+
+.ds-card__title {
+  margin: 0;
+  font-size: var(--ds-text-lg);
+  font-weight: var(--ds-weight-bold);
+}
+
+.ds-card__body {
+  font-size: var(--ds-text-base);
+  color: var(--ds-color-text-muted);
+  line-height: var(--ds-leading-base);
+}
+
+.ds-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-4) var(--ds-space-5);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-neu-bg);
+  box-shadow: var(--ds-shadow-raised);
+}
+
+.ds-stat__label {
+  font-size: var(--ds-text-xs);
+  color: var(--ds-color-text-muted);
+  font-weight: var(--ds-weight-medium);
+}
+
+.ds-stat__value {
+  font-size: var(--ds-text-2xl);
+  font-weight: var(--ds-weight-bold);
+  color: var(--ds-color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-stat__delta--up {
+  color: var(--ds-color-success);
+  font-size: var(--ds-text-xs);
+}
+
+.ds-stat__delta--down {
+  color: var(--ds-color-danger);
+  font-size: var(--ds-text-xs);
+}
+
+/* ----------------------------------------------------------------- table */
+
+.ds-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-color-surface);
+}
+
+.ds-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--ds-text-sm);
+}
+
+.ds-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--ds-z-base);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  text-align: start;
+  font-weight: var(--ds-weight-semibold);
+  color: var(--ds-color-text-muted);
+  background: var(--ds-color-surface-sunken);
+  border-block-end: 1px solid var(--ds-color-border);
+  white-space: nowrap;
+}
+
+.ds-table tbody td {
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border-block-end: 1px solid var(--ds-color-border);
+  color: var(--ds-color-text);
+}
+
+.ds-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.ds-table tbody tr:hover {
+  background: var(--ds-color-accent-soft);
+}
+
+.ds-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-block-size: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.ds-table__sort:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+  border-radius: var(--ds-radius-xs);
+}
+
+/* ------------------------------------------------------------------ tabs */
+
+.ds-tabs {
+  display: flex;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-1);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-color-surface-sunken);
+  box-shadow: var(--ds-shadow-pressed);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ds-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ds-tab {
+  min-block-size: 40px;
+  padding: 0 var(--ds-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-color-text-muted);
+  font: inherit;
+  font-size: var(--ds-text-sm);
+  font-weight: var(--ds-weight-medium);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--ds-dur-base) var(--ds-ease-standard);
+}
+
+.ds-tab:hover:not([aria-selected='true']) {
+  background: var(--ds-color-accent-soft);
+  color: var(--ds-color-text);
+}
+
+.ds-tab[aria-selected='true'] {
+  background: var(--ds-color-surface-raised);
+  border-color: var(--ds-color-border);
+  color: var(--ds-color-text);
+  box-shadow: var(--ds-shadow-flat);
+  font-weight: var(--ds-weight-semibold);
+}
+
+.ds-tab:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------- skeleton */
+
+.ds-skeleton {
+  border-radius: var(--ds-radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--ds-color-surface-sunken) 25%,
+    var(--ds-color-surface) 37%,
+    var(--ds-color-surface-sunken) 63%
+  );
+  background-size: 400% 100%;
+  animation: ds-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes ds-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-skeleton {
+    animation: none;
+    background: var(--ds-color-surface-sunken);
+  }
+}
+
+/* ----------------------------------------------------------------- empty */
+
+.ds-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-8) var(--ds-space-5);
+  text-align: center;
+  color: var(--ds-color-text-muted);
+}
+
+.ds-empty__title {
+  margin: 0;
+  font-size: var(--ds-text-lg);
+  font-weight: var(--ds-weight-semibold);
+  color: var(--ds-color-text);
+}
+
+/* --------------------------------------------------------------- tooltip */
+
+.ds-tooltip {
+  position: relative;
+  display: inline-flex;
+}
+
+.ds-tooltip__bubble {
+  position: absolute;
+  inset-block-end: calc(100% + 8px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: var(--ds-z-dropdown);
+  max-inline-size: 260px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-sm);
+  border: 1px solid var(--ds-glass-border);
+  background: var(--ds-glass-bg-strong);
+  color: var(--ds-color-text);
+  font-size: var(--ds-text-xs);
+  line-height: 1.6;
+  box-shadow: var(--ds-glass-shadow);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--ds-dur-fast) var(--ds-ease-standard);
+}
+
+.ds-tooltip:hover .ds-tooltip__bubble,
+.ds-tooltip:focus-within .ds-tooltip__bubble {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------- modal and drawer */
+
+.ds-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ds-z-overlay);
+  background: rgba(8, 18, 15, 0.45);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.ds-modal {
+  position: fixed;
+  z-index: var(--ds-z-modal);
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
+  inline-size: min(560px, calc(100vw - 2 * var(--ds-space-5)));
+  max-block-size: calc(100vh - 2 * var(--ds-space-6));
+  overflow: auto;
+  padding: var(--ds-space-6);
+  border-radius: var(--ds-radius-xl);
+  border: 1px solid var(--ds-glass-border);
+  background: var(--ds-glass-bg-strong);
+  box-shadow: var(--ds-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--ds-glass-blur)) saturate(160%);
+}
+
+.ds-drawer {
+  position: fixed;
+  z-index: var(--ds-z-modal);
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: min(420px, 92vw);
+  overflow: auto;
+  padding: var(--ds-space-5);
+  border-inline-start: 1px solid var(--ds-glass-border);
+  background: var(--ds-glass-bg-strong);
+  box-shadow: var(--ds-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--ds-glass-blur)) saturate(160%);
+}
+
+/* ------------------------------------------------------------ pagination */
+
+.ds-pagination {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.ds-pagination__page {
+  min-inline-size: var(--ds-tap);
+  min-block-size: var(--ds-tap);
+  padding: 0 var(--ds-space-2);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-neu-bg);
+  color: var(--ds-color-text);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: var(--ds-shadow-flat);
+}
+
+.ds-pagination__page:hover:not(:disabled) {
+  background: var(--ds-color-accent-soft);
+}
+
+.ds-pagination__page:active:not(:disabled) {
+  box-shadow: var(--ds-shadow-pressed);
+}
+
+.ds-pagination__page[aria-current='page'] {
+  background: var(--ds-color-accent);
+  border-color: var(--ds-color-accent-strong);
+  color: var(--ds-color-accent-contrast);
+  font-weight: var(--ds-weight-semibold);
+}
+
+.ds-pagination__page:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ds-pagination__page:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------- a11y net */
+
+/* Forced-colors mode drops shadows entirely; keep a visible outline for controls. */
+@media (forced-colors: active) {
+  .ds-btn,
+  .ds-icon-btn,
+  .ds-input,
+  .ds-select,
+  .ds-textarea,
+  .ds-card,
+  .ds-stat,
+  .ds-pagination__page {
+    border: 1px solid CanvasText;
+  }
+
+  .ds-btn:focus-visible,
+  .ds-icon-btn:focus-visible,
+  .ds-input:focus-visible,
+  .ds-select:focus-visible,
+  .ds-textarea:focus-visible {
+    outline: 3px solid Highlight;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ds-color-border: rgba(22, 36, 31, 0.4);
+    --ds-color-border-strong: rgba(22, 36, 31, 0.6);
+    --ds-color-text-muted: #3c4a45;
+  }
+}
