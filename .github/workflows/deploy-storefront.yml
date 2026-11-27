@@ -1,12 +1,19 @@
 name: Deploy Storefront
 
 # Publishes the React storefront into the slot the former Blazor WebApp used: the WebApp
-# site root (FTP_DIR_WEBAPP, default ./httpdocs/). The mirror runs with --delete, so the
-# first run removes the leftover Blazor artifacts (_framework/, _content/) and the React
-# build becomes the only thing served from that directory.
+# site root. The directory is detected from the server instead of assumed: this account
+# opens one level above the sites, with one folder per domain (hobootein.ir/,
+# Api.hobootein.ir/, Admin.hobootein.ir/). The mirror runs with --delete, so the first run
+# removes the leftover Blazor artifacts (_framework/, _content/) and the React build becomes
+# the only thing served from that directory.
 
 on:
   workflow_dispatch:
+    inputs:
+      remote_dir:
+        description: 'Target directory on the server. Leave empty to detect the site root.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -58,17 +65,194 @@ jobs:
       - name: Install lftp
         run: sudo apt-get update -qq && sudo apt-get install -y lftp
 
-      - name: Deploy over FTP
+      # An FTP login can be rooted at the site itself or one level above it. Uploading into
+      # the wrong one leaves the old Blazor index.html in place and the new build never
+      # shows, so the target is read from the server before anything is written.
+      - name: Resolve remote directory
+        id: remote
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_PORT: ${{ vars.FTP_PORT || '21' }}
-          FTP_DIR_WEBAPP: ${{ vars.FTP_DIR_WEBAPP || './httpdocs/' }}
+          FTP_DIR_WEBAPP: ${{ vars.FTP_DIR_WEBAPP || 'auto' }}
+          INPUT_DIR: ${{ inputs.remote_dir }}
+          WEBAPP_URL: ${{ vars.WEBAPP_URL || 'https://hobootein.ir' }}
         shell: bash
         run: |
           set -euo pipefail
           : "${FTP_SERVER:?Set the FTP_SERVER GitHub secret}"
           : "${FTP_USERNAME:?Set the FTP_USERNAME GitHub secret}"
           : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
-          lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose Presentations/WebApp.React/dist $FTP_DIR_WEBAPP; bye"
+
+          listing() {
+            lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; cls -1 $1; bye" 2>/dev/null || true
+          }
+
+          # A directory that already holds a site has one of these at its top level.
+          looks_like_site() {
+            printf '%s\n' "$1" | grep -qE '^(index\.html|web\.config|_framework|_content|sw\.js)$'
+          }
+
+          # The Blazor build leaves this folder behind; its presence proves this is the old root.
+          is_blazor_root() {
+            printf '%s\n' "$1" | grep -qx '_framework'
+          }
+
+          host="${WEBAPP_URL:-}"
+          host="${host#*://}"
+          host="${host%%/*}"
+          host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
+
+          last_segment() { printf '%s' "${1%/}" | sed 's#.*/##'; }
+
+          target=''
+
+          # 1) A value typed into the run dialog always wins.
+          if [ -n "$INPUT_DIR" ]; then
+            target="$INPUT_DIR"
+            echo "Using the remote_dir input: $target"
+          fi
+
+          # 2) The repository variable, unless it points at build output. A dist folder is
+          # never a document root, and deploying into it is what leaves the old site live.
+          if [ -z "$target" ] && [ "$FTP_DIR_WEBAPP" != "auto" ]; then
+            if [ "$(last_segment "$FTP_DIR_WEBAPP")" = "dist" ]; then
+              echo "::warning::FTP_DIR_WEBAPP is $FTP_DIR_WEBAPP, which is build output, not a site root. Detecting the real root instead."
+            elif looks_like_site "$(listing "$FTP_DIR_WEBAPP")"; then
+              target="$FTP_DIR_WEBAPP"
+              echo "Using FTP_DIR_WEBAPP: $target"
+            else
+              echo "::warning::FTP_DIR_WEBAPP ($FTP_DIR_WEBAPP) does not look like a site root. Detecting instead."
+            fi
+          fi
+
+          # 3) Read the tree and pick the folder that actually serves the storefront.
+          if [ -z "$target" ]; then
+            root_list="$(listing './')"
+            echo "FTP home contents:"
+            printf '%s\n' "$root_list" | sed 's/^/  /'
+
+            # 3a) A folder named after the domain, as Plesk does for subdomains.
+            if [ -n "$host" ]; then
+              best=''
+              best_score=0
+              for entry in $root_list; do
+                lower="$(printf '%s' "$entry" | tr '[:upper:]' '[:lower:]')"
+                # Exact host beats www.<host>, which beats any other <host>-prefixed folder.
+                # Subdomain folders such as Admin.<host> never win here.
+                score=0
+                if [ "$lower" = "$host" ]; then
+                  score=100
+                elif [ "$lower" = "www.$host" ]; then
+                  score=90
+                elif [ "${lower#"$host"}" != "$lower" ]; then
+                  score=70
+                fi
+                if [ "$score" -gt "$best_score" ] && looks_like_site "$(listing "./$entry")"; then
+                  best="./$entry/"
+                  best_score="$score"
+                fi
+              done
+              if [ -n "$best" ]; then
+                target="$best"
+                echo "Matched the WEBAPP_URL host: $target"
+              fi
+            fi
+
+            # 3b) The main domain document root of a Plesk or cPanel account.
+            if [ -z "$target" ]; then
+              for candidate in './httpdocs' './public_html' './www' './wwwroot' './htdocs'; do
+                if looks_like_site "$(listing "$candidate")"; then
+                  target="$candidate/"
+                  break
+                fi
+              done
+            fi
+
+            # 3c) The FTP home itself.
+            if [ -z "$target" ] && looks_like_site "$root_list"; then
+              target='./'
+            fi
+
+            # 3d) Exactly one other folder holding a site, never the api or admin ones.
+            if [ -z "$target" ]; then
+              found=''
+              count=0
+              for entry in $root_list; do
+                lower="$(printf '%s' "$entry" | tr '[:upper:]' '[:lower:]')"
+                case "$lower" in
+                  .*|logs|tmp|tmpdir|error_log|*.log|dist) continue ;;
+                  *admin*|api*|*api) continue ;;
+                esac
+                if looks_like_site "$(listing "./$entry")"; then
+                  found="./$entry/"
+                  count=$((count + 1))
+                fi
+              done
+              if [ "$count" -eq 1 ]; then
+                target="$found"
+              fi
+            fi
+          fi
+
+          # 4) Nothing detected: honour a configured value so an empty target still works.
+          if [ -z "$target" ] && [ "$FTP_DIR_WEBAPP" != "auto" ]; then
+            target="$FTP_DIR_WEBAPP"
+            echo "::warning::Nothing was detected on the server; falling back to FTP_DIR_WEBAPP: $target"
+          fi
+
+          if [ -z "$target" ]; then
+            echo "::error::Could not find the storefront root on the server. Set the FTP_DIR_WEBAPP variable or the remote_dir input to the storefront root (for example ./httpdocs/)."
+            exit 1
+          fi
+
+          echo "Storefront root: $target"
+          if is_blazor_root "$(listing "$target")"; then
+            echo "The old Blazor build (_framework) is still there and --delete will remove it."
+          fi
+          echo "dir=$target" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy over FTP
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PORT: ${{ vars.FTP_PORT || '21' }}
+          TARGET_DIR: ${{ steps.remote.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${FTP_SERVER:?Set the FTP_SERVER GitHub secret}"
+          : "${FTP_USERNAME:?Set the FTP_USERNAME GitHub secret}"
+          : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
+          : "${TARGET_DIR:?The remote directory was not resolved}"
+
+          # api/ is excluded so an API inside the same web root survives --delete, and
+          # .well-known/ is left alone so certificate validation keeps working.
+          lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose --exclude-glob=api/ --exclude-glob=Api/ --exclude-glob=.well-known/ --exclude-glob=.htaccess Presentations/WebApp.React/dist $TARGET_DIR; bye"
+
+      # Fail the run when the site did not actually change, instead of reporting success.
+      - name: Verify the remote root
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PORT: ${{ vars.FTP_PORT || '21' }}
+          TARGET_DIR: ${{ steps.remote.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          after="$(lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; cls -1 $TARGET_DIR; bye" 2>/dev/null || true)"
+          echo "Remote contents of $TARGET_DIR:"
+          printf '%s\n' "$after" | sed 's/^/  /'
+
+          if ! printf '%s\n' "$after" | grep -qx 'index.html'; then
+            echo "::error::index.html is not in $TARGET_DIR after the upload."
+            exit 1
+          fi
+          if printf '%s\n' "$after" | grep -qx '_framework'; then
+            echo "::error::_framework from the old Blazor build is still in $TARGET_DIR."
+            exit 1
+          fi
+          echo "Storefront published to $TARGET_DIR"

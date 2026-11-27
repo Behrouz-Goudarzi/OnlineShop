@@ -1,0 +1,14 @@
+- date: 2026-11-27
+- request: Fix the edge back/forward preview so the card sits behind the rail, appears only while dragging, slides out from under the edge clamped to its own width, and behaves as a real drag-and-drop.
+- TASK_CLASS: small-code
+- business-delta: none
+- tech-delta: Presentations/WebApp.React/src/components/layout/HistoryEdge.tsx: dropped the long-press preview and rubber band; the card mounts only while dragging, travel is clamped to CARD_WIDTH 256, a release past ARM_DISTANCE 120 navigates, and a plain tap still navigates -> none
+- tech-delta: Presentations/WebApp.React/src/styles/navigation.css: the rail stays fixed at the edge and the preview card sits behind it (z-index 0 vs the rail's 1) and slides out from under the edge via --edge-travel up to --edge-card 256px -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React/src/components/layout/HistoryEdge.tsx, Presentations/WebApp.React/src/styles/navigation.css
+- verification: npm.cmd run typecheck -> passed
+- verification: node_modules/.bin/vite.cmd build -> built, no errors
+- decisions: the rail stays glued to the edge as the handle and only the card moves, so the card reads as pulled out from behind the edge
+- risks: the handles remain hidden below 768px by design
+- unknown: none
+- outcome: executed

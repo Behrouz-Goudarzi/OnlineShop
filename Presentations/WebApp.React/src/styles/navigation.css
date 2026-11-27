@@ -976,62 +976,168 @@
 
 /* ---------- 8. Edge back/forward handles ---------- */
 
-/* The wrapper is the positioning context, so the preview stays attached to its button. */
+/*
+ * The dock is glued to the viewport edge and only holds the rail, so the rail has no border
+ * on its outer side and reads as part of the screen frame.
+ */
+.history-edge-dock {
+  position: fixed;
+  top: 50%;
+  z-index: 40;
+  display: none;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .history-edge-dock {
+    display: block;
+  }
+}
+
+.history-edge-dock.is-back {
+  left: 0;
+}
+
+.history-edge-dock.is-forward {
+  right: 0;
+}
+
+/*
+ * The rail stays glued to the edge; only the preview card moves. `--edge-card` is the card
+ * width, which is also the maximum travel so the card is never pulled further than itself.
+ */
 .history-edge {
   position: relative;
   display: flex;
   align-items: center;
+  pointer-events: none;
+  --edge-card: 256px;
 }
 
+.history-edge.is-dragging {
+  will-change: transform;
+}
+
+/* Elastic snap back: the overshoot in the curve is what makes the release feel springy. */
+.history-edge.is-settling {
+  transition: transform 460ms cubic-bezier(0.22, 1.36, 0.36, 1);
+}
+
+/* A thin rail, not a button-sized square. */
 .history-edge-button {
   position: relative;
   z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 9px;
+  height: 152px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 86%, transparent),
+    color-mix(in srgb, var(--surface) 56%, transparent)
+  );
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  box-shadow: var(--neo-out-sm);
+  color: var(--text);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  transition: width 180ms ease, box-shadow 180ms ease, background 180ms ease;
 }
 
-/* Idle mark: a vertical line, identical on both edges. */
-.history-edge-mark {
-  display: block;
-  width: 3px;
-  height: 22px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--primary) 72%, transparent);
-  transition: height 160ms ease, background 160ms ease;
+.history-edge.is-back .history-edge-button {
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
 }
 
-.history-edge-button:focus-visible .history-edge-mark {
-  background: var(--primary);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .history-edge-button:hover .history-edge-mark {
-    height: 28px;
-  }
+.history-edge.is-forward .history-edge-button {
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
 }
 
 /*
- * Drag preview, anchored to the button and vertically centred on the button's own height,
- * so the title and description always line up with the control that opened them.
+ * The visible rail stays 9px wide, but the touch target reaches 26px inward and 8px past the
+ * ends, so the control still clears the 24px minimum target size.
+ */
+.history-edge-button::before {
+  content: '';
+  position: absolute;
+  inset: -8px -26px;
+}
+
+.history-edge.is-dragging .history-edge-button {
+  cursor: grabbing;
+}
+
+.history-edge.is-armed .history-edge-button {
+  width: 12px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent), var(--neo-out-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .history-edge-button:hover {
+    width: 12px;
+  }
+}
+
+/* Idle mark: a thin vertical line, identical on both edges. */
+.history-edge-mark {
+  display: block;
+  width: 2px;
+  height: 26px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 70%, transparent);
+  transition: height 160ms ease, background 160ms ease;
+}
+
+.history-edge-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-halo, 0 0 0 3px color-mix(in srgb, var(--primary) 40%, transparent)), var(--neo-out-sm);
+}
+
+.history-edge-button:focus-visible .history-edge-mark,
+.history-edge.is-armed .history-edge-mark {
+  height: 34px;
+  background: var(--primary);
+}
+
+/*
+ * The card sits behind the rail and starts fully off-screen, then slides out from under the
+ * edge by `--edge-travel` (0 to --edge-card). It is only mounted while the pointer is dragging.
  */
 .history-edge-preview {
   position: absolute;
   top: 50%;
-  z-index: 2;
-  width: 15rem;
-  padding: 10px 14px;
+  z-index: 0; /* behind the rail: the card is pulled out from under the edge */
+  width: var(--edge-card, 256px);
+  padding: 12px 16px;
   border: 1px solid var(--glass-border);
-  border-radius: 16px;
+  border-radius: 18px;
   color: var(--text);
-  transform: translateY(-50%);
+  pointer-events: none;
   box-shadow: var(--glass-shadow);
-  animation: history-preview-in 140ms ease-out;
+  will-change: transform;
 }
 
+/* Back edge: the card starts fully off-screen left and slides right as it is pulled out. */
 .history-edge.is-back .history-edge-preview {
-  left: calc(100% + 10px);
+  left: 0;
+  transform: translateY(-50%) translateX(calc(var(--edge-travel, 0px) - var(--edge-card, 256px)));
 }
 
+/* Forward edge: mirrored, the card starts off-screen right and slides left. */
 .history-edge.is-forward .history-edge-preview {
-  right: calc(100% + 10px);
+  right: 0;
+  transform: translateY(-50%) translateX(calc(var(--edge-card, 256px) - var(--edge-travel, 0px)));
+}
+
+/* On release the card slides back behind the edge instead of vanishing. */
+.history-edge.is-settling .history-edge-preview {
+  transition: transform 460ms cubic-bezier(0.22, 1.36, 0.36, 1);
 }
 
 .history-edge-preview.is-armed {
@@ -1039,8 +1145,33 @@
   box-shadow: 0 10px 26px color-mix(in srgb, var(--primary) 30%, transparent);
 }
 
+.history-edge-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.history-edge-preview-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+
+.history-edge.is-forward .history-edge-preview-icon {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-text);
+}
+
 .history-edge-preview-title {
   margin: 0;
+  flex: 1;
+  min-width: 0;
   font-size: 0.86rem;
   font-weight: 600;
   line-height: 1.6;
@@ -1067,18 +1198,18 @@
   font-weight: 500;
 }
 
-@keyframes history-preview-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
+  .history-edge.is-settling {
+    transition: none;
+  }
+
   .history-edge-mark {
     transition: none;
   }
 
+  .history-edge.is-settling .history-edge-preview,
   .history-edge-preview {
-    animation: none;
+    transition: none;
   }
 }
 

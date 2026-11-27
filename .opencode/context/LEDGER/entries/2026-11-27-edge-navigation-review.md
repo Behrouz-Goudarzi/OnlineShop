@@ -1,0 +1,15 @@
+- date: 2026-11-27
+- request: Apply the pasted EdgeNavigationTrigger back/forward edge-drag component spec to the React storefront.
+- TASK_CLASS: small-code
+- business-delta: none
+- tech-delta: the requested feature already exists as Presentations/WebApp.React/src/components/layout/HistoryEdge.tsx (real history via HistoryTrailProvider, native pointer drag, glass, RTL, reduced-motion, no framer-motion); no duplicate component and no framer-motion dependency were added -> none
+- tech-delta: Presentations/WebApp.React/src/components/layout/HistoryEdge.tsx: the preview card gains a directional icon badge (Back/Forward) in a head row -> none
+- tech-delta: Presentations/WebApp.React/src/styles/navigation.css: new .history-edge-preview-head and .history-edge-preview-icon rules using --primary for back and --accent for forward -> none
+- tiers: this session's model (single-mode, no switch, no subagent)
+- files: Presentations/WebApp.React/src/components/layout/HistoryEdge.tsx, Presentations/WebApp.React/src/styles/navigation.css
+- verification: npm.cmd run typecheck -> passed
+- verification: node_modules/.bin/vite.cmd build -> built 2510 modules, no errors
+- decisions: reuse the existing integrated HistoryEdge instead of the pasted standalone component, avoiding the framer-motion dependency and a duplicate edge control
+- risks: the edge handles stay hidden below 768px by design, so the pasted component's mobile drag behaviour is not adopted
+- unknown: none
+- outcome: executed
