@@ -75,6 +75,25 @@ jobs:
             *) echo "Unsupported project: $PROJECT"; exit 1 ;;
           esac
 
+      # The Blazor publish output links _framework/ and _content/ to the build folder instead
+      # of copying them. actions/upload-artifact does not follow symlinks, so those two
+      # folders would be missing from the artifact and the app would fail to boot with
+      # "Failed to fetch dynamically imported module: /_framework/dotnet.js".
+      - name: Materialise symlinked publish output
+        shell: bash
+        run: |
+          set -euo pipefail
+          links="$(find publish/output -type l | wc -l | tr -d '[:space:]')"
+          echo "Symlinks in the publish output: $links"
+          if [ "$links" != "0" ]; then
+            mkdir -p publish/flat
+            cp -RL publish/output/. publish/flat/
+            rm -rf publish/output
+            mv publish/flat publish/output
+            echo "Replaced symlinks with real files."
+          fi
+          echo "_framework files: $(find publish/output -path '*_framework*' -type f | wc -l | tr -d '[:space:]')"
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.project }}-publish
@@ -210,9 +229,32 @@ jobs:
           : "${FTP_USERNAME:?Set the FTP_USERNAME GitHub secret}"
           : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
           case "$PROJECT" in
-            api) source_dir=publish/output; remote_dir="$FTP_DIR_API" ;;
-            backoffice) source_dir=publish/output/wwwroot; remote_dir="$FTP_DIR_BACKOFFICE" ;;
+            api) source_dir=publish/output; remote_dir="$FTP_DIR_API"; probe=Api.dll ;;
+            backoffice) source_dir=publish/output/wwwroot; remote_dir="$FTP_DIR_BACKOFFICE"; probe=_framework/blazor.boot.json ;;
             *) echo "Unsupported project: $PROJECT"; exit 1 ;;
           esac
+
+          # `cd` then `mirror ... .`: lftp treats a path argument as a glob, so passing the
+          # remote directory directly can hide entries from --delete. cmd:fail-exit stops
+          # the script when the cd itself fails.
+          ftp() {
+            lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set cmd:fail-exit yes; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; $1; bye"
+          }
+
+          ftp "mkdir -p $remote_dir" >/dev/null 2>&1 || true
+
+          echo "Remote directory before upload:"
+          ftp "cd $remote_dir; pwd; ls -1" | sed 's/^/  /'
+
           # Keep lftp's default comparison: it checks both size and modification time.
-          lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose $source_dir $remote_dir; bye"
+          # .well-known/ is left alone so certificate validation keeps working.
+          ftp "cd $remote_dir; mirror -R --delete --no-perms --parallel=4 --verbose --exclude-glob=.well-known/ --exclude-glob=.htaccess $source_dir ."
+
+          echo "Remote directory after upload:"
+          ftp "cd $remote_dir; pwd; ls -1" | sed 's/^/  /'
+
+          # A partial upload leaves the app unable to start, so prove the entry point landed.
+          if [ -f "$source_dir/$probe" ] && ! ftp "cd $remote_dir; ls -1 $probe" >/dev/null 2>&1; then
+            echo "::error::$probe is missing from $remote_dir after the upload. The upload was incomplete."
+            exit 1
+          fi
