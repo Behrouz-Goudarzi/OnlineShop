@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using OnlineShop.Shared.Seedwork.Errors;
 
 namespace OnlineShop.Api.Infrastructure.Exceptions;
 
@@ -9,21 +10,23 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        var (statusCode, detail, logLevel) = exception switch
+        var (statusCode, code, detail, logLevel) = exception switch
         {
-            KeyNotFoundException => (StatusCodes.Status404NotFound, "منبع موردنظر پیدا نشد.", LogLevel.Information),
-            ArgumentException argument => (StatusCodes.Status400BadRequest, Explain(argument.Message, "داده‌های ورودی نامعتبر است."), LogLevel.Information),
-            InvalidOperationException operation => (StatusCodes.Status409Conflict, Explain(operation.Message, "عملیات در وضعیت فعلی مجاز نیست."), LogLevel.Information),
-            _ => (StatusCodes.Status500InternalServerError, "خطای غیرمنتظره‌ای رخ داده است.", LogLevel.Error)
+            DomainException domain => (domain.StatusCode, domain.Code, Explain(domain.Message, "عملیات مجاز نیست."), LogLevel.Information),
+            KeyNotFoundException => (StatusCodes.Status404NotFound, ErrorCodes.ResourceNotFound, "منبع موردنظر پیدا نشد.", LogLevel.Information),
+            ArgumentException argument => (StatusCodes.Status400BadRequest, ErrorCodes.RequestInvalid, Explain(argument.Message, "داده‌های ورودی نامعتبر است."), LogLevel.Information),
+            InvalidOperationException operation => (StatusCodes.Status409Conflict, ErrorCodes.RequestInvalid, Explain(operation.Message, "عملیات در وضعیت فعلی مجاز نیست."), LogLevel.Information),
+            _ => (StatusCodes.Status500InternalServerError, ErrorCodes.Unexpected, "خطای غیرمنتظره‌ای رخ داده است.", LogLevel.Error)
         };
 
-        logger.Log(logLevel, exception, "Request failed with {StatusCode}", statusCode);
+        logger.Log(logLevel, exception, "Request failed with {StatusCode} and code {ErrorCode}", statusCode, code);
         httpContext.Response.StatusCode = statusCode;
         await Results.Problem(
             statusCode: statusCode,
             title: "خطا در پردازش درخواست",
             detail: detail,
-            instance: httpContext.Request.Path)
+            instance: httpContext.Request.Path,
+            extensions: new Dictionary<string, object?> { ["code"] = code })
             .ExecuteAsync(httpContext);
 
         return true;

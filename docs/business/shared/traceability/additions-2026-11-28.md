@@ -44,8 +44,8 @@
 | شناسه | بیان کوتاه | سند | وضعیت | شاهد در کد | آزمون |
 | --- | --- | --- | --- | --- | --- |
 | RBAC-MATRIX | ماتریس نقش‌ها | `shared/rbac/permissions-matrix.md` | Implemented | `IdentityRegistration.cs`, `permissions.ts` | ندارد |
-| FR-AUD-001 | ثبت خودکار عملیات حساس | `shared/rbac/README.md` | Missing | — | — |
-| FR-AUD-002 | مشاهدهٔ ردپای حسابرسی | `shared/rbac/README.md` | Missing | — | — |
+| FR-AUD-001 | ثبت خودکار عملیات حساس | `shared/rbac/README.md` | Partial (access trail) | `Services/Audit/Audit`, `AuditTrailMiddleware` | `AuditEntryTests` |
+| FR-AUD-002 | مشاهدهٔ ردپای حسابرسی | `shared/rbac/README.md` | Partial | `GET /api/admin/audit`, `AuditPage.tsx` | — |
 
 ## شکاف‌های بسته‌شده نسبت به سند قبلی
 

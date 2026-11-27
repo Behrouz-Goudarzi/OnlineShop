@@ -39,6 +39,9 @@
   <Folder Name="/Services/SiteSettings/">
     <Project Path="Services/SiteSettings/SiteSettings/SiteSettings.csproj" />
   </Folder>
+  <Folder Name="/Services/Audit/">
+    <Project Path="Services/Audit/Audit/Audit.csproj" />
+  </Folder>
   <Folder Name="/Shared/">
     <Project Path="Shared/Shared/Shared.csproj" />
   </Folder>

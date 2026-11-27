@@ -11,6 +11,7 @@ using OnlineShop.Services.Content;
 using OnlineShop.Services.Advertising;
 using OnlineShop.Services.Shipping;
 using OnlineShop.Services.SiteSettings;
+using OnlineShop.Services.Audit;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Api.Infrastructure.Security;
 using OnlineShop.Api.Features.Uploads;
@@ -73,6 +74,11 @@ public static class Registration
             ?? throw new InvalidOperationException("ConnectionStrings:SiteSettings تنظیم نشده است.");
         services.AddSiteSettingsPersistence(options => options.UseSqlServer(siteSettingsConnectionString));
         services.AddSiteSettingsFeatures();
+        // The audit trail has its own context. A dedicated "Audit" database can be configured
+        // later; until then it lives beside the settings data so no new secret is required.
+        var auditConnectionString = configuration.GetConnectionString("Audit")
+            ?? siteSettingsConnectionString;
+        services.AddAuditPersistence(options => options.UseSqlServer(auditConnectionString));
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
@@ -108,6 +114,7 @@ public static class Registration
         endpoints.MapAdvertisingEndpoints();
         endpoints.MapShippingEndpoints();
         endpoints.MapSiteSettingsEndpoints();
+        endpoints.MapAuditEndpoints();
         endpoints.MapUploadImageEndpoint();
         endpoints.MapUploadMediaEndpoint();
         return endpoints;

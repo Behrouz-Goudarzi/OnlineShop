@@ -140,6 +140,9 @@ app.UseWhen(
 
 app.UseAuthentication();
 app.UseAuthorization();
+// Records successful back-office mutations (D-19). It runs after authorization so the actor
+// is known, and before endpoint mapping so the response status is available afterwards.
+app.UseMiddleware<OnlineShop.Api.Infrastructure.Audit.AuditTrailMiddleware>();
 app.MapApiEndpoints();
 
 app.Run();

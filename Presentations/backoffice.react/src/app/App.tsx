@@ -22,6 +22,7 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { ShippingPage } from '../features/shipping/ShippingPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { StyleGuidePage } from '../features/style-guide/StyleGuidePage';
+import { AuditPage } from '../features/audit/AuditPage';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 
 const backOfficeRoles = [Roles.admin, Roles.backOffice];
@@ -113,6 +114,11 @@ export function App() {
           <Route path="reports" element={
             <RequireRole roles={backOfficeRoles}>
               <ReportsPage />
+            </RequireRole>
+          } />
+          <Route path="audit" element={
+            <RequireRole roles={[Roles.admin]}>
+              <AuditPage />
             </RequireRole>
           } />
           <Route path="style-guide" element={

@@ -24,5 +24,6 @@ export const endpoints = {
   comments: 'api/admin/comments',
   contactMessages: 'api/admin/contact/messages',
   shipping: 'api/admin/shipping',
-  siteSettings: 'api/admin/site-settings'
+  siteSettings: 'api/admin/site-settings',
+  audit: 'api/admin/audit'
 } as const;
