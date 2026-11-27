@@ -86,7 +86,9 @@ jobs:
           : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
 
           listing() {
-            lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; cls -1 $1; bye" 2>/dev/null || true
+            # `cd` then `ls -1`: lftp's `cls <path>` is a glob, so a trailing slash would
+            # list directories only and hide the files we care about.
+            lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set cmd:fail-exit yes; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; cd $1; ls -1; bye" 2>/dev/null || true
           }
 
           # A directory that already holds a site has one of these at its top level.
@@ -228,9 +230,34 @@ jobs:
           : "${FTP_PASSWORD:?Set the FTP_PASSWORD GitHub secret}"
           : "${TARGET_DIR:?The remote directory was not resolved}"
 
+          # Always `cd` into the target and then list. lftp's `cls <path>` treats the path as
+          # a glob, so a trailing slash lists directories only and hides the files that were
+          # just uploaded. cmd:fail-exit stops the script when the cd itself fails.
+          ftp() {
+            lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set cmd:fail-exit yes; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; $1; bye"
+          }
+
+          # A missing target is created here; an existing one is left as is.
+          ftp "mkdir -p $TARGET_DIR" >/dev/null 2>&1 || true
+
+          echo "Remote directory before upload:"
+          ftp "cd $TARGET_DIR; pwd; ls -1" | sed 's/^/  /'
+
+          # --delete removes everything the build did not produce, so refuse an unrelated
+          # folder. An empty folder is fine; a folder with site files is fine.
+          before="$(ftp "cd $TARGET_DIR; ls -1" || true)"
+          if [ -n "$before" ] && ! printf '%s\n' "$before" | grep -qE '^(index\.html|web\.config|_framework|_content|dist|assets|sw\.js|manifest\.webmanifest|robots\.txt|sitemap\.xml|favicon\.svg|offline\.html|llms\.txt|icons|fonts)$'; then
+            echo "::error::$TARGET_DIR is not empty and holds nothing that looks like the storefront. Refusing to mirror --delete into it."
+            printf '%s\n' "$before" | sed 's/^/  /'
+            exit 1
+          fi
+
           # api/ is excluded so an API inside the same web root survives --delete, and
           # .well-known/ is left alone so certificate validation keeps working.
-          lftp -e "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; mirror -R --delete --no-perms --parallel=4 --verbose --exclude-glob=api/ --exclude-glob=Api/ --exclude-glob=.well-known/ --exclude-glob=.htaccess Presentations/WebApp.React/dist $TARGET_DIR; bye"
+          ftp "cd $TARGET_DIR; mirror -R --delete --no-perms --parallel=4 --verbose --exclude-glob=api/ --exclude-glob=Api/ --exclude-glob=.well-known/ --exclude-glob=.htaccess Presentations/WebApp.React/dist ."
+
+          echo "Remote directory after upload:"
+          ftp "cd $TARGET_DIR; pwd; ls -1" | sed 's/^/  /'
 
       # Fail the run when the site did not actually change, instead of reporting success.
       - name: Verify the remote root
@@ -243,7 +270,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          after="$(lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; cls -1 $TARGET_DIR; bye" 2>/dev/null || true)"
+          after="$(lftp -c "set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set cmd:fail-exit yes; open -p $FTP_PORT -u $FTP_USERNAME,$FTP_PASSWORD $FTP_SERVER; cd $TARGET_DIR; ls -1; bye" 2>/dev/null || true)"
           echo "Remote contents of $TARGET_DIR:"
           printf '%s\n' "$after" | sed 's/^/  /'
 
