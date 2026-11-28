@@ -15,7 +15,7 @@ export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
 
   return (
     <footer className="site-footer">
-      <div className="footer-card">
+      <div className="glass footer-card">
         <div className="footer-brand">
           <span className="brand">
             {settings?.logoUrl ? (

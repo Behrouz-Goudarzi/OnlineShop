@@ -29,6 +29,7 @@ import './styles/navigation.css';
 import './styles/stories.css';
 import './styles/seo.css';
 import './styles/tailwind.css';
+import './styles/neumorphism.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element #root is missing from index.html.');

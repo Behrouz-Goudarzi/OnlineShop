@@ -78,6 +78,68 @@ serve the shared files. Production builds inline the CSS at build time.
     that every referenced token exists, that both ramps are ordered light→dark, and that the
     light and dark themes define the same roles.
 
+## GlassCard primitive
+
+The storefront exposes `GlassCard` from `Presentations/WebApp.React/src/components/glass/GlassCard.tsx`.
+Its styles live in the already-imported `src/styles/glass.css`:
+
+```tsx
+<GlassCard variant="raised" padding="md" radius="lg" as="article">
+  {children}
+</GlassCard>
+```
+
+`variant` is `default`, `raised`, or `interactive`; `padding` is `sm`, `md`, or `lg`; and
+`radius` is `md`, `lg`, or `xl`. The page's soft radial background is defined in
+`WebApp.React/src/styles/base.css`. Keep glass layers to two levels, retain the visible
+border and tint, and use a semantic `as` element when the surface is actionable.
+
+## Neumorphism primitives
+
+The storefront imports `WebApp.React/src/styles/neumorphism.css` after the shared component
+styles. It provides `.neu`/`.neu--inset` surfaces, `.neu-btn`, `.neu-input`, and the controlled
+`NeuToggle` component. Every shadow references `--neo-light`, `--neo-dark`, `--neo-out`, or
+`--neo-in` from `base.css`, so the dark theme recalculates the two shadow directions without
+hard-coded shadow colours. The selected switch track uses a flat accent fill; it does not put
+a neumorphic shadow on a coloured surface. Form controls, secondary buttons and icon buttons
+use the neutral recessed or raised treatment; primary calls to action and panels remain glass.
+
+The toggle is a 48×48 button hit target with `role="switch"`, `aria-checked`, a required
+accessible label and controlled `onCheckedChange`. It supports keyboard activation through
+native button behavior, visible focus, disabled state, RTL thumb travel, reduced motion and
+forced-colors mode.
+
+## Storefront shell
+
+The React shell in `WebApp.React/src/components/layout/` already supplies a sticky, inset glass
+header, a right-side glass drawer for the RTL storefront, the floating mobile glass navigation,
+and a compact footer card. The shell now composes the shared `.glass` primitive on its header
+and footer card; icon actions use the neutral neumorphic primitive. The site-level radial
+gradients in `styles/base.css` remain behind the glass layers.
+
+## Product cards
+
+`WebApp.React/src/components/product/ProductCard.tsx` is the shared card for browse, category,
+offers, wishlist, recently viewed and featured product grids. It uses the shared glass surface,
+4:3 lazy-loaded media, real availability/discount badges, a two-line product name, a prominent
+minimum-order price and one full-width glass add-to-cart action. The API does not currently
+return rating aggregates, so the card intentionally omits star ratings instead of fabricating
+review data. The grid uses a 260px preferred minimum while allowing one card to fit narrow screens.
+
+## Product detail, cart and checkout
+
+`ProductDetailsPage` pairs a 40/60 gallery and glass information panel. Gallery thumbnails
+support keyboard navigation; the description/specifications/reviews panels use the tab ARIA
+pattern and arrow-key navigation. The quantity selector updates the displayed total and caps
+the order at available stock. Weight display stays automatic (grams below 1 kg, kilograms from
+1 kg) per the storefront rule. There are no color/size variants or rating aggregates in the
+current public product contract, so the UI does not fabricate them.
+
+Cart rows and the order summary use glass surfaces, with a sticky desktop summary. Quantity,
+coupon and checkout fields use recessed controls; delivery/payment choices and remove actions
+use raised neutral controls. Checkout keeps its two-column desktop layout and switches to one
+column on smaller screens, with a glass primary action.
+
 ## Contrast reference
 
 | Pair | Ratio | Result |

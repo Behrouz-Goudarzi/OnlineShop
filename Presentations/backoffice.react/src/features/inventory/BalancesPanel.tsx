@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CircleAlert, CircleCheck } from 'lucide-react';
 import { listStockBalances } from '../../api/resources/inventory/actions/listStockBalances';
 import { listStockAvailability } from '../../api/resources/inventory/actions/listStockAvailability';
 import type { StockAvailabilityItem, StockBalanceItem } from '../../api/resources/inventory/types';
@@ -66,7 +67,13 @@ export function BalancesPanel({ lookups, productNames, refreshKey }: BalancesPan
         <section className={styles.availability} aria-label="دسترس‌پذیری کالاها">
           {availability.map((item) => (
             <div key={item.productId} className={styles.availabilityCard}>
-              <strong>{productLabel(item.productId)}</strong>
+              <div className={styles.availabilityHeading}>
+                <strong>{productLabel(item.productId)}</strong>
+                <span className={`${styles.stockState} ${item.available > 0 ? styles.inStock : styles.outOfStock}`}>
+                  {item.available > 0 ? <CircleCheck aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
+                  {item.available > 0 ? 'قابل فروش' : 'ناموجود'}
+                </span>
+              </div>
               <dl>
                 <div><dt>موجود</dt><dd>{formatNumber(item.onHand)}</dd></div>
                 <div><dt>رزرو</dt><dd>{formatNumber(item.reserved)}</dd></div>

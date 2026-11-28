@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { LoaderCircle, Plus, RefreshCw, Search, ShoppingCart, Trash2 } from 'lucide-react';
+import { Activity, CheckCircle2, Clock3, FileDown, LoaderCircle, PackageCheck, Plus, RefreshCw, RotateCcw, Search, ShoppingCart, Truck, XCircle, Trash2 } from 'lucide-react';
 import { listOrders } from '../../api/resources/orders/actions/listOrders';
 import { listSlaQueue } from '../../api/resources/orders/actions/listSlaQueue';
 import { createOrder } from '../../api/resources/orders/actions/createOrder';
 import { changeOrderStatus } from '../../api/resources/orders/actions/changeOrderStatus';
+import { listInvoices } from '../../api/resources/accounting/actions/listInvoices';
+import { downloadInvoicePdf } from '../../api/resources/accounting/actions/downloadInvoicePdf';
+import type { InvoiceListRow } from '../../api/resources/accounting/types';
 import { listPaymentChannels } from '../../api/resources/payments/actions/listPaymentChannels';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import type { OrderListItem, OrderPage, SlaQueueResult } from '../../api/resources/orders/types';
@@ -29,6 +32,16 @@ function messageOf(cause: unknown, fallback: string): string {
   return cause instanceof Error && cause.message ? cause.message : fallback;
 }
 
+function OrderStatusPill({ status }: { status: string }) {
+  const Icon = status === 'PendingPayment' ? Clock3
+    : status === 'Paid' || status === 'Delivered' ? CheckCircle2
+    : status === 'Processing' || status === 'PartiallyShipped' ? PackageCheck
+    : status === 'Shipped' ? Truck
+    : status === 'Canceled' || status === 'Expired' ? XCircle
+    : status === 'Refunded' ? RotateCcw : Activity;
+  return <span className={`${styles.badge} ${styles.statusBadge} ${styles[orderStatusTone(status)]}`}><Icon aria-hidden="true" />{orderStatusLabel(status)}</span>;
+}
+
 export function OrdersPage() {
   const { notify } = useToast();
   const [searchParams] = useSearchParams();
@@ -48,6 +61,9 @@ export function OrdersPage() {
   }, [searchParams]);
 
   const [selected, setSelected] = useState<OrderListItem | null>(null);
+  const [invoice, setInvoice] = useState<InvoiceListRow | null>(null);
+  const [invoiceLoading, setInvoiceLoading] = useState(false);
+  const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [sla, setSla] = useState<SlaQueueResult | null>(null);
   const [slaOnly, setSlaOnly] = useState(false);
   const [nextStatus, setNextStatus] = useState('');
@@ -100,6 +116,17 @@ export function OrdersPage() {
     return () => controller.abort();
   }, [refreshKey]);
 
+  useEffect(() => {
+    if (!selected) { setInvoice(null); return; }
+    const controller = new AbortController();
+    setInvoiceLoading(true);
+    listInvoices(selected.id, controller.signal)
+      .then((rows) => setInvoice(rows[0] ?? null))
+      .catch(() => { if (!controller.signal.aborted) setInvoice(null); })
+      .finally(() => { if (!controller.signal.aborted) setInvoiceLoading(false); });
+    return () => controller.abort();
+  }, [selected?.id]);
+
   const items = data?.items ?? [];
   const total = data?.totalCount ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -119,6 +146,28 @@ export function OrdersPage() {
     setSelected(order);
     setNextStatus(nextOrderStatuses(order.status)[0] ?? '');
     setStatusError(null);
+  };
+
+  const openInvoice = async () => {
+    if (!invoice || invoiceBusy) return;
+    setInvoiceBusy(true);
+    try {
+      const file = await downloadInvoicePdf(invoice.id);
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.download = `invoice-${invoice.number}.pdf`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (cause) {
+      notify(messageOf(cause, 'دریافت فاکتور انجام نشد.'), 'error');
+    } finally {
+      setInvoiceBusy(false);
+    }
   };
 
   const submitStatus = async (event: FormEvent) => {
@@ -363,9 +412,7 @@ export function OrdersPage() {
                     </td>
                     <td data-label="تاریخ ثبت">{formatDateTime(order.createdAt)}</td>
                     <td data-label="وضعیت">
-                      <span className={`${styles.badge} ${styles[orderStatusTone(order.status)]}`}>
-                        {orderStatusLabel(order.status)}
-                      </span>
+                      <OrderStatusPill status={order.status} />
                     </td>
                     <td data-label="اقلام">{formatNumber(order.lineCount)}</td>
                     <td data-label="مبلغ">{formatAmount(order.total, order.currency)}</td>
@@ -413,12 +460,19 @@ export function OrdersPage() {
               <div>
                 <dt>وضعیت فعلی</dt>
                 <dd>
-                  <span className={`${styles.badge} ${styles[orderStatusTone(selected.status)]}`}>
-                    {orderStatusLabel(selected.status)}
-                  </span>
+                  <OrderStatusPill status={selected.status} />
                 </dd>
               </div>
             </dl>
+
+            <div className={styles.invoiceAction}>
+              {invoiceLoading ? <span className="ds-muted" role="status">در حال بررسی فاکتور…</span> : invoice ? (
+                <button type="button" className="button button-secondary" onClick={() => void openInvoice()} disabled={invoiceBusy}>
+                  {invoiceBusy ? <LoaderCircle className={styles.spinner} aria-hidden="true" /> : <FileDown aria-hidden="true" />}
+                  دریافت فاکتور برای چاپ
+                </button>
+              ) : <span className="ds-muted">برای این سفارش فاکتور صادر نشده است.</span>}
+            </div>
 
             {nextOrderStatuses(selected.status).length === 0 ? (
               <p className={styles.note} role="status">{orderStatusHint(selected.status)}</p>

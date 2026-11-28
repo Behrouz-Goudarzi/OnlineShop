@@ -145,6 +145,7 @@ export function ProductCard({ product }: { product: Product }) {
         <div className={styles.actions}>
           <Button
             block
+            variant="glass"
             icon={<Icon name={soldOut ? 'Info' : 'Cart'} size={20} />}
             disabled={soldOut || busy}
             loading={adding}

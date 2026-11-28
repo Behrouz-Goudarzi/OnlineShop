@@ -1,0 +1,241 @@
+/*
+ * Neumorphism belongs on neutral controls and admin widgets, not on every surface.
+ * All shadows reference the palette's dual-shadow tokens in base.css; light and dark
+ * themes re-derive them from --neo-light and --neo-dark.
+ */
+
+:root {
+  --neu-shadow: var(--neo-out);
+  --neu-shadow-inset: var(--neo-in);
+}
+
+.neu {
+  border: var(--border-width-control) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--neu-shadow);
+}
+
+.neu--inset {
+  border: var(--border-width-control) solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--neu-shadow-inset);
+}
+
+.neu--pressed {
+  box-shadow: var(--neu-shadow-inset);
+}
+
+/* Secondary and icon actions use neutral raised surfaces; primary CTAs stay glass. */
+.neu-btn,
+.button-secondary,
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-width: var(--ds-tap);
+  min-height: var(--ds-tap);
+  padding: var(--space-xs) var(--space-md);
+  border: var(--border-width-control) solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--neu-shadow);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  transition:
+    box-shadow var(--dur-base) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard);
+}
+
+/* Primary calls to action are glass-tinted, never neumorphic. */
+.button-primary {
+  border: var(--glass-cta-border);
+  background: var(--glass-cta-background);
+  box-shadow: var(--glass-cta-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-saturate));
+}
+
+.button-primary:active:not(:disabled) {
+  box-shadow: var(--glass-cta-shadow-pressed);
+  transform: scale(0.98);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .button-primary { background: var(--primary); color: var(--primary-contrast); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .button-primary {
+    background: var(--primary);
+    color: var(--primary-contrast);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.icon-button {
+  width: var(--ds-tap);
+  height: var(--ds-tap);
+  padding: 0;
+  border-radius: var(--radius-control);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .neu-btn:hover:not(:disabled),
+  .button-secondary:hover:not(:disabled),
+  .icon-button:hover:not(:disabled) {
+    box-shadow: var(--neu-shadow-hover);
+  }
+}
+
+.neu-btn:active:not(:disabled),
+.neu-btn[aria-pressed='true'],
+.button-secondary:active:not(:disabled),
+.icon-button:active:not(:disabled),
+.icon-button[aria-pressed='true'] {
+  box-shadow: var(--neu-shadow-inset);
+  transform: scale(0.98);
+}
+
+.neu-btn:focus-visible,
+.button-secondary:focus-visible,
+.icon-button:focus-visible,
+.neu-input:focus-visible,
+.neu-toggle:focus-visible {
+  outline: var(--neu-focus-ring-width) solid var(--primary);
+  outline-offset: var(--neu-focus-ring-offset);
+}
+
+.neu-btn:disabled,
+.button-secondary:disabled,
+.icon-button:disabled,
+.neu-toggle:disabled {
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Text fields use a neutral, recessed face; focus remains visible via border + ring. */
+.neu-input {
+  width: 100%;
+  min-height: var(--ds-tap);
+  padding: var(--space-xs) var(--space-md);
+  border: var(--border-width-control) solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--neu-shadow-inset);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  transition: border-color var(--dur-base) var(--ease-standard);
+}
+
+.neu-input:focus {
+  border-color: var(--primary);
+}
+
+.neu-input::placeholder {
+  color: var(--muted);
+}
+
+/*
+ * Accessible toggle track. The 48px button is the hit target; its inner track is 48×28.
+ * The selected accent fill is flat by design: coloured surfaces do not get a neu shadow.
+ */
+.neu-toggle {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--ds-tap);
+  height: var(--ds-tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.neu-toggle__track {
+  position: relative;
+  display: block;
+  width: var(--neu-toggle-track-width);
+  height: var(--neu-toggle-track-height);
+  border: var(--border-width-control) solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--neu-shadow-inset);
+  transition: background-color var(--dur-base) var(--ease-standard);
+}
+
+.neu-toggle[aria-checked='true'] .neu-toggle__track {
+  border-color: var(--primary);
+  background: var(--primary);
+  box-shadow: none;
+}
+
+.neu-toggle__thumb {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: var(--neu-toggle-thumb-inset);
+  width: var(--neu-toggle-thumb-size);
+  height: var(--neu-toggle-thumb-size);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--neu-shadow);
+  transform: translateY(-50%);
+  transition: transform var(--dur-base) var(--ease-spring);
+}
+
+.neu-toggle[aria-checked='true'] .neu-toggle__thumb {
+  transform: translate(var(--neu-toggle-travel), -50%);
+}
+
+[dir='rtl'] .neu-toggle[aria-checked='true'] .neu-toggle__thumb {
+  transform: translate(calc(-1 * var(--neu-toggle-travel)), -50%);
+}
+
+.button-primary:focus-visible {
+  outline: var(--neu-focus-ring-width) solid var(--primary);
+  outline-offset: var(--neu-focus-ring-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neu-btn,
+  .button-secondary,
+  .icon-button,
+  .neu-input,
+  .neu-toggle__track,
+  .neu-toggle__thumb {
+    transition-duration: 1ms;
+  }
+}
+
+@media (forced-colors: active) {
+  .neu,
+  .neu--inset,
+  .neu-btn,
+  .button-secondary,
+  .icon-button,
+  .neu-input,
+  .neu-toggle__track {
+    border: 1px solid ButtonText;
+  }
+
+  .neu-btn:focus-visible,
+  .button-secondary:focus-visible,
+  .icon-button:focus-visible,
+  .neu-input:focus-visible,
+  .neu-toggle:focus-visible {
+    outline-color: Highlight;
+  }
+}

@@ -11,7 +11,10 @@
 
 html {
   min-width: 320px;
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
+    radial-gradient(ellipse at 92% 18%, color-mix(in srgb, var(--success) 5%, transparent), transparent 38%),
+    var(--bg);
 }
 
 body {
@@ -20,7 +23,10 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   color: var(--text);
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
+    radial-gradient(ellipse at 92% 18%, color-mix(in srgb, var(--success) 5%, transparent), transparent 38%),
+    var(--bg);
   font-family: var(--font-sans);
   line-height: 1.7;
   -webkit-font-smoothing: antialiased;

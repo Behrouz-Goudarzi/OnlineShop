@@ -3,16 +3,19 @@
   flex-wrap: wrap;
   gap: 0.35rem;
   padding: 0.35rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--ds-glass-bg);
+  border: 1px solid var(--ds-glass-border);
   border-radius: var(--radius-md);
+  box-shadow: var(--ds-glass-shadow);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
 }
 
 .tab {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  min-height: 2.75rem;
+  min-height: var(--ds-tap);
   padding: 0.45rem 0.85rem;
   color: var(--muted);
   background: transparent;
@@ -36,6 +39,7 @@
   color: var(--accent-strong);
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+  box-shadow: var(--ds-shadow-pressed);
 }
 
 .stack {
@@ -47,10 +51,12 @@
   display: grid;
   gap: 0.7rem;
   padding: 1rem;
-  background: var(--surface);
+  background: var(--ds-glass-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--ds-glass-shadow);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
 }
 
 .cardTitle {
@@ -79,10 +85,18 @@
 
 .tableWrap {
   overflow-x: auto;
-  background: var(--surface);
+  background: var(--ds-glass-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--ds-glass-shadow);
+}
+
+.table thead th { position: sticky; inset-block-start: 0; z-index: 1; background: var(--surface-strong); }
+.availabilityCard { box-shadow: var(--ds-shadow-raised); }
+.availabilityCard dd { font-variant-numeric: tabular-nums; }
+
+@supports not (backdrop-filter: blur(1px)) {
+  .tabs, .card, .tableWrap { background: var(--surface); }
 }
 
 .table {
@@ -154,6 +168,41 @@
 
 .availabilityCard strong {
   font-size: 0.85rem;
+}
+
+.availabilityHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.stockState {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 1.8rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.stockState svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.inStock {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--surface));
+}
+
+.outOfStock {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 9%, var(--surface));
 }
 
 .availabilityCard dl {
@@ -304,6 +353,8 @@
 }
 
 @media (max-width: 720px) {
+  .availabilityHeading { align-items: center; }
+
   .tableWrap {
     overflow: visible;
     background: transparent;

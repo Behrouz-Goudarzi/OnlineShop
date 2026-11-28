@@ -27,11 +27,11 @@ export function Header() {
 
   return (
     <>
-      <header className="site-header">
+      <header className="site-header glass">
         <div className="header-inner">
           <button
             type="button"
-            className="icon-button header-menu-button"
+            className="icon-button neu-btn header-menu-button"
             onClick={() => setMenuOpen(true)}
             aria-label="باز کردن منوی اصلی"
             aria-haspopup="dialog"

@@ -197,6 +197,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
+  box-shadow: var(--neo-out-xs);
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease-standard);
 }
@@ -222,6 +223,7 @@
 
 .thumbActive {
   border-color: var(--primary);
+  box-shadow: var(--neo-in), 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent);
 }
 
 .thumbActive::after {

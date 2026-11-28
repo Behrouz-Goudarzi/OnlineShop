@@ -49,10 +49,12 @@
 
 .tableWrap {
   overflow-x: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--ds-glass-bg);
+  border: 1px solid var(--ds-glass-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--ds-glass-shadow);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
 }
 
 .table {
@@ -74,6 +76,9 @@
   font-size: 0.78rem;
   font-weight: 500;
 }
+
+.table thead th { position: sticky; inset-block-start: 0; z-index: 1; background: var(--surface-strong); }
+.table td:not(:first-child), .table th:not(:first-child) { font-variant-numeric: tabular-nums; }
 
 .table tbody tr:last-child td {
   border-block-end: 0;
@@ -129,11 +134,15 @@
   display: grid;
   gap: 0.7rem;
   padding: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--ds-glass-bg);
+  border: 1px solid var(--ds-glass-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--ds-glass-shadow);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
 }
+
+@supports not (backdrop-filter: blur(1px)) { .tableWrap, .card { background: var(--surface); } }
 
 .cardTitle {
   margin: 0;

@@ -6,6 +6,92 @@
  * Hover and press behaviour lives in interaction.css.
  */
 
+/* ---------- 0. Reusable glass primitives ---------- */
+
+/*
+ * Keep glass to two layers at most. The page-level radial gradients in base.css provide
+ * the backdrop; the tint and border keep these surfaces legible when blur is unavailable.
+ */
+.glass {
+  border: 1px solid var(--glass-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--glass-bg);
+  box-shadow:
+    0 4px 24px oklch(0 0 0 / 0.08),
+    inset 0 1px 0 oklch(1 0 0 / 0.25);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+}
+
+.glass--raised {
+  background: oklch(1 0 0 / 0.7);
+  box-shadow:
+    0 8px 32px oklch(0 0 0 / 0.12),
+    inset 0 1px 0 oklch(1 0 0 / 0.4);
+}
+
+[data-theme='dark'] .glass--raised {
+  background: oklch(0.22 0.006 240 / 0.7);
+}
+
+.glass--interactive {
+  transition:
+    background var(--dur-base) var(--ease-standard),
+    box-shadow var(--dur-base) var(--ease-standard),
+    transform var(--dur-base) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass--interactive:hover {
+    background: oklch(1 0 0 / 0.68);
+    box-shadow:
+      0 12px 40px oklch(0 0 0 / 0.14),
+      inset 0 1px 0 oklch(1 0 0 / 0.45);
+    transform: translateY(-2px);
+  }
+}
+
+.glass--interactive:active {
+  transform: translateY(0);
+  box-shadow:
+    0 4px 16px oklch(0 0 0 / 0.08),
+    inset 0 1px 0 oklch(1 0 0 / 0.2);
+}
+
+[data-theme='dark'] .glass--interactive:hover {
+  background: oklch(0.27 0.012 75 / 0.82);
+}
+
+.glass--padding-sm { padding: var(--ds-space-4); }
+.glass--padding-md { padding: var(--ds-space-5); }
+.glass--padding-lg { padding: var(--ds-space-6); }
+
+.glass--radius-md { border-radius: var(--ds-radius-md); }
+.glass--radius-lg { border-radius: var(--ds-radius-lg); }
+.glass--radius-xl { border-radius: var(--ds-radius-xl); }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--surface); }
+  .glass--raised { background: var(--surface); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass--raised { background: var(--surface); }
+  .glass,
+  .glass--raised,
+  .glass--interactive {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass--interactive { transition-duration: 1ms; }
+  .glass--interactive:hover,
+  .glass--interactive:active { transform: none; }
+}
+
 /* ---------- 1. Floating glass header: inset from top, left and right ---------- */
 
 .site-header {
@@ -178,7 +264,7 @@ textarea,
 .method-card.selected {
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 14%, var(--surface));
-  box-shadow: var(--neo-in);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 38%, transparent);
 }
 
 /* ---------- 5. Auth: fully glass, with a colour field behind the card ---------- */
@@ -313,6 +399,7 @@ textarea,
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .site-header,
   .bottom-navigation,
+  .glass,
   .sheet,
   .menu,
   .popover,

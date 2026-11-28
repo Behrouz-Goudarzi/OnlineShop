@@ -8,7 +8,9 @@ import { useToast } from '../../components/ui/ToastProvider';
 import { getDashboardReport } from '../../api/resources/reports/actions/getDashboardReport';
 import { downloadDashboardCsv } from '../../api/resources/reports/actions/downloadReportCsv';
 import { getTopProducts } from '../../api/resources/reports/actions/getTopProducts';
+import { listOrders } from '../../api/resources/orders/actions/listOrders';
 import type { DashboardReport, TopProductRow } from '../../api/resources/reports/types';
+import type { OrderListItem } from '../../api/resources/orders/types';
 import { formatAmount, formatNumber } from '../../lib/format';
 import { addDaysIso, toJalaliLabel, todayIso } from '../../lib/jalali';
 import { saveBlob } from '../../lib/download';
@@ -55,6 +57,19 @@ const topColumns: Column<TopProductRow>[] = [
   }
 ];
 
+const orderStatusLabels: Record<string, string> = {
+  PendingPayment: 'در انتظار پرداخت', Paid: 'پرداخت‌شده', Processing: 'در حال آماده‌سازی',
+  Shipped: 'ارسال‌شده', Delivered: 'تحویل‌شده', Canceled: 'لغوشده', Refunded: 'بازپرداخت‌شده'
+};
+
+const recentOrderColumns: Column<OrderListItem>[] = [
+  { key: 'id', header: 'شماره سفارش', render: (row) => <Link to="/orders">{row.id.slice(0, 8)}</Link> },
+  { key: 'customer', header: 'مشتری', sortValue: (row) => row.customerName, render: (row) => row.customerName },
+  { key: 'createdAt', header: 'زمان ثبت', sortValue: (row) => row.createdAt, render: (row) => toJalaliLabel(row.createdAt.slice(0, 10)) },
+  { key: 'status', header: 'وضعیت', render: (row) => orderStatusLabels[row.status] ?? row.status },
+  { key: 'total', header: 'مبلغ', align: 'end', sortValue: (row) => row.total, render: (row) => formatAmount(row.total, row.currency) }
+];
+
 /**
  * skill: card-and-layout / progress-indicators
  * The dashboard answers the questions a shop owner asks in the morning: how much did we sell,
@@ -70,6 +85,7 @@ export function OverviewPage() {
   const [to, setTo] = useState(() => todayIso());
   const [report, setReport] = useState<DashboardReport | null>(null);
   const [top, setTop] = useState<TopProductRow[]>([]);
+  const [recentOrders, setRecentOrders] = useState<OrderListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -82,11 +98,13 @@ export function OverviewPage() {
     setError(null);
     Promise.all([
       getDashboardReport({ from, to, compare: true }, controller.signal),
-      getTopProducts({ from, to, take: 7 }, controller.signal)
+      getTopProducts({ from, to, take: 7 }, controller.signal),
+      listOrders({ page: 1, pageSize: 5 }, controller.signal)
     ])
-      .then(([dashboard, products]) => {
+      .then(([dashboard, products, orders]) => {
         setReport(dashboard);
         setTop(products);
+        setRecentOrders(orders.items);
       })
       .catch((cause) => {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
@@ -159,7 +177,7 @@ export function OverviewPage() {
         </div>
       </header>
 
-      <Card title="بازهٔ گزارش">
+      <Card title="بازهٔ گزارش" variant="glass">
         <div className={styles.range}>
           <DatePicker label="از تاریخ" value={from} onChange={setFrom} />
           <DatePicker label="تا تاریخ" value={to} onChange={setTo} />
@@ -213,7 +231,24 @@ export function OverviewPage() {
         </Link>
       </section>
 
-      <Card title="اقدام‌های در انتظار">
+      <Card title="مقایسهٔ درآمد دو بازه" variant="glass">
+        {current && previous ? (
+          <div className={styles.revenueCompare} aria-label="مقایسه درآمد پرداخت‌شده در بازه جاری و پیشین">
+            <div className={styles.revenueCompareRow}>
+              <span>این بازه <small>{report ? `${toJalaliLabel(report.from)} تا ${toJalaliLabel(report.to)}` : ''}</small></span>
+              <strong>{formatAmount(current.revenue, report?.currency)}</strong>
+              <div className={styles.revenueTrack}><span style={{ width: `${Math.max(3, Math.min(100, current.revenue / Math.max(current.revenue, previous.revenue, 1) * 100))}%` }} /></div>
+            </div>
+            <div className={styles.revenueCompareRow}>
+              <span>بازهٔ پیشین</span>
+              <strong>{formatAmount(previous.revenue, report?.currency)}</strong>
+              <div className={styles.revenueTrack}><span className={styles.revenueTrackPrevious} style={{ width: `${Math.max(3, Math.min(100, previous.revenue / Math.max(current.revenue, previous.revenue, 1) * 100))}%` }} /></div>
+            </div>
+          </div>
+        ) : <p className={styles.muted} role="status">برای نمایش مقایسه، گزارش و بازهٔ قبلی را بارگذاری کنید.</p>}
+      </Card>
+
+      <Card title="اقدام‌های در انتظار" variant="glass">
         <ul className={styles.pending}>
           <li>
             <Link to="/orders?status=PendingPayment">
@@ -258,7 +293,7 @@ export function OverviewPage() {
         </ul>
       </Card>
 
-      <Card title="پرفروش‌ترین کالاها" actions={<Link to="/reports" className={styles.panelLink}>گزارش کامل</Link>}>
+      <Card title="پرفروش‌ترین کالاها" variant="glass" actions={<Link to="/reports" className={styles.panelLink}>گزارش کامل</Link>}>
         <DataTable
           caption="پرفروش‌ترین کالاها در بازهٔ گزارش"
           columns={topColumns}
@@ -275,8 +310,20 @@ export function OverviewPage() {
         />
       </Card>
 
+      <Card title="آخرین سفارش‌ها" variant="glass" actions={<Link to="/orders" className={styles.panelLink}>همهٔ سفارش‌ها</Link>}>
+        <DataTable
+          caption="پنج سفارش ثبت‌شدهٔ اخیر"
+          columns={recentOrderColumns}
+          rows={recentOrders}
+          rowKey={(row) => row.id}
+          loading={loading}
+          columnChooser
+          empty={<EmptyState title="هنوز سفارشی ثبت نشده" description="پس از ثبت سفارش، آخرین موارد در این بخش نمایش داده می‌شوند." />}
+        />
+      </Card>
+
       {report && report.notes.length > 0 && (
-        <Card title="یادداشت‌های گزارش">
+        <Card title="یادداشت‌های گزارش" variant="glass">
           <ul className={styles.notes}>
             {report.notes.map((note) => <li key={note}>{note}</li>)}
           </ul>

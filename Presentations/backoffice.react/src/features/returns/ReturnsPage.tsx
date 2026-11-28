@@ -201,7 +201,7 @@ export function ReturnsPage() {
         </div>
       </div>
 
-      <Card>
+      <Card variant="glass">
         <div className="ds-filters">
           <SelectField label="وضعیت" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
             {statusOptions.map((option) => (
@@ -214,7 +214,7 @@ export function ReturnsPage() {
       {error ? (
         <PageError message={error} onRetry={reload} />
       ) : (
-        <Card>
+        <Card variant="glass">
           <DataTable
             caption="فهرست درخواست‌های مرجوعی"
             columns={columns}

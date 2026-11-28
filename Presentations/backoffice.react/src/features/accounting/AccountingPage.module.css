@@ -3,16 +3,19 @@
   flex-wrap: wrap;
   gap: 0.35rem;
   padding: 0.35rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--ds-glass-bg);
+  border: 1px solid var(--ds-glass-border);
   border-radius: var(--radius-md);
+  box-shadow: var(--ds-glass-shadow);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
 }
 
 .tab {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  min-height: 2.75rem;
+  min-height: var(--ds-tap);
   padding: 0.45rem 0.85rem;
   color: var(--muted);
   background: transparent;
@@ -36,6 +39,7 @@
   color: var(--accent-strong);
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+  box-shadow: var(--ds-shadow-pressed);
 }
 
 .stack {
@@ -47,11 +51,15 @@
   display: grid;
   gap: 0.7rem;
   padding: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--ds-glass-bg);
+  border: 1px solid var(--ds-glass-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--ds-glass-shadow);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
 }
+
+@supports not (backdrop-filter: blur(1px)) { .tabs, .card, .tableWrap { background: var(--surface); } }
 
 .cardTitle {
   margin: 0;
@@ -97,6 +105,9 @@
   font-size: 0.78rem;
   font-weight: 500;
 }
+
+.table thead th { position: sticky; inset-block-start: 0; z-index: 1; background: var(--surface-strong); }
+.table td:not(:first-child), .table th:not(:first-child) { font-variant-numeric: tabular-nums; }
 
 .table tbody tr:last-child td {
   border-block-end: 0;

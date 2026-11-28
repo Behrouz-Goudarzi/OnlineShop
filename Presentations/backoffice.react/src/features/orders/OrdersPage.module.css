@@ -139,6 +139,18 @@
   color: var(--muted);
 }
 
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.8rem;
+  padding-inline: 0.65rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.statusBadge svg { inline-size: 0.9rem; block-size: 0.9rem; flex: 0 0 auto; }
+
 .neutral {
   color: var(--muted);
   background: var(--surface-inset);
@@ -181,6 +193,7 @@
 .detail {
   display: grid;
   gap: 1rem;
+  padding: 0.25rem;
 }
 
 .details {
@@ -209,6 +222,17 @@
   font-size: 0.88rem;
 }
 
+.invoiceAction {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-block-size: var(--ds-tap);
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--ds-glass-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-glass-bg);
+}
+
 .mono {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 0.76rem;
@@ -228,7 +252,19 @@
 .statusForm {
   display: grid;
   gap: 0.75rem;
+  position: sticky;
+  inset-block-end: 0.5rem;
+  z-index: 2;
+  padding: 0.8rem;
+  border: 1px solid var(--ds-glass-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-glass-bg-strong);
+  box-shadow: var(--ds-glass-shadow);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
 }
+
+@supports not (backdrop-filter: blur(1px)) { .statusForm { background: var(--surface-strong); } }
 
 .error {
   margin: 0;

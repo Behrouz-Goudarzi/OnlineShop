@@ -458,6 +458,8 @@ textarea,
   border: 1px solid var(--border, rgba(255, 255, 255, 0.35));
   background: var(--surface, rgba(255, 255, 255, 0.6));
   backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: var(--glass-sheen), var(--glass-shadow), var(--neo-out);
 }
 
 .return-panel h2 {
@@ -481,6 +483,21 @@ textarea,
   padding: 16px;
   border-radius: 16px;
   border: 1px solid var(--border, rgba(255, 255, 255, 0.35));
+  background: var(--surface-muted);
+  box-shadow: var(--neo-in);
+}
+
+.return-lines > li .field,
+.return-lines > li .floating-field { min-width: 0; }
+.return-lines > li input { min-height: 48px; }
+
+@supports not (backdrop-filter: blur(1px)) { .return-panel { background: var(--surface); } }
+
+@media (forced-colors: active) {
+  .return-panel,
+  .return-lines > li,
+  .return-list > li { border: 1px solid CanvasText; }
+  .return-panel :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
 }
 
 .return-panel button {

@@ -11,11 +11,17 @@
   flex-direction: column;
   height: 100vh;
   padding: 1rem;
-  background: var(--surface-strong);
+  background: color-mix(in srgb, var(--surface-strong) 88%, var(--accent-soft));
   border-inline-end: 1px solid var(--line);
-  box-shadow: var(--shadow-soft);
+  box-shadow: inset -1px -1px 0 var(--neu-light), inset 2px 2px 6px var(--neu-dark), var(--shadow-soft);
   backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
   z-index: 40;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .sidebar { background: var(--surface-strong); }
+  .topbar { background: var(--surface-strong); }
 }
 
 .sidebarHead {
@@ -165,9 +171,11 @@
   gap: 0.75rem;
   min-height: var(--header-height);
   padding: 0.7rem clamp(0.9rem, 3vw, 1.75rem);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface-strong) 82%, transparent);
   border-block-end: 1px solid var(--line);
   backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 6%, transparent);
 }
 
 .topbarStart,

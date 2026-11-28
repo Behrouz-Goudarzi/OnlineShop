@@ -59,6 +59,23 @@
   --glass-saturate: 170%;
   --glass-blur-chrome: var(--glass-blur); /* 22px */
   --glass-blur-control: 12px;
+  --glass-blur-mobile: 8px;
+  --badge-elevation: 0 2px 8px color-mix(in srgb, var(--text) 14%, transparent);
+
+  /* Neumorphism and interaction geometry, shared by storefront primitives. */
+  --border-width-control: 1px;
+  --neu-shadow-hover: 6px 6px 12px var(--neo-dark), -6px -6px 12px var(--neo-light);
+  --neu-focus-ring-width: 3px;
+  --neu-focus-ring-offset: 3px;
+  --neu-toggle-track-width: 48px;
+  --neu-toggle-track-height: 28px;
+  --neu-toggle-thumb-size: 20px;
+  --neu-toggle-thumb-inset: 4px;
+  --neu-toggle-travel: calc(var(--neu-toggle-track-width) - var(--neu-toggle-thumb-size) - var(--neu-toggle-thumb-inset) * 2);
+  --glass-cta-border: 1px solid color-mix(in srgb, var(--primary-strong) 72%, var(--glass-border));
+  --glass-cta-background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 96%, transparent), color-mix(in srgb, var(--primary-strong) 96%, transparent));
+  --glass-cta-shadow: var(--glass-sheen), 0 8px 24px color-mix(in srgb, var(--primary-strong) 22%, transparent);
+  --glass-cta-shadow-pressed: var(--glass-sheen), 0 4px 16px color-mix(in srgb, var(--primary-strong) 18%, transparent);
 
   /* Motion: transform/opacity only, 150-400ms. */
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);

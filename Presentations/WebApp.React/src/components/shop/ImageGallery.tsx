@@ -211,6 +211,26 @@ export function ImageGallery({ images, fallbackUrl, alt, ratio = 'four-three' }:
     }
   }
 
+  function handleThumbnailKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement)) return;
+    const current = Number(target.dataset.galleryIndex);
+    if (!Number.isInteger(current)) return;
+
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    let next = current;
+    if (event.key === 'ArrowLeft') next = current + (rtl ? 1 : -1);
+    else if (event.key === 'ArrowRight') next = current + (rtl ? -1 : 1);
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = count - 1;
+    else return;
+
+    event.preventDefault();
+    const bounded = clamp(next, 0, count - 1);
+    select(bounded);
+    event.currentTarget.querySelector<HTMLButtonElement>(`button[data-gallery-index="${bounded}"]`)?.focus();
+  }
+
   if (count === 0) {
     return (
       <div className={`${styles.frame} ${ratio === 'square' ? styles.square : styles.fourThree}`}>
@@ -291,7 +311,7 @@ export function ImageGallery({ images, fallbackUrl, alt, ratio = 'four-three' }:
       </div>
 
       {count > 1 ? (
-        <div className={styles.thumbs}>
+        <div className={styles.thumbs} role="group" aria-label="انتخاب تصویر محصول" onKeyDown={handleThumbnailKeyDown}>
           {items.map((item, itemIndex) => (
             <button
               key={item.id}
@@ -299,6 +319,7 @@ export function ImageGallery({ images, fallbackUrl, alt, ratio = 'four-three' }:
               className={`${styles.thumb} ${itemIndex === index ? styles.thumbActive : ''}`.trim()}
               aria-label={`نمایش تصویر ${itemIndex + 1}`}
               aria-current={itemIndex === index}
+              data-gallery-index={itemIndex}
               onClick={() => select(itemIndex)}
             >
               <img src={mediaUrl(item.url)} alt="" loading="lazy" decoding="async" />

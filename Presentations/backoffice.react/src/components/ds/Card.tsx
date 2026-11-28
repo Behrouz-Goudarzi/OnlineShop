@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
-export function Card({ title, children, actions }: { title?: string; children: ReactNode; actions?: ReactNode }) {
+export function Card({ title, children, actions, variant = 'default' }: { title?: string; children: ReactNode; actions?: ReactNode; variant?: 'default' | 'glass' }) {
   return (
-    <section className="ds-card">
+    <section className={`ds-card${variant === 'glass' ? ' ds-card--glass' : ''}`}>
       {(title || actions) && (
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--ds-space-3)' }}>
           {title && <h2 className="ds-card__title">{title}</h2>}

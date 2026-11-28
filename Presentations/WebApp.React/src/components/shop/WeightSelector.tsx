@@ -1,7 +1,7 @@
 // skill: input-fields (quantity stepper) + glass-neumorphism
 // One stored base quantity: grams for weighted goods, pieces otherwise. All arithmetic is
 // integer grams through lib/quantity, so no float ever accumulates. The display unit flips
-// to kilograms past 1000 g by itself; the toggle only overrides that choice.
+// to kilograms past 1000 g by itself; shoppers cannot select a different display unit.
 import { useEffect, useMemo, useState } from 'react';
 import { useLongPress } from '../../hooks/useLongPress';
 import {
@@ -14,7 +14,6 @@ import {
   toGrams,
   toInputValue,
   type QuantityPolicy,
-  type WeightUnit,
 } from '../../lib/quantity';
 import { formatMoney } from '../ui/Price';
 import styles from './WeightSelector.module.css';
@@ -52,13 +51,12 @@ export function WeightSelector({
 
   const [draft, setDraft] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
-  const [manualUnit, setManualUnit] = useState<WeightUnit | null>(null);
 
   useEffect(() => setDraft(null), [value]);
 
-  // Automatic unit: 1000 g and up reads as kilograms until the shopper overrides it.
-  const autoUnit: WeightUnit = byWeight && value >= gramsPerKilogram ? 'kilogram' : 'gram';
-  const unit: WeightUnit = manualUnit ?? autoUnit;
+  // Unit is automatic: 1000 g and up reads as kilograms; shoppers never change the unit.
+  const autoUnit = byWeight && value >= gramsPerKilogram ? 'kilogram' : 'gram';
+  const unit = autoUnit;
   const unitLabel = byWeight ? (unit === 'kilogram' ? 'کیلوگرم' : 'گرم') : unitTitle?.trim() || 'عدد';
   const shown = fromGrams(value, unit);
 
@@ -119,26 +117,6 @@ export function WeightSelector({
     <div className={styles.root}>
       <div className={styles.head}>
         <span className={styles.label}>{label}</span>
-        {byWeight ? (
-          <div className={styles.unitToggle} role="group" aria-label="واحد نمایش مقدار">
-            <button
-              type="button"
-              className={`${styles.unitButton} ${unit === 'gram' ? styles.unitActive : ''}`.trim()}
-              aria-pressed={unit === 'gram'}
-              onClick={() => setManualUnit('gram')}
-            >
-              گرم
-            </button>
-            <button
-              type="button"
-              className={`${styles.unitButton} ${unit === 'kilogram' ? styles.unitActive : ''}`.trim()}
-              aria-pressed={unit === 'kilogram'}
-              onClick={() => setManualUnit('kilogram')}
-            >
-              کیلوگرم
-            </button>
-          </div>
-        ) : null}
       </div>
 
       <div className={styles.stepper} role="group" aria-label={label}>

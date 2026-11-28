@@ -25,5 +25,6 @@ export const endpoints = {
   articles: 'api/content/articles',
   stories: 'api/stories',
   siteSettings: 'api/site-settings',
-  returns: 'api/returns'
+  returns: 'api/returns',
+  loyalty: 'api/loyalty'
 } as const;

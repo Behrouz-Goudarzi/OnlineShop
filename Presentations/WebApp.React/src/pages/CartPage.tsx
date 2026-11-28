@@ -49,36 +49,56 @@ export function CartPage() {
       ) : (
         <div className="cart-layout">
           <ul className="cart-lines">
-            {cart.items.map((line) => (
-              <li key={line.id} className="cart-line">
-                {line.product.imageUrl ? (
-                  <img src={mediaUrl(line.product.imageUrl)} alt={line.product.name} loading="lazy" decoding="async" width={80} height={80} />
-                ) : (
-                  <span className="product-media-fallback" aria-hidden="true"><Icon name="Wheat" size={20} /></span>
-                )}
-                <div className="cart-line-body">
-                  <Link to={`/products/${encodeURIComponent(line.product.id)}`}>{line.product.name}</Link>
-                  <small>{formatQuantity(line.quantity, line.product.quantityPolicy, line.product.unit)}</small>
-                  {line.product.quantityPolicy?.byWeight && line.product.price ? (
-                    <small className="muted">هر کیلوگرم {formatNumber(line.product.price)} {cart.currency === 'TOM' ? 'تومان' : cart.currency}</small>
-                  ) : null}
-                  <Price amount={line.lineTotal} currency={cart.currency} />
-                  {line.discount > 0 ? <small className="discount-note">تخفیف {formatMoney(line.discount, cart.currency)}</small> : null}
-                </div>
-                <div className="cart-line-actions">
-                  {/* skill: input-fields - 48px quantity stepper with the gram/kilogram switch. */}
-                  <QuantityPicker
-                    value={line.quantity}
-                    onChange={(next) => void setQuantity(line.id, next)}
-                    policy={line.product.quantityPolicy ?? eachPolicy}
-                    unitTitle={line.product.unit}
-                    busy={busy}
-                    label={`مقدار ${line.product.name}`}
-                  />
-                  <button type="button" className="text-button" disabled={busy} onClick={() => void remove(line.id)}>حذف</button>
-                </div>
-              </li>
-            ))}
+            {cart.items.map((line) => {
+              const policy = line.product.quantityPolicy ?? eachPolicy;
+              const stockMaximum = typeof line.product.stockQuantity === 'number'
+                ? Math.floor(line.product.stockQuantity)
+                : policy.maximumQuantity;
+              const boundedPolicy: QuantityPolicy = {
+                ...policy,
+                maximumQuantity: Math.max(policy.minimumQuantity, Math.min(policy.maximumQuantity, stockMaximum)),
+              };
+
+              return (
+                <li key={line.id} className="cart-line">
+                  {line.product.imageUrl ? (
+                    <img src={mediaUrl(line.product.imageUrl)} alt={line.product.name} loading="lazy" decoding="async" width={80} height={80} />
+                  ) : (
+                    <span className="product-media-fallback" aria-hidden="true"><Icon name="Wheat" size={20} /></span>
+                  )}
+                  <div className="cart-line-body">
+                    <Link to={`/products/${encodeURIComponent(line.product.id)}`}>{line.product.name}</Link>
+                    <small>{formatQuantity(line.quantity, line.product.quantityPolicy, line.product.unit)}</small>
+                    {line.product.quantityPolicy?.byWeight && line.product.price ? (
+                      <small className="muted">هر کیلوگرم {formatNumber(line.product.price)} {cart.currency === 'TOM' ? 'تومان' : cart.currency}</small>
+                    ) : null}
+                    <Price amount={line.lineTotal} currency={cart.currency} />
+                    {line.discount > 0 ? <small className="discount-note">تخفیف {formatMoney(line.discount, cart.currency)}</small> : null}
+                  </div>
+                  <div className="cart-line-actions">
+                    {/* skill: input-fields - 48px quantity stepper with an automatic gram/kilogram label. */}
+                    <QuantityPicker
+                      value={line.quantity}
+                      onChange={(next) => void setQuantity(line.id, next)}
+                      policy={boundedPolicy}
+                      unitTitle={line.product.unit}
+                      busy={busy}
+                      label={`مقدار ${line.product.name}`}
+                    />
+                    <button
+                      type="button"
+                      className="icon-button neu-btn cart-remove"
+                      aria-label={`حذف ${line.product.name} از سبد خرید`}
+                      title="حذف از سبد خرید"
+                      disabled={busy}
+                      onClick={() => void remove(line.id)}
+                    >
+                      <Icon name="Close" size={20} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
 
           <aside className="cart-summary">

@@ -16,7 +16,6 @@ import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { Price } from '../components/ui/Price';
 import { ImageGallery } from '../components/shop/ImageGallery';
 import { WeightSelector } from '../components/shop/WeightSelector';
-import { ImageActions } from '../components/ui/ImageActions';
 import { Seo } from '../components/ui/Seo';
 import { StoryRail } from '../components/story/StoryRail';
 import { RecentlyViewed } from '../components/product/RecentlyViewed';
@@ -28,7 +27,7 @@ import { Icon } from '../icons/Icon';
 import { useCart } from '../state/CartProvider';
 import { useCompare } from '../state/CompareProvider';
 import { useWishlist } from '../state/WishlistProvider';
-import { formatQuantity, formatNumber, minimumOrderAmount } from '../lib/quantity';
+import { formatQuantity, formatNumber } from '../lib/quantity';
 import { breadcrumbSchema, faqSchema, productSchema } from '../lib/schema';
 import { absoluteUrl, currencyTitle, mediaUrl } from '../lib/site';
 
@@ -81,6 +80,8 @@ export function ProductDetailsPage() {
   const [commentError, setCommentError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [savingWishlist, setSavingWishlist] = useState(false);
+  const [activeDetailsTab, setActiveDetailsTab] = useState<'description' | 'specs' | 'reviews'>('description');
 
   // A weighted product starts at its minimum quantity (for example 250 grams), not at 1.
   useEffect(() => {
@@ -123,13 +124,22 @@ export function ProductDetailsPage() {
   if (!product.data) return null;
 
   const data = product.data;
+  const selectedPolicy: ProductQuantityPolicy = {
+    ...policy,
+    maximumQuantity: Math.max(
+      policy.minimumQuantity,
+      Math.min(policy.maximumQuantity, typeof data.stockQuantity === 'number' ? Math.floor(data.stockQuantity) : policy.maximumQuantity),
+    ),
+  };
+  const stockBelowMinimum = typeof data.stockQuantity === 'number' && data.stockQuantity < policy.minimumQuantity;
+  const canOrder = data.available && !stockBelowMinimum;
   const pricePerKilogram = data.pricePerKilogram ?? null;
-  // D1: the headline is the charge for the minimum order; the per-kilogram line stays secondary.
-  const minimumAmount = minimumOrderAmount(data.price, policy);
-  const minimumOriginal =
+  // D1: show the amount for the currently selected quantity; the server confirms the order quote.
+  const selectedAmount = Math.round(policy.byWeight ? (data.price * quantity) / 1000 : data.price * quantity);
+  const selectedOriginal =
     data.originalPrice === null || data.originalPrice === undefined
       ? null
-      : minimumOrderAmount(data.originalPrice, policy);
+      : Math.round(policy.byWeight ? (data.originalPrice * quantity) / 1000 : data.originalPrice * quantity);
   const categoryName = categories.data?.find((category) => category.id === data.categoryId)?.name ?? null;
   const faq = productFaq(data);
   const crumbs = [
@@ -140,6 +150,7 @@ export function ProductDetailsPage() {
   ];
 
   async function handleAdd() {
+    if (!canOrder || quantity > selectedPolicy.maximumQuantity) return;
     setMessage(null);
     setAdding(true);
     try {
@@ -148,6 +159,34 @@ export function ProductDetailsPage() {
     } finally {
       setAdding(false);
     }
+  }
+
+  async function handleWishlist() {
+    if (savingWishlist) return;
+    const wasSaved = wishlist.has(data.id);
+    setSavingWishlist(true);
+    try {
+      await wishlist.toggle(data.id);
+      setMessage(wasSaved ? `${data.name} از ذخیره‌ها حذف شد.` : `${data.name} ذخیره شد.`);
+    } catch (failure) {
+      setMessage(errorMessage(failure));
+    } finally {
+      setSavingWishlist(false);
+    }
+  }
+
+  function handleDetailsTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const tabs = ['description', 'specs', 'reviews'] as const;
+    const current = tabs.indexOf(activeDetailsTab);
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    const delta = event.key === 'ArrowRight' ? (rtl ? -1 : 1) : event.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + delta + tabs.length) % tabs.length;
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const tab = tabs[next];
+    if (!tab) return;
+    setActiveDetailsTab(tab);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-product-tab="${tab}"]`)?.focus();
   }
 
   async function handleComment() {
@@ -181,17 +220,13 @@ export function ProductDetailsPage() {
       <div className="product-detail">
         <div className="product-detail-media relative">
           <ImageGallery images={data.images} fallbackUrl={data.imageUrl} alt={data.name} />
-          {/* skill: image-actions - save and compare stay over the picture, 48px each. */}
-          <div className="absolute end-3 top-3">
-            <ImageActions productId={data.id} productName={data.name} />
-          </div>
         </div>
-        <div className="product-detail-info">
-          <p className="eyebrow">خوبی‌های هر روز</p>
+        <div className="product-detail-info glass">
+          <p className="eyebrow">{categoryName || 'خوبی‌های هر روز'}</p>
           <h1>{data.name}</h1>
           <p className="answer-summary">{data.description}</p>
-          <p className="muted">{data.unit} · {data.available ? 'موجود' : 'ناموجود'}</p>
-          <Price amount={minimumAmount} original={minimumOriginal} currency={data.currency} />
+          <p className="muted">{data.unit} · {canOrder ? 'موجود' : 'ناموجود'}</p>
+          <Price amount={selectedAmount} original={selectedOriginal} currency={data.currency} />
           {policy.byWeight && pricePerKilogram ? (
             <p className="muted">قیمت هر کیلوگرم: {formatNumber(pricePerKilogram)} {data.currency === 'TOM' ? 'تومان' : data.currency}</p>
           ) : null}
@@ -200,7 +235,7 @@ export function ProductDetailsPage() {
           <WeightSelector
             value={quantity}
             onChange={setQuantity}
-            policy={policy}
+            policy={selectedPolicy}
             unitPrice={data.price}
             currency={data.currency}
             unitTitle={data.unit}
@@ -210,46 +245,40 @@ export function ProductDetailsPage() {
 
           <div className="product-detail-actions">
             <Button
+              variant="glass"
               icon={<Icon name="Cart" size={20} />}
-              disabled={!data.available || cart.busy}
+              disabled={!canOrder || cart.busy || quantity > selectedPolicy.maximumQuantity}
               loading={adding}
               onClick={handleAdd}
             >
               افزودن {formatQuantity(quantity, policy, data.unit)} به سبد خرید
             </Button>
-            <Button
-              variant="secondary"
-              className={wishlist.has(data.id) ? 'is-active' : ''}
-              onClick={() => void wishlist.toggle(data.id).catch((failure: unknown) => setMessage(errorMessage(failure)))}
+            <button
+              type="button"
+              className="icon-button neu-btn"
+              aria-label={wishlist.has(data.id) ? `حذف ${data.name} از ذخیره‌ها` : `ذخیره ${data.name}`}
+              aria-pressed={wishlist.has(data.id)}
+              aria-busy={savingWishlist || undefined}
+              title={wishlist.has(data.id) ? 'حذف از ذخیره‌ها' : 'ذخیره محصول'}
+              disabled={savingWishlist}
+              onClick={() => void handleWishlist()}
             >
-              {wishlist.has(data.id) ? 'ذخیره شده' : 'ذخیره محصول'}
-            </Button>
-            <Button variant="secondary" onClick={() => compare.toggle(data.id)}>
-              {compare.has(data.id) ? 'در مقایسه' : 'افزودن به مقایسه'}
-            </Button>
+              <Icon name="Save" size={20} />
+            </button>
+            <button
+              type="button"
+              className="icon-button neu-btn"
+              aria-label={compare.has(data.id) ? `حذف ${data.name} از مقایسه` : `افزودن ${data.name} به مقایسه`}
+              aria-pressed={compare.has(data.id)}
+              title={compare.has(data.id) ? 'حذف از مقایسه' : 'افزودن به مقایسه'}
+              onClick={() => compare.toggle(data.id)}
+            >
+              <Icon name="Compare" size={20} />
+            </button>
           </div>
-          {message ? <p className="inline-note" role="status">{message}</p> : null}
+          {message ? <p className="glass-dense inline-note product-inline-toast" role="status">{message}</p> : null}
           {cart.error ? <p className="inline-error" role="alert">{cart.error}</p> : null}
-          {!data.available ? <BackInStockForm productId={data.id} /> : null}
-
-          <dl className="fact-list">
-            <div>
-              <dt>واحد فروش</dt>
-              <dd>{policy.byWeight ? 'وزنی (گرم و کیلوگرم)' : data.unit}</dd>
-            </div>
-            <div>
-              <dt>حداقل سفارش</dt>
-              <dd>{formatQuantity(policy.minimumQuantity, policy, data.unit)}</dd>
-            </div>
-            <div>
-              <dt>گام افزایش</dt>
-              <dd>{formatQuantity(policy.step, policy, data.unit)}</dd>
-            </div>
-            <div>
-              <dt>وضعیت</dt>
-              <dd>{data.available ? 'موجود برای سفارش' : 'ناموجود'}</dd>
-            </div>
-          </dl>
+          {!canOrder ? <BackInStockForm productId={data.id} /> : null}
         </div>
       </div>
 
@@ -261,16 +290,17 @@ export function ProductDetailsPage() {
       >
         <div className="grid">
           <span className="text-xs text-muted">قیمت</span>
-          <Price amount={minimumAmount} currency={data.currency} />
+          <Price amount={selectedAmount} original={selectedOriginal} currency={data.currency} />
         </div>
         <Button
+          variant="glass"
           block
           className="ms-auto"
-          disabled={!data.available || cart.busy}
+          disabled={!canOrder || cart.busy || quantity > selectedPolicy.maximumQuantity}
           loading={adding}
           onClick={handleAdd}
         >
-          {data.available ? `افزودن ${formatQuantity(quantity, policy, data.unit)}` : 'اطلاع از موجودی'}
+          {canOrder ? `افزودن ${formatQuantity(quantity, policy, data.unit)}` : 'اطلاع از موجودی'}
         </Button>
       </div>
 
@@ -281,51 +311,73 @@ export function ProductDetailsPage() {
 
       <PlacedContent placement="Product" productId={data.id} title="راهنمای نگهداری و مصرف" />
 
-      <section className="section" aria-labelledby="product-faq">
-        <h2 id="product-faq">پرسش‌های رایج دربارهٔ {data.name}</h2>
-        <ul className="faq-list">
-          {faq.map((item) => (
-            <li key={item.question}>
-              <details>
-                <summary>{item.question}</summary>
-                <p>{item.answer}</p>
-              </details>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="section">
-        <h2>نظر خریداران</h2>
-        {comments.loading ? <PageSkeleton rows={2} /> : null}
-        {comments.data && comments.data.length === 0 ? <p className="muted">هنوز نظری ثبت نشده است.</p> : null}
-        <ul className="comment-list">
-          {(comments.data ?? []).map((comment) => (
-            <li key={comment.id} className="comment">
-              <strong>{comment.displayName}</strong>
-              <p>{comment.text}</p>
-            </li>
-          ))}
-        </ul>
-
-        {isAuthenticated ? (
-          <div className="comment-form">
-            <label htmlFor="comment">نظر شما</label>
-            <textarea id="comment" rows={3} value={commentText} onChange={(event) => setCommentText(event.target.value)} />
-            {commentError ? <p className="inline-error" role="alert">{commentError}</p> : null}
-            <Button
-              loading={submitting}
-              disabled={!commentText.trim()}
-              onClick={handleComment}
+      <section className="product-details-tabs-section" aria-label={`جزئیات ${data.name}`}>
+        <div className="product-tabs glass" role="tablist" aria-label="بخش‌های جزئیات محصول" onKeyDown={handleDetailsTabKeyDown}>
+          {([
+            ['description', 'توضیحات'],
+            ['specs', 'مشخصات'],
+            ['reviews', 'نظر خریداران'],
+          ] as const).map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              data-product-tab={tab}
+              id={`product-tab-${tab}`}
+              aria-selected={activeDetailsTab === tab}
+              aria-controls={`product-panel-${tab}`}
+              tabIndex={activeDetailsTab === tab ? 0 : -1}
+              className={activeDetailsTab === tab ? 'active' : ''}
+              onClick={() => setActiveDetailsTab(tab)}
             >
-              {submitting ? 'در حال ارسال…' : 'ثبت نظر'}
-            </Button>
-          </div>
-        ) : (
-          <p className="muted">
-            برای ثبت نظر <Link className="text-link" to="/login">وارد حساب خود شوید</Link>.
-          </p>
-        )}
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <section id="product-panel-description" role="tabpanel" aria-labelledby="product-tab-description" tabIndex={0} hidden={activeDetailsTab !== 'description'} className="product-tab-panel glass">
+          <h2>توضیحات {data.name}</h2>
+          <p>{data.description}</p>
+          <h3 id="product-faq">پرسش‌های رایج</h3>
+          <ul className="faq-list">
+            {faq.map((item) => (
+              <li key={item.question}><details><summary>{item.question}</summary><p>{item.answer}</p></details></li>
+            ))}
+          </ul>
+        </section>
+
+        <section id="product-panel-specs" role="tabpanel" aria-labelledby="product-tab-specs" tabIndex={0} hidden={activeDetailsTab !== 'specs'} className="product-tab-panel glass">
+          <h2>مشخصات {data.name}</h2>
+          <dl className="fact-list">
+            <div><dt>واحد فروش</dt><dd>{policy.byWeight ? 'وزنی (گرم و کیلوگرم)' : data.unit}</dd></div>
+            <div><dt>حداقل سفارش</dt><dd>{formatQuantity(policy.minimumQuantity, policy, data.unit)}</dd></div>
+            <div><dt>گام افزایش</dt><dd>{formatQuantity(policy.step, policy, data.unit)}</dd></div>
+            <div><dt>وضعیت</dt><dd>{canOrder ? 'موجود برای سفارش' : 'ناموجود'}</dd></div>
+          </dl>
+        </section>
+
+        <section id="product-panel-reviews" role="tabpanel" aria-labelledby="product-tab-reviews" tabIndex={0} hidden={activeDetailsTab !== 'reviews'} className="product-tab-panel glass">
+          <h2>نظر خریداران</h2>
+          {comments.loading ? <PageSkeleton rows={2} /> : null}
+          {comments.data && comments.data.length === 0 ? <p className="muted">هنوز نظری ثبت نشده است.</p> : null}
+          <ul className="comment-list">
+            {(comments.data ?? []).map((comment) => (
+              <li key={comment.id} className="comment"><strong>{comment.displayName}</strong><p>{comment.text}</p></li>
+            ))}
+          </ul>
+          {isAuthenticated ? (
+            <div className="comment-form">
+              <label htmlFor="comment">نظر شما</label>
+              <textarea id="comment" rows={3} value={commentText} onChange={(event) => setCommentText(event.target.value)} />
+              {commentError ? <p className="inline-error" role="alert">{commentError}</p> : null}
+              <Button loading={submitting} disabled={!commentText.trim()} onClick={handleComment}>
+                {submitting ? 'در حال ارسال…' : 'ثبت نظر'}
+              </Button>
+            </div>
+          ) : (
+            <p className="muted">برای ثبت نظر <Link className="text-link" to="/login">وارد حساب خود شوید</Link>.</p>
+          )}
+        </section>
       </section>
 
       <RecentlyViewed excludeId={data.id} />

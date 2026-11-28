@@ -518,7 +518,7 @@ export function CheckoutPage() {
             </ul>
           ) : null}
           {/* skill: button-system - the one primary action, with a real loading state. */}
-          <Button block loading={placing} disabled={!canSubmit} onClick={submit}>
+          <Button variant="glass" block loading={placing} disabled={!canSubmit} onClick={submit}>
             {placing ? 'در حال ثبت سفارش…' : 'ثبت نهایی سفارش'}
           </Button>
           <ul className="checkout-trust">

@@ -240,7 +240,7 @@ export function CouponsPage() {
         </div>
       </header>
 
-      <Card>
+      <Card variant="glass">
         <div className="ds-filters">
           <TextField
             label="جست‌وجوی کد"
@@ -271,7 +271,7 @@ export function CouponsPage() {
       ) : null}
 
       {items.length > 0 ? (
-        <Card>
+        <Card variant="glass">
           <DataTable
             caption="فهرست کدهای تخفیف"
             columns={columns}

@@ -30,13 +30,19 @@
   background: var(--glass-bg);
   border: 1px solid var(--glass-border-soft);
   border-radius: var(--radius-control);
-  box-shadow: var(--glass-sheen);
+  box-shadow: var(--neo-in);
   letter-spacing: 0.04em;
 }
 
 .input::placeholder {
   color: var(--muted);
   letter-spacing: normal;
+}
+
+.input:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: var(--focus-halo), var(--neo-in);
 }
 
 .input[aria-invalid='true'] {

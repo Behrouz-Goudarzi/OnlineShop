@@ -1,8 +1,13 @@
 ﻿.panel {
   display: grid;
   gap: 0.7rem;
-  padding-block-start: 0.4rem;
-  border-block-start: 1px solid var(--line);
+  padding: 1rem;
+  border: 1px solid var(--ds-glass-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-glass-bg);
+  box-shadow: var(--ds-glass-shadow);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
 }
 
 .title {
@@ -85,22 +90,52 @@
 }
 
 .timeline {
+  position: relative;
   display: grid;
   gap: 0.35rem;
   margin: 0;
-  padding: 0;
+  padding: 0.25rem 1.4rem 0.25rem 0;
   list-style: none;
   font-size: 0.8rem;
 }
 
+.timeline::before {
+  position: absolute;
+  content: '';
+  inset-block: 0.5rem;
+  inset-inline-start: 0.4rem;
+  inline-size: 2px;
+  background: var(--line);
+  box-shadow: inset 1px 0 2px var(--neu-dark);
+}
+
 .timeline li {
+  position: relative;
   display: grid;
-  grid-template-columns: 7rem 1fr auto;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
   gap: 0.5rem;
   align-items: baseline;
-  padding-block: 0.3rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   border-block-end: 1px solid var(--line);
 }
+
+.timeline li::before {
+  position: absolute;
+  content: '';
+  inset-inline-start: -1.42rem;
+  inset-block-start: 0.78rem;
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 1px 1px 2px var(--neu-dark), -1px -1px 3px var(--neu-light);
+}
+
+.timeline li:last-child::before { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 
 .timeline li:last-child {
   border-block-end: 0;

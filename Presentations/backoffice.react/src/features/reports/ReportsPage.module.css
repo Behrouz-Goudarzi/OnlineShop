@@ -23,11 +23,14 @@
   display: grid;
   gap: 0.25rem;
   padding: 0.9rem 1rem;
-  background: var(--surface);
+  background: var(--ds-neu-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--ds-shadow-raised);
+  transition: box-shadow var(--ds-dur-base) var(--ds-ease-standard), transform var(--ds-dur-base) var(--ds-ease-standard);
 }
+
+.kpi:hover { box-shadow: var(--ds-shadow-raised-hover); transform: translateY(-1px); }
 
 .kpi strong {
   font-size: 1.25rem;
@@ -42,11 +45,15 @@
   display: grid;
   gap: 0.7rem;
   padding: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--ds-glass-bg);
+  border: 1px solid var(--ds-glass-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--ds-glass-shadow);
+  backdrop-filter: blur(var(--ds-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ds-glass-blur));
 }
+
+@supports not (backdrop-filter: blur(1px)) { .card { background: var(--surface); } }
 
 .cardTitle {
   display: flex;
@@ -90,7 +97,7 @@
   width: 100%;
   max-width: 1.6rem;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: linear-gradient(180deg, var(--ds-accent-400), var(--ds-accent-600));
 }
 
 .barLabel {
@@ -120,6 +127,9 @@
   font-size: 0.78rem;
   font-weight: 500;
 }
+
+.table thead th { position: sticky; inset-block-start: 0; z-index: 1; background: var(--surface-strong); }
+.table td:not(:first-child), .table th:not(:first-child) { font-variant-numeric: tabular-nums; }
 
 .table tbody tr:last-child td {
   border-block-end: 0;
@@ -200,3 +210,5 @@
     grid-auto-columns: minmax(1.1rem, 1fr);
   }
 }
+
+@media (prefers-reduced-motion: reduce) { .kpi { transition: none; } .kpi:hover { transform: none; } }

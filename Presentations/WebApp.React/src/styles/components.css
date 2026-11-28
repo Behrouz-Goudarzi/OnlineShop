@@ -141,8 +141,8 @@
 
 .product-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-lg);
 }
 
 .product-card {
@@ -302,8 +302,8 @@
 
 .product-detail {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 28px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-lg);
   align-items: start;
 }
 
@@ -324,7 +324,83 @@
 
 .product-detail-info {
   display: grid;
-  gap: 10px;
+  align-content: start;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+}
+
+.product-detail-info.glass,
+.product-tabs.glass,
+.product-tab-panel.glass {
+  -webkit-backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-control)) saturate(var(--glass-saturate));
+}
+
+.product-detail-actions {
+  align-items: center;
+}
+
+.product-detail-info .answer-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.product-inline-toast {
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-control);
+  color: var(--success);
+}
+
+.product-details-tabs-section {
+  display: grid;
+  gap: var(--space-sm);
+  margin-block-start: var(--space-xl);
+}
+
+.product-tabs {
+  display: flex;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs);
+  border-radius: var(--radius-surface);
+}
+
+.product-tabs button {
+  flex: 1 1 auto;
+  min-width: 48px;
+  min-height: 48px;
+  padding-inline: var(--space-md);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.product-tabs button[aria-selected='true'] {
+  border-color: var(--glass-border-soft);
+  background: var(--glass-bg-strong);
+  color: var(--text);
+  box-shadow: var(--neo-out-sm);
+}
+
+.product-tabs button:focus-visible {
+  outline: var(--neu-focus-ring-width) solid var(--primary);
+  outline-offset: var(--neu-focus-ring-offset);
+}
+
+.product-tab-panel {
+  min-width: 0;
+  padding: var(--space-lg);
+  border-radius: var(--radius-surface);
+}
+
+.product-tab-panel[hidden] {
+  display: none;
 }
 
 .quantity-row {
@@ -386,10 +462,18 @@
 
 .cart-lines {
   list-style: none;
-  padding: 0;
+  padding: var(--space-2xs);
   margin: 0;
   display: grid;
   gap: 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  box-shadow: var(--glass-sheen), var(--glass-shadow);
+}
+
+.cart-lines > .cart-line {
+  box-shadow: var(--glass-sheen), var(--elevation-1), var(--neo-out-xs);
 }
 
 .cart-line {
@@ -507,7 +591,7 @@
 .cart-summary,
 .checkout-panel,
 .account-card {
-  padding: 20px;
+  padding: var(--space-lg);
   border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -651,6 +735,83 @@
 
 .account-links a {
   color: var(--primary);
+}
+
+/* skill: account-and-loyalty — anchored account navigation, glass panels and real loyalty ledger. */
+.account-grid {
+  grid-template-columns: minmax(13.75rem, 220px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-lg);
+}
+
+.account-nav {
+  position: sticky;
+  inset-block-start: calc(76px + var(--space-lg));
+  display: grid;
+  gap: var(--space-1);
+  align-self: start;
+  padding: var(--space-2);
+  border-radius: var(--radius-card);
+}
+
+.account-nav__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.account-nav__link svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--primary); }
+.account-nav__link:hover { background: color-mix(in srgb, var(--surface) 58%, transparent); }
+.account-nav__link[aria-current='page'] { background: color-mix(in srgb, var(--primary) 11%, var(--surface)); border-color: color-mix(in srgb, var(--primary) 24%, var(--border)); color: var(--primary-strong); }
+.account-nav__link:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+.account-content { display: grid; gap: var(--space-md); min-width: 0; }
+.account-content .account-card { padding: var(--space-lg); border-radius: var(--radius-card); scroll-margin-block-start: 6rem; }
+.account-content .account-card h2 { margin: 0; font-size: var(--text-lg); }
+.account-section-title { display: flex; align-items: center; gap: var(--space-3); }
+.account-section-title .eyebrow { margin: 0 0 var(--space-1); }
+.account-loyalty__icon { display: grid; place-items: center; inline-size: 48px; block-size: 48px; flex: 0 0 auto; color: var(--primary); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--neo-out); }
+.account-loyalty__icon svg { width: 22px; height: 22px; }
+.loyalty-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.loyalty-stat { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-muted); box-shadow: var(--neo-in); }
+.loyalty-stat__value { color: var(--primary-strong); font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 800; font-variant-numeric: tabular-nums; }
+.loyalty-stat__value--tier { font-size: var(--text-xl); }
+.loyalty-stat__label { color: var(--muted); font-size: var(--text-sm); }
+.loyalty-progress-wrap { display: grid; gap: var(--space-2); }
+.loyalty-progress-label { display: flex; justify-content: space-between; gap: var(--space-2); color: var(--muted); font-size: var(--text-xs); }
+.loyalty-progress { height: 10px; overflow: hidden; border-radius: 999px; background: var(--surface-muted); box-shadow: var(--neo-in); }
+.loyalty-progress__fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--primary), var(--accent)); transition: width var(--dur-slow) var(--ease-standard); }
+.loyalty-ledger { display: grid; gap: var(--space-2); }
+.loyalty-ledger h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-sm); }
+.loyalty-ledger h3 svg { width: 17px; height: 17px; color: var(--primary); }
+.loyalty-ledger ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.loyalty-ledger li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2); min-block-size: 42px; padding: var(--space-1) var(--space-2); border-block-end: 1px solid var(--border); font-size: var(--text-xs); }
+.loyalty-ledger time { color: var(--muted); white-space: nowrap; }
+.loyalty-ledger li strong { color: var(--success); direction: ltr; }
+.loyalty-ledger li strong.loyalty-points--negative { color: var(--danger); }
+
+@media (max-width: 760px) {
+  .account-grid { grid-template-columns: minmax(0, 1fr); }
+  .account-nav { position: static; display: flex; overflow-x: auto; scrollbar-width: none; }
+  .account-nav::-webkit-scrollbar { display: none; }
+  .account-nav__link { flex: 0 0 auto; }
+}
+
+@media (max-width: 440px) {
+  .account-content .account-card { padding: var(--space-md); }
+  .loyalty-stats { grid-template-columns: 1fr; }
+  .loyalty-ledger li { grid-template-columns: minmax(0, 1fr) auto; }
+  .loyalty-ledger time { grid-column: 1; }
+  .loyalty-ledger li strong { grid-column: 2; grid-row: 1 / span 2; }
 }
 
 .auth-layout {
@@ -824,6 +985,15 @@
     grid-column: 1 / -1;
     grid-auto-flow: column;
     justify-content: space-between;
+  }
+}
+
+@media (max-width: 640px) {
+  .product-detail-info.glass,
+  .product-tabs.glass,
+  .product-tab-panel.glass {
+    -webkit-backdrop-filter: blur(var(--glass-blur-mobile)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur-mobile)) saturate(var(--glass-saturate));
   }
 }
 
