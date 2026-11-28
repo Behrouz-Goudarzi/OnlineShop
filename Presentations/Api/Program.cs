@@ -131,6 +131,20 @@ app.UseWhen(
     }));
 app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = SecurityHeaders.ApplyStaticFileHeaders });
 
+// Uploaded media under /Uploads is public read by design: the storefront, the back office and the
+// story-frame export all load it from a different origin. UseStaticFiles already serves the files
+// anonymously, but a request for a file that is not there falls through to the fallback
+// authorization policy and is answered 401 — which reads as "this folder is protected" and sends
+// everyone hunting for folder permissions when the real answer is a plain 404. Terminating here
+// keeps the fallback policy intact for everything that is not media.
+app.UseWhen(
+    context => context.Request.Path.StartsWithSegments("/Uploads"),
+    branch => branch.Run(context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return Task.CompletedTask;
+    }));
+
 // A story clip may reach 50 MB while Kestrel's default body limit is 30 MB. Only the admin upload
 // routes get the larger ceiling, so the rest of the API keeps the stricter default.
 app.UseWhen(

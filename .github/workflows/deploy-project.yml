@@ -208,7 +208,14 @@ jobs:
 
           # Keep lftp's default comparison: it checks both size and modification time.
           # .well-known/ is left alone so certificate validation keeps working.
-          ftp "cd $remote_dir; mirror -R --delete --no-perms --parallel=4 --verbose --exclude-glob=.well-known/ --exclude-glob=.htaccess $source_dir ."
+          #
+          # wwwroot/Uploads is where the Api writes admin-uploaded media, and that media is not
+          # part of the build output. A plain --delete mirror therefore removed every uploaded
+          # image on each redeploy. The whole tree is excluded from the mirror (lftp leaves
+          # excluded paths alone instead of deleting them) and the seeded subset that does ship
+          # with the build is uploaded additively right after.
+          ftp "cd $remote_dir; mirror -R --delete --no-perms --parallel=4 --verbose --exclude-glob=.well-known/ --exclude-glob=.htaccess --exclude-glob=wwwroot/Uploads/ --exclude-glob=wwwroot/Uploads/* $source_dir ."
+          ftp "cd $remote_dir; mirror -R --no-perms --parallel=4 --verbose $source_dir/wwwroot/Uploads/seed wwwroot/Uploads/seed"
 
           echo "Remote directory after upload:"
           ftp "cd $remote_dir; pwd; ls -1" | sed 's/^/  /'
@@ -216,5 +223,14 @@ jobs:
           # A partial upload leaves the app unable to start, so prove the entry point landed.
           if [ -f "$source_dir/$probe" ] && ! ftp "cd $remote_dir; ls -1 $probe" >/dev/null 2>&1; then
             echo "::error::$probe is missing from $remote_dir after the upload. The upload was incomplete."
+            exit 1
+          fi
+
+          # The catalogue references /Uploads/seed/*.svg, so an upload that skips the media tree
+          # looks like a permissions problem in the browser (the Api answers 401/404 for every
+          # image while the product data loads fine). Prove one seed file actually landed.
+          if [ -f "$source_dir/wwwroot/Uploads/seed/category-zaferan.svg" ] &&
+             ! ftp "cd $remote_dir; ls -1 wwwroot/Uploads/seed/category-zaferan.svg" >/dev/null 2>&1; then
+            echo "::error::wwwroot/Uploads/seed is missing from $remote_dir after the upload. Product images will 404."
             exit 1
           fi

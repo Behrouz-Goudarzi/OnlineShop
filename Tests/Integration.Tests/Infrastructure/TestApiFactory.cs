@@ -44,6 +44,12 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
 
     public static string Database => DatabaseName;
 
+    /// <summary>
+    /// The throw-away web root the host serves <c>/Uploads</c> from. Tests that need a real static
+    /// file copy it here instead of writing into the repository's wwwroot.
+    /// </summary>
+    public static string WebRootPath => WebRoot;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
