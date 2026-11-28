@@ -139,6 +139,9 @@ app.UseWhen(
     }));
 
 app.UseAuthentication();
+// A read-only impersonation token may read but never write (§12). This runs after authentication
+// so the marker claim is on the principal, and before authorization so the refusal is immediate.
+app.UseMiddleware<OnlineShop.Api.Infrastructure.Security.ImpersonationGuard>();
 app.UseAuthorization();
 // Records successful back-office mutations (D-19). It runs after authorization so the actor
 // is known, and before endpoint mapping so the response status is available afterwards.

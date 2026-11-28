@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
@@ -54,12 +55,14 @@ internal static class CheckoutEndpoints
         var group = endpoints.MapGroup("/api/checkout").RequireAuthorization("CustomerOrBackOffice");
         group.MapGet("/options", GetOptionsAsync).WithName("GetCheckoutOptions");
         // Pricing a basket is read-only and shows no personal data, so a guest may ask for it.
-        group.MapPost("/quote", QuoteAsync).WithName("QuoteCheckout").AllowAnonymous();
-        group.MapPost("/orders", CreateOrderAsync).WithName("CreateCheckoutOrder");
+        group.MapPost("/quote", QuoteAsync).WithName("QuoteCheckout").AllowAnonymous().RequireRateLimiting("public-write");
+        // Submitting a checkout writes an order, takes stock and reserves a slot, so it carries the
+        // same per-IP public-write ceiling as the anonymous cart endpoints (D-17, §12).
+        group.MapPost("/orders", CreateOrderAsync).WithName("CreateCheckoutOrder").RequireRateLimiting("public-write");
         // A visitor without an account can still buy: the address is typed into the form and the
         // order is written with no owner. Everything else (stock, coupon, slot, COD, idempotency)
         // goes through the same handler as a signed-in checkout.
-        group.MapPost("/guest-orders", CreateGuestOrderAsync).WithName("CreateGuestCheckoutOrder").AllowAnonymous();
+        group.MapPost("/guest-orders", CreateGuestOrderAsync).WithName("CreateGuestCheckoutOrder").AllowAnonymous().RequireRateLimiting("public-write");
         return endpoints;
     }
 

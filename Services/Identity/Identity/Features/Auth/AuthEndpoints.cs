@@ -40,6 +40,7 @@ public static class AuthEndpoints
         endpoints.MapPost("/api/auth/otp/verify/backoffice", VerifyOtpBackOfficeAsync).AllowAnonymous().RequireRateLimiting("otp-verify");
         endpoints.MapPost("/api/auth/refresh", RefreshAsync).AllowAnonymous().RequireRateLimiting("refresh");
         endpoints.MapPost("/api/auth/logout", RevokeAsync).AllowAnonymous().RequireRateLimiting("refresh");
+        endpoints.MapImpersonationEndpoints();
         endpoints.MapGet("/api/auth/me", [Authorize] (ClaimsPrincipal principal, UserManager<ApplicationUser> users) => Results.Ok(new { Id = principal.FindFirstValue(ClaimTypes.NameIdentifier), Email = principal.FindFirstValue(ClaimTypes.Email), Name = principal.Identity?.Name, DisplayName = principal.Identity?.Name, Roles = principal.FindAll(ClaimTypes.Role).Select(x => x.Value) }));
         endpoints.MapPut("/api/auth/me", UpdateProfileAsync).RequireAuthorization();
         endpoints.MapPost("/api/auth/change-password", ChangePasswordAsync).RequireAuthorization();
@@ -210,7 +211,15 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<TokenResponse> IssueAsync(ApplicationUser user, UserManager<ApplicationUser> users, IdentityDbContext db, IConfiguration configuration)
+    /// <summary>
+    /// Issues a signed access token (and, unless <paramref name="persistRefresh"/> is false, a fresh
+    /// refresh token) for <paramref name="user"/>. <paramref name="extraClaims"/> lets the caller stamp
+    /// an audited, read-only impersonation marker on the token; the token still validates only because
+    /// it carries the API signing key, so the marker cannot be forged by a client.
+    /// </summary>
+    internal static async Task<TokenResponse> IssueAsync(ApplicationUser user, UserManager<ApplicationUser> users,
+        IdentityDbContext db, IConfiguration configuration, IReadOnlyList<Claim>? extraClaims = null,
+        TimeSpan? lifetime = null, bool persistRefresh = true)
     {
         var issuer = configuration["Authentication:Issuer"] ?? "OnlineShop.Api";
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(IdentityRegistration.GetSigningKey(configuration)));
@@ -225,8 +234,11 @@ public static class AuthEndpoints
             new(ClaimTypes.Name, user.DisplayName)
         };
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
-        var expires = DateTime.UtcNow.AddMinutes(15);
+        if (extraClaims is { Count: > 0 }) claims.AddRange(extraClaims);
+        var expires = DateTime.UtcNow.Add(lifetime ?? TimeSpan.FromMinutes(15));
         var access = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(issuer, issuer, claims, expires: expires, signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256)));
+        if (!persistRefresh)
+            return new(access, string.Empty, expires);
         var rawRefresh = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
         db.RefreshTokens.Add(new RefreshToken { Id = Guid.NewGuid(), UserId = user.Id, TokenHash = Hash(rawRefresh), ExpiresAt = DateTimeOffset.UtcNow.AddDays(14) });
         await db.SaveChangesAsync();

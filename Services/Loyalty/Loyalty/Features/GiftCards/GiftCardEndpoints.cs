@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using OnlineShop.Services.Loyalty.Domain.GiftCards;
@@ -31,8 +32,10 @@ internal static class GiftCardEndpoints
         admin.MapPost("/{id:guid}/enable", EnableAsync).WithName("EnableGiftCard");
 
         var customer = endpoints.MapGroup("/api/gift-cards").RequireAuthorization("CustomerOrBackOffice");
-        customer.MapGet("/{code}", LookupAsync).WithName("LookupGiftCard");
-        customer.MapPost("/redeem", RedeemAsync).WithName("RedeemGiftCard");
+        // A code lookup is a guessable-secret oracle, so both reading and spending a card are
+        // throttled per IP to slow code enumeration (§12).
+        customer.MapGet("/{code}", LookupAsync).WithName("LookupGiftCard").RequireRateLimiting("public-write");
+        customer.MapPost("/redeem", RedeemAsync).WithName("RedeemGiftCard").RequireRateLimiting("public-write");
         return endpoints;
     }
 

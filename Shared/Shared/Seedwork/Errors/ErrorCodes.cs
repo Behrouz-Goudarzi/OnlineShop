@@ -75,6 +75,7 @@ public static class ErrorCodes
     public const string AuthOtpThrottled = "auth.otp_throttled";
     public const string AuthAccountDisabled = "auth.account_disabled";
     public const string AuthPhoneChangeRequiresVerification = "auth.phone_change_requires_verification";
+    public const string AuthImpersonationReadOnly = "auth.impersonation_read_only";
     public const string UploadTypeNotAllowed = "upload.type_not_allowed";
 
     // Content
