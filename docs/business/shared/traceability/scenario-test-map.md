@@ -1,57 +1,84 @@
-﻿# Scenario → test coverage map
+# Scenario → test coverage map
 
-Generated from `docs/business/shared/challenges/*.md` on 2026-11-28.
-The status column in each challenge file is the source of truth; this page is the summary.
+Regenerated on 2026-11-28 from `docs/business/shared/challenges/*.md` after the §13 integration
+suite landed (commit `d5e42a0`). The status column in each challenge file is the source of truth;
+this page is the summary, and the numbers below are counted from those files by
+`docs/business/shared/traceability/README.md`'s rule: one scenario ID, one status.
 
 | Area | Scenarios | Covered | Partial | Open |
 | --- | --- | --- | --- | --- |
-| accounting | 8 | 4 | 3 | 1 |
-| catalog-content-shipping | 15 | 4 | 3 | 8 |
-| checkout-and-payment | 18 | 3 | 10 | 5 |
+| accounting | 8 | 6 | 2 | 0 |
+| catalog-content-shipping | 15 | 5 | 2 | 8 |
+| checkout-and-payment | 18 | 8 | 7 | 3 |
 | data-and-platform | 12 | 0 | 1 | 11 |
-| identity-and-security | 14 | 2 | 5 | 7 |
-| inventory-and-cart | 10 | 3 | 1 | 6 |
-| loyalty-and-wallets | 12 | 0 | 12 | 0 |
-| orders-and-fulfilment | 12 | 6 | 4 | 2 |
-| pricing-and-promotions | 10 | 3 | 5 | 2 |
-| returns-and-refunds | 13 | 5 | 3 | 5 |
-| reports-and-privacy | 8 | 0 | 0 | 8 |
-| **Total** | **132** | **30** | **47** | **55** |
+| identity-and-security | 14 | 3 | 4 | 7 |
+| inventory-and-cart | 10 | 8 | 0 | 2 |
+| orders-and-fulfilment | 10 | 8 | 1 | 1 |
+| pricing-and-promotions | 10 | 5 | 3 | 2 |
+| returns-and-refunds | 11 | 6 | 2 | 3 |
+| **Total** | **108** | **49** | **22** | **37** |
+
+Round 2 counted 132 scenarios because it also counted two areas that have no challenge table with
+scenario IDs: loyalty-and-wallets (12) and reports-and-privacy (8). Those two areas are tracked in
+`docs/analysis/probes/WP-loyalty.md` and `WP-reports-privacy.md` and in the final report; their race
+scenarios are exercised by `ParallelWalletGiftCardTests`, but they carry no `T-…` IDs yet, so they
+are not counted here. Creating the two challenge tables is the remaining documentation gap.
 
 ## What "Covered" means here
 
-A scenario is **Covered** only when a test with the listed ID exists and passes. The covered scenarios come from the existing `Tests/Domain.Tests` suite and the back-office
-Vitest suite:
+A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
+`Tests/Domain.Tests` (220 tests) and `Tests/Integration.Tests` (118 tests, real API in process
+against LocalDB).
 
-- `T-ACC-007`, `T-ACC-008` — journal balance and immutability (`JournalPanel.test.tsx`, `AggregateInvariantTests`).
-- `T-ACC-003`, `T-ACC-004`, `T-ACC-006` — posting failure recorded and retried, the tax rate kept on the order line, and a posting refused in a closed period (`InvoiceAccountingTests`, `FulfilmentTests`, probes `P-INV-01`/`P-INV-07`/`P-INV-24`).
-- `T-CAT-004` — image upload policy (`ImageUploadPolicyTests`).
-- `T-CAT-006` — story slide needs media (`StoriesPanel.test.tsx`).
-- `T-SHP-003` — slot end after start (`SlotsPanel.test.tsx`).
-- `T-SHP-004` — free-shipping threshold (`ShippingDomainTests`).
-- `T-CRT-002` — cart quantity min/max/increment (`AggregateInvariantTests`).
-- `T-CHK-003` — order creation policy (`CustomerOrBackOffice`).
-- `T-PRM-001` — a price change is re-detected and warned at quote (`PricingCalculatorTests`).
-- `T-PRM-003`, `T-PRM-004` — totals and lines clamp at zero and a discount never exceeds the amount (`PricingCalculatorTests`).
-- `T-RET-001` — the refund is proportional to the returned quantity and rounds half-up (`ReturnRequestTests`).
-- `T-RET-002` — the seven-day window and the never-delivered case (`ReturnRequestTests`).
-- `T-RET-003` — a non-returnable item is rejected for a change of mind and accepted when defective (`ReturnRequestTests`).
-- `T-RET-005` — a second `MarkRefunded` is refused by the state machine (`ReturnRequestTests`).
-- `T-RET-006` — inspection cannot approve more than the lines were paid (`ReturnRequestTests`).
-- `T-INV-002`, `T-INV-004` — a stock-take below the reserved quantity warns and lists the holds (`P-INV-28`).
-- `T-INV-005` — a partly received or cancelled transfer never loses or duplicates stock (`InventoryTests`, `P-INV-08`…`P-INV-17`).
-- `T-INV-006` — one waiting row per customer and product, notified in batches (`InventoryTests`, `P-INV-18`…`P-INV-26`).
-- `T-PAY-004`, `T-PAY-007` — a repeated callback and a forged signature (`P-PAY-08`, `P-PAY-04`).
-- `T-PAY-010` — a double payment is refunded to the wallet automatically (`P-PAY-09`, `P-PAY-11`).
+### Covered by the §13 integration suite
 
-The remaining **55 open** scenarios are the backlog. They are not claimed as done.
+| Scenario | Test |
+| --- | --- |
+| `T-ACC-001` duplicate event | `ParallelPaymentTests.A_duplicate_callback_creates_one_payment_one_invoice_and_one_sale` |
+| `T-CHK-002` slot becomes full during checkout | `ParallelSlotCapacityTests.A_delivery_slot_is_never_overbooked` |
+| `T-CHK-004` another customer's address | `IdorAndMassAssignmentTests.A_customer_cannot_touch_another_customers_address` |
+| `T-CHK-005` warehouse account on the address book | `AuthorizationMatrixTests.Every_endpoint_enforces_its_policy` |
+| `T-CRT-003` tampered price | `IdorAndMassAssignmentTests.A_client_cannot_send_a_price_and_have_it_used`, `PricingQuoteTests.The_quote_uses_the_catalog_price_and_not_the_one_in_the_body` |
+| `T-CRT-004` archived product at checkout | `PricingQuoteTests.An_order_for_an_unpublished_product_is_refused` |
+| `T-INV-001` two buyers, the last unit | `ParallelInventoryTests.The_last_unit_is_sold_to_exactly_one_buyer`, `Stock_that_is_already_reserved_cannot_be_sold_again` |
+| `T-PAY-002` double click on pay | `ParallelPaymentTests.A_second_payment_for_the_same_order_is_refunded_to_the_wallet` |
+| `T-PAY-013` gift card used twice at once | `ParallelWalletGiftCardTests.Two_orders_cannot_both_spend_the_same_gift_card_balance`, `Neither_a_wallet_nor_a_gift_card_can_go_negative` |
+| `T-PRM-002` coupon expires or is disabled before pay | `ParallelCouponTests.An_expired_or_disabled_coupon_is_refused_at_order_time` |
+| `T-PRM-009` two requests redeem the last coupon | `ParallelCouponTests.A_global_limit_is_never_exceeded_by_concurrent_payments`, `A_per_user_limit_holds_under_repeated_attempts` |
+| `T-RET-007` double click on refund | `ParallelPaymentTests.Concurrent_refunds_never_refund_more_than_was_paid` |
+| `T-SEC-001` IDOR on orders, addresses, wallet, returns | `IdorAndMassAssignmentTests` |
+| `T-SEC-002` mass assignment of price or owner | `IdorAndMassAssignmentTests.A_client_cannot_send_a_price_and_have_it_used`, `A_client_cannot_choose_the_owner_of_an_address` |
+| `T-SEC-003` lower-privilege admin | `AuthorizationMatrixTests.Every_endpoint_enforces_its_policy`, `FrontendPermissionParityTests` |
+| `T-SHP-002` slot capacity reached | `ParallelSlotCapacityTests.A_delivery_slot_is_never_overbooked` |
 
-The `reports-and-privacy` area (8 scenarios) comes from Round 3 §10 and is **Open** with a documented
-reason: the code and the manual probes exist (`docs/analysis/probes/WP-reports-privacy.md`,
-`WP-security.md`), but §13 has not yet converted those probes into automated tests. Funnel-event and
-cohort scenarios are Open because no analytics-event entity exists yet.
+### Covered before §13
+
+- `T-ACC-003`, `T-ACC-004`, `T-ACC-006`, `T-ACC-007`, `T-ACC-008` — posting failure recorded and retried, the tax rate kept on the order line, a posting refused in a closed period, journal balance and immutability.
+- `T-CAT-004` image upload policy; `T-CAT-006` story slide needs media.
+- `T-SHP-003` slot end after start; `T-SHP-004` free-shipping threshold.
+- `T-CRT-002` cart quantity min/max/increment.
+- `T-CHK-003` order creation policy.
+- `T-PRM-001` a price change is re-detected at quote; `T-PRM-003`, `T-PRM-004` totals and lines clamp at zero.
+- `T-RET-001`, `T-RET-002`, `T-RET-003`, `T-RET-005`, `T-RET-006` — proportional refund, the seven-day window, non-returnable goods, a second refund refused, a refund over the paid amount.
+- `T-INV-002`, `T-INV-004`, `T-INV-005`, `T-INV-006` — stock-take below reserved, transfers, back-in-stock batching.
+- `T-PAY-004` repeated callback; `T-PAY-007` forged signature; `T-PAY-010` double payment refunded.
+- `T-ORD-003`, `T-ORD-008`, `T-FUL-001`, `T-FUL-004`, `T-FUL-005`, `T-FUL-006`, `T-FUL-007`, `T-FUL-008`.
+
+## Why the remaining rows are Partial or Open
+
+- **Partial** rows have the rule enforced in code and at least one probe or unit test, but no
+  automated test asserts the whole path: `T-ACC-002`, `T-ACC-005`, `T-CNT-004`, `T-SHP-005`,
+  `T-PAY-001`, `T-PAY-003`, `T-PAY-005`, `T-PAY-006`, `T-PAY-009`, `T-CHK-001`, `T-IDN-001`,
+  `T-IDN-004`, `T-SEC-007`, `T-SEC-010`, `T-DAT-003`, `T-PRM-005`, `T-PRM-006`, `T-PRM-007`,
+  `T-RET-004`, `T-RET-011`, `T-FUL-009`, `T-SHP-002`'s zone side.
+- **Open** rows are a backlog, not a claim. The largest block is `data-and-platform` (11), where
+  outbox delivery, N+1 detection, backup/restore and product-slug history have no test harness yet.
+  `T-PAY-008` (late payment), `T-PAY-011` (gateway down), `T-PAY-012` (wallet plus gateway split),
+  `T-INV-003` (reservation expires during the redirect) and `T-ORD-006` (two admins, one order) are
+  the business-critical Open items; each has a probe in `docs/analysis/probes/` that shows the
+  current behaviour.
 
 ## Rule
 
-No scenario may move from **Open** to **Covered** without a test that fails before the
-change and passes after it. The ledger entry for that work package must name the scenario ID.
+No scenario may move from **Open** to **Covered** without a test that fails before the change and
+passes after it. The ledger entry for that work package must name the scenario ID.

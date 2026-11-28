@@ -152,3 +152,12 @@ The prompt requires every scenario to have a passing test. 78 do not, so the §6
 Slice 9 (coupons) unblocks the most business value: it needs an `OrderDiscount` column and a
 migration, and the pricing engine already accepts an order-level discount. After that, slice 4
 (returns) because food retail disputes are the most common support load.
+
+---
+
+**Round 3 cross-reference (2026-11-28).** Every item listed as not done above was implemented in
+Round 3. The integration tests this report called missing now exist (118 tests against a real
+database, `Tests/Integration.Tests`, commit `d5e42a0`) and they found four real races, all fixed. The
+coupon slice and the returns slice both landed (`6a5acb3`, `5efbb85`). The tax rate is now
+configurable per category (D-04). The current state, the honest coverage numbers and the remaining
+gaps are in [`final-round3-2026-11-28.md`](final-round3-2026-11-28.md).

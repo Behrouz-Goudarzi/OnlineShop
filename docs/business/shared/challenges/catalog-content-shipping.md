@@ -22,7 +22,7 @@
 | Contact message spam | Inbox flood | Rate limit per IP plus a honeypot field | `429` | «تعداد پیام‌ها زیاد است.» | None | `T-CNT-003` | Open |
 | Review with profanity or a link | Abusive content published | Reviews are hidden until moderated; links stripped | `201` (pending) | «نظر شما پس از بررسی منتشر می‌شود.» | Stays hidden | `T-CNT-004` | Partial (moderation exists) |
 | Zone without any method | Unshippable zone | A zone must have at least one active method before it is offered | `422` `shipping.zone_incomplete` | «برای این منطقه روش ارسال تعریف نشده است.» | Zone hidden at checkout | `T-SHP-001` | Open |
-| Delivery slot capacity reached | Overbooking | Conditional capacity decrement at order creation | `409` `shipping.slot_full` | «این بازهٔ تحویل پر شد.» | Slot list refreshed | `T-SHP-002` | Partial |
+| Delivery slot capacity reached | Overbooking | Conditional capacity decrement at order creation | `409` `shipping.slot_full` | «این بازهٔ تحویل پر شد.» | Slot list refreshed | `T-SHP-002` | Covered (`ParallelSlotCapacityTests.A_delivery_slot_is_never_overbooked`) |
 | Slot end before start | Invalid window | `DeliverySlot` requires end > start | `400` | «پایان بازه باید بعد از شروع باشد.» | None | `T-SHP-003` | Covered (`SlotsPanel.test.tsx`) |
 | Shipping fee when subtotal crosses free-shipping threshold | Wrong fee | `ShippingMethod.CalculateFee` returns zero above the threshold | `200` | — | None | `T-SHP-004` | Covered (`ShippingDomainTests`) |
 | Zone-method mismatch | Method offered outside its zone | Only methods linked to the zone are returned | `200` | — | None | `T-SHP-005` | Partial (matrix exists) |

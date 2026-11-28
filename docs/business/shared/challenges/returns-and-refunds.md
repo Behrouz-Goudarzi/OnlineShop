@@ -18,7 +18,7 @@
 | Return with a missing or damaged item | Refund for goods not received back | Inspection step must record received quantity and condition | `409` `return.inspection_mismatch` | «مقدار دریافتی با درخواست هم‌خوان نیست.» | Partial refund or rejection | `T-RET-004` | Partial |
 | Return of an already refunded item | Double refund | Refund is idempotent per return line | `409` `return.already_refunded` | «این قلم قبلاً بازگشت داده شده است.» | None | `T-RET-005` | Covered |
 | Refund more than paid | Negative balance | Refund is capped at the paid amount per line | `422` `refund.exceeds_paid` | — | Clamp and log | `T-RET-006` | Covered |
-| Double click on refund | Two refunds | `Idempotency-Key` on refund (D-15) | `200` (same result) | — | Second call returns the first | `T-RET-007` | Partial |
+| Double click on refund | Two refunds | `Idempotency-Key` on refund (D-15) | `200` (same result) | — | Second call returns the first | `T-RET-007` | Covered (`ParallelPaymentTests.Concurrent_refunds_never_refund_more_than_was_paid`: ten tabs, three repetitions, refunded never exceeds paid) |
 | Refund to an expired card or closed gateway account | Money lost | Fall back to wallet and notify | `200` + `refund.fallback_wallet` | «بازگشت به کارت ممکن نشد؛ مبلغ به کیف پول شما واریز شد.» | Wallet credit | `T-RET-008` | Open |
 | Refund when points were already spent | Points debt | Earned points are clawed back; spent points restored proportionally | `200` | — | Loyalty ledger entries | `T-RET-009` | Open |
 | Return of a single-use coupon order | Coupon restored or not | Coupon is not restored (single use); the discount is not re-credited | `200` | «کد تخفیف استفاده‌شده بازنمی‌گردد.» | None | `T-RET-010` | Open |
