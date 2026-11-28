@@ -12,9 +12,9 @@ The status column in each challenge file is the source of truth; this page is th
 | identity-and-security | 14 | 2 | 5 | 7 |
 | inventory-and-cart | 10 | 1 | 1 | 8 |
 | orders-and-fulfilment | 12 | 0 | 4 | 8 |
-| pricing-and-promotions | 10 | 0 | 2 | 8 |
+| pricing-and-promotions | 10 | 3 | 2 | 5 |
 | returns-and-refunds | 13 | 0 | 2 | 11 |
-| **Total** | **110** | **10** | **19** | **81** |
+| **Total** | **110** | **13** | **19** | **78** |
 
 ## What "Covered" means here
 
@@ -29,8 +29,10 @@ Vitest suite:
 - `T-SHP-004` — free-shipping threshold (`ShippingDomainTests`).
 - `T-CRT-002` — cart quantity min/max/increment (`AggregateInvariantTests`).
 - `T-CHK-003` — order creation policy (`CustomerOrBackOffice`).
+- `T-PRM-001` — a price change is re-detected and warned at quote (`PricingCalculatorTests`).
+- `T-PRM-003`, `T-PRM-004` — totals and lines clamp at zero and a discount never exceeds the amount (`PricingCalculatorTests`).
 
-The remaining **81 open** scenarios are the backlog. They are not claimed as done.
+The remaining **78 open** scenarios are the backlog. They are not claimed as done.
 
 ## Rule
 

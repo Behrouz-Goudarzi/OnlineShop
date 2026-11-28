@@ -37,8 +37,8 @@ change. A decision that is not yet wired to configuration says so explicitly in 
 
 | ID | Missing wiring | Follow-up |
 | --- | --- | --- |
-| D-01 | `Currency:DisplayUnit` is read by `CurrencyOptions`; per-line rounding is implemented in the pricing engine only | expose rounding mode in SiteSettings |
-| D-02 | Calculation order is fixed in code | expose the promotion ordering list |
+| D-01 | Rounding is fixed to half-up in `PricingCalculator` (`Pricing:DefaultTaxRate` etc. are configurable) | expose the rounding mode in SiteSettings if the ledger ever needs banker's rounding |
+| D-02 | Calculation order is fixed in code; `Pricing:MinimumLineTotal`, `Pricing:FreeShippingThreshold` and `Pricing:MaxQuantityPerOrder` are wired | expose the promotion ordering list |
 | D-03 | `AllowMultipleCoupons` does not exist yet (no coupon module) | add with the coupon slice |
 | D-06, D-07 | No returns module yet | add with the returns slice |
 | D-09 | COD rules are not enforced anywhere | add with the payment slice |
@@ -48,3 +48,12 @@ change. A decision that is not yet wired to configuration says so explicitly in 
 | D-18 | No closed-period concept | add with the accounting slice |
 | D-19 | Masking is not applied in admin lists | add with the privacy slice |
 | D-20 | No notification queue | add with the notification slice |
+
+## Wired in the pricing slice (2026-11-28)
+
+| ID | Config key | Where it is read |
+| --- | --- | --- |
+| D-01 | `Currency:DisplayUnit`, whole-Rial rounding in `PricingCalculator` | `Services/Pricing/Pricing/Domain/Pricing/PricingCalculator.cs` |
+| D-02 | `Pricing:FreeShippingThreshold`, `Pricing:MinimumLineTotal`, `Pricing:MaxQuantityPerOrder` | `Services/Pricing/Pricing/Domain/Pricing/PricingOptions.cs` |
+| D-04 | `Pricing:DefaultTaxRate`, `Pricing:PricesIncludeTax` | same options class; per-category rate is read from `PricingLineInput.CategoryTaxRate` when supplied |
+| D-11 | `Pricing:RepriceOnCheckout` | same options class; `POST /api/cart/quote` returns the warning list |

@@ -12,6 +12,7 @@ using OnlineShop.Services.Advertising;
 using OnlineShop.Services.Shipping;
 using OnlineShop.Services.SiteSettings;
 using OnlineShop.Services.Audit;
+using OnlineShop.Services.Pricing;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Api.Infrastructure.Security;
 using OnlineShop.Api.Features.Uploads;
@@ -79,6 +80,7 @@ public static class Registration
         var auditConnectionString = configuration.GetConnectionString("Audit")
             ?? siteSettingsConnectionString;
         services.AddAuditPersistence(options => options.UseSqlServer(auditConnectionString));
+        services.AddPricingFeatures(configuration);
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
@@ -115,6 +117,7 @@ public static class Registration
         endpoints.MapShippingEndpoints();
         endpoints.MapSiteSettingsEndpoints();
         endpoints.MapAuditEndpoints();
+        endpoints.MapPricingEndpoints();
         endpoints.MapUploadImageEndpoint();
         endpoints.MapUploadMediaEndpoint();
         return endpoints;

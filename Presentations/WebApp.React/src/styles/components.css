@@ -540,6 +540,20 @@
   font-weight: 700;
 }
 
+/* D-11: a price-change notice the customer must see before paying. */
+.inline-notice {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text);
+  background: color-mix(in srgb, var(--warning, #b45309) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning, #b45309) 35%, transparent);
+  border-radius: 12px;
+}
+
 .checkout-panel {
   display: grid;
   gap: 8px;

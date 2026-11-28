@@ -188,6 +188,47 @@ export interface ShippingQuote {
   fee: number;
 }
 
+/** One line of the server-side cart quote. Amounts are whole Rial (D-01). */
+export interface CartQuoteLine {
+  productId: string;
+  name: string;
+  unitPrice: number;
+  quantity: number;
+  byWeight: boolean;
+  gross: number;
+  discount: number;
+  net: number;
+  tax: number;
+  taxRate: number;
+  priceChanged: boolean;
+}
+
+/** The full pricing breakdown returned by POST /api/cart/quote. */
+export interface CartQuote {
+  lines: CartQuoteLine[];
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  tax: number;
+  total: number;
+  currency: string;
+  pricesIncludeTax: boolean;
+  warnings: string[];
+}
+
+export interface CartQuoteItemRequest {
+  productId: string;
+  quantity: number;
+  expectedUnitPrice?: number | null;
+}
+
+export interface CartQuoteRequest {
+  items: CartQuoteItemRequest[];
+  shippingZoneId?: string | null;
+  shippingMethodId?: string | null;
+  deliverySlotId?: string | null;
+}
+
 export interface OrderLineRequest {
   productId: string;
   quantity: number;

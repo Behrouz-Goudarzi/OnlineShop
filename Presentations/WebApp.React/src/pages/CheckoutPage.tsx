@@ -4,11 +4,11 @@ import { errorMessage } from '../api/errors';
 import { placeOrder } from '../api/resources/orders/actions/placeOrder';
 import { listPaymentChannels } from '../api/resources/payments/actions/listPaymentChannels';
 import { startPayment } from '../api/resources/payments/actions/startPayment';
-import { getQuote } from '../api/resources/shipping/actions/getQuote';
+import { quoteCart } from '../api/resources/cart/actions/quoteCart';
 import { listSlots } from '../api/resources/shipping/actions/listSlots';
 import { listZoneMethods } from '../api/resources/shipping/actions/listZoneMethods';
 import { listZones } from '../api/resources/shipping/actions/listZones';
-import type { OrderReceipt, ShippingQuote } from '../api/types';
+import type { CartQuote, OrderReceipt } from '../api/types';
 import { Button } from '../components/ui/Button';
 import { ErrorState } from '../components/ui/ErrorState';
 import { FloatingField } from '../components/ui/FloatingField';
@@ -71,11 +71,23 @@ export function CheckoutPage() {
     setSlotId((current) => (slots.data?.some((slot) => slot.id === current) ? current : slots.data?.[0]?.id ?? ''));
   }, [slots.data]);
 
-  const quote = useAsync<ShippingQuote | null>(
+  // D-11: the server prices the whole cart. The client sends ids and quantities only, so the
+  // summary below is exactly what the order will be charged.
+  const cartSignature = cart.items.map((line) => `${line.product.id}:${line.quantity}`).join('|');
+  const quote = useAsync<CartQuote | null>(
     (signal) => (zoneId && methodId
-      ? getQuote({ subtotal: cart.subtotal, zoneId, methodId, deliverySlotId: slotId || null }, signal)
+      ? quoteCart({
+          items: cart.items.map((line) => ({
+            productId: line.product.id,
+            quantity: line.quantity,
+            expectedUnitPrice: line.product.price
+          })),
+          shippingZoneId: zoneId,
+          shippingMethodId: methodId,
+          deliverySlotId: slotId || null
+        }, signal)
       : Promise.resolve(null)),
-    [zoneId, methodId, slotId, cart.subtotal]
+    [zoneId, methodId, slotId, cartSignature]
   );
 
   function checkAddress(): boolean {
@@ -97,7 +109,7 @@ export function CheckoutPage() {
         lines: cart.items.map((line) => ({ productId: line.product.id, quantity: line.quantity })),
         shippingMethodId: methodId,
         shippingZoneId: zoneId,
-        shippingFee: quote.data?.fee ?? 0
+        shippingFee: quote.data?.shipping ?? 0
       }, idempotencyKey.current);
       setReceipt(created);
       idempotencyKey.current = crypto.randomUUID();
@@ -251,14 +263,22 @@ export function CheckoutPage() {
         <aside className="cart-summary">
           <h2>خلاصه پرداخت</h2>
           <dl>
-            <div><dt>جمع سبد</dt><dd>{formatMoney(cart.subtotal, cart.currency)}</dd></div>
-            <div><dt>تخفیف</dt><dd>{formatMoney(cart.discount, cart.currency)}</dd></div>
-            <div><dt>هزینه ارسال</dt><dd>{quote.data ? (quote.data.fee === 0 ? 'رایگان' : formatMoney(quote.data.fee, cart.currency)) : '—'}</dd></div>
+            <div><dt>جمع سبد</dt><dd>{formatMoney(quote.data?.subtotal ?? cart.subtotal, cart.currency)}</dd></div>
+            <div><dt>تخفیف</dt><dd>{formatMoney(quote.data?.discount ?? cart.discount, cart.currency)}</dd></div>
+            {quote.data && quote.data.tax > 0 ? (
+              <div><dt>از جمله مالیات بر ارزش افزوده</dt><dd>{formatMoney(quote.data.tax, cart.currency)}</dd></div>
+            ) : null}
+            <div><dt>هزینه ارسال</dt><dd>{quote.data ? (quote.data.shipping === 0 ? 'رایگان' : formatMoney(quote.data.shipping, cart.currency)) : '—'}</dd></div>
             <div className="summary-total">
               <dt>مبلغ نهایی</dt>
-              <dd>{formatMoney(cart.subtotal - cart.discount + (quote.data?.fee ?? 0), cart.currency)}</dd>
+              <dd>{formatMoney(quote.data?.total ?? cart.subtotal - cart.discount, cart.currency)}</dd>
             </div>
           </dl>
+          {quote.data?.warnings.length ? (
+            <ul className="inline-notice" role="status">
+              {quote.data.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+            </ul>
+          ) : null}
           {/* skill: button-system - the one primary action, with a real loading state. */}
           <Button
             block

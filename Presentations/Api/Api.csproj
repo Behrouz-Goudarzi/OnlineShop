@@ -42,6 +42,7 @@
     <ProjectReference Include="..\..\Services\Shipping\Shipping\Shipping.csproj" />
     <ProjectReference Include="..\..\Services\SiteSettings\SiteSettings\SiteSettings.csproj" />
     <ProjectReference Include="..\..\Services\Audit\Audit\Audit.csproj" />
+    <ProjectReference Include="..\..\Services\Pricing\Pricing\Pricing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

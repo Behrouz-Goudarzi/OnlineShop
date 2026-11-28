@@ -6,6 +6,7 @@ Entry files live in `.opencode/context/LEDGER/entries/` and are never rewritten.
 
 | Date | Task class | Request | Paths | Outcome |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | large-code | Round 2 WP3: one server-side pricing engine for cart and order totals (D-01..D-04, D-11) with `POST /api/cart/quote`, shared by checkout and order creation | `Services/Pricing/Pricing/`, `Services/Orders/Orders/`, `Presentations/Api/`, `Presentations/WebApp.React/src/pages/CheckoutPage.tsx` | executed |
 | 2026-11-28 | large-code | Round 2 WP2: stable dotted error codes in ProblemDetails plus a new Audit module with an automatic access trail for back-office writes and an admin audit screen | `Shared/Shared/Seedwork/Errors/`, `Services/Audit/Audit/`, `Presentations/Api/Infrastructure/Audit/`, `Presentations/backoffice.react/src/features/audit/` | executed |
 | 2026-11-28 | analysis | Round 2 WP1: challenge-scenario tables and per-module KPIs for every module, with test IDs and an honest coverage map | `docs/business/shared/challenges/`, `docs/business/shared/traceability/scenario-test-map.md` | executed |
 | 2026-11-28 | docs | Round 2 WP0: resolve every open product decision with a default, reason, config key and impact before implementation | `docs/business/shared/decisions.md` | executed |
