@@ -5,7 +5,7 @@ The status column in each challenge file is the source of truth; this page is th
 
 | Area | Scenarios | Covered | Partial | Open |
 | --- | --- | --- | --- | --- |
-| accounting | 8 | 2 | 0 | 6 |
+| accounting | 8 | 4 | 3 | 1 |
 | catalog-content-shipping | 15 | 4 | 3 | 8 |
 | checkout-and-payment | 16 | 3 | 8 | 5 |
 | data-and-platform | 12 | 0 | 1 | 11 |
@@ -14,7 +14,7 @@ The status column in each challenge file is the source of truth; this page is th
 | orders-and-fulfilment | 12 | 6 | 4 | 2 |
 | pricing-and-promotions | 10 | 3 | 5 | 2 |
 | returns-and-refunds | 13 | 5 | 3 | 5 |
-| **Total** | **110** | **28** | **30** | **52** |
+| **Total** | **110** | **30** | **33** | **47** |
 
 ## What "Covered" means here
 
@@ -22,6 +22,7 @@ A scenario is **Covered** only when a test with the listed ID exists and passes.
 Vitest suite:
 
 - `T-ACC-007`, `T-ACC-008` — journal balance and immutability (`JournalPanel.test.tsx`, `AggregateInvariantTests`).
+- `T-ACC-003`, `T-ACC-004`, `T-ACC-006` — posting failure recorded and retried, the tax rate kept on the order line, and a posting refused in a closed period (`InvoiceAccountingTests`, `FulfilmentTests`, probes `P-INV-01`/`P-INV-07`/`P-INV-24`).
 - `T-CAT-004` — image upload policy (`ImageUploadPolicyTests`).
 - `T-CAT-006` — story slide needs media (`StoriesPanel.test.tsx`).
 - `T-SHP-003` — slot end after start (`SlotsPanel.test.tsx`).

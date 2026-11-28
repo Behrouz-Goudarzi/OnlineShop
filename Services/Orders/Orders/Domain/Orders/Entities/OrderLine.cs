@@ -4,7 +4,7 @@ using OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds;
 namespace OnlineShop.Services.Orders.Domain.Orders.Entities;
 internal sealed class OrderLine : Entity<OrderLineId>
 {
-    private OrderLine(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity, decimal discountPercent, bool nonReturnable) : base(OrderLineId.New()) { ProductId = productId; ProductName = productName; UnitPrice = unitPrice; Quantity = quantity; DiscountPercent = discountPercent; NonReturnable = nonReturnable; }
+    private OrderLine(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity, decimal discountPercent, bool nonReturnable, decimal taxRate, decimal taxAmount) : base(OrderLineId.New()) { ProductId = productId; ProductName = productName; UnitPrice = unitPrice; Quantity = quantity; DiscountPercent = discountPercent; NonReturnable = nonReturnable; TaxRate = taxRate; TaxAmount = taxAmount; }
     private OrderLine() : base(default) { ProductName = string.Empty; }
     public CatalogProductId ProductId { get; private set; }
     public string ProductName { get; private set; }
@@ -20,6 +20,10 @@ internal sealed class OrderLine : Entity<OrderLineId>
     public decimal ShippedQuantity { get; private set; }
     /// <summary>§6: how much of this line was cancelled before it shipped (partial cancel).</summary>
     public decimal CanceledQuantity { get; private set; }
+    /// <summary>D-04: the tax rate the pricing engine used, as a fraction (0.09 for 9%).</summary>
+    public decimal TaxRate { get; private set; }
+    /// <summary>D-04: the tax part of this line, computed by the pricing engine at order time.</summary>
+    public decimal TaxAmount { get; private set; }
     // D-01: money is whole Rial and every rounding is half-up, exactly like the pricing engine.
     // Keeping the same arithmetic here means the stored order total equals the confirmed quote.
     public decimal Gross => decimal.Round(UnitPrice * Quantity, 0, MidpointRounding.AwayFromZero);
@@ -33,7 +37,7 @@ internal sealed class OrderLine : Entity<OrderLineId>
     public decimal CanceledAmount => Quantity == 0
         ? 0
         : decimal.Round(Total * CanceledQuantity / Quantity, 0, MidpointRounding.AwayFromZero);
-    internal static OrderLine Create(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity, decimal discountPercent = 0, bool nonReturnable = false) => new(productId, productName, unitPrice, quantity, discountPercent, nonReturnable);
+    internal static OrderLine Create(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity, decimal discountPercent = 0, bool nonReturnable = false, decimal taxRate = 0, decimal taxAmount = 0) => new(productId, productName, unitPrice, quantity, discountPercent, nonReturnable, taxRate, taxAmount);
 
     /// <summary>Marks goods as handed to the courier. Never more than what is still outstanding.</summary>
     internal void Ship(decimal quantity)

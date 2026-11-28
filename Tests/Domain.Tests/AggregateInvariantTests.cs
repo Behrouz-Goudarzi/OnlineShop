@@ -119,7 +119,9 @@ public sealed class AggregateInvariantTests
     {
         var entry = JournalEntry.Create(DateOnly.FromDateTime(DateTime.UtcNow), "Sale");
         entry.AddLine(AccountIdForTest(), 10, 0);
-        Assert.Throws<InvalidOperationException>(entry.Post);
+        // The rule is unchanged; the failure now carries the stable accounting.unbalanced code.
+        var error = Assert.Throws<OnlineShop.Shared.Seedwork.Errors.DomainException>(entry.Post);
+        Assert.Equal(OnlineShop.Shared.Seedwork.Errors.ErrorCodes.AccountingUnbalanced, error.Code);
     }
 
     [Fact]

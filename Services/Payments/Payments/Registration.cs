@@ -26,6 +26,7 @@ public static class Registration
         services.AddScoped<IPaymentChannelSnapshotReader,PaymentChannelSnapshotReader>();
         services.AddScoped<ICashOnDeliveryPolicy,CashOnDeliveryPolicy>();
         services.AddScoped<RefundService>();
+        services.AddScoped<IPendingPaymentReader,PendingPaymentReader>();
         services.Configure<PaymentsOptions>(configuration.GetSection(PaymentsOptions.SectionName));
         services.AddHostedService<PaymentVerificationWorker>();
         return services;

@@ -32,6 +32,13 @@ internal sealed class JournalEntryConfiguration : IEntityTypeConfiguration<Journ
         builder.Property(x => x.Id).HasConversion(x => x.Value, x => new JournalEntryId(x)).ValueGeneratedNever();
         builder.Property(x => x.Description).HasMaxLength(500).IsRequired();
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
+        // D-18: an entry records what produced it, what it corrects, and its gap-free number.
+        builder.Property(x => x.Source).HasMaxLength(32).IsRequired();
+        builder.Property(x => x.SourceId);
+        builder.Property(x => x.ReversalOfId);
+        builder.Property(x => x.Number);
+        builder.HasIndex(x => new { x.Source, x.SourceId });
+        builder.HasIndex(x => x.ReversalOfId);
         builder.HasMany(x => x.Lines).WithOne().HasForeignKey("JournalEntryId").OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
     }

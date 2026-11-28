@@ -160,7 +160,17 @@ public sealed class FulfilmentTests
         Assert.Equal("admin-1", paid.Actor);
         Assert.Equal(OrderStatus.PendingPayment, paid.FromStatus);
     }
+
+    [Fact] // T-ACC-004
+    public void A_line_keeps_the_tax_rate_that_was_charged_when_the_order_was_placed()
+    {
+        var order = Order.Create("مشتری آزمایشی");
+        order.AddLine(OrderCatalogProductId.From(Guid.NewGuid()), "زعفران", 100_000, 2, taxRate: 0.09m, taxAmount: 16_514m);
+        order.AddLine(OrderCatalogProductId.From(Guid.NewGuid()), "برنج ایرانی", 100_000, 1, taxRate: 0.05m, taxAmount: 4_762m);
+
+        // A later change to the configured rate must not restate an order that was already priced.
+        Assert.Equal(0.09m, order.Lines.First().TaxRate);
+        Assert.Equal(16_514m, order.Lines.First().TaxAmount);
+        Assert.Equal(21_276m, order.TaxTotal);
+    }
 }
-
-
-

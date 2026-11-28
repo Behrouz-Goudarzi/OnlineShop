@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, RefreshCw, Scale, Table2 } from 'lucide-react';
+import { BookOpen, CalendarRange, FileText, RefreshCw, Scale, ShieldCheck, Table2 } from 'lucide-react';
 import { listAccounts } from '../../api/resources/accounting/actions/listAccounts';
 import type { AccountItem } from '../../api/resources/accounting/types';
 import { PageError, PageLoading } from '../../components/ui/PageState';
 import { AccountsPanel } from './AccountsPanel';
 import { JournalPanel } from './JournalPanel';
 import { TrialBalancePanel } from './TrialBalancePanel';
+import { InvoicesPanel } from './InvoicesPanel';
+import { ReconciliationPanel } from './ReconciliationPanel';
+import { FiscalPeriodsPanel } from './FiscalPeriodsPanel';
 import styles from './AccountingPage.module.css';
 
-type TabId = 'accounts' | 'journal' | 'trial';
+type TabId = 'accounts' | 'journal' | 'trial' | 'invoices' | 'reconciliation' | 'periods';
 
 const tabs: Array<{ id: TabId; label: string; icon: typeof BookOpen }> = [
   { id: 'accounts', label: 'حساب‌ها', icon: BookOpen },
   { id: 'journal', label: 'سند حسابداری', icon: Scale },
-  { id: 'trial', label: 'تراز آزمایشی', icon: Table2 }
+  { id: 'trial', label: 'تراز آزمایشی', icon: Table2 },
+  { id: 'invoices', label: 'فاکتورها', icon: FileText },
+  { id: 'reconciliation', label: 'مغایرت و ثبت سند', icon: ShieldCheck },
+  { id: 'periods', label: 'دوره‌های مالی', icon: CalendarRange }
 ];
 
 export function AccountingPage() {
@@ -85,8 +91,14 @@ export function AccountingPage() {
           <AccountsPanel accounts={accounts} onChanged={refresh} />
         ) : tab === 'journal' ? (
           <JournalPanel accounts={accounts} onChanged={refresh} />
-        ) : (
+        ) : tab === 'trial' ? (
           <TrialBalancePanel refreshKey={refreshKey} />
+        ) : tab === 'invoices' ? (
+          <InvoicesPanel />
+        ) : tab === 'reconciliation' ? (
+          <ReconciliationPanel />
+        ) : (
+          <FiscalPeriodsPanel />
         )}
       </div>
     </div>

@@ -132,4 +132,11 @@ export function del<T>(path: string, options: Omit<RequestOptions, 'method' | 'b
   return request<T>(path, { ...options, method: 'DELETE' });
 }
 
+/** Downloads a binary resource (an invoice PDF) with the same auth and single-flight refresh. */
+export async function download(path: string, options: Omit<RequestOptions, 'method' | 'body'> = {}): Promise<Blob> {
+  const response = await send(path, { ...options, method: 'GET', headers: { Accept: 'application/pdf' } }, false);
+  if (!response.ok) throw await readProblem(response);
+  return response.blob();
+}
+
 export { request };

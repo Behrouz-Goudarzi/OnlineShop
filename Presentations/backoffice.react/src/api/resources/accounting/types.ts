@@ -40,3 +40,69 @@ export interface TrialBalanceItem {
   debit: number;
   credit: number;
 }
+
+export interface InvoiceListRow {
+  id: string;
+  number: string;
+  fiscalYear: number;
+  orderId: string;
+  customerName: string;
+  total: number;
+  currency: string;
+  issuedAt: string;
+}
+
+export interface InvoiceLineRow {
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  lineDiscount: number;
+  taxRate: number;
+  taxAmount: number;
+  lineTotal: number;
+}
+
+export interface InvoiceDetail extends InvoiceListRow {
+  kind: string;
+  status: string;
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  tax: number;
+  lines: InvoiceLineRow[];
+}
+
+export interface FiscalPeriodRow {
+  id: string;
+  year: number;
+  start: string;
+  end: string;
+  isClosed: boolean;
+  closedAt: string | null;
+}
+
+export interface PostingFailureRow {
+  id: string;
+  invoiceId: string;
+  orderId: string;
+  reason: string;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface PostingMismatchRow {
+  invoiceId: string;
+  number: string;
+  orderId: string;
+  customerName: string;
+  total: number;
+  issuedAt: string;
+}
+
+export interface PostingReconciliation {
+  postingFailures: number;
+  invoicesWithoutPosting: number;
+  failures: PostingFailureRow[];
+  mismatches: PostingMismatchRow[];
+}

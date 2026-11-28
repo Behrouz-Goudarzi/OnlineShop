@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
+import { downloadInvoicePdf } from '../api/resources/orders/actions/downloadInvoicePdf';
+import { listInvoices, type CustomerInvoiceRow } from '../api/resources/orders/actions/listInvoices';
 import { listOrders } from '../api/resources/orders/actions/listOrders';
 import { listPaymentChannels } from '../api/resources/payments/actions/listPaymentChannels';
 import { startPayment } from '../api/resources/payments/actions/startPayment';
@@ -28,6 +30,40 @@ export function OrdersPage() {
   const orders = useAsync((signal) => listOrders(page, PAGE_SIZE, signal), [page]);
   const [paying, setPaying] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
+  const [invoices, setInvoices] = useState<CustomerInvoiceRow[]>([]);
+  const [downloading, setDownloading] = useState<string | null>(null);
+
+  // The invoice of each paid order. A missing list is not an error the customer can act on, so a
+  // failure here leaves the column empty instead of blocking the page.
+  useEffect(() => {
+    const controller = new AbortController();
+    listInvoices(controller.signal)
+      .then(setInvoices)
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
+  const invoiceFor = (orderId: string) => invoices.find((invoice) => invoice.orderId === orderId);
+
+  async function downloadInvoice(invoiceId: string, number: string) {
+    if (downloading) return;
+    setDownloading(invoiceId);
+    try {
+      const blob = await downloadInvoicePdf(invoiceId);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `invoice-${number}.pdf`;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (failure) {
+      setPayError(errorMessage(failure));
+    } finally {
+      setDownloading(null);
+    }
+  }
 
   async function pay(orderId: string) {
     setPayError(null);
@@ -74,6 +110,7 @@ export function OrdersPage() {
                   <th>تعداد اقلام</th>
                   <th>مبلغ</th>
                   <th>پرداخت</th>
+                  <th>فاکتور</th>
                 </tr>
               </thead>
               <tbody>
@@ -88,6 +125,22 @@ export function OrdersPage() {
                       {order.status === 'PendingPayment' ? (
                         <Button variant="secondary" loading={paying === order.id} onClick={() => pay(order.id)}>
                           پرداخت
+                        </Button>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      {invoiceFor(order.id) ? (
+                        <Button
+                          variant="ghost"
+                          loading={downloading === invoiceFor(order.id)?.id}
+                          onClick={() => {
+                            const invoice = invoiceFor(order.id);
+                            if (invoice) void downloadInvoice(invoice.id, invoice.number);
+                          }}
+                        >
+                          دریافت PDF
                         </Button>
                       ) : (
                         <span className="muted">—</span>

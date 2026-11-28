@@ -48,7 +48,7 @@ public static class Registration
         var accountingConnectionString = configuration.GetConnectionString("Accounting")
             ?? throw new InvalidOperationException("ConnectionStrings:Accounting تنظیم نشده است.");
         services.AddAccountingPersistence(options => options.UseSqlServer(accountingConnectionString));
-        services.AddAccountingFeatures();
+        services.AddAccountingFeatures(configuration);
         var ordersConnectionString = configuration.GetConnectionString("Orders")
             ?? throw new InvalidOperationException("ConnectionStrings:Orders تنظیم نشده است.");
         services.AddOrdersPersistence(options => options.UseSqlServer(ordersConnectionString));

@@ -51,6 +51,8 @@ internal sealed class Order : AggregateRoot<OrderId>
     public IReadOnlyCollection<OrderTimelineEntry> Timeline => _timeline.AsReadOnly();
     public IReadOnlyCollection<OrderNote> Notes => _notes.AsReadOnly();
     public decimal Total => Math.Max(0, _lines.Sum(x => x.Total) - OrderDiscount + ShippingFee);
+    /// <summary>D-04: the tax part of the order, stored so a later rate change cannot rewrite an old invoice.</summary>
+    public decimal TaxTotal => _lines.Sum(x => x.TaxAmount);
     /// <summary>Money the customer paid for goods that were cancelled before shipping (§6).</summary>
     public decimal CanceledLinesAmount => _lines.Sum(x => x.CanceledAmount);
     /// <summary>
@@ -78,13 +80,13 @@ internal sealed class Order : AggregateRoot<OrderId>
         ShippingFee = shippingFee;
     }
     public void AddLine(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity,
-        decimal discountPercent = 0, bool nonReturnable = false)
+        decimal discountPercent = 0, bool nonReturnable = false, decimal taxRate = 0, decimal taxAmount = 0)
     {
         if (Status != OrderStatus.Draft) throw new InvalidOperationException("Only draft orders can be changed.");
         if (productId.Value == Guid.Empty || string.IsNullOrWhiteSpace(productName) || unitPrice < 0 || quantity <= 0) throw new ArgumentException("Invalid order line.");
         if (_lines.Any(x => x.ProductId == productId)) throw new InvalidOperationException("A product can only appear once in an order.");
         if (discountPercent is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(discountPercent));
-        _lines.Add(OrderLine.Create(productId, productName, unitPrice, quantity, discountPercent, nonReturnable));
+        _lines.Add(OrderLine.Create(productId, productName, unitPrice, quantity, discountPercent, nonReturnable, taxRate, taxAmount));
     }
     public void Confirm() => BeginPayment(DateTimeOffset.UtcNow.AddMinutes(20));
     public void BeginPayment(DateTimeOffset expiresAt)

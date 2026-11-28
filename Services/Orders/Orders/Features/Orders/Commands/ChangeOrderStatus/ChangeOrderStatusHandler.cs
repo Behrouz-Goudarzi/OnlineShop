@@ -9,7 +9,7 @@ using OnlineShop.Shared.Contracts;
 namespace OnlineShop.Services.Orders.Features.Orders.Commands.ChangeOrderStatus;
 internal static class ChangeOrderStatusHandler
 {
-    internal static async Task<IResult> HandleAsync(Guid orderId, ChangeOrderStatusRequest request, IOrdersDbContext db, ClaimsPrincipal principal, IInventoryReservationService reservations, ICouponService coupons, IRestockService restock, CancellationToken cancellationToken)
+    internal static async Task<IResult> HandleAsync(Guid orderId, ChangeOrderStatusRequest request, IOrdersDbContext db, ClaimsPrincipal principal, IInventoryReservationService reservations, ICouponService coupons, IRestockService restock, ISalesInvoiceService invoices, CancellationToken cancellationToken)
     {
         var order = await db.Set<Order>().Include(x => x.Lines).Include(x => x.Timeline)
             .FirstOrDefaultAsync(x => x.Id == OrderId.From(orderId), cancellationToken) ?? throw new KeyNotFoundException("Order not found.");
@@ -42,7 +42,11 @@ internal static class ChangeOrderStatusHandler
             }
         }
         else if (order.Status == OrderStatus.Paid)
+        {
             await reservations.ConsumeAsync(order.Id.Value, cancellationToken);
+            // §7: an order marked paid by hand still gets its invoice and journal entry.
+            await invoices.IssueAsync(InvoiceRequestFactory.From(order, DateTimeOffset.UtcNow), cancellationToken);
+        }
 
         return Results.Ok(new ChangeOrderStatusResponse(order.Id.Value, order.Status.ToString()));
     }
