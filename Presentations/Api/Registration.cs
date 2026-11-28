@@ -39,68 +39,56 @@ public static class Registration
         services.AddSingleton<OnlineShop.Shared.Contracts.INotificationSink, LoggingNotificationSink>();
         services.Configure<CurrencyOptions>(configuration.GetSection(CurrencyOptions.SectionName));
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<CurrencyOptions>>().Value.DisplayCurrency);
-        var connectionString = configuration.GetConnectionString("Catalog")
-            ?? throw new InvalidOperationException("ConnectionStrings:Catalog تنظیم نشده است.");
+        var connectionString = RequireConnectionString(configuration, "Catalog");
 
         services.AddCatalogPersistence(options => options.UseSqlServer(connectionString));
-        var inventoryConnectionString = configuration.GetConnectionString("Inventory")
-            ?? throw new InvalidOperationException("ConnectionStrings:Inventory تنظیم نشده است.");
+        var inventoryConnectionString = RequireConnectionString(configuration, "Inventory");
         services.AddInventoryPersistence(options => options.UseSqlServer(inventoryConnectionString));
         services.AddInventoryOptions(configuration);
-        var accountingConnectionString = configuration.GetConnectionString("Accounting")
-            ?? throw new InvalidOperationException("ConnectionStrings:Accounting تنظیم نشده است.");
+        var accountingConnectionString = RequireConnectionString(configuration, "Accounting");
         services.AddAccountingPersistence(options => options.UseSqlServer(accountingConnectionString));
         services.AddAccountingFeatures(configuration);
-        var ordersConnectionString = configuration.GetConnectionString("Orders")
-            ?? throw new InvalidOperationException("ConnectionStrings:Orders تنظیم نشده است.");
+        var ordersConnectionString = RequireConnectionString(configuration, "Orders");
         services.AddOrdersPersistence(options => options.UseSqlServer(ordersConnectionString));
         services.AddOrdersFeatures(configuration);
-        var paymentsConnectionString = configuration.GetConnectionString("Payments")
-            ?? throw new InvalidOperationException("ConnectionStrings:Payments تنظیم نشده است.");
+        var paymentsConnectionString = RequireConnectionString(configuration, "Payments");
         services.AddPaymentsPersistence(options => options.UseSqlServer(paymentsConnectionString));
         services.AddPaymentsFeatures(configuration);
-        var cartConnectionString = configuration.GetConnectionString("Cart")
-            ?? throw new InvalidOperationException("ConnectionStrings:Cart تنظیم نشده است.");
+        var cartConnectionString = RequireConnectionString(configuration, "Cart");
         services.AddCartPersistence(options => options.UseSqlServer(cartConnectionString));
         services.AddIdentityService(configuration, environment);
-        var engagementConnectionString = configuration.GetConnectionString("Engagement")
-            ?? throw new InvalidOperationException("ConnectionStrings:Engagement تنظیم نشده است.");
+        var engagementConnectionString = RequireConnectionString(configuration, "Engagement");
         services.AddEngagementPersistence(options => options.UseSqlServer(engagementConnectionString));
-        var contentConnectionString = configuration.GetConnectionString("Content")
-            ?? throw new InvalidOperationException("ConnectionStrings:Content تنظیم نشده است.");
+        var contentConnectionString = RequireConnectionString(configuration, "Content");
         services.AddContentPersistence(options => options.UseSqlServer(contentConnectionString));
         services.AddContentFeatures();
-        var advertisingConnectionString = configuration.GetConnectionString("Advertising")
-            ?? throw new InvalidOperationException("ConnectionStrings:Advertising تنظیم نشده است.");
+        var advertisingConnectionString = RequireConnectionString(configuration, "Advertising");
         services.AddAdvertisingPersistence(options => options.UseSqlServer(advertisingConnectionString));
         services.AddAdvertisingFeatures();
-        var shippingConnectionString = configuration.GetConnectionString("Shipping")
-            ?? throw new InvalidOperationException("ConnectionStrings:Shipping تنظیم نشده است.");
+        var shippingConnectionString = RequireConnectionString(configuration, "Shipping");
         services.AddShippingPersistence(options => options.UseSqlServer(shippingConnectionString));
         services.AddShippingFeatures();
-        var siteSettingsConnectionString = configuration.GetConnectionString("SiteSettings")
-            ?? throw new InvalidOperationException("ConnectionStrings:SiteSettings تنظیم نشده است.");
+        var siteSettingsConnectionString = RequireConnectionString(configuration, "SiteSettings");
         services.AddSiteSettingsPersistence(options => options.UseSqlServer(siteSettingsConnectionString));
         services.AddSiteSettingsFeatures();
         // The audit trail has its own context. A dedicated "Audit" database can be configured
         // later; until then it lives beside the settings data so no new secret is required.
-        var auditConnectionString = configuration.GetConnectionString("Audit")
-            ?? siteSettingsConnectionString;
+        var auditConnectionString = OptionalConnectionString(configuration, "Audit") ?? siteSettingsConnectionString;
         services.AddAuditPersistence(options => options.UseSqlServer(auditConnectionString));
         // Coupons default to the catalog database so no new secret is required; a dedicated
         // "Promotions" connection string takes over as soon as one is configured.
-        var promotionsConnectionString = configuration.GetConnectionString("Promotions") ?? connectionString;
+        var promotionsConnectionString = OptionalConnectionString(configuration, "Promotions") ?? connectionString;
         services.AddPromotionsPersistence(options => options.UseSqlServer(promotionsConnectionString));
         // Returns default to the orders database so no new secret is required; a dedicated
         // "Returns" connection string takes over as soon as one is configured.
-        var returnsConnectionString = configuration.GetConnectionString("Returns")
-            ?? configuration.GetConnectionString("Orders") ?? connectionString;
+        var returnsConnectionString = OptionalConnectionString(configuration, "Returns")
+            ?? OptionalConnectionString(configuration, "Orders") ?? connectionString;
         services.AddReturnsPersistence(options => options.UseSqlServer(returnsConnectionString));
         // Wallet, gift cards, the club, referrals and abandoned carts. They default to the orders
         // database so no new secret is required; a dedicated "Loyalty" connection string takes over
         // as soon as one is configured.
-        var loyaltyConnectionString = configuration.GetConnectionString("Loyalty")
-            ?? configuration.GetConnectionString("Orders") ?? connectionString;
+        var loyaltyConnectionString = OptionalConnectionString(configuration, "Loyalty")
+            ?? OptionalConnectionString(configuration, "Orders") ?? connectionString;
         services.AddLoyaltyPersistence(options => options.UseSqlServer(loyaltyConnectionString));
         services.AddLoyaltyFeatures(configuration);
         // Pricing is a shared kernel: the rules live in Shared/Shared/Seedwork/Pricing so every
@@ -149,5 +137,15 @@ public static class Registration
         endpoints.MapUploadMediaEndpoint();
         endpoints.MapPrivacyEndpoints();
         return endpoints;
+    }
+
+    private static string RequireConnectionString(IConfiguration configuration, string name) =>
+        OptionalConnectionString(configuration, name)
+        ?? throw new InvalidOperationException($"ConnectionStrings:{name} تنظیم نشده است.");
+
+    private static string? OptionalConnectionString(IConfiguration configuration, string name)
+    {
+        var value = configuration.GetConnectionString(name);
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 }

@@ -21,7 +21,9 @@ public static class IdentityRegistration
 
     public static IServiceCollection AddIdentityService(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
-        var connection = configuration.GetConnectionString("Identity") ?? throw new InvalidOperationException("ConnectionStrings:Identity تنظیم نشده است.");
+        var connection = configuration.GetConnectionString("Identity");
+        if (string.IsNullOrWhiteSpace(connection))
+            throw new InvalidOperationException("ConnectionStrings:Identity تنظیم نشده است.");
         var signingKey = GetSigningKey(configuration);
         if (!environment.IsDevelopment() && signingKey == DevelopmentSigningKey)
             throw new InvalidOperationException("Authentication:SigningKey باید در محیط‌های غیر Development از secret خارجی تأمین شود.");
