@@ -73,6 +73,53 @@
   font-size: 0.82rem;
 }
 
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.7;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.callbackList {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.callbackList li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) auto auto;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-block-end: 1px solid var(--line);
+}
+
+.callbackList li:last-child {
+  border-block-end: 0;
+}
+
+.callbackList span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .callbackList li {
+    grid-template-columns: 1fr;
+  }
+}
+
 .spinner {
   animation: spin 1s linear infinite;
 }

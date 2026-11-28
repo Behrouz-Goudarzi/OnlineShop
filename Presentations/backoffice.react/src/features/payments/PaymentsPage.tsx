@@ -7,18 +7,21 @@ import { listAccounts } from '../../api/resources/accounting/actions/listAccount
 import type { AccountItem } from '../../api/resources/accounting/types';
 import { EmptyState, PageError, PageLoading } from '../../components/ui/PageState';
 import { useToast } from '../../components/ui/ToastProvider';
+import { RefundsPanel } from './RefundsPanel';
 import styles from './PaymentsPage.module.css';
 
 const kindOptions = [
   { value: 1, label: 'درگاه آنلاین' },
   { value: 2, label: 'پوز نقدی' },
-  { value: 3, label: 'کالابرگ' }
+  { value: 3, label: 'کالابرگ' },
+  { value: 4, label: 'پرداخت در محل' }
 ] as const;
 
 const kindLabels: Record<string, string> = {
   OnlineGateway: 'درگاه آنلاین',
   PosCash: 'پوز نقدی',
-  PosWelfare: 'کالابرگ'
+  PosWelfare: 'کالابرگ',
+  CashOnDelivery: 'پرداخت در محل'
 };
 
 export function PaymentsPage() {
@@ -184,6 +187,8 @@ export function PaymentsPage() {
           </table>
         </div>
       )}
+
+      <RefundsPanel />
     </div>
   );
 }

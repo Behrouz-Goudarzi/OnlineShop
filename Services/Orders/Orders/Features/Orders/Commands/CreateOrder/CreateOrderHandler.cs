@@ -11,7 +11,7 @@ using OnlineShop.Shared.Seedwork.Pricing;
 namespace OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
 internal static class CreateOrderHandler
 {
-    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IPaymentChannelSnapshotReader paymentChannels, IShippingQuoteReader shippingQuotes, IInventoryReservationService reservations, ICouponService coupons, IOptions<PricingOptions> pricingOptions, Currency currency, CancellationToken cancellationToken)
+    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IPaymentChannelSnapshotReader paymentChannels, ICashOnDeliveryPolicy cashOnDelivery, IShippingQuoteReader shippingQuotes, IInventoryReservationService reservations, ICouponService coupons, IOptions<PricingOptions> pricingOptions, Currency currency, CancellationToken cancellationToken)
     {
         var idempotencyKey = httpRequest.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 128)
@@ -75,6 +75,16 @@ internal static class CreateOrderHandler
             var channel = await paymentChannels.GetAsync(request.PaymentChannelId.Value, cancellationToken);
             if (channel is null || !channel.IsActive)
                 return Results.Problem("کانال پرداخت انتخاب‌شده وجود ندارد یا غیرفعال است.", statusCode: StatusCodes.Status400BadRequest);
+            // D-09: cash on delivery is only offered under the configured amount ceiling and in the
+            // enabled cities. Payments owns the rule; Orders asks before it writes the order.
+            if (channel.IsCashOnDelivery)
+            {
+                var cod = cashOnDelivery.Evaluate(order.Total, request.City);
+                if (!cod.Allowed)
+                    return Results.Problem(title: "پرداخت در محل برای این سفارش مجاز نیست", detail: cod.Reason,
+                        statusCode: StatusCodes.Status422UnprocessableEntity,
+                        extensions: new Dictionary<string, object?> { ["code"] = cod.Code });
+            }
             order.SetPaymentChannel(PaymentChannelId.From(request.PaymentChannelId.Value));
         }
         if (request.ShippingMethodId.HasValue != request.ShippingZoneId.HasValue

@@ -6,12 +6,20 @@ namespace OnlineShop.Services.Payments.Infrastructure;
 
 internal sealed record PaymentRedirect(string Token, string RedirectUrl);
 
+/// <summary>What the provider says about a payment nobody sent a callback for.</summary>
+internal sealed record GatewayVerification(bool Paid, string? Reference, string? Error);
+
+/// <summary>The provider's answer to a refund request.</summary>
+internal sealed record GatewayRefund(bool Succeeded, string? Reference, string? Error);
+
 internal interface IPaymentGateway
 {
     string Name { get; }
     PaymentRedirect Start(decimal amount, string currency);
     bool IsSuccessfulCallback(string? status);
     bool VerifySignature(string token, string? signature);
+    Task<GatewayVerification> VerifyAsync(string token, decimal amount, CancellationToken cancellationToken = default);
+    Task<GatewayRefund> RefundAsync(string token, decimal amount, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -68,6 +76,23 @@ internal sealed class SimulatedPaymentGateway : IPaymentGateway
             Encoding.UTF8.GetBytes(expected),
             Encoding.UTF8.GetBytes(signature.Trim()));
     }
+
+    /// <summary>
+    /// The simulation models a buyer who always completes: <see cref="Start"/> hands back a success
+    /// URL, so a token that was minted here is a paid token. A real adapter calls the provider's
+    /// verify endpoint here and returns what it says.
+    /// </summary>
+    public Task<GatewayVerification> VerifyAsync(string token, decimal amount,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(string.IsNullOrWhiteSpace(token)
+            ? new GatewayVerification(false, null, "A token is required.")
+            : new GatewayVerification(true, $"sim:{token}", null));
+
+    public Task<GatewayRefund> RefundAsync(string token, decimal amount,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(string.IsNullOrWhiteSpace(token)
+            ? new GatewayRefund(false, null, "A token is required.")
+            : new GatewayRefund(true, $"refund:{token}", null));
 
     private string Sign(string token) =>
         Convert.ToHexString(HMACSHA256.HashData(_secret, Encoding.UTF8.GetBytes(token))).ToLowerInvariant();

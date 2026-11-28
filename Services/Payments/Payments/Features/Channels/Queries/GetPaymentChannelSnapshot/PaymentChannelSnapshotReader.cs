@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using OnlineShop.Services.Payments.Domain.Channels;
 using OnlineShop.Services.Payments.Domain.Channels.StronglyTypeds;
 using OnlineShop.Shared.Contracts;
@@ -13,8 +13,8 @@ internal sealed class PaymentChannelSnapshotReader(IPaymentsDbContext db) : IPay
         var id = new PaymentChannelId(channelId);
         var row = await db.Query<PaymentChannel>().AsNoTracking()
             .Where(x => x.Id == id)
-            .Select(x => new { x.Id, x.Name, x.IsActive })
+            .Select(x => new { x.Id, x.Name, x.IsActive, x.Kind })
             .FirstOrDefaultAsync(cancellationToken);
-        return row is null ? null : new PaymentChannelSnapshot(row.Id.Value, row.Name, row.IsActive);
+        return row is null ? null : new PaymentChannelSnapshot(row.Id.Value, row.Name, row.IsActive, row.Kind.ToString());
     }
 }

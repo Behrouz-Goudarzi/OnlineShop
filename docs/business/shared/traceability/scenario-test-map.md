@@ -7,14 +7,14 @@ The status column in each challenge file is the source of truth; this page is th
 | --- | --- | --- | --- | --- |
 | accounting | 8 | 2 | 0 | 6 |
 | catalog-content-shipping | 15 | 4 | 3 | 8 |
-| checkout-and-payment | 16 | 1 | 1 | 14 |
+| checkout-and-payment | 16 | 3 | 8 | 5 |
 | data-and-platform | 12 | 0 | 1 | 11 |
 | identity-and-security | 14 | 2 | 5 | 7 |
 | inventory-and-cart | 10 | 3 | 1 | 6 |
 | orders-and-fulfilment | 12 | 2 | 2 | 8 |
 | pricing-and-promotions | 10 | 3 | 5 | 2 |
 | returns-and-refunds | 13 | 5 | 3 | 5 |
-| **Total** | **110** | **22** | **21** | **67** |
+| **Total** | **110** | **24** | **28** | **58** |
 
 ## What "Covered" means here
 
@@ -38,8 +38,10 @@ Vitest suite:
 - `T-INV-002`, `T-INV-004` — a stock-take below the reserved quantity warns and lists the holds (`P-INV-28`).
 - `T-INV-005` — a partly received or cancelled transfer never loses or duplicates stock (`InventoryTests`, `P-INV-08`…`P-INV-17`).
 - `T-INV-006` — one waiting row per customer and product, notified in batches (`InventoryTests`, `P-INV-18`…`P-INV-26`).
+- `T-PAY-004`, `T-PAY-007` — a repeated callback and a forged signature (`P-PAY-08`, `P-PAY-04`).
+- `T-PAY-010` — a double payment is refunded to the wallet automatically (`P-PAY-09`, `P-PAY-11`).
 
-The remaining **67 open** scenarios are the backlog. They are not claimed as done.
+The remaining **58 open** scenarios are the backlog. They are not claimed as done.
 
 ## Rule
 

@@ -56,7 +56,7 @@ public static class Registration
         var paymentsConnectionString = configuration.GetConnectionString("Payments")
             ?? throw new InvalidOperationException("ConnectionStrings:Payments تنظیم نشده است.");
         services.AddPaymentsPersistence(options => options.UseSqlServer(paymentsConnectionString));
-        services.AddPaymentsFeatures();
+        services.AddPaymentsFeatures(configuration);
         var cartConnectionString = configuration.GetConnectionString("Cart")
             ?? throw new InvalidOperationException("ConnectionStrings:Cart تنظیم نشده است.");
         services.AddCartPersistence(options => options.UseSqlServer(cartConnectionString));

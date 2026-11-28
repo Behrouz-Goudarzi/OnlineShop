@@ -13,6 +13,8 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
         var (statusCode, code, detail, logLevel) = exception switch
         {
             DomainException domain => (domain.StatusCode, domain.Code, Explain(domain.Message, "عملیات مجاز نیست."), LogLevel.Information),
+            // A body that cannot be read as the expected shape is the caller's mistake, not a server fault.
+            BadHttpRequestException badRequest => (StatusCodes.Status400BadRequest, ErrorCodes.RequestInvalid, Explain(badRequest.Message, "بدنهٔ درخواست قابل خواندن نیست."), LogLevel.Information),
             KeyNotFoundException => (StatusCodes.Status404NotFound, ErrorCodes.ResourceNotFound, "منبع موردنظر پیدا نشد.", LogLevel.Information),
             ArgumentException argument => (StatusCodes.Status400BadRequest, ErrorCodes.RequestInvalid, Explain(argument.Message, "داده‌های ورودی نامعتبر است."), LogLevel.Information),
             InvalidOperationException operation => (StatusCodes.Status409Conflict, ErrorCodes.RequestInvalid, Explain(operation.Message, "عملیات در وضعیت فعلی مجاز نیست."), LogLevel.Information),

@@ -20,6 +20,10 @@ internal sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Token).HasMaxLength(128).IsRequired();
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
         builder.Property(x => x.Reference).HasMaxLength(200);
+        // Read-only properties are not mapped by convention; both are needed by the verify job and
+        // by the refund ordering, so they are mapped explicitly.
+        builder.Property(x => x.CreatedAt).IsRequired();
+        builder.Property(x => x.SettledAt);
         builder.HasIndex(x => x.Token).IsUnique();
         builder.HasIndex(x => new { x.OrderId, x.Status });
     }
