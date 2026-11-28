@@ -5,6 +5,8 @@ using OnlineShop.Services.Orders.Features.Orders.Fulfilment;
 using OnlineShop.Services.Orders.Features.Orders.Queries.GetOrders;
 using OnlineShop.Services.Orders.Features.Orders.Queries.GetOrder;
 
+using OnlineShop.Services.Orders.Features.Checkout;
+
 namespace OnlineShop.Services.Orders.Features;
 
 internal static class OrdersEndpointRegistration
@@ -12,6 +14,7 @@ internal static class OrdersEndpointRegistration
     internal static IEndpointRouteBuilder MapOrderCommandEndpoints(this IEndpointRouteBuilder endpoints) =>
         endpoints
             .MapCreateOrderEndpoint()
+            .MapCheckoutEndpoints()
             .MapChangeOrderStatusEndpoint()
             .MapShipOrderEndpoint()
             .MapCancelOrderLinesEndpoint()

@@ -61,6 +61,27 @@ namespace OnlineShop.Services.Shipping.Persistence.Migrations
                     b.ToTable("DeliverySlots", "Shipping");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.DeliverySlots.DeliverySlotLoad", b =>
+                {
+                    b.Property<Guid>("SlotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Reserved")
+                        .HasColumnType("int");
+
+                    b.HasKey("SlotId", "Date");
+
+                    b.HasIndex("Date", "SlotId");
+
+                    b.ToTable("DeliverySlotLoads", "Shipping");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Shipping.Domain.Methods.ShippingMethod", b =>
                 {
                     b.Property<Guid>("Id")

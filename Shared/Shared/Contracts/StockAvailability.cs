@@ -23,7 +23,8 @@ public interface IOrderPaymentSettler
 }
 
 /// <summary>What Payments needs to know about an order before it opens a transaction.</summary>
-public sealed record OrderPaymentInfo(Guid OrderId, decimal Amount, string Currency, string Status, bool Payable);
+public sealed record OrderPaymentInfo(Guid OrderId, decimal Amount, string Currency, string Status, bool Payable,
+    Guid? CustomerId = null);
 
 /// <summary>Read side of Orders. A null result means the order does not exist or belongs to someone else.</summary>
 public interface IOrderPaymentReader

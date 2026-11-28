@@ -21,7 +21,9 @@ internal static class StartPaymentEndpoint
     {
         endpoints.MapPost("/api/payments/checkout", HandleAsync)
             .WithName("StartPayment")
-            .RequireAuthorization("CustomerOrBackOffice");
+            // A guest order has no owner, so its visitor must be able to pay it. The handler still
+            // refuses to open a payment for any order that does belong to a customer.
+            .AllowAnonymous();
         return endpoints;
     }
 
@@ -33,6 +35,9 @@ internal static class StartPaymentEndpoint
 
         var order = await orders.GetAsync(request.OrderId, isBackOffice ? null : customerId, ct);
         if (order is null) return Results.NotFound();
+        // An anonymous caller may only pay an order that has no owner (guest checkout). Without this
+        // check a null customer id would read as "no filter" and expose every order.
+        if (!isBackOffice && customerId is null && order.CustomerId is not null) return Results.NotFound();
         if (!order.Payable)
             return Results.Problem("این سفارش در وضعیتی نیست که بتوان پرداخت کرد.", statusCode: StatusCodes.Status409Conflict);
 

@@ -11,6 +11,7 @@ internal sealed class ShippingDbContext(DbContextOptions<ShippingDbContext> opti
     internal DbSet<ShippingMethod> Methods => Set<ShippingMethod>();
     internal DbSet<ShippingZone> Zones => Set<ShippingZone>();
     internal DbSet<DeliverySlot> Slots => Set<DeliverySlot>();
+    internal DbSet<DeliverySlotLoad> SlotLoads => Set<DeliverySlotLoad>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ShippingDbContext).Assembly);

@@ -12,6 +12,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        // Entity configurations live beside the context (see Persistence/Configurations).
+        builder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
         builder.Entity<ApplicationUser>().Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
         builder.Entity<RefreshToken>().HasIndex(x => x.TokenHash).IsUnique();
         builder.Entity<RefreshToken>().HasIndex(x => new { x.UserId, x.ExpiresAt });

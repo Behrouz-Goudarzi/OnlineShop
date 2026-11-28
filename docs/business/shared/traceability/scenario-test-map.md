@@ -7,14 +7,14 @@ The status column in each challenge file is the source of truth; this page is th
 | --- | --- | --- | --- | --- |
 | accounting | 8 | 4 | 3 | 1 |
 | catalog-content-shipping | 15 | 4 | 3 | 8 |
-| checkout-and-payment | 16 | 3 | 8 | 5 |
+| checkout-and-payment | 18 | 3 | 10 | 5 |
 | data-and-platform | 12 | 0 | 1 | 11 |
 | identity-and-security | 14 | 2 | 5 | 7 |
 | inventory-and-cart | 10 | 3 | 1 | 6 |
 | orders-and-fulfilment | 12 | 6 | 4 | 2 |
 | pricing-and-promotions | 10 | 3 | 5 | 2 |
 | returns-and-refunds | 13 | 5 | 3 | 5 |
-| **Total** | **110** | **30** | **33** | **47** |
+| **Total** | **112** | **30** | **35** | **47** |
 
 ## What "Covered" means here
 

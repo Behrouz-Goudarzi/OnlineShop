@@ -48,6 +48,7 @@ internal sealed class OrderExpiryWorker(IServiceScopeFactory scopes, ILogger<Ord
         var db = scope.ServiceProvider.GetRequiredService<IOrdersDbContext>();
         var reservations = scope.ServiceProvider.GetRequiredService<IInventoryReservationService>();
         var coupons = scope.ServiceProvider.GetRequiredService<ICouponService>();
+        var slotCapacity = scope.ServiceProvider.GetRequiredService<IShippingSlotReserver>();
 
         var now = DateTimeOffset.UtcNow;
         var overdue = await db.Set<Order>()
@@ -63,6 +64,8 @@ internal sealed class OrderExpiryWorker(IServiceScopeFactory scopes, ILogger<Ord
             await db.SaveChangesAsync(cancellationToken);
             await reservations.ReleaseAsync(order.Id.Value, "payment-window-expired", cancellationToken);
             await coupons.ReleaseAsync(order.Id.Value, "payment-window-expired", cancellationToken);
+            if (order.DeliverySlotId is { } slotId && order.DeliveryDate is { } deliveryDate)
+                await slotCapacity.ReleaseAsync(slotId, deliveryDate, cancellationToken);
         }
 
         await reservations.ReleaseExpiredAsync(now, cancellationToken);

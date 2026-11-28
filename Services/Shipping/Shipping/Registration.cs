@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineShop.Services.Shipping.Features;
+using OnlineShop.Services.Shipping.Features.DeliverySlots.Capacity;
+using OnlineShop.Services.Shipping.Features.Options;
 using OnlineShop.Services.Shipping.Features.Quotes;
 using OnlineShop.Services.Shipping.Persistence;
 using OnlineShop.Shared.Contracts;
@@ -23,6 +25,8 @@ public static class Registration
     {
         services.AddValidatorsFromAssembly(typeof(Registration).Assembly, includeInternalTypes: true);
         services.AddScoped<IShippingQuoteReader, ShippingQuoteReader>();
+        services.AddScoped<IShippingSlotReserver, SlotCapacityService>();
+        services.AddScoped<IShippingOptionsReader, ShippingOptionsReader>();
         return services;
     }
 

@@ -398,3 +398,107 @@ export interface PublicSiteSettings {
   aboutBody?: string | null;
   aboutHighlights?: string | null;
 }
+
+/** One entry of the customer's address book (GET /api/addresses). Owner-scoped on the server. */
+export interface CustomerAddress {
+  id: string;
+  receiverName: string;
+  phone: string;
+  province: string;
+  city: string;
+  postalCode: string;
+  line1: string;
+  note?: string | null;
+  isDefault: boolean;
+}
+
+export interface CustomerAddressRequest {
+  receiverName: string;
+  phone: string;
+  province: string;
+  city: string;
+  postalCode: string;
+  line1: string;
+  note?: string | null;
+  isDefault?: boolean;
+}
+
+/** A shipping method the zone allows, with the fee already calculated for this cart. */
+export interface CheckoutMethodOption {
+  id: string;
+  name: string;
+  fee: number;
+}
+
+/** One delivery slot on one date and the places still free. */
+export interface CheckoutSlotOption {
+  id: string;
+  name: string;
+  date: string;
+  remaining: number;
+}
+
+export interface ShippingOptionsSnapshot {
+  zoneId?: string | null;
+  zoneName?: string | null;
+  zoneCode?: string | null;
+  methods: CheckoutMethodOption[];
+  slots: CheckoutSlotOption[];
+}
+
+/** GET /api/checkout/options — the address book plus delivery for the chosen address. */
+export interface CheckoutOptions {
+  addresses: CustomerAddress[];
+  delivery: ShippingOptionsSnapshot | null;
+}
+
+export interface CheckoutQuoteLine {
+  productId: string;
+  name: string;
+  unitPrice: number;
+  quantity: number;
+  gross: number;
+  discount: number;
+  net: number;
+  tax: number;
+  taxRate: number;
+}
+
+/** POST /api/checkout/quote — priced by the same engine the order uses. */
+export interface CheckoutQuote {
+  addressId?: string | null;
+  city?: string | null;
+  zoneId?: string | null;
+  zoneName?: string | null;
+  shippingMethods: CheckoutMethodOption[];
+  deliverySlots: CheckoutSlotOption[];
+  lines: CheckoutQuoteLine[];
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  tax: number;
+  total: number;
+  currency: string;
+  warnings: string[];
+}
+
+export interface CheckoutQuoteRequest {
+  addressId?: string | null;
+  city?: string | null;
+  items: CartQuoteItemRequest[];
+  shippingMethodId?: string | null;
+  shippingZoneId?: string | null;
+  deliverySlotId?: string | null;
+  couponCode?: string | null;
+}
+
+export interface CheckoutOrderRequest {
+  addressId: string;
+  paymentChannelId: string;
+  items: { productId: string; quantity: number }[];
+  shippingMethodId: string;
+  shippingZoneId: string;
+  deliverySlotId?: string | null;
+  deliveryDate?: string | null;
+  couponCode?: string | null;
+}

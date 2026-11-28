@@ -7,7 +7,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using OnlineShop.Services.Identity.Domain;
+using OnlineShop.Services.Identity.Features.Addresses;
 using OnlineShop.Services.Identity.Persistence;
+using OnlineShop.Shared.Contracts;
 using System.Security.Claims;
 using System.Text;
 
@@ -56,10 +58,13 @@ public static class IdentityRegistration
             options.AddPolicy("BackOffice", policy => policy.RequireRole("Admin", "BackOffice"));
             // The warehouse keeper signs in to the same panel but only touches stock operations.
             options.AddPolicy("Warehouse", policy => policy.RequireRole("Admin", "BackOffice", "Warehouse"));
-            options.AddPolicy("Customer", policy => policy.RequireAuthenticatedUser());
+            // The address book and the customer-side checkout belong to shoppers. Staff reach the same
+            // data through the back-office endpoints, so a warehouse-only account must not pass here.
+            options.AddPolicy("Customer", policy => policy.RequireRole("Customer"));
             options.AddPolicy("CustomerOrBackOffice", policy => policy.RequireRole("Customer", "Admin", "BackOffice"));
             options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
         });
+        services.AddScoped<ICustomerAddressReader, CustomerAddressReader>();
         return services;
     }
 

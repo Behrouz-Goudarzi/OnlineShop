@@ -970,3 +970,40 @@
   max-width: 100%;
   height: auto;
 }
+
+/* §8 one-page checkout: the summary stays in view while the form scrolls, so the amount being
+   confirmed is never off screen. */
+@media (min-width: 900px) {
+  .cart-summary {
+    position: sticky;
+    top: 96px;
+  }
+}
+
+.checkout-address-list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.checkout-address-form {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.checkout-trust {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.checkout-trust li::before {
+  content: "✓";
+  margin-inline-end: 6px;
+  color: var(--accent);
+}

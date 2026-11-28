@@ -7,11 +7,12 @@ using OnlineShop.Services.Orders.Domain.Orders.Enumerations;
 using OnlineShop.Shared.Contracts;
 using OnlineShop.Shared.Seedwork.ValueObjects;
 using Microsoft.Extensions.Options;
+using OnlineShop.Shared.Seedwork.Errors;
 using OnlineShop.Shared.Seedwork.Pricing;
 namespace OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
 internal static class CreateOrderHandler
 {
-    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IPaymentChannelSnapshotReader paymentChannels, ICashOnDeliveryPolicy cashOnDelivery, IShippingQuoteReader shippingQuotes, IInventoryReservationService reservations, ICouponService coupons, IOptions<PricingOptions> pricingOptions, Currency currency, CancellationToken cancellationToken)
+    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IPaymentChannelSnapshotReader paymentChannels, ICashOnDeliveryPolicy cashOnDelivery, IShippingQuoteReader shippingQuotes, IShippingSlotReserver slotCapacity, IInventoryReservationService reservations, ICouponService coupons, IOptions<PricingOptions> pricingOptions, Currency currency, CancellationToken cancellationToken)
     {
         var idempotencyKey = httpRequest.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 128)
@@ -99,7 +100,19 @@ internal static class CreateOrderHandler
             var shippingFee = await shippingQuotes.GetFeeAsync(order.Total, zoneId, methodId, request.DeliverySlotId, cancellationToken);
             if (!shippingFee.HasValue)
                 return Results.Problem("روش ارسال یا منطقهٔ انتخاب‌شده فعال یا معتبر نیست.", statusCode: StatusCodes.Status400BadRequest);
-            order.SetShipping(methodId, zoneId, request.DeliverySlotId, shippingFee.Value);
+            order.SetShipping(methodId, zoneId, request.DeliverySlotId, shippingFee.Value, request.DeliveryDate);
+        }
+
+        // §8: the delivery place is taken before the order is written, with a conditional update, so
+        // two checkouts can never take the last place in the same slot. A full slot is a 409 that
+        // carries the alternatives, which is exactly what the storefront needs to re-offer them.
+        if (request.DeliverySlotId is { } slotId && request.DeliveryDate is { } deliveryDate)
+        {
+            if (!await slotCapacity.ReserveAsync(slotId, deliveryDate, cancellationToken))
+                return Results.Problem(title: "ظ†ط¸ط±غŒظ† ط¯ط± ط§ظ†طھط®ط§ط¨ ط´ظ…ط§ طھع©ظ…غŒظ„ ط´ط¯",
+                    detail: "ط¸ط±ظپغŒطھ ط§غŒظ† ط¨ط§ط²ظ‡ظ” طھط­ظˆغŒظ„ ط¯ط± ط§غŒظ† ط±ظˆط² ظ¾ط± ط´ط¯ظ‡ ط§ط³طھط› ط¨ط§ط²ظ‡ظ” ط¯غŒع¯ط±غŒ ط±ط§ ط§ظ†طھط®ط§ط¨ ع©ظ†غŒط¯.",
+                    statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.ShippingSlotFull });
         }
         if (request.Confirm) order.Confirm();
 
@@ -122,6 +135,8 @@ internal static class CreateOrderHandler
         catch (DbUpdateException)
         {
             await reservations.ReleaseAsync(order.Id.Value, "order-save-failed", cancellationToken);
+            if (order.DeliverySlotId is { } failedSlot && order.DeliveryDate is { } failedDate)
+                await slotCapacity.ReleaseAsync(failedSlot, failedDate, cancellationToken);
             // The unique database index is the final arbiter when identical keys race.
             var replay = await db.Query<Order>().Where(x => x.IdempotencyKey == idempotencyKey)
                 .SelectSummary().FirstOrDefaultAsync(cancellationToken);

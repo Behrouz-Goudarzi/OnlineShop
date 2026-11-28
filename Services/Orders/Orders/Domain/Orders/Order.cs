@@ -60,13 +60,16 @@ internal sealed class Order : AggregateRoot<OrderId>
     /// shipped order whose remainder was cancelled is not reported as partial.
     /// </summary>
     public bool IsPartiallyShipped => Status == OrderStatus.PartiallyShipped;
+    /// <summary>The day the chosen delivery slot was booked for. Null when no slot was chosen.</summary>
+    public DateOnly? DeliveryDate { get; private set; }
     public static Order Create(Guid? customerId, string customerName) => new(OrderId.New(), customerId, customerName, DateTimeOffset.UtcNow);
     public static Order Create(Guid? customerId, string customerName, Currency currency) => new(OrderId.New(), customerId, customerName, DateTimeOffset.UtcNow) { Currency = currency };
     public static Order Create(string customerName) => Create(null, customerName);
     public void SetPaymentChannel(PaymentChannelId paymentChannelId) => PaymentChannelId = paymentChannelId.Value == Guid.Empty ? throw new ArgumentException("Payment channel is required.") : paymentChannelId;
     public void SetIdempotencyKey(string key)
     { EnsureDraft(); if (string.IsNullOrWhiteSpace(key) || key.Length > 128) throw new ArgumentException("A valid idempotency key is required.", nameof(key)); IdempotencyKey = key.Trim(); }
-    public void SetShipping(Guid? shippingMethodId, Guid? shippingZoneId, Guid? deliverySlotId, decimal shippingFee)
+    public void SetShipping(Guid? shippingMethodId, Guid? shippingZoneId, Guid? deliverySlotId, decimal shippingFee,
+        DateOnly? deliveryDate = null)
     {
         EnsureDraft();
         if (shippingFee < 0) throw new ArgumentOutOfRangeException(nameof(shippingFee));
@@ -74,9 +77,13 @@ internal sealed class Order : AggregateRoot<OrderId>
             throw new ArgumentException("A shipping method and a shipping zone must be selected together.");
         if (deliverySlotId.HasValue && !shippingMethodId.HasValue)
             throw new ArgumentException("A delivery slot requires a shipping method.");
+        // A slot is offered on a date, so a slot without a date cannot hold a place (§8).
+        if (deliverySlotId.HasValue != deliveryDate.HasValue)
+            throw new ArgumentException("A delivery slot and a delivery date must be selected together.");
         ShippingMethodId = shippingMethodId;
         ShippingZoneId = shippingZoneId;
         DeliverySlotId = deliverySlotId;
+        DeliveryDate = deliveryDate;
         ShippingFee = shippingFee;
     }
     public void AddLine(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity,

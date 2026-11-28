@@ -20,6 +20,8 @@ using System.Globalization;
 using System.Net.Mail;
 using System.Security.Cryptography;
 
+using OnlineShop.Services.Identity.Features.Addresses;
+
 namespace OnlineShop.Services.Identity.Features.Auth;
 
 public static class AuthEndpoints
@@ -41,6 +43,7 @@ public static class AuthEndpoints
         endpoints.MapGet("/api/auth/me", [Authorize] (ClaimsPrincipal principal, UserManager<ApplicationUser> users) => Results.Ok(new { Id = principal.FindFirstValue(ClaimTypes.NameIdentifier), Email = principal.FindFirstValue(ClaimTypes.Email), Name = principal.Identity?.Name, DisplayName = principal.Identity?.Name, Roles = principal.FindAll(ClaimTypes.Role).Select(x => x.Value) }));
         endpoints.MapPut("/api/auth/me", UpdateProfileAsync).RequireAuthorization();
         endpoints.MapPost("/api/auth/change-password", ChangePasswordAsync).RequireAuthorization();
+        endpoints.MapAddressEndpoints();
         endpoints.MapGet("/api/users", [Authorize(Policy = "BackOffice")] async (UserManager<ApplicationUser> users) => Results.Ok(await users.Users.OrderBy(x => x.Email).Select(x => new { x.Id, x.Email, x.DisplayName, x.IsActive }).ToListAsync()));
         return endpoints;
     }

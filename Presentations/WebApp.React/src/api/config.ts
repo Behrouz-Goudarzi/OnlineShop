@@ -14,6 +14,8 @@ export const endpoints = {
   products: 'api/catalog/products',
   categories: 'api/catalog/categories',
   cart: 'api/cart',
+  checkout: 'api/checkout',
+  addresses: 'api/addresses',
   orders: 'api/orders',
   payments: 'api/payments',
   wishlist: 'api/wishlist',

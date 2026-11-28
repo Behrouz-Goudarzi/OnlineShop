@@ -187,6 +187,9 @@ namespace OnlineShop.Services.Orders.Migrations
                     b.Property<DateTimeOffset?>("DeliveredAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateOnly?>("DeliveryDate")
+                        .HasColumnType("date");
+
                     b.Property<int?>("DeliveryFailure")
                         .HasColumnType("int");
 

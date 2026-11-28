@@ -77,19 +77,25 @@ public sealed class AggregateInvariantTests
         var zone = Guid.NewGuid();
         var slot = Guid.NewGuid();
 
+        var date = new DateOnly(2026, 12, 1);
+
         Assert.Throws<ArgumentException>(() => order.SetShipping(method, null, null, 5));
         Assert.Throws<ArgumentException>(() => order.SetShipping(null, zone, null, 5));
         Assert.Throws<ArgumentException>(() => order.SetShipping(null, null, slot, 5));
         Assert.Throws<ArgumentOutOfRangeException>(() => order.SetShipping(method, zone, null, -1));
+        // A slot is offered on a date, so a slot without one cannot hold a place (§8).
+        Assert.Throws<ArgumentException>(() => order.SetShipping(method, zone, slot, 5));
+        Assert.Throws<ArgumentException>(() => order.SetShipping(method, zone, null, 5, date));
 
-        order.SetShipping(method, zone, slot, 5);
+        order.SetShipping(method, zone, slot, 5, date);
         Assert.Equal<Guid?>(method, order.ShippingMethodId);
         Assert.Equal<Guid?>(zone, order.ShippingZoneId);
         Assert.Equal<Guid?>(slot, order.DeliverySlotId);
+        Assert.Equal<DateOnly?>(date, order.DeliveryDate);
         Assert.Equal(5m, order.ShippingFee);
 
         order.Confirm();
-        Assert.Throws<InvalidOperationException>(() => order.SetShipping(method, zone, slot, 5));
+        Assert.Throws<InvalidOperationException>(() => order.SetShipping(method, zone, slot, 5, date));
     }
 
     [Fact]

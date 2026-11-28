@@ -9,7 +9,7 @@ using OnlineShop.Shared.Contracts;
 namespace OnlineShop.Services.Orders.Features.Orders.Commands.ChangeOrderStatus;
 internal static class ChangeOrderStatusHandler
 {
-    internal static async Task<IResult> HandleAsync(Guid orderId, ChangeOrderStatusRequest request, IOrdersDbContext db, ClaimsPrincipal principal, IInventoryReservationService reservations, ICouponService coupons, IRestockService restock, ISalesInvoiceService invoices, CancellationToken cancellationToken)
+    internal static async Task<IResult> HandleAsync(Guid orderId, ChangeOrderStatusRequest request, IOrdersDbContext db, ClaimsPrincipal principal, IInventoryReservationService reservations, IShippingSlotReserver slotCapacity, ICouponService coupons, IRestockService restock, ISalesInvoiceService invoices, CancellationToken cancellationToken)
     {
         var order = await db.Set<Order>().Include(x => x.Lines).Include(x => x.Timeline)
             .FirstOrDefaultAsync(x => x.Id == OrderId.From(orderId), cancellationToken) ?? throw new KeyNotFoundException("Order not found.");
@@ -29,6 +29,9 @@ internal static class ChangeOrderStatusHandler
         {
             await reservations.ReleaseAsync(order.Id.Value, $"order-{order.Status}", cancellationToken);
             await coupons.ReleaseAsync(order.Id.Value, $"order-{order.Status}", cancellationToken);
+            // §8: the delivery place goes back to the slot with the stock hold.
+            if (order.DeliverySlotId is { } slotId && order.DeliveryDate is { } deliveryDate)
+                await slotCapacity.ReleaseAsync(slotId, deliveryDate, cancellationToken);
 
             // §6: goods that were paid for but never shipped go back into stock as ledger movements.
             if (wasPaid)

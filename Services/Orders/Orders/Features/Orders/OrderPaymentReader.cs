@@ -21,6 +21,6 @@ internal sealed class OrderPaymentReader(IOrdersDbContext db) : IOrderPaymentRea
         if (customerId.HasValue && order.CustomerId != customerId) return null;
 
         return new OrderPaymentInfo(order.Id.Value, order.Total, order.Currency.Code, order.Status.ToString(),
-            order.Status == OrderStatus.PendingPayment);
+            order.Status == OrderStatus.PendingPayment, order.CustomerId);
     }
 }

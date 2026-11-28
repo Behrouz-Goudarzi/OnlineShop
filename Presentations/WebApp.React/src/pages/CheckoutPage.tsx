@@ -1,20 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+// skill: onboarding / progress-indicators / input-fields / button-system
+// §8 one-page checkout. The address book, the delivery promise and the price all come from the
+// server: the page only chooses. A guest types an address and buys in the same call, and the
+// summary stays in view so the amount being confirmed is never off screen.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
-import { placeOrder } from '../api/resources/orders/actions/placeOrder';
+import { listAddresses } from '../api/resources/addresses/actions/listAddresses';
+import { createAddress } from '../api/resources/addresses/actions/createAddress';
+import { getCheckoutOptions } from '../api/resources/checkout/actions/getCheckoutOptions';
+import { placeCheckoutOrder } from '../api/resources/checkout/actions/placeCheckoutOrder';
+import { placeGuestOrder } from '../api/resources/checkout/actions/placeGuestOrder';
+import { quoteCheckout } from '../api/resources/checkout/actions/quoteCheckout';
+import { listShippingOptions } from '../api/resources/shipping/actions/listShippingOptions';
 import { listPaymentChannels } from '../api/resources/payments/actions/listPaymentChannels';
 import { startPayment } from '../api/resources/payments/actions/startPayment';
-import { quoteCart } from '../api/resources/cart/actions/quoteCart';
 import { applyCoupon } from '../api/resources/cart/actions/applyCoupon';
-import { listSlots } from '../api/resources/shipping/actions/listSlots';
-import { listZoneMethods } from '../api/resources/shipping/actions/listZoneMethods';
-import { listZones } from '../api/resources/shipping/actions/listZones';
-import type { CartQuote, OrderReceipt } from '../api/types';
+import type { CartQuote, CheckoutQuote, CustomerAddress, OrderReceipt } from '../api/types';
 import { Button } from '../components/ui/Button';
 import { CouponField } from '../components/shop/CouponField';
 import { ErrorState } from '../components/ui/ErrorState';
 import { FloatingField } from '../components/ui/FloatingField';
-import { GlassSelect } from '../components/ui/GlassSelect';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { formatMoney } from '../components/ui/Price';
 import { Seo } from '../components/ui/Seo';
@@ -23,30 +28,92 @@ import { useAuth } from '../auth/AuthProvider';
 import { useAsync } from '../hooks/useAsync';
 import { useCart } from '../state/CartProvider';
 
+interface AddressDraft {
+  receiverName: string;
+  phone: string;
+  province: string;
+  city: string;
+  postalCode: string;
+  line1: string;
+}
+
+const emptyDraft: AddressDraft = { receiverName: '', phone: '', province: '', city: '', postalCode: '', line1: '' };
+
+/** A slot choice is one slot on one date: the same slot on two days is two different places. */
+function slotKeyOf(slotId: string, date: string): string {
+  return `${slotId}|${date}`;
+}
+
 export function CheckoutPage() {
   const { cart, refresh, coupon, setCoupon } = useCart();
-  const { user } = useAuth();
-  const zones = useAsync((signal) => listZones(signal), []);
+  const { isAuthenticated, status } = useAuth();
   const channels = useAsync((signal) => listPaymentChannels(signal), []);
 
-  // The API has no address book, so the delivery address lives in this form only.
-  const [address, setAddress] = useState('');
+  const [addressId, setAddressId] = useState('');
+  const [draft, setDraft] = useState<AddressDraft>(emptyDraft);
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [savingAddress, setSavingAddress] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
-  const [zoneId, setZoneId] = useState('');
+  const [guestDraft, setGuestDraft] = useState<AddressDraft>(emptyDraft);
+  const [guestError, setGuestError] = useState<string | null>(null);
+
   const [methodId, setMethodId] = useState('');
-  const [slotId, setSlotId] = useState('');
+  const [slotChoice, setSlotChoice] = useState('');
   const [channelId, setChannelId] = useState('');
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [couponQuote, setCouponQuote] = useState<CartQuote | null>(null);
   const [couponNotice, setCouponNotice] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   // One key per checkout attempt: a retry after a network failure cannot create a second order.
   const idempotencyKey = useRef(crypto.randomUUID());
 
+  const book = useAsync(
+    (signal) => (isAuthenticated ? listAddresses(signal) : Promise.resolve<CustomerAddress[]>([])),
+    [isAuthenticated]
+  );
+
   useEffect(() => {
-    if (!zoneId && zones.data?.length) setZoneId(zones.data[0]?.id ?? '');
-  }, [zones.data, zoneId]);
+    if (!book.data?.length) return;
+    setAddressId((current) => (book.data?.some((item) => item.id === current) ? current : book.data?.[0]?.id ?? ''));
+  }, [book.data]);
+
+  // Signed in: the server resolves the zone from the chosen address. Guest: from the typed city.
+  const options = useAsync(
+    (signal) => (isAuthenticated
+      ? getCheckoutOptions({ addressId: addressId || null, subtotal: cart.subtotal }, signal)
+      : Promise.resolve(null)),
+    [isAuthenticated, addressId, cart.subtotal]
+  );
+
+  const guestDelivery = useAsync(
+    (signal) => (!isAuthenticated && guestDraft.city.trim().length > 1
+      ? listShippingOptions(guestDraft.city.trim(), cart.subtotal, signal)
+      : Promise.resolve(null)),
+    [isAuthenticated, guestDraft.city, cart.subtotal]
+  );
+
+  const delivery = isAuthenticated ? options.data?.delivery ?? null : guestDelivery.data;
+  const deliveryLoading = isAuthenticated ? options.loading : guestDelivery.loading;
+  const deliveryError = isAuthenticated ? options.error : guestDelivery.error;
+
+  useEffect(() => {
+    if (!delivery) {
+      setMethodId('');
+      setSlotChoice('');
+      return;
+    }
+    setMethodId((current) => (delivery.methods.some((method) => method.id === current)
+      ? current
+      : delivery.methods[0]?.id ?? ''));
+    setSlotChoice((current) => {
+      const stillThere = delivery.slots.some((slot) => slotKeyOf(slot.id, slot.date) === current);
+      if (stillThere) return current;
+      const first = delivery.slots[0];
+      return first ? slotKeyOf(first.id, first.date) : '';
+    });
+  }, [delivery]);
 
   useEffect(() => {
     if (!channels.data) return;
@@ -55,54 +122,40 @@ export function CheckoutPage() {
       : channels.data?.find((channel) => channel.kind === 'OnlineGateway')?.id ?? ''));
   }, [channels.data]);
 
-  const methods = useAsync(
-    (signal) => (zoneId ? listZoneMethods(zoneId, signal) : Promise.resolve([])),
-    [zoneId]
-  );
+  const chosenSlot = useMemo(() => {
+    if (!delivery || !slotChoice) return null;
+    return delivery.slots.find((slot) => slotKeyOf(slot.id, slot.date) === slotChoice) ?? null;
+  }, [delivery, slotChoice]);
 
-  useEffect(() => {
-    if (!methods.data) return;
-    setMethodId((current) => (methods.data?.some((method) => method.id === current) ? current : methods.data?.[0]?.id ?? ''));
-  }, [methods.data]);
-
-  const slots = useAsync(
-    (signal) => (zoneId && methodId ? listSlots(zoneId, methodId, signal) : Promise.resolve([])),
-    [zoneId, methodId]
-  );
-
-  useEffect(() => {
-    if (!slots.data) return;
-    setSlotId((current) => (slots.data?.some((slot) => slot.id === current) ? current : slots.data?.[0]?.id ?? ''));
-  }, [slots.data]);
-
-  // D-11: the server prices the whole cart. The client sends ids and quantities only, so the
-  // summary below is exactly what the order will be charged.
   const cartSignature = cart.items.map((line) => `${line.product.id}:${line.quantity}`).join('|');
   const couponItems = cart.items.map((line) => ({
     productId: line.product.id,
     quantity: line.quantity,
     expectedUnitPrice: line.product.price
   }));
-  const quote = useAsync<CartQuote | null>(
-    (signal) => (zoneId && methodId
-      ? quoteCart({
-          items: cart.items.map((line) => ({
-            productId: line.product.id,
-            quantity: line.quantity,
-            expectedUnitPrice: line.product.price
-          })),
-          shippingZoneId: zoneId,
-          shippingMethodId: methodId,
-          deliverySlotId: slotId || null
-        }, signal)
-      : Promise.resolve(null)),
-    [zoneId, methodId, slotId, cartSignature]
+
+  // D-11: the server prices the basket; the client never sends a price, so this summary is exactly
+  // what the order will be charged, including shipping and tax.
+  const quote = useAsync<CheckoutQuote | null>(
+    (signal) => {
+      if (!delivery || !methodId || cart.items.length === 0) return Promise.resolve(null);
+      return quoteCheckout({
+        addressId: isAuthenticated ? addressId || null : null,
+        city: isAuthenticated ? null : guestDraft.city.trim(),
+        items: cart.items.map((line) => ({ productId: line.product.id, quantity: line.quantity })),
+        shippingMethodId: methodId,
+        shippingZoneId: delivery.zoneId ?? null,
+        deliverySlotId: chosenSlot?.id ?? null,
+        couponCode: coupon?.code ?? null
+      }, signal);
+    },
+    [delivery?.zoneId, methodId, slotChoice, cartSignature, coupon?.code, isAuthenticated, addressId, guestDraft.city]
   );
 
-  // The coupon is re-validated against the current shipping selection and basket, so the summary
-  // can never show a discount the server would refuse at order time (D-03, D-10).
+  // The coupon is re-validated against the current basket and delivery, so the summary can never
+  // show a discount the server would refuse at order time (D-03, D-10).
   useEffect(() => {
-    if (!coupon || !zoneId || !methodId) {
+    if (!coupon || !delivery?.zoneId || !methodId) {
       setCouponQuote(null);
       return;
     }
@@ -110,9 +163,9 @@ export function CheckoutPage() {
     applyCoupon({
       code: coupon.code,
       items: couponItems,
-      shippingZoneId: zoneId,
+      shippingZoneId: delivery.zoneId,
       shippingMethodId: methodId,
-      deliverySlotId: slotId || null
+      deliverySlotId: chosenSlot?.id ?? null
     })
       .then((result) => {
         if (cancelled) return;
@@ -128,42 +181,95 @@ export function CheckoutPage() {
     return () => {
       cancelled = true;
     };
-  }, [coupon, zoneId, methodId, slotId, cartSignature]);
+  }, [coupon, delivery?.zoneId, methodId, slotChoice, cartSignature]);
 
   const effectiveQuote = couponQuote ?? quote.data;
 
-  function checkAddress(): boolean {
-    const valid = address.trim().length > 0;
-    setAddressError(valid ? null : 'آدرس تحویل را وارد کنید.');
-    return valid;
+  async function saveAddress(): Promise<string | null> {
+    const missing = Object.entries(draft).find(([, value]) => !value.trim());
+    if (missing) {
+      setAddressError('همهٔ فیلدهای آدرس را کامل کنید.');
+      return null;
+    }
+    setSavingAddress(true);
+    setAddressError(null);
+    try {
+      const created = await createAddress({ ...draft, isDefault: !book.data?.length });
+      setAddressId(created.id);
+      setShowAddressForm(false);
+      setDraft(emptyDraft);
+      book.reload();
+      return created.id;
+    } catch (failure) {
+      setAddressError(errorMessage(failure));
+      return null;
+    } finally {
+      setSavingAddress(false);
+    }
+  }
+
+  function validateGuest(): boolean {
+    const missing = Object.entries(guestDraft).find(([, value]) => !value.trim());
+    setGuestError(missing ? 'همهٔ فیلدهای آدرس را کامل کنید.' : null);
+    return !missing;
+  }
+
+  async function pay(order: OrderReceipt) {
+    if (!channelId) return;
+    setPaymentError(null);
+    try {
+      const payment = await startPayment(order.id, channelId);
+      window.location.assign(payment.redirectUrl);
+    } catch (failure) {
+      // The order exists and stays payable: the customer gets a pay-again button instead of a
+      // second order (D-15).
+      setPaymentError(errorMessage(failure));
+    }
   }
 
   async function submit() {
-    if (!checkAddress()) return;
-    if (!zoneId || !methodId || !slotId || cart.items.length === 0) return;
-    setPlacing(true);
+    if (!delivery || !methodId || cart.items.length === 0) return;
     setError(null);
+
+    let chosenAddressId = addressId;
+    if (isAuthenticated) {
+      if (!chosenAddressId) {
+        chosenAddressId = (await saveAddress()) ?? '';
+        if (!chosenAddressId) return;
+      }
+    } else if (!validateGuest()) {
+      return;
+    }
+
+    setPlacing(true);
     try {
-      const created = await placeOrder({
-        deliverySlotId: slotId,
-        customerName: user?.displayName || 'مشتری آنلاین',
-        confirm: true,
-        lines: cart.items.map((line) => ({ productId: line.product.id, quantity: line.quantity })),
-        shippingMethodId: methodId,
-        shippingZoneId: zoneId,
-        shippingFee: effectiveQuote?.shipping ?? 0,
-        couponCode: coupon?.code ?? null
-      }, idempotencyKey.current);
+      const items = cart.items.map((line) => ({ productId: line.product.id, quantity: line.quantity }));
+      const created = isAuthenticated
+        ? await placeCheckoutOrder({
+            addressId: chosenAddressId,
+            paymentChannelId: channelId,
+            items,
+            shippingMethodId: methodId,
+            shippingZoneId: delivery.zoneId ?? '',
+            deliverySlotId: chosenSlot?.id ?? null,
+            deliveryDate: chosenSlot?.date ?? null,
+            couponCode: coupon?.code ?? null
+          }, idempotencyKey.current)
+        : await placeGuestOrder({
+            address: guestDraft,
+            paymentChannelId: channelId,
+            items,
+            shippingMethodId: methodId,
+            shippingZoneId: delivery.zoneId ?? '',
+            deliverySlotId: chosenSlot?.id ?? null,
+            deliveryDate: chosenSlot?.date ?? null,
+            couponCode: coupon?.code ?? null
+          }, idempotencyKey.current);
+
       setReceipt(created);
       idempotencyKey.current = crypto.randomUUID();
       await refresh();
-
-      // Hand the buyer to the gateway. Without a channel the order stays payable from «سفارش‌های من».
-      if (channelId) {
-        const payment = await startPayment(created.id, channelId);
-        window.location.assign(payment.redirectUrl);
-        return;
-      }
+      await pay(created);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -179,10 +285,17 @@ export function CheckoutPage() {
           <h1>سفارش شما ثبت شد</h1>
           <p>شماره سفارش: <strong dir="ltr">{receipt.id}</strong></p>
           <p>وضعیت: {receipt.status} · مبلغ: {formatMoney(receipt.total, receipt.currency)}</p>
+          {paymentError ? <p className="inline-error" role="alert">{paymentError}</p> : null}
           <div className="hero-actions">
-            <Link className="button button-primary" to="/orders">پیگیری سفارش‌ها</Link>
+            {channelId ? (
+              <Button onClick={() => pay(receipt)}>{paymentError ? 'تلاش دوباره برای پرداخت' : 'پرداخت سفارش'}</Button>
+            ) : null}
+            {isAuthenticated ? <Link className="button button-secondary" to="/orders">پیگیری سفارش‌ها</Link> : null}
             <Link className="button button-secondary" to="/search">ادامه خرید</Link>
           </div>
+          {!isAuthenticated ? (
+            <p className="muted">برای پیگیری این سفارش، با همان شمارهٔ تماس با پشتیبانی در ارتباط باشید.</p>
+          ) : null}
         </section>
       </>
     );
@@ -198,6 +311,8 @@ export function CheckoutPage() {
     );
   }
 
+  const canSubmit = Boolean(delivery && methodId && quote.data && !placing && status !== 'loading');
+
   return (
     <>
       <Seo title="تسویه حساب | فروشگاه" noIndex />
@@ -205,45 +320,103 @@ export function CheckoutPage() {
         {/* skill: progress-indicators - the user sees the whole checkout, not a counter. */}
         <StepProgress steps={['سبد خرید', 'ارسال و پرداخت', 'تأیید سفارش']} current={1} />
         <h1>تسویه حساب و ارسال</h1>
+        {!isAuthenticated ? (
+          <p className="muted">
+            بدون حساب هم می‌توانید خرید کنید. برای پیگیری آسان‌تر سفارش‌ها می‌توانید <Link to="/login?returnTo=/checkout">وارد شوید</Link>.
+          </p>
+        ) : null}
       </header>
 
       <div className="checkout-layout">
         <section className="checkout-panel">
           <h2>آدرس تحویل</h2>
-          <FloatingField
-            label="آدرس تحویل"
-            value={address}
-            onChange={(next) => {
-              setAddress(next);
-              if (addressError && next.trim()) setAddressError(null);
-            }}
-            onBlur={() => {
-              if (!address.trim()) setAddressError('آدرس تحویل را وارد کنید.');
-            }}
-            error={addressError}
-            hint="این آدرس فقط برای همین سفارش در همین صفحه نگه داشته می‌شود و در حساب شما ذخیره نمی‌شود."
-            autoComplete="street-address"
-            required
-          />
-
-          <h2>محدوده ارسال</h2>
-          {zones.loading ? <PageSkeleton rows={1} /> : null}
-          {zones.error ? <ErrorState message={zones.error} onRetry={zones.reload} /> : null}
-          <GlassSelect
-            label="محدوده ارسال"
-            value={zoneId}
-            onChange={setZoneId}
-            options={(zones.data ?? []).map((zone) => ({
-              value: zone.id,
-              label: `${zone.name}${zone.city ? ` — ${zone.city}` : ''}`
-            }))}
-          />
+          {isAuthenticated ? (
+            <>
+              {book.loading ? <PageSkeleton rows={1} /> : null}
+              {book.error ? <ErrorState message={book.error} onRetry={book.reload} /> : null}
+              <div className="checkout-address-list" role="radiogroup" aria-label="آدرس تحویل">
+                {(book.data ?? []).map((address) => (
+                  <label key={address.id} className={`method-card ${addressId === address.id ? 'selected' : ''}`}>
+                    <input
+                      type="radio"
+                      name="delivery-address"
+                      value={address.id}
+                      checked={addressId === address.id}
+                      onChange={() => setAddressId(address.id)}
+                    />
+                    <span>
+                      <strong>{address.receiverName}</strong>
+                      <small>{address.province}، {address.city} · {address.line1}</small>
+                      <small dir="ltr">{address.phone}</small>
+                    </span>
+                    {address.isDefault ? <b>پیش‌فرض</b> : null}
+                  </label>
+                ))}
+              </div>
+              {!book.loading && (book.data?.length ?? 0) === 0 && !showAddressForm ? (
+                <p className="muted">هنوز آدرسی ثبت نکرده‌اید. آدرس تحویل را وارد کنید.</p>
+              ) : null}
+              {showAddressForm || (book.data?.length ?? 0) === 0 ? (
+                <div className="checkout-address-form">
+                  <FloatingField label="نام تحویل‌گیرنده" value={draft.receiverName}
+                    onChange={(next) => setDraft((current) => ({ ...current, receiverName: next }))} required />
+                  <FloatingField label="شمارهٔ تماس" value={draft.phone} inputMode="tel" dir="ltr"
+                    onChange={(next) => setDraft((current) => ({ ...current, phone: next }))}
+                    hint="۱۱ رقم، با ۰۹ شروع شود." required />
+                  <FloatingField label="استان" value={draft.province}
+                    onChange={(next) => setDraft((current) => ({ ...current, province: next }))} required />
+                  <FloatingField label="شهر" value={draft.city}
+                    onChange={(next) => setDraft((current) => ({ ...current, city: next }))} required />
+                  <FloatingField label="کد پستی" value={draft.postalCode} inputMode="numeric" dir="ltr"
+                    onChange={(next) => setDraft((current) => ({ ...current, postalCode: next }))}
+                    hint="۱۰ رقم." required />
+                  <FloatingField label="نشانی کامل" value={draft.line1}
+                    onChange={(next) => setDraft((current) => ({ ...current, line1: next }))} required />
+                  {addressError ? <p className="inline-error" role="alert">{addressError}</p> : null}
+                  <div className="hero-actions">
+                    <Button loading={savingAddress} onClick={() => void saveAddress()}>ذخیرهٔ آدرس</Button>
+                    {(book.data?.length ?? 0) > 0 ? (
+                      <Button variant="ghost" onClick={() => { setShowAddressForm(false); setAddressError(null); }}>
+                        انصراف
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : (
+                <Button variant="ghost" onClick={() => setShowAddressForm(true)}>افزودن آدرس جدید</Button>
+              )}
+            </>
+          ) : (
+            <div className="checkout-address-form">
+              <FloatingField label="نام تحویل‌گیرنده" value={guestDraft.receiverName}
+                onChange={(next) => setGuestDraft((current) => ({ ...current, receiverName: next }))} required />
+              <FloatingField label="شمارهٔ تماس" value={guestDraft.phone} inputMode="tel" dir="ltr"
+                onChange={(next) => setGuestDraft((current) => ({ ...current, phone: next }))}
+                hint="۱۱ رقم، با ۰۹ شروع شود." required />
+              <FloatingField label="استان" value={guestDraft.province}
+                onChange={(next) => setGuestDraft((current) => ({ ...current, province: next }))} required />
+              <FloatingField label="شهر" value={guestDraft.city}
+                onChange={(next) => setGuestDraft((current) => ({ ...current, city: next }))}
+                hint="ارسال فقط به شهرهای تحت پوشش انجام می‌شود." required />
+              <FloatingField label="کد پستی" value={guestDraft.postalCode} inputMode="numeric" dir="ltr"
+                onChange={(next) => setGuestDraft((current) => ({ ...current, postalCode: next }))}
+                hint="۱۰ رقم." required />
+              <FloatingField label="نشانی کامل" value={guestDraft.line1}
+                onChange={(next) => setGuestDraft((current) => ({ ...current, line1: next }))} required />
+              {guestError ? <p className="inline-error" role="alert">{guestError}</p> : null}
+            </div>
+          )}
 
           <h2>روش ارسال</h2>
-          {methods.loading ? <PageSkeleton rows={1} /> : null}
-          {methods.data && methods.data.length === 0 ? <p className="muted">برای این محدوده روش ارسالی تعریف نشده است.</p> : null}
+          {deliveryLoading ? <PageSkeleton rows={1} /> : null}
+          {deliveryError ? <ErrorState message={deliveryError} onRetry={() => (isAuthenticated ? options.reload() : guestDelivery.reload())} /> : null}
+          {!deliveryLoading && !deliveryError && !delivery ? (
+            <p className="muted">
+              {isAuthenticated ? 'برای این آدرس محدودهٔ ارسال تعریف نشده است.' : 'شهر را وارد کنید تا روش‌های ارسال نمایش داده شود.'}
+            </p>
+          ) : null}
           <div className="method-list">
-            {(methods.data ?? []).map((method) => (
+            {(delivery?.methods ?? []).map((method) => (
               <label key={method.id} className={`method-card ${methodId === method.id ? 'selected' : ''}`}>
                 <input
                   type="radio"
@@ -252,35 +425,42 @@ export function CheckoutPage() {
                   checked={methodId === method.id}
                   onChange={() => setMethodId(method.id)}
                 />
-                <span>
-                  <strong>{method.name}</strong>
-                  <small>
-                    {method.estimatedDays === 0 ? 'آماده ارسال امروز' : `${method.estimatedDays} روز کاری`}
-                    {method.description ? ` · ${method.description}` : ''}
-                  </small>
-                </span>
-                <b>{method.baseFee === 0 ? 'رایگان' : formatMoney(method.baseFee, cart.currency)}</b>
+                <span><strong>{method.name}</strong></span>
+                <b>{method.fee === 0 ? 'رایگان' : formatMoney(method.fee, cart.currency)}</b>
               </label>
             ))}
           </div>
 
-          <h2>بازه تحویل</h2>
-          {slots.loading ? <PageSkeleton rows={1} /> : null}
-          {slots.data && slots.data.length === 0 ? <p className="muted">بازه تحویلی برای این انتخاب موجود نیست.</p> : null}
-          <GlassSelect
-            label="بازه تحویل"
-            value={slotId}
-            onChange={setSlotId}
-            options={(slots.data ?? []).map((slot) => ({
-              value: slot.id,
-              label: `${slot.name} — ${slot.startTime.slice(0, 5)} تا ${slot.endTime.slice(0, 5)}`
-            }))}
-          />
+          <h2>بازهٔ تحویل</h2>
+          {delivery && delivery.slots.length === 0 ? (
+            <p className="muted">بازهٔ تحویلی برای این انتخاب موجود نیست.</p>
+          ) : null}
+          <div className="method-list">
+            {(delivery?.slots ?? []).map((slot) => {
+              const key = slotKeyOf(slot.id, slot.date);
+              return (
+                <label key={key} className={`method-card ${slotChoice === key ? 'selected' : ''}`}>
+                  <input
+                    type="radio"
+                    name="delivery-slot"
+                    value={key}
+                    checked={slotChoice === key}
+                    onChange={() => setSlotChoice(key)}
+                  />
+                  <span>
+                    <strong>{slot.name}</strong>
+                    <small>{slot.date}</small>
+                  </span>
+                  <b>{slot.remaining <= 3 ? `${slot.remaining} جای باقی‌مانده` : 'ظرفیت آزاد'}</b>
+                </label>
+              );
+            })}
+          </div>
 
           <h2>روش پرداخت</h2>
           {channels.loading ? <PageSkeleton rows={1} /> : null}
           {channels.data && channels.data.length === 0 ? (
-            <p className="muted">روش پرداخت آنلاین فعالی ثبت نشده است؛ سفارش ثبت می‌شود و می‌توانید بعداً از صفحهٔ سفارش‌ها پرداخت کنید.</p>
+            <p className="muted">روش پرداخت آنلاین فعالی ثبت نشده است؛ سفارش ثبت می‌شود و می‌توانید بعداً پرداخت کنید.</p>
           ) : null}
           <div className="method-list">
             {(channels.data ?? []).map((channel) => (
@@ -304,14 +484,17 @@ export function CheckoutPage() {
         </section>
 
         <aside className="cart-summary">
-          <h2>خلاصه پرداخت</h2>
+          <h2>خلاصهٔ پرداخت</h2>
           <dl>
             <div><dt>جمع سبد</dt><dd>{formatMoney(effectiveQuote?.subtotal ?? cart.subtotal, cart.currency)}</dd></div>
             <div><dt>تخفیف</dt><dd>{formatMoney(effectiveQuote?.discount ?? cart.discount, cart.currency)}</dd></div>
             {effectiveQuote && effectiveQuote.tax > 0 ? (
               <div><dt>از جمله مالیات بر ارزش افزوده</dt><dd>{formatMoney(effectiveQuote.tax, cart.currency)}</dd></div>
             ) : null}
-            <div><dt>هزینه ارسال</dt><dd>{effectiveQuote ? (effectiveQuote.shipping === 0 ? 'رایگان' : formatMoney(effectiveQuote.shipping, cart.currency)) : '—'}</dd></div>
+            <div>
+              <dt>هزینهٔ ارسال</dt>
+              <dd>{effectiveQuote ? (effectiveQuote.shipping === 0 ? 'رایگان' : formatMoney(effectiveQuote.shipping, cart.currency)) : '—'}</dd>
+            </div>
             <div className="summary-total">
               <dt>مبلغ نهایی</dt>
               <dd>{formatMoney(effectiveQuote?.total ?? cart.subtotal - cart.discount, cart.currency)}</dd>
@@ -321,9 +504,9 @@ export function CheckoutPage() {
           <CouponField
             items={couponItems}
             currency={cart.currency}
-            shippingZoneId={zoneId}
+            shippingZoneId={delivery?.zoneId ?? null}
             shippingMethodId={methodId}
-            deliverySlotId={slotId || null}
+            deliverySlotId={chosenSlot?.id ?? null}
             applied={coupon}
             onApplied={(next) => { setCoupon(next); setCouponNotice(null); }}
             onCleared={() => { setCoupon(null); setCouponQuote(null); setCouponNotice(null); }}
@@ -335,15 +518,15 @@ export function CheckoutPage() {
             </ul>
           ) : null}
           {/* skill: button-system - the one primary action, with a real loading state. */}
-          <Button
-            block
-            loading={placing}
-            disabled={!zoneId || !methodId || !slotId || quote.data === null}
-            onClick={submit}
-          >
+          <Button block loading={placing} disabled={!canSubmit} onClick={submit}>
             {placing ? 'در حال ثبت سفارش…' : 'ثبت نهایی سفارش'}
           </Button>
-          <p className="muted">هزینه نهایی ارسال در سرور محاسبه و تأیید می‌شود.</p>
+          <ul className="checkout-trust">
+            <li>پرداخت امن از درگاه بانکی</li>
+            <li>بازگشت کالا تا ۷ روز</li>
+            <li>پشتیبانی تلفنی در ساعات کاری</li>
+          </ul>
+          <p className="muted">هزینهٔ نهایی ارسال در سرور محاسبه و تأیید می‌شود.</p>
         </aside>
       </div>
     </>
