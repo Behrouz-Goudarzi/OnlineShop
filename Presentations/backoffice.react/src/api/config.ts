@@ -27,5 +27,7 @@ export const endpoints = {
   siteSettings: 'api/admin/site-settings',
   audit: 'api/admin/audit',
   coupons: 'api/admin/coupons',
-  returns: 'api/admin/returns'
+  returns: 'api/admin/returns',
+  reports: 'api/admin/reports',
+  privacy: 'api/admin/customers'
 } as const;

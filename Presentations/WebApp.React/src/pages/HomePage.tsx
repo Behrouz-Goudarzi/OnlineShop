@@ -9,6 +9,7 @@ import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { ProductGrid } from '../components/product/ProductGrid';
 import { Seo } from '../components/ui/Seo';
 import { StoryRail } from '../components/story/StoryRail';
+import { RecentlyViewed } from '../components/product/RecentlyViewed';
 import { Icon } from '../icons/Icon';
 import { PlacedContent } from '../components/content/PlacedContent';
 import { useAsync } from '../hooks/useAsync';
@@ -131,6 +132,8 @@ export function HomePage() {
         {products.data && products.data.items.length === 0 ? <EmptyState title="هنوز محصولی منتشر نشده است." /> : null}
         {products.data && products.data.items.length > 0 ? <ProductGrid products={products.data.items} /> : null}
       </section>
+
+      <RecentlyViewed />
 
       <PlacedContent placement="Home" title="راهنمای خرید و دانستنی‌ها" />
 

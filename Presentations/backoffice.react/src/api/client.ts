@@ -167,9 +167,18 @@ export function postForm<T>(path: string, formData: FormData, options: Omit<Requ
   return request<T>(path, { ...options, method: 'POST', formData });
 }
 
-/** Downloads a binary resource (an invoice PDF) with the same auth and single-flight refresh. */
-export async function download(path: string, options: Omit<RequestOptions, 'method' | 'body'> = {}): Promise<Blob> {
-  const response = await send(path, { ...options, method: 'GET', headers: { Accept: 'application/pdf' } }, false);
+/** Downloads a binary resource with the same auth and single-flight refresh. */
+export async function downloadFile(
+  path: string,
+  accept: string,
+  options: Omit<RequestOptions, 'method' | 'body'> = {}
+): Promise<Blob> {
+  const response = await send(path, { ...options, method: 'GET', headers: { Accept: accept } }, false);
   if (!response.ok) throw await readProblem(response);
   return response.blob();
+}
+
+/** Downloads an invoice PDF. */
+export function download(path: string, options: Omit<RequestOptions, 'method' | 'body'> = {}): Promise<Blob> {
+  return downloadFile(path, 'application/pdf', options);
 }

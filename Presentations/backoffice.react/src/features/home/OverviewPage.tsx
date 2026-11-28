@@ -1,28 +1,78 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Boxes, ClipboardList, RefreshCw, ShoppingCart, Wallet } from 'lucide-react';
+import { ArrowLeft, Boxes, ClipboardList, Download, Hourglass, RefreshCw, ShoppingCart, Truck } from 'lucide-react';
 import { useAuth } from '../../auth/AuthProvider';
 import { canUseBackOffice } from '../../auth/permissions';
-import { listOrders } from '../../api/resources/orders/actions/listOrders';
-import type { OrderListItem } from '../../api/resources/orders/types';
-import { listProducts } from '../../api/resources/catalog/actions/listProducts';
-import { formatAmount, formatDateTime, formatNumber } from '../../lib/format';
-import { orderStatusLabel, orderStatusTone } from '../../lib/orderStatus';
+import { Button, Card, DataTable, DatePicker, EmptyState, StatTile, type Column } from '../../components/ds';
+import { useToast } from '../../components/ui/ToastProvider';
+import { getDashboardReport } from '../../api/resources/reports/actions/getDashboardReport';
+import { downloadDashboardCsv } from '../../api/resources/reports/actions/downloadReportCsv';
+import { getTopProducts } from '../../api/resources/reports/actions/getTopProducts';
+import type { DashboardReport, TopProductRow } from '../../api/resources/reports/types';
+import { formatAmount, formatNumber } from '../../lib/format';
+import { addDaysIso, toJalaliLabel, todayIso } from '../../lib/jalali';
+import { saveBlob } from '../../lib/download';
 import styles from './OverviewPage.module.css';
 
-interface Snapshot {
-  orders: OrderListItem[];
-  orderCount: number;
-  productCount: number;
-  publishedProducts: number;
+/** A short period-over-period delta. The tile keeps one number loud and one line quiet. */
+function delta(
+  current: number,
+  previous: number | null | undefined
+): { text: string; direction: 'up' | 'down' | 'flat' } | undefined {
+  if (previous === null || previous === undefined) return undefined;
+  if (previous === 0) {
+    return current === 0
+      ? { text: 'بی‌تغییر', direction: 'flat' }
+      : { text: 'تازه در این بازه', direction: 'up' };
+  }
+  const change = Math.round(((current - previous) / previous) * 1000) / 10;
+  if (change === 0) return { text: 'بی‌تغییر', direction: 'flat' };
+  return {
+    text: `${change > 0 ? '+' : ''}${formatNumber(change)}٪ نسبت به بازهٔ پیشین`,
+    direction: change > 0 ? 'up' : 'down'
+  };
 }
 
+function percent(rate: number): string {
+  return `${formatNumber(Math.round(rate * 1000) / 10)}٪`;
+}
+
+const topColumns: Column<TopProductRow>[] = [
+  { key: 'name', header: 'کالا', sortValue: (row) => row.name, render: (row) => row.name },
+  {
+    key: 'quantity',
+    header: 'مقدار فروش',
+    align: 'end',
+    sortValue: (row) => row.quantity,
+    render: (row) => formatNumber(Math.round(row.quantity * 1000) / 1000)
+  },
+  {
+    key: 'revenue',
+    header: 'درآمد',
+    align: 'end',
+    sortValue: (row) => row.revenue,
+    render: (row) => formatAmount(row.revenue)
+  }
+];
+
+/**
+ * skill: card-and-layout / progress-indicators
+ * The dashboard answers the questions a shop owner asks in the morning: how much did we sell,
+ * what is waiting, and which goods moved. Every number comes from `/api/admin/reports/dashboard`,
+ * never from a counter kept beside it, and every tile opens the list behind it.
+ */
 export function OverviewPage() {
   const { user } = useAuth();
+  const { notify } = useToast();
   const backOffice = canUseBackOffice(user);
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+
+  const [from, setFrom] = useState(() => addDaysIso(todayIso(), -29));
+  const [to, setTo] = useState(() => todayIso());
+  const [report, setReport] = useState<DashboardReport | null>(null);
+  const [top, setTop] = useState<TopProductRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
@@ -31,16 +81,12 @@ export function OverviewPage() {
     setLoading(true);
     setError(null);
     Promise.all([
-      listOrders({ page: 1, pageSize: 6 }, controller.signal),
-      listProducts({ page: 1, pageSize: 100 }, controller.signal)
+      getDashboardReport({ from, to, compare: true }, controller.signal),
+      getTopProducts({ from, to, take: 7 }, controller.signal)
     ])
-      .then(([orderPage, productPage]) => {
-        setSnapshot({
-          orders: orderPage.items,
-          orderCount: orderPage.totalCount,
-          productCount: productPage.totalCount,
-          publishedProducts: productPage.items.filter((product) => product.status === 'Published').length
-        });
+      .then(([dashboard, products]) => {
+        setReport(dashboard);
+        setTop(products);
       })
       .catch((cause) => {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
@@ -50,26 +96,24 @@ export function OverviewPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [backOffice, refreshKey]);
+  }, [backOffice, from, to, refreshKey]);
 
-  const recentRevenue = snapshot?.orders.reduce((sum, order) => sum + order.total, 0) ?? 0;
+  const download = async () => {
+    setDownloading(true);
+    try {
+      const blob = await downloadDashboardCsv({ from, to });
+      saveBlob(blob, `sales-kpi-${from}_${to}.csv`);
+      notify('گزارش شاخص‌ها دانلود شد.', 'success');
+    } catch (cause) {
+      notify(cause instanceof Error && cause.message ? cause.message : 'دانلود گزارش انجام نشد.', 'error');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
-  return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <h1>سلام، {user?.displayName || 'همکار گرامی'}</h1>
-          <p>خلاصهٔ وضعیت فروشگاه از دادهٔ واقعی سفارش‌ها و کاتالوگ.</p>
-        </div>
-        {backOffice && (
-          <button type="button" className="button button-secondary" onClick={() => setRefreshKey((key) => key + 1)}>
-            <RefreshCw aria-hidden="true" />
-            به‌روزرسانی
-          </button>
-        )}
-      </header>
-
-      {!backOffice ? (
+  if (!backOffice) {
+    return (
+      <div className="page">
         <section className={styles.hero}>
           <span className={styles.heroIcon} aria-hidden="true"><Boxes /></span>
           <div>
@@ -78,84 +122,167 @@ export function OverviewPage() {
             <Link to="/inventory" className="button">رفتن به انبار</Link>
           </div>
         </section>
-      ) : (
-        <>
-          <section className={styles.kpis} aria-label="شاخص‌های فروشگاه">
-            <div className={styles.kpi}>
-              <span className={styles.kpiIcon} aria-hidden="true"><ShoppingCart /></span>
-              <span className={styles.kpiLabel}>کل سفارش‌ها</span>
-              <strong>{loading ? '…' : formatNumber(snapshot?.orderCount ?? 0)}</strong>
-            </div>
-            <div className={styles.kpi}>
-              <span className={styles.kpiIcon} aria-hidden="true"><Wallet /></span>
-              <span className={styles.kpiLabel}>جمع ۶ سفارش آخر</span>
-              <strong>{loading ? '…' : formatAmount(recentRevenue, snapshot?.orders[0]?.currency)}</strong>
-            </div>
-            <div className={styles.kpi}>
-              <span className={styles.kpiIcon} aria-hidden="true"><ClipboardList /></span>
-              <span className={styles.kpiLabel}>کل محصولات</span>
-              <strong>{loading ? '…' : formatNumber(snapshot?.productCount ?? 0)}</strong>
-            </div>
-            <div className={styles.kpi}>
-              <span className={styles.kpiIcon} aria-hidden="true"><Boxes /></span>
-              <span className={styles.kpiLabel}>منتشرشده (۱۰۰ مورد آخر)</span>
-              <strong>{loading ? '…' : formatNumber(snapshot?.publishedProducts ?? 0)}</strong>
-            </div>
-          </section>
+      </div>
+    );
+  }
 
-          {error && <p className={styles.error} role="alert">{error}</p>}
+  const current = report?.current;
+  const previous = report?.previous ?? undefined;
 
-          <section className={styles.panel}>
-            <div className={styles.panelHead}>
-              <h2>آخرین سفارش‌ها</h2>
-              <Link to="/orders" className={styles.panelLink}>همهٔ سفارش‌ها</Link>
-            </div>
-            {loading ? (
-              <p className={styles.muted}>در حال بارگذاری…</p>
-            ) : !snapshot || snapshot.orders.length === 0 ? (
-              <p className={styles.muted}>هنوز سفارشی ثبت نشده است.</p>
-            ) : (
-              <ul className={styles.orderList}>
-                {snapshot.orders.map((order) => (
-                  <li key={order.id}>
-                    <div>
-                      <strong>{order.customerName}</strong>
-                      <span className={styles.muted}>{formatDateTime(order.createdAt)}</span>
-                    </div>
-                    <span className={`${styles.badge} ${styles[orderStatusTone(order.status)]}`}>
-                      {orderStatusLabel(order.status)}
-                    </span>
-                    <strong className={styles.amount}>{formatAmount(order.total, order.currency)}</strong>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <h1>سلام، {user?.displayName || 'همکار گرامی'}</h1>
+          <p>
+            {report
+              ? `بازهٔ ${toJalaliLabel(report.from)} تا ${toJalaliLabel(report.to)}`
+              : 'خلاصهٔ وضعیت فروشگاه از دادهٔ واقعی سفارش‌ها.'}
+          </p>
+        </div>
+        <div className={styles.headerActions}>
+          <Button
+            icon={<Download size={18} aria-hidden="true" />}
+            onClick={download}
+            loading={downloading}
+          >
+            دانلود CSV
+          </Button>
+          <Button
+            variant="primary"
+            icon={<RefreshCw size={18} aria-hidden="true" />}
+            onClick={() => setRefreshKey((key) => key + 1)}
+            loading={loading}
+          >
+            به‌روزرسانی
+          </Button>
+        </div>
+      </header>
 
-          <section className={styles.links} aria-label="دسترسی سریع">
-            <Link to="/catalog/new" className={styles.linkCard}>
-              <span>افزودن محصول</span>
-              <small>ساخت کالای تازه در کاتالوگ</small>
+      <Card title="بازهٔ گزارش">
+        <div className={styles.range}>
+          <DatePicker label="از تاریخ" value={from} onChange={setFrom} />
+          <DatePicker label="تا تاریخ" value={to} onChange={setTo} />
+        </div>
+      </Card>
+
+      {error && <p className={styles.error} role="alert">{error}</p>}
+
+      <section className={styles.kpis} aria-label="شاخص‌های فروش">
+        <Link className={styles.kpiLink} to="/orders">
+          <StatTile
+            label="درآمد (پرداخت‌شده)"
+            value={loading || !current ? '…' : formatAmount(current.revenue, report?.currency)}
+            delta={delta(current?.revenue ?? 0, previous?.revenue)}
+          />
+        </Link>
+        <Link className={styles.kpiLink} to="/orders">
+          <StatTile
+            label="تعداد سفارش"
+            value={loading || !current ? '…' : formatNumber(current.orders)}
+            delta={delta(current?.orders ?? 0, previous?.orders)}
+          />
+        </Link>
+        <Link className={styles.kpiLink} to="/orders?status=Paid">
+          <StatTile
+            label="سفارش پرداخت‌شده"
+            value={loading || !current ? '…' : formatNumber(current.paidOrders)}
+            delta={delta(current?.paidOrders ?? 0, previous?.paidOrders)}
+          />
+        </Link>
+        <Link className={styles.kpiLink} to="/orders">
+          <StatTile
+            label="میانگین ارزش سفارش"
+            value={loading || !current ? '…' : formatAmount(current.averageOrderValue, report?.currency)}
+            delta={delta(current?.averageOrderValue ?? 0, previous?.averageOrderValue)}
+          />
+        </Link>
+        <Link className={styles.kpiLink} to="/reports">
+          <StatTile
+            label="نرخ تبدیل"
+            value={loading || !current ? '…' : percent(current.conversionRate)}
+            delta={delta(current?.conversionRate ?? 0, previous?.conversionRate)}
+          />
+        </Link>
+        <Link className={styles.kpiLink} to="/orders?status=Refunded">
+          <StatTile
+            label="مرجوع‌شده"
+            value={loading || !current ? '…' : formatNumber(current.refunded)}
+            delta={delta(current?.refunded ?? 0, previous?.refunded)}
+          />
+        </Link>
+      </section>
+
+      <Card title="اقدام‌های در انتظار">
+        <ul className={styles.pending}>
+          <li>
+            <Link to="/orders?status=PendingPayment">
+              <span className={styles.pendingIcon} aria-hidden="true"><Hourglass /></span>
+              <span>
+                <strong>در انتظار پرداخت</strong>
+                <small>سفارش‌هایی که مشتری پرداختشان را کامل نکرده است.</small>
+              </span>
+              <strong className={styles.pendingCount}>{loading || !current ? '…' : formatNumber(current.pendingPayment)}</strong>
+            </Link>
+          </li>
+          <li>
+            <Link to="/orders?status=Paid">
+              <span className={styles.pendingIcon} aria-hidden="true"><Truck /></span>
+              <span>
+                <strong>آمادهٔ ارسال</strong>
+                <small>پرداخت‌شده و منتظر بسته‌بندی و ارسال.</small>
+              </span>
+              <strong className={styles.pendingCount}>{loading || !current ? '…' : formatNumber(current.awaitingShipment)}</strong>
+            </Link>
+          </li>
+          <li>
+            <Link to="/returns">
+              <span className={styles.pendingIcon} aria-hidden="true"><ClipboardList /></span>
+              <span>
+                <strong>درخواست‌های مرجوعی</strong>
+                <small>صف بازگشت کالا با بررسی کارشناس.</small>
+              </span>
               <ArrowLeft aria-hidden="true" />
             </Link>
-            <Link to="/orders" className={styles.linkCard}>
-              <span>سفارش‌ها</span>
-              <small>پیگیری و تغییر وضعیت سفارش</small>
-              <ArrowLeft aria-hidden="true" />
+          </li>
+          <li>
+            <Link to="/orders?status=Canceled">
+              <span className={styles.pendingIcon} aria-hidden="true"><ShoppingCart /></span>
+              <span>
+                <strong>لغو‌شده در این بازه</strong>
+                <small>برای بررسی علت لغو و بازیابی سبد.</small>
+              </span>
+              <strong className={styles.pendingCount}>{loading || !current ? '…' : formatNumber(current.canceled)}</strong>
             </Link>
-            <Link to="/inventory" className={styles.linkCard}>
-              <span>انبار</span>
-              <small>موجودی، رسید خرید و اصلاح</small>
-              <ArrowLeft aria-hidden="true" />
-            </Link>
-            <Link to="/reports" className={styles.linkCard}>
-              <span>گزارش‌ها</span>
-              <small>فروش، وضعیت و روش ارسال</small>
-              <ArrowLeft aria-hidden="true" />
-            </Link>
-          </section>
-        </>
+          </li>
+        </ul>
+      </Card>
+
+      <Card title="پرفروش‌ترین کالاها" actions={<Link to="/reports" className={styles.panelLink}>گزارش کامل</Link>}>
+        <DataTable
+          caption="پرفروش‌ترین کالاها در بازهٔ گزارش"
+          columns={topColumns}
+          rows={top}
+          rowKey={(row) => row.productId}
+          loading={loading}
+          columnChooser
+          empty={
+            <EmptyState
+              title="در این بازه فروشی ثبت نشده"
+              description="بازهٔ دیگری را انتخاب کنید یا منتظر ثبت اولین پرداخت بمانید."
+            />
+          }
+        />
+      </Card>
+
+      {report && report.notes.length > 0 && (
+        <Card title="یادداشت‌های گزارش">
+          <ul className={styles.notes}>
+            {report.notes.map((note) => <li key={note}>{note}</li>)}
+          </ul>
+        </Card>
       )}
     </div>
   );
 }
+

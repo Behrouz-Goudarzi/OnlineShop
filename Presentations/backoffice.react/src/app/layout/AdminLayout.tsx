@@ -1,6 +1,9 @@
-﻿import { useEffect, useState, type ComponentType } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bell,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   FileText,
   House,
@@ -15,6 +18,7 @@ import {
   Palette,
   ScrollText,
   Scale,
+  Search,
   Settings,
   ShoppingCart,
   Sun,
@@ -29,6 +33,10 @@ import { useAuth } from '../../auth/AuthProvider';
 import { canUseBackOffice } from '../../auth/permissions';
 import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/ui/ToastProvider';
+import { CommandPalette, Drawer, IconButton, type CommandItem } from '../../components/ds';
+import { getDashboardReport } from '../../api/resources/reports/actions/getDashboardReport';
+import type { KpiSnapshot } from '../../api/resources/reports/types';
+import { formatNumber } from '../../lib/format';
 import styles from './AdminLayout.module.css';
 
 interface NavItem {
@@ -38,28 +46,59 @@ interface NavItem {
   end?: boolean;
 }
 
-const backOfficeNav: NavItem[] = [
-  { to: '/', label: 'نمای کلی', icon: House, end: true },
-  { to: '/catalog', label: 'محصولات و دسته‌ها', icon: Package },
-  { to: '/orders', label: 'سفارش‌ها', icon: ShoppingCart },
-  { to: '/customers', label: 'کاربران', icon: Users },
-  { to: '/inventory', label: 'انبار', icon: Package },
-  { to: '/accounting', label: 'حسابداری', icon: Scale },
-  { to: '/payments', label: 'پرداخت‌ها', icon: CreditCard },
-  { to: '/content', label: 'محتوا و استوری', icon: FileText },
-  { to: '/engagement', label: 'نظرات و پیام‌ها', icon: MessageCircle },
-  { to: '/advertising', label: 'تبلیغات', icon: Tag },
-  { to: '/promotions/coupons', label: 'کدهای تخفیف', icon: TicketPercent },
-  { to: '/returns', label: 'مرجوعی‌ها', icon: PackageCheck },
-  { to: '/shipping', label: 'ارسال و تحویل', icon: Truck },
-  { to: '/reports', label: 'گزارش‌ها', icon: LayoutGrid },
-  { to: '/settings', label: 'تنظیمات', icon: Settings },
-  { to: '/style-guide', label: 'راهنمای ظاهر', icon: Palette },
-  { to: '/audit', label: 'ردپای حسابرسی', icon: ScrollText }
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+/** Grouped the way the work is done, not the way the database is shaped. */
+const backOfficeNav: NavGroup[] = [
+  {
+    label: 'فروش',
+    items: [
+      { to: '/', label: 'نمای کلی', icon: House, end: true },
+      { to: '/orders', label: 'سفارش‌ها', icon: ShoppingCart },
+      { to: '/returns', label: 'مرجوعی‌ها', icon: PackageCheck },
+      { to: '/payments', label: 'پرداخت‌ها', icon: CreditCard }
+    ]
+  },
+  {
+    label: 'کاتالوگ و انبار',
+    items: [
+      { to: '/catalog', label: 'محصولات و دسته‌ها', icon: Package },
+      { to: '/inventory', label: 'انبار', icon: Package }
+    ]
+  },
+  {
+    label: 'بازاریابی',
+    items: [
+      { to: '/promotions/coupons', label: 'کدهای تخفیف', icon: TicketPercent },
+      { to: '/content', label: 'محتوا و استوری', icon: FileText },
+      { to: '/advertising', label: 'تبلیغات', icon: Tag },
+      { to: '/engagement', label: 'نظرات و پیام‌ها', icon: MessageCircle }
+    ]
+  },
+  {
+    label: 'عملیات',
+    items: [
+      { to: '/accounting', label: 'حسابداری', icon: Scale },
+      { to: '/shipping', label: 'ارسال و تحویل', icon: Truck },
+      { to: '/reports', label: 'گزارش‌ها', icon: LayoutGrid }
+    ]
+  },
+  {
+    label: 'مدیریت',
+    items: [
+      { to: '/customers', label: 'کاربران', icon: Users },
+      { to: '/settings', label: 'تنظیمات', icon: Settings },
+      { to: '/style-guide', label: 'راهنمای ظاهر', icon: Palette },
+      { to: '/audit', label: 'ردپای حسابرسی', icon: ScrollText }
+    ]
+  }
 ];
 
-const warehouseNav: NavItem[] = [
-  { to: '/inventory', label: 'انبار', icon: Package }
+const warehouseNav: NavGroup[] = [
+  { label: 'انبار', items: [{ to: '/inventory', label: 'انبار', icon: Package }] }
 ];
 
 const titles: Record<string, string> = {
@@ -83,6 +122,16 @@ const titles: Record<string, string> = {
   '/audit': 'ردپای حسابرسی'
 };
 
+const compactKey = 'onlineshop.backoffice.compact';
+
+/** The action center lines. Every row answers "what is waiting and where do I go". */
+const actionRows: Array<{ to: string; label: string; hint: string; pick: (kpi: KpiSnapshot) => number }> = [
+  { to: '/orders?status=PendingPayment', label: 'در انتظار پرداخت', hint: 'پیگیری پرداخت ناتمام', pick: (kpi) => kpi.pendingPayment },
+  { to: '/orders?status=Paid', label: 'آمادهٔ ارسال', hint: 'بسته‌بندی و تحویل به پست', pick: (kpi) => kpi.awaitingShipment },
+  { to: '/orders?status=Refunded', label: 'مرجوع‌شده', hint: 'بررسی و تسویهٔ مرجوعی', pick: (kpi) => kpi.refunded },
+  { to: '/orders?status=Canceled', label: 'لغو‌شده', hint: 'پیگیری علت لغو', pick: (kpi) => kpi.canceled }
+];
+
 export function AdminLayout() {
   const { user, logout } = useAuth();
   const { preference, setPreference } = useTheme();
@@ -91,9 +140,20 @@ export function AdminLayout() {
   const navigate = useNavigate();
   const [navOpen, setNavOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [centerOpen, setCenterOpen] = useState(false);
+  const [kpi, setKpi] = useState<KpiSnapshot | null>(null);
+  const [compact, setCompact] = useState(() => {
+    try {
+      return window.localStorage.getItem(compactKey) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   const backOffice = canUseBackOffice(user);
   const nav = backOffice ? backOfficeNav : warehouseNav;
+  const flatNav = useMemo(() => nav.flatMap((group) => group.items), [nav]);
   const title = titles[location.pathname] ?? 'پنل مدیریت';
   const ThemeIcon = preference === 'dark' ? Moon : preference === 'light' ? Sun : Monitor;
 
@@ -101,12 +161,39 @@ export function AdminLayout() {
     setNavOpen(false);
   }, [location.pathname]);
 
-  const cycleTheme = () => {
-    const next = preference === 'system' ? 'light' : preference === 'light' ? 'dark' : 'system';
-    setPreference(next);
-  };
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(compactKey, compact ? '1' : '0');
+    } catch {
+      // A blocked storage only costs the preference, never the layout.
+    }
+  }, [compact]);
 
-  const signOut = async () => {
+  useEffect(() => {
+    if (!backOffice) return;
+    const controller = new AbortController();
+    getDashboardReport({}, controller.signal)
+      .then((report) => setKpi(report.current))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [backOffice, location.pathname]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((current) => !current);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const cycleTheme = useCallback(() => {
+    setPreference(preference === 'system' ? 'light' : preference === 'light' ? 'dark' : 'system');
+  }, [preference, setPreference]);
+
+  const signOut = useCallback(async () => {
     setSigningOut(true);
     try {
       await logout();
@@ -115,10 +202,36 @@ export function AdminLayout() {
     } finally {
       setSigningOut(false);
     }
-  };
+  }, [logout, navigate, notify]);
+
+  const commands: CommandItem[] = useMemo(
+    () => [
+      ...flatNav.map((item) => ({
+        id: `nav-${item.to}`,
+        label: item.label,
+        group: 'رفتن به',
+        hint: item.to,
+        keywords: [item.to],
+        run: () => navigate(item.to)
+      })),
+      ...(backOffice
+        ? [
+            { id: 'new-product', label: 'افزودن محصول', group: 'کارها', keywords: ['catalog', 'new'], run: () => navigate('/catalog/new') },
+            { id: 'new-coupon', label: 'کد تخفیف تازه', group: 'کارها', keywords: ['coupon'], run: () => navigate('/promotions/coupons') },
+            { id: 'sales-report', label: 'گزارش فروش', group: 'کارها', hint: 'Ctrl+K', keywords: ['report'], run: () => navigate('/reports') },
+            { id: 'open-center', label: 'مرکز اقدام‌ها', group: 'کارها', run: () => setCenterOpen(true) }
+          ]
+        : []),
+      { id: 'theme', label: 'تغییر پوسته', group: 'کارها', run: cycleTheme },
+      { id: 'logout', label: 'خروج از حساب', group: 'کارها', run: () => { void signOut(); } }
+    ],
+    [backOffice, cycleTheme, flatNav, navigate, signOut]
+  );
+
+  const pendingTotal = kpi ? kpi.pendingPayment + kpi.awaitingShipment : 0;
 
   return (
-    <div className={styles.frame}>
+    <div className={`${styles.frame} ${compact ? styles.compact : ''}`}>
       <a className="visually-hidden" href="#main-content">رفتن به محتوای اصلی</a>
 
       <aside className={`${styles.sidebar} ${navOpen ? styles.sidebarOpen : ''}`} aria-label="ناوبری پنل">
@@ -130,26 +243,41 @@ export function AdminLayout() {
               <span>فروشگاه آنلاین</span>
             </div>
           </div>
+          <button
+            type="button"
+            className={`${styles.iconButton} ${styles.collapseNav}`}
+            onClick={() => setCompact((current) => !current)}
+            aria-pressed={compact}
+            aria-label={compact ? 'باز کردن نوار کنار' : 'جمع کردن نوار کنار'}
+          >
+            {compact ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          </button>
           <button type="button" className={`${styles.iconButton} ${styles.closeNav}`} onClick={() => setNavOpen(false)} aria-label="بستن ناوبری">
             <X aria-hidden="true" />
           </button>
         </div>
 
         <nav className={styles.nav}>
-          {nav.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => `${styles.navLink} ${isActive ? styles.navLinkActive : ''}`}
-              >
-                <Icon className={styles.navIcon} aria-hidden="true" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
+          {nav.map((group) => (
+            <div key={group.label} className={styles.navGroup}>
+              <p className={styles.navGroupLabel}>{group.label}</p>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    title={item.label}
+                    className={({ isActive }) => `${styles.navLink} ${isActive ? styles.navLinkActive : ''}`}
+                  >
+                    <Icon className={styles.navIcon} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className={styles.sidebarFoot}>
@@ -172,8 +300,28 @@ export function AdminLayout() {
               <Menu aria-hidden="true" />
             </button>
             <h1>{title}</h1>
+            <button
+              type="button"
+              className={styles.searchButton}
+              onClick={() => setPaletteOpen(true)}
+              aria-label="جستجوی سریع"
+            >
+              <Search aria-hidden="true" />
+              <span>جستجوی بخش یا کار…</span>
+              <kbd>Ctrl+K</kbd>
+            </button>
           </div>
           <div className={styles.topbarActions}>
+            <button
+              type="button"
+              className={styles.iconButton}
+              onClick={() => setCenterOpen(true)}
+              aria-label={pendingTotal > 0 ? `مرکز اقدام‌ها، ${pendingTotal} کار در انتظار` : 'مرکز اقدام‌ها'}
+              title="مرکز اقدام‌ها"
+            >
+              <Bell aria-hidden="true" />
+              {pendingTotal > 0 && <span className={styles.badge}>{formatNumber(pendingTotal)}</span>}
+            </button>
             <button type="button" className={styles.iconButton} onClick={cycleTheme} aria-label="تغییر ظاهر" title={`ظاهر: ${preference === 'system' ? 'سیستم' : preference === 'dark' ? 'تاریک' : 'روشن'}`}>
               <ThemeIcon aria-hidden="true" />
             </button>
@@ -187,6 +335,33 @@ export function AdminLayout() {
           <Outlet />
         </main>
       </div>
+
+      <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
+
+      <Drawer
+        open={centerOpen}
+        title="مرکز اقدام‌ها"
+        onClose={() => setCenterOpen(false)}
+        footer={<IconButton label="بستن" icon={<X size={18} aria-hidden="true" />} onClick={() => setCenterOpen(false)} />}
+      >
+        {kpi ? (
+          <ul className={styles.actions}>
+            {actionRows.map((row) => (
+              <li key={row.to}>
+                <Link to={row.to} onClick={() => setCenterOpen(false)}>
+                  <span>
+                    <strong>{row.label}</strong>
+                    <small>{row.hint}</small>
+                  </span>
+                  <strong className={styles.actionCount}>{formatNumber(row.pick(kpi))}</strong>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.muted}>در حال بارگذاری کارهای در انتظار…</p>
+        )}
+      </Drawer>
     </div>
   );
 }

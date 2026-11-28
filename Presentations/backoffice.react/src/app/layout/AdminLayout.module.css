@@ -183,6 +183,7 @@
 }
 
 .iconButton {
+  position: relative;
   display: grid;
   place-items: center;
   width: 2.7rem;
@@ -257,5 +258,150 @@
     padding: 0;
     background: rgba(0, 0, 0, 0.35);
     border: 0;
+  }
+}
+
+/* ---- grouped nav, command palette trigger and action center ---- */
+
+.navGroup {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.navGroup + .navGroup {
+  margin-block-start: 0.6rem;
+}
+
+.navGroupLabel {
+  margin: 0.35rem 0.65rem 0;
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+}
+
+.searchButton {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.7rem;
+  padding: 0 0.85rem;
+  color: var(--muted);
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font: inherit;
+}
+
+.searchButton:hover {
+  color: var(--accent-strong);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.searchButton:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+.searchButton svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: 0 0 auto;
+}
+
+.searchButton kbd {
+  padding: 0 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  font-size: 0.66rem;
+}
+
+.badge {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -4px;
+  display: grid;
+  place-items: center;
+  min-inline-size: 1.15rem;
+  block-size: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.64rem;
+}
+
+.actions {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actions a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  min-block-size: var(--ds-tap);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  color: var(--ds-color-text);
+  text-decoration: none;
+  background: var(--ds-color-surface-sunken);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+}
+
+.actions a:hover {
+  background: var(--ds-color-accent-soft);
+}
+
+.actions a:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+.actions a span {
+  display: grid;
+  gap: 2px;
+}
+
+.actions small {
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-text-xs);
+}
+
+.actionCount {
+  font-size: var(--ds-text-lg);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.collapseNav {
+  display: none;
+}
+
+@media (min-width: 901px) {
+  .collapseNav {
+    display: grid;
+  }
+
+  .compact {
+    grid-template-columns: 4.8rem minmax(0, 1fr);
+  }
+
+  .compact .navLink {
+    justify-content: center;
+  }
+
+  .compact .navLink span,
+  .compact .navGroupLabel,
+  .compact .brand div,
+  .compact .accountLink span {
+    display: none;
   }
 }

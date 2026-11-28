@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { LoaderCircle, Plus, RefreshCw, Search, ShoppingCart, Trash2 } from 'lucide-react';
 import { listOrders } from '../../api/resources/orders/actions/listOrders';
 import { listSlaQueue } from '../../api/resources/orders/actions/listSlaQueue';
@@ -30,6 +31,7 @@ function messageOf(cause: unknown, fallback: string): string {
 
 export function OrdersPage() {
   const { notify } = useToast();
+  const [searchParams] = useSearchParams();
 
   const [page, setPage] = useState(1);
   const [data, setData] = useState<OrderPage | null>(null);
@@ -37,7 +39,13 @@ export function OrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  // The dashboard links here with ?status=Paid, so the tile opens the exact list behind it.
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? '');
+
+  useEffect(() => {
+    const status = searchParams.get('status');
+    if (status !== null) setStatusFilter(status);
+  }, [searchParams]);
 
   const [selected, setSelected] = useState<OrderListItem | null>(null);
   const [sla, setSla] = useState<SlaQueueResult | null>(null);

@@ -238,3 +238,105 @@
   height: 1.1rem;
   color: var(--accent);
 }
+
+/* ---- sales dashboard (skill: card-and-layout / progress-indicators) ---- */
+
+.headerActions {
+  display: flex;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.range {
+  display: grid;
+  gap: var(--ds-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+}
+
+/* Each KPI tile is a link: the number is the door to the list behind it. */
+.kpiLink {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--ds-radius-lg);
+}
+
+.kpiLink:hover .ds-stat,
+.kpiLink:focus-visible .ds-stat {
+  border-color: color-mix(in srgb, var(--ds-color-accent) 45%, transparent);
+}
+
+.kpiLink:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+.pending {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pending a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-block-size: var(--ds-tap);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  color: var(--ds-color-text);
+  text-decoration: none;
+  background: var(--ds-color-surface-sunken);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+}
+
+.pending a:hover {
+  background: var(--ds-color-accent-soft);
+}
+
+.pending a:focus-visible {
+  outline: 3px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+.pending a > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pending small {
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-text-xs);
+}
+
+.pendingIcon {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  color: var(--ds-color-accent);
+  background: var(--ds-color-surface);
+  border-radius: var(--ds-radius-sm);
+}
+
+.pendingIcon svg {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+}
+
+.pendingCount {
+  font-size: var(--ds-text-lg);
+}
+
+.notes {
+  display: grid;
+  gap: var(--ds-space-1);
+  margin: 0;
+  padding-inline-start: var(--ds-space-5);
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-text-sm);
+}

@@ -19,9 +19,11 @@ import { WeightSelector } from '../components/shop/WeightSelector';
 import { ImageActions } from '../components/ui/ImageActions';
 import { Seo } from '../components/ui/Seo';
 import { StoryRail } from '../components/story/StoryRail';
+import { RecentlyViewed } from '../components/product/RecentlyViewed';
 import { PlacedContent } from '../components/content/PlacedContent';
 import { useAuth } from '../auth/AuthProvider';
 import { useAsync } from '../hooks/useAsync';
+import { rememberProduct } from '../hooks/useRecentlyViewed';
 import { Icon } from '../icons/Icon';
 import { useCart } from '../state/CartProvider';
 import { useCompare } from '../state/CompareProvider';
@@ -83,6 +85,11 @@ export function ProductDetailsPage() {
   // A weighted product starts at its minimum quantity (for example 250 grams), not at 1.
   useEffect(() => {
     if (product.data) setQuantity(product.data.quantityPolicy?.minimumQuantity ?? 1);
+  }, [product.data]);
+
+  // Local-only memory for the "recently viewed" rail; no request is sent for it.
+  useEffect(() => {
+    if (product.data) rememberProduct(product.data);
   }, [product.data]);
 
   const jsonLd = useMemo(() => {
@@ -320,6 +327,8 @@ export function ProductDetailsPage() {
           </p>
         )}
       </section>
+
+      <RecentlyViewed excludeId={data.id} />
     </>
   );
 }

@@ -1,29 +1,26 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
-import styles from './ToastProvider.module.css';
+import { Toast, ToastRegion, type ToastTone } from '../ds/Toast';
 
-type ToastKind = 'success' | 'error' | 'info';
-
-interface Toast {
+interface ToastItem {
   id: string;
   message: string;
-  kind: ToastKind;
+  kind: ToastTone;
 }
 
 interface ToastContextValue {
-  notify: (message: string, kind?: ToastKind) => void;
+  notify: (message: string, kind?: ToastTone) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const dismiss = useCallback((id: string) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
   }, []);
 
-  const notify = useCallback((message: string, kind: ToastKind = 'info') => {
+  const notify = useCallback((message: string, kind: ToastTone = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     setToasts((current) => [...current, { id, message, kind }].slice(-4));
     window.setTimeout(() => dismiss(id), 5000);
@@ -34,20 +31,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className={styles.stack} aria-live="polite" aria-atomic="false">
-        {toasts.map((toast) => {
-          const Icon = toast.kind === 'success' ? CircleCheck : toast.kind === 'error' ? CircleAlert : Info;
-          return (
-            <div key={toast.id} className={`${styles.toast} ${styles[toast.kind]}`} role="status">
-              <Icon aria-hidden="true" />
-              <span>{toast.message}</span>
-              <button type="button" onClick={() => dismiss(toast.id)} aria-label="بستن پیام">
-                <X aria-hidden="true" />
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      <ToastRegion>
+        {toasts.map((toast) => (
+          <Toast key={toast.id} message={toast.message} tone={toast.kind} onDismiss={() => dismiss(toast.id)} />
+        ))}
+      </ToastRegion>
     </ToastContext.Provider>
   );
 }
