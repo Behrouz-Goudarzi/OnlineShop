@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
 using OnlineShop.Services.Payments.Domain.Transactions;
+using OnlineShop.Services.Payments.Domain.Transactions.Enumerations;
 using OnlineShop.Services.Payments.Features.Refunds;
 using OnlineShop.Services.Payments.Infrastructure;
 using OnlineShop.Services.Payments.Persistence;
@@ -25,7 +26,7 @@ internal static class ConfirmPaymentEndpoint
         return endpoints;
     }
 
-    private static async Task<IResult> HandleAsync(ConfirmPaymentRequest request, IPaymentsDbContext db,
+    private static async Task<IResult> HandleAsync(ConfirmPaymentRequest request, PaymentsDbContext db,
         IOrderPaymentSettler orders, IOrderPaymentReader orderReader, IPaymentGateway gateway, RefundService refunds,
         CancellationToken ct)
     {
@@ -57,15 +58,9 @@ internal static class ConfirmPaymentEndpoint
             return Results.Problem("امضای بازگشت پرداخت معتبر نیست.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        // Gateways retry callbacks; a settled payment must answer the same way every time.
-        if (transaction.IsSettled)
-        {
-            Record(db, request.Token, request, rawBody, "duplicate:already-settled", receivedAt);
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid", true));
-        }
-
         var now = DateTimeOffset.UtcNow;
+        // A callback that reports a failure settles nothing: it only records the refused attempt, so it
+        // needs neither the settlement lock nor a transaction of its own.
         if (!gateway.IsSuccessfulCallback(request.Status))
         {
             transaction.Fail(request.Status, now);
@@ -74,8 +69,29 @@ internal static class ConfirmPaymentEndpoint
             return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "failed", false));
         }
 
+        // D-15: a gateway retries a callback, and a buyer double-clicks "pay", so several callbacks for
+        // one order can arrive in the same instant. Settlement is serialized per order with a
+        // transaction-scoped application lock and the payment is re-read under that lock, so the
+        // callbacks that waited answer "already settled" instead of releasing stock, issuing an
+        // invoice and posting a sale a second time.
+        await using var settlement = await db.Database.BeginTransactionAsync(ct);
+        await AcquireOrderLockAsync(db, transaction.OrderId, ct);
+
+        var current = await db.Query<PaymentTransaction>()
+            .FirstOrDefaultAsync(item => item.Id == transaction.Id, ct);
+        if (current is null || current.Status != PaymentTransactionStatus.Pending)
+        {
+            Record(db, request.Token, request, rawBody, "duplicate:already-settled", receivedAt);
+            await db.SaveChangesAsync(ct);
+            await settlement.CommitAsync(ct);
+            return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId,
+                current?.Status == PaymentTransactionStatus.Succeeded ? "paid" : "failed", true));
+        }
+
         // The order may already be paid by an earlier transaction: this callback is a double payment.
-        // The money is accepted and handed straight back to the wallet, so the customer is never charged twice.
+        // The money is accepted and handed straight back to the wallet, so the customer is never
+        // charged twice (D-08). The refund joins the settlement transaction below, so the payment row,
+        // the refund and the wallet credit commit as one unit.
         var order = await orderReader.GetAsync(transaction.OrderId, null, ct);
         if (order is { Status: "Paid" })
         {
@@ -85,6 +101,7 @@ internal static class ConfirmPaymentEndpoint
             Record(db, request.Token, request, rawBody,
                 overpayment.Succeeded ? "overpaid:refunded" : "overpaid:refund-failed", receivedAt);
             await db.SaveChangesAsync(ct);
+            await settlement.CommitAsync(ct);
             return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid", false, true));
         }
 
@@ -93,6 +110,8 @@ internal static class ConfirmPaymentEndpoint
         {
             Record(db, request.Token, request, rawBody, "rejected:order-not-payable", receivedAt);
             await db.SaveChangesAsync(ct);
+            // The audit row is kept even when the answer is a refusal.
+            await settlement.CommitAsync(ct);
             return Results.Problem("سفارش قابل تسویه نیست؛ با پشتیبانی تماس بگیرید.",
                 statusCode: StatusCodes.Status409Conflict);
         }
@@ -100,7 +119,29 @@ internal static class ConfirmPaymentEndpoint
         transaction.Succeed(request.Token, now);
         Record(db, request.Token, request, rawBody, "settled", receivedAt);
         await db.SaveChangesAsync(ct);
+        await settlement.CommitAsync(ct);
         return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid", false));
+    }
+
+    /// <summary>
+    /// Serializes the settlement of one order. <c>sp_getapplock</c> holds the lock for the lifetime of
+    /// the surrounding transaction, so the payment row, the gateway callback row and everything the
+    /// settlement triggers elsewhere are written as one unit, and a duplicate callback can never
+    /// interleave with the one that is settling.
+    /// </summary>
+    private static async Task AcquireOrderLockAsync(PaymentsDbContext db, Guid orderId, CancellationToken cancellationToken)
+    {
+        var resource = $"payments.settle.{orderId:N}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+            EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @result < 0
+            BEGIN
+                DECLARE @message nvarchar(400) = CONCAT(N'Could not take the settlement lock (code ', @result, N').');
+                THROW 51000, @message, 1;
+            END
+            """, cancellationToken);
     }
 
     private static void Record(IPaymentsDbContext db, string token, ConfirmPaymentRequest request, string rawBody,

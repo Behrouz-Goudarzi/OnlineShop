@@ -154,3 +154,7 @@ app.MapApiEndpoints();
 
 app.Run();
 
+// §13: the integration tests host the real API. A partial Program makes the minimal-host entry
+// point visible to WebApplicationFactory<Program> without changing how the app runs.
+public partial class Program;
+

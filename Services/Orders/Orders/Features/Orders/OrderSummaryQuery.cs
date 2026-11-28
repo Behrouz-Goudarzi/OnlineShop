@@ -23,7 +23,8 @@ internal sealed record OrderSummaryRow(
     Guid? ShippingZoneId,
     Guid? DeliverySlotId,
     decimal ShippingFee,
-    string CurrencyCode)
+    string CurrencyCode,
+    string? RequestFingerprint)
 {
     internal OrderStatus Status => (OrderStatus)StatusType;
 }
@@ -46,5 +47,6 @@ internal static class OrderSummaryQuery
             x.ShippingZoneId,
             x.DeliverySlotId,
             x.ShippingFee,
-            x.Currency.Code));
+            x.Currency.Code,
+            x.RequestFingerprint));
 }

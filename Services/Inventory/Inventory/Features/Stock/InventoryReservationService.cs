@@ -25,6 +25,16 @@ internal sealed class InventoryReservationService(InventoryDbContext db, IOption
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
+        // §4/D-17: two checkouts that race for the same product must queue, not deadlock. A
+        // serializable read followed by an insert is a lock-conversion deadlock waiting to happen
+        // (both sides take a shared range lock and then want to upgrade it to insert inside the
+        // range), so the products are locked first with a transaction-scoped application lock, taken
+        // in a stable order so two orders that share products never wait on each other in a cycle.
+        // Nothing is read before the lock is held, or the reader would already own a shared lock and
+        // the wait would form the very cycle the lock exists to prevent. The lock is released by the
+        // commit or the rollback below.
+        await AcquireProductLocksAsync(request.Lines.Select(line => line.ProductId), cancellationToken);
+
         // A retried request for the same order keeps the holds it already owns.
         if (await db.Set<StockReservation>().AnyAsync(hold => hold.OrderId == request.OrderId, cancellationToken))
         {
@@ -127,6 +137,30 @@ internal sealed class InventoryReservationService(InventoryDbContext db, IOption
         foreach (var hold in expired) hold.Release(now);
         await db.SaveChangesAsync(cancellationToken);
         return expired.Count;
+    }
+
+    /// <summary>
+    /// Takes a transaction-scoped exclusive application lock per product. SQL Server releases it when
+    /// the surrounding transaction commits or rolls back, so a failed or abandoned checkout never
+    /// leaves the product locked. Products are locked in ascending order: two multi-line orders that
+    /// share a product therefore wait in the same order instead of deadlocking on each other's locks.
+    /// </summary>
+    private async Task AcquireProductLocksAsync(IEnumerable<Guid> productIds, CancellationToken cancellationToken)
+    {
+        foreach (var productId in productIds.Distinct().OrderBy(id => id))
+        {
+            var resource = $"inventory.reservation.{productId:N}";
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DECLARE @result int;
+                EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                    @LockOwner = 'Transaction', @LockTimeout = 15000;
+                IF @result < 0
+                BEGIN
+                    DECLARE @message nvarchar(400) = CONCAT(N'Inventory reservation lock could not be acquired (code ', @result, N').');
+                    THROW 51000, @message, 1;
+                END
+                """, cancellationToken);
+        }
     }
 
     private async Task<StockLocationId?> PickLocationAsync(Guid productId, CancellationToken cancellationToken)

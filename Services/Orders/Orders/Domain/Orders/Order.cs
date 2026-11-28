@@ -26,6 +26,12 @@ internal sealed class Order : AggregateRoot<OrderId>
     public DateTimeOffset StatusChangedAt { get; private set; }
     public DateTimeOffset? PaymentExpiresAt { get; private set; }
     public string? IdempotencyKey { get; private set; }
+    /// <summary>
+    /// D-21: a hash of the request that first used <see cref="IdempotencyKey"/>. A later request with
+    /// the same key but a different fingerprint is rejected as a reused key rather than answered
+    /// with the first result, so a client can never receive an order it did not ask for.
+    /// </summary>
+    public string? RequestFingerprint { get; private set; }
     public Currency Currency { get; private set; } = Currency.IRR;
     public OrderStatus Status { get; private set; } = OrderStatus.Draft;
     public PaymentChannelId? PaymentChannelId { get; private set; }
@@ -68,6 +74,13 @@ internal sealed class Order : AggregateRoot<OrderId>
     public void SetPaymentChannel(PaymentChannelId paymentChannelId) => PaymentChannelId = paymentChannelId.Value == Guid.Empty ? throw new ArgumentException("Payment channel is required.") : paymentChannelId;
     public void SetIdempotencyKey(string key)
     { EnsureDraft(); if (string.IsNullOrWhiteSpace(key) || key.Length > 128) throw new ArgumentException("A valid idempotency key is required.", nameof(key)); IdempotencyKey = key.Trim(); }
+    public void SetRequestFingerprint(string fingerprint)
+    {
+        EnsureDraft();
+        if (string.IsNullOrWhiteSpace(fingerprint) || fingerprint.Length > 64)
+            throw new ArgumentException("A valid request fingerprint is required.", nameof(fingerprint));
+        RequestFingerprint = fingerprint.Trim();
+    }
     public void SetShipping(Guid? shippingMethodId, Guid? shippingZoneId, Guid? deliverySlotId, decimal shippingFee,
         DateOnly? deliveryDate = null)
     {

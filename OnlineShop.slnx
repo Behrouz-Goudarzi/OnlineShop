@@ -56,5 +56,6 @@
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/Domain.Tests/Domain.Tests.csproj" />
+    <Project Path="Tests/Integration.Tests/Integration.Tests.csproj" />
   </Folder>
 </Solution>

@@ -142,7 +142,7 @@ internal static class CheckoutEndpoints
     }
 
     private static async Task<IResult> CreateOrderAsync(CheckoutOrderRequest request, HttpRequest httpRequest,
-        ICustomerAddressReader addresses, ClaimsPrincipal principal, IOrdersDbContext db,
+        ICustomerAddressReader addresses, ClaimsPrincipal principal, OrdersDbContext db,
         IProductSnapshotReader products, IPaymentChannelSnapshotReader paymentChannels,
         ICashOnDeliveryPolicy cashOnDelivery, IShippingQuoteReader shippingQuotes, IShippingSlotReserver slotCapacity,
         IInventoryReservationService reservations, ICouponService coupons, IOptions<PricingOptions> pricingOptions,
@@ -168,7 +168,7 @@ internal static class CheckoutEndpoints
         Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
     private static async Task<IResult> CreateGuestOrderAsync(GuestCheckoutRequest request, HttpRequest httpRequest,
-        ClaimsPrincipal principal, IOrdersDbContext db, IProductSnapshotReader products,
+        ClaimsPrincipal principal, OrdersDbContext db, IProductSnapshotReader products,
         IPaymentChannelSnapshotReader paymentChannels, ICashOnDeliveryPolicy cashOnDelivery,
         IShippingQuoteReader shippingQuotes, IShippingSlotReserver slotCapacity,
         IInventoryReservationService reservations, ICouponService coupons, IOptions<PricingOptions> pricingOptions,

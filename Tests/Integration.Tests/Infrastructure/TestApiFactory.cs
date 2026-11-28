@@ -1,0 +1,100 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+
+namespace OnlineShop.Integration.Tests.Infrastructure;
+
+/// <summary>
+/// §13: hosts the real API in-process against a real SQL Server database (LocalDB), with the same
+/// provider, the same migrations and the same seeding path the deployed service uses. Only three
+/// things are overridden: the connection strings point at a throw-away database, the editorial
+/// storefront seed is off (the tests build the catalogue they need), and the per-IP throttles are
+/// lifted because every request comes from one test host address.
+/// </summary>
+public sealed class TestApiFactory : WebApplicationFactory<Program>
+{
+    public const string SigningKey = "integration-tests-only-signing-key-0123456789";
+
+    private static readonly string DatabaseName =
+        Environment.GetEnvironmentVariable("ONLINESHOP_TEST_DB") ?? $"OnlineShopTests_{Guid.NewGuid():N}";
+
+    /// <summary>
+    /// Uploads land under the web root, so the test host gets a throw-away one. Without this an
+    /// accepted image probe would leave a file in the repository's wwwroot on every run.
+    /// </summary>
+    private static readonly string WebRoot = Path.Combine(Path.GetTempPath(), "onlineshop-tests", DatabaseName);
+
+    private static readonly IReadOnlyDictionary<string, string> Settings = BuildSettings();
+
+    static TestApiFactory()
+    {
+        // The host reads appsettings.Development.json last among the file sources, and its empty
+        // "ConnectionStrings:*" values would win over anything added through ConfigureAppConfiguration.
+        // Environment variables are loaded after every JSON source, so they are the one place a test
+        // can override a value the app itself ships.
+        foreach (var (key, value) in Settings)
+            Environment.SetEnvironmentVariable(key.Replace(":", "__"), value, EnvironmentVariableTarget.Process);
+        Directory.CreateDirectory(WebRoot);
+    }
+
+    public static string ConnectionString =>
+        $@"Server=(localdb)\MSSQLLocalDB;Database={DatabaseName};Trusted_Connection=True;" +
+        "MultipleActiveResultSets=True;TrustServerCertificate=True;Connect Timeout=60;Max Pool Size=200";
+
+    public static string Database => DatabaseName;
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        // Keep every uploaded probe image out of the working tree.
+        builder.UseWebRoot(WebRoot);
+        foreach (var (key, value) in Settings)
+            builder.UseSetting(key, value);
+        builder.ConfigureAppConfiguration((_, configuration) =>
+        {
+            configuration.AddInMemoryCollection(Settings.ToDictionary(pair => pair.Key, pair => (string?)pair.Value));
+        });
+    }
+
+    private static Dictionary<string, string> BuildSettings()
+    {
+        var settings = new Dictionary<string, string>
+        {
+                // Every module gets its own key pointing at the same throw-away database, which is
+                // exactly how development configures them.
+                ["Authentication:SigningKey"] = SigningKey,
+                ["Authentication:Issuer"] = "OnlineShop.Api",
+                ["Database:MigrateOnStartup"] = "true",
+                ["Seed:CreateDemoUsers"] = "true",
+                // The storefront seed wipes and replaces the catalogue; the tests own their data.
+                ["Seed:StorefrontContent"] = "false",
+                ["AllowedHosts"] = "*",
+                ["Cors:Origins:0"] = "http://localhost",
+                ["Hsts:Preload"] = "false",
+                // One test host address sends every request, so a real ceiling would turn the
+                // parallel stock and coupon tests into throttle tests. The ceilings themselves are
+                // verified by their own probe (WP-security) rather than from here.
+                ["RateLimiting:AuthPerMinute"] = "100000",
+                ["RateLimiting:OtpRequestPerMinute"] = "100000",
+                ["RateLimiting:OtpVerifyPerMinute"] = "100000",
+                ["RateLimiting:RefreshPerMinute"] = "100000",
+                ["RateLimiting:PublicWritePerMinute"] = "100000",
+                ["RateLimiting:UploadsPerMinute"] = "100000",
+                ["Inventory:LowStockThreshold"] = "2",
+                ["Inventory:BackInStockBatchSize"] = "50",
+                ["Inventory:MaxDispatchAttempts"] = "3",
+                ["Payments:VerifyAfterMinutes"] = "15",
+                ["Payments:CodMaxAmount"] = "500000",
+                ["Orders:FulfilmentSlaHours"] = "48"
+        };
+        foreach (var module in new[]
+                 {
+                     "Catalog", "Inventory", "Accounting", "Orders", "Payments", "Cart", "Identity",
+                     "Engagement", "Content", "Advertising", "Shipping", "SiteSettings", "Audit",
+                     "Promotions", "Returns", "Loyalty"
+                 })
+            settings[$"ConnectionStrings:{module}"] = ConnectionString;
+        return settings;
+    }
+}

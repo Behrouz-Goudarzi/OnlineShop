@@ -19,6 +19,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.PaymentExpiresAt);
         builder.Property(x => x.IdempotencyKey).HasMaxLength(128);
+        builder.Property(x => x.RequestFingerprint).HasMaxLength(64);
         builder.Property(x => x.PaymentChannelId).HasConversion(x => x!.Value.Value, x => new PaymentChannelId(x));
         builder.Property(x => x.ShippingMethodId);
         builder.Property(x => x.ShippingZoneId);

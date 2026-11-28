@@ -210,6 +210,10 @@ namespace OnlineShop.Services.Orders.Migrations
                     b.Property<DateTimeOffset?>("PaymentExpiresAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("RequestFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<decimal>("ShippingFee")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");

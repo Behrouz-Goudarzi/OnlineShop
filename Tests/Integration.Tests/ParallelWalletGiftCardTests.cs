@@ -1,0 +1,94 @@
+using System.Net;
+using OnlineShop.Integration.Tests.Infrastructure;
+using Xunit;
+
+namespace OnlineShop.Integration.Tests;
+
+/// <summary>
+/// §13.5: a wallet and a gift card are money, so neither may go negative and neither may be spent
+/// twice by a retry. Every movement is keyed, and the spend is a conditional update (D-15, D-36, D-37).
+/// </summary>
+[Collection(IntegrationCollection.Name)]
+public sealed class ParallelWalletGiftCardTests
+{
+    private readonly ApiFixture _fixture;
+
+    public ParallelWalletGiftCardTests(ApiFixture fixture) => _fixture = fixture;
+
+    [Fact]
+    public async Task A_repeated_wallet_credit_with_one_key_is_credited_once()
+    {
+        var customer = await TestData.RegisterCustomerAsync(_fixture);
+        var userId = await UserIdAsync(customer);
+        var key = Guid.NewGuid().ToString("N");
+
+        var attempts = Enumerable.Range(0, 8).Select(_ => _fixture.BackOffice.PostJsonAsync(
+            $"/api/admin/wallets/{userId}/credit",
+            new { amount = 250_000, reason = "تست", reference = "test" }, key)).ToArray();
+        var responses = await Task.WhenAll(attempts);
+        // A retry that races the first request must still answer 200: the key is the identity of the
+        // movement, so "already credited" is the correct answer, not a 500 from the unique index.
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+
+        var balance = await Sql.ScalarAsync(
+            "SELECT [Balance] FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId));
+        var rows = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user AND [IdempotencyKey] = @key",
+            ("@user", userId), ("@key", key));
+        Assert.Equal(1L, rows);
+        Assert.Equal(250_000m, balance);
+    }
+
+    [Fact]
+    public async Task Two_orders_cannot_both_spend_the_same_gift_card_balance()
+    {
+        for (var run = 1; run <= 3; run++)
+        {
+            var issued = await _fixture.BackOffice.PostJsonAsync("/api/admin/gift-cards",
+                new { code = (string?)null, amount = 1_000_000, expiresAt = (DateTimeOffset?)null });
+            await issued.ExpectAsync(HttpStatusCode.Created, "issue a gift card");
+            var card = await issued.JsonAsync();
+            var code = card.GetProperty("code").GetString()!;
+            var cardId = card.GetProperty("id").GetGuid();
+
+            var attempts = Enumerable.Range(0, 6).Select(_ => _fixture.Customer.PostJsonAsync(
+                "/api/gift-cards/redeem",
+                new { code, orderId = Guid.NewGuid(), amount = 1_000_000 },
+                Guid.NewGuid().ToString("N"))).ToArray();
+            var responses = await Task.WhenAll(attempts);
+
+            var accepted = responses.Count(response => response.IsSuccessStatusCode);
+            var balance = await Sql.ScalarAsync(
+                "SELECT [Balance] FROM [Loyalty].[GiftCards] WHERE [Id] = @card", ("@card", cardId));
+            var redeemed = await Sql.ScalarAsync(
+                "SELECT COALESCE(SUM([Amount]), 0) FROM [Loyalty].[GiftCardRedemptions] WHERE [GiftCardId] = @card",
+                ("@card", cardId));
+
+            Assert.True(balance >= 0, $"run {run}: the gift card balance went negative ({balance})");
+            Assert.Equal(1_000_000m, redeemed + balance);
+            Assert.Equal(1, accepted);
+        }
+    }
+
+    [Fact]
+    public async Task Neither_a_wallet_nor_a_gift_card_can_go_negative()
+    {
+        var customer = await TestData.RegisterCustomerAsync(_fixture);
+        var userId = await UserIdAsync(customer);
+
+        // A debit far larger than the balance must be refused, and the ledger must stay non-negative.
+        var debit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/debit",
+            new { amount = 10_000_000, reason = "تست", reference = "test" }, Guid.NewGuid().ToString("N"));
+        Assert.False(debit.IsSuccessStatusCode,
+            $"a debit larger than the balance must be refused, got {(int)debit.StatusCode}");
+        var balance = await Sql.ScalarAsync(
+            "SELECT [Balance] FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId));
+        Assert.True(balance >= 0, $"the wallet balance went negative ({balance})");
+    }
+
+    private static async Task<Guid> UserIdAsync(Session session)
+    {
+        var me = await session.GetAsync("/api/auth/me");
+        return (await me.JsonAsync()).GetProperty("id").GetGuid();
+    }
+}

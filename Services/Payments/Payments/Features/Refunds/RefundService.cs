@@ -15,7 +15,7 @@ internal sealed record RefundOutcome(bool Succeeded, string? ErrorCode, string? 
 /// The one place money goes back. It is idempotent by key, it never refunds more than was paid, and a
 /// gateway refusal falls back to the wallet instead of losing the customer's money.
 /// </summary>
-internal sealed class RefundService(IPaymentsDbContext db, IPaymentGateway gateway, IOrderPaymentReader orders,
+internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gateway, IOrderPaymentReader orders,
     IWalletService wallets)
 {
     internal const string AlreadyRefunded = "payment.already_refunded";
@@ -34,6 +34,17 @@ internal sealed class RefundService(IPaymentsDbContext db, IPaymentGateway gatew
 
         if (amount <= 0)
             return new RefundOutcome(false, AmountInvalid, "مبلغ بازگشت باید بزرگ‌تر از صفر باشد.", null);
+
+        // §13.5/D-14: two tabs asking for a refund of the same order must not both pass the cap check.
+        // The read-check-write below runs under a transaction-scoped application lock per order, so the
+        // second request sees the first one's row instead of racing it; the lock ends with the
+        // transaction, so a refusal or a failure releases it without leaving the order locked.
+        // A caller that already owns a transaction (the payment callback, which settles and refunds as
+        // one unit) keeps it: the refund joins that unit of work instead of failing on a nested one.
+        var ownsTransaction = db.Database.CurrentTransaction is null;
+        var refundTransaction = ownsTransaction ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await using var refundScope = refundTransaction;
+        await AcquireOrderLockAsync(orderId, cancellationToken);
 
         var paidTransactions = await db.Set<PaymentTransaction>()
             .Where(transaction => transaction.OrderId == orderId && transaction.Status == PaymentTransactionStatus.Succeeded)
@@ -79,7 +90,27 @@ internal sealed class RefundService(IPaymentsDbContext db, IPaymentGateway gatew
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (refundTransaction is not null) await refundTransaction.CommitAsync(cancellationToken);
         return new RefundOutcome(refund.IsSucceeded, null, null, refund);
+    }
+
+    /// <summary>
+    /// Serializes the money path for one order. <c>sp_getapplock</c> holds the lock for the lifetime of
+    /// the surrounding transaction, so the refund rows and the wallet credit are written as one unit.
+    /// </summary>
+    private async Task AcquireOrderLockAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        var resource = $"payments.refund.{orderId:N}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+            EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @result < 0
+            BEGIN
+                DECLARE @message nvarchar(400) = CONCAT(N'Could not take the refund lock (code ', @result, N').');
+                THROW 51000, @message, 1;
+            END
+            """, cancellationToken);
     }
 
     /// <summary>

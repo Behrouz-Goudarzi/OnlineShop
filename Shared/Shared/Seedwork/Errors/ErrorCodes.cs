@@ -11,6 +11,8 @@ public static class ErrorCodes
     public const string RequestUnknownField = "request.unknown_field";
     public const string ResourceNotFound = "resource.not_found";
     public const string ConcurrencyConflict = "request.concurrency_conflict";
+    /// <summary>D-21: the same Idempotency-Key arrived with a different request body.</summary>
+    public const string IdempotencyKeyReused = "idempotency.key_reused";
     public const string Unexpected = "server.unexpected";
 
     // Catalog
