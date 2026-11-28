@@ -6,6 +6,7 @@ Entry files live in `.opencode/context/LEDGER/entries/` and are never rewritten.
 
 | Date | Task class | Request | Paths | Outcome |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | review | Round 2 WP5: dependency audit of both front ends, security-item verification, order-list rounding fix, and the round-2 report | `Presentations/backoffice.react/package.json`, `Services/Orders/Orders/Features/Orders/Queries/GetOrders/GetOrdersHandler.cs`, `docs/analysis/final-round2-2026-11-28.md` | executed |
 | 2026-11-28 | refactor | Round 2 WP4: one order state-machine guard, illegal transitions rejected with `order.invalid_transition`, legacy `Cancelled` normalized to `Canceled` | `Services/Orders/Orders/Domain/Orders/`, `Tests/Domain.Tests/`, `Presentations/backoffice.react/src/lib/orderStatus.ts` | executed |
 | 2026-11-28 | large-code | Round 2 WP3: one server-side pricing engine for cart and order totals (D-01..D-04, D-11) with `POST /api/cart/quote`, shared by checkout and order creation | `Services/Pricing/Pricing/`, `Services/Orders/Orders/`, `Presentations/Api/`, `Presentations/WebApp.React/src/pages/CheckoutPage.tsx` | executed |
 | 2026-11-28 | large-code | Round 2 WP2: stable dotted error codes in ProblemDetails plus a new Audit module with an automatic access trail for back-office writes and an admin audit screen | `Shared/Shared/Seedwork/Errors/`, `Services/Audit/Audit/`, `Presentations/Api/Infrastructure/Audit/`, `Presentations/backoffice.react/src/features/audit/` | executed |
