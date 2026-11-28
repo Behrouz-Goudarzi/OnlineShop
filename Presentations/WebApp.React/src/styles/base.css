@@ -492,3 +492,39 @@ textarea,
     backdrop-filter: none;
   }
 }
+
+/* skill: input-fields — back-in-stock asks for one value and states the outcome. */
+.back-in-stock {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: var(--surface-glass, rgba(255, 255, 255, 0.6));
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 1rem;
+}
+
+.back-in-stock label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.back-in-stock-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.back-in-stock-row input {
+  flex: 1 1 14rem;
+  min-height: 48px;
+  padding-inline: 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.16));
+  background: var(--surface, #fff);
+}
+
+.back-in-stock-row input:focus-visible {
+  outline: 2px solid var(--accent, #2f6f4e);
+  outline-offset: 2px;
+}

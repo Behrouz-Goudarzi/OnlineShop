@@ -1,8 +1,10 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using OnlineShop.Services.Inventory.Domain.Shared.StronglyTypeds;
 using OnlineShop.Services.Inventory.Domain.Stock;
 using OnlineShop.Services.Inventory.Domain.Stock.Enumerations;
+using OnlineShop.Services.Inventory.Features.Outbox;
 using OnlineShop.Services.Inventory.Persistence;
 using OnlineShop.Shared.Contracts;
 
@@ -12,7 +14,8 @@ namespace OnlineShop.Services.Inventory.Features.Stock;
 /// Provider for <see cref="IInventoryReservationService"/>. The check and the insert run inside one
 /// serializable transaction, so two orders racing for the last unit cannot both pass the check.
 /// </summary>
-internal sealed class InventoryReservationService(InventoryDbContext db) : IInventoryReservationService
+internal sealed class InventoryReservationService(InventoryDbContext db, IOptions<InventoryOptions> options)
+    : IInventoryReservationService
 {
     public async Task<InventoryReservationResult> ReserveAsync(InventoryReservationRequest request,
         CancellationToken cancellationToken = default)
@@ -91,14 +94,24 @@ internal sealed class InventoryReservationService(InventoryDbContext db) : IInve
         if (holds.Count == 0) return;
 
         var now = DateTimeOffset.UtcNow;
+        var threshold = options.Value.LowStockThreshold;
         foreach (var hold in holds)
         {
+            // Read the shelf before writing this sale: the query is no-tracking, so a row added in this
+            // loop would not be visible to it.
+            var onHand = await db.Query<StockLedgerEntry>()
+                .Where(entry => entry.ProductId == hold.ProductId)
+                .SumAsync(entry => entry.IsInbound ? entry.Quantity.Value : -entry.Quantity.Value, cancellationToken);
+
             // Stock is held globally, so the sale is booked against the location that actually holds it.
             var locationId = await PickLocationAsync(hold.ProductId.Value, cancellationToken);
             if (locationId is { } location)
                 db.Set<StockLedgerEntry>().Add(StockLedgerEntry.Record(hold.ProductId, location,
                     -hold.Quantity.Value, StockMovementKind.RetailSale, now, $"Order {orderId:N}"));
             hold.Consume(now);
+
+            // The sale is the moment the shelf actually drops, so the low-stock alert is decided here.
+            InventoryOutbox.QueueLowStock(db, hold.ProductId.Value, onHand - hold.Quantity.Value, threshold);
         }
 
         await db.SaveChangesAsync(cancellationToken);

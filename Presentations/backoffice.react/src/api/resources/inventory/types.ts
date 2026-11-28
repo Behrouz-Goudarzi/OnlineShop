@@ -89,3 +89,45 @@ export interface AddPurchaseReceiptLineInput {
   unitCost: number;
   currency: string;
 }
+
+export interface TransferLineItem {
+  productId: string;
+  requestedQuantity: number;
+  receivedQuantity: number;
+  outstanding: number;
+}
+
+export interface TransferItem {
+  id: string;
+  fromLocationId: string;
+  toLocationId: string;
+  status: string;
+  statusTitle: string;
+  note: string;
+  requestedAt: string;
+  shippedAt?: string | null;
+  completedAt?: string | null;
+  lines: TransferLineItem[];
+}
+
+export interface CreateTransferInput {
+  fromLocationId: string;
+  toLocationId: string;
+  note?: string | null;
+  lines: Array<{ productId: string; quantity: number }>;
+}
+
+export interface BackInStockRow {
+  productId: string;
+  waiting: number;
+  oldestRequestAt: string;
+}
+
+export interface OutboxItem {
+  id: string;
+  type: string;
+  payload: string;
+  occurredAt: string;
+  attempts: number;
+  lastError?: string | null;
+}

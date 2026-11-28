@@ -363,3 +363,37 @@
     animation: none;
   }
 }
+
+.listItem {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.listItem > div:first-child {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 12rem;
+}
+
+.listItem strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+}
+
+.listItem strong svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: var(--muted);
+}
+
+.waiting {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+
+.inTransit {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}

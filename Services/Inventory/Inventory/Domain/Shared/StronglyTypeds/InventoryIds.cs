@@ -32,3 +32,24 @@ internal readonly record struct StockReservationId(Guid Value) : IStronglyTypedI
     public static StockReservationId New() => new(Guid.NewGuid());
     public bool IsEmpty => Value == Guid.Empty;
 }
+
+internal readonly record struct StockTransferId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static StockTransferId New() => new(Guid.NewGuid());
+    public bool IsEmpty => Value == Guid.Empty;
+}
+
+internal readonly record struct StockTransferLineId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static StockTransferLineId New() => new(Guid.NewGuid());
+}
+
+internal readonly record struct OutboxMessageId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static OutboxMessageId New() => new(Guid.NewGuid());
+}
+
+internal readonly record struct BackInStockSubscriptionId(Guid Value) : IStronglyTypedId<Guid>
+{
+    public static BackInStockSubscriptionId New() => new(Guid.NewGuid());
+}

@@ -8,6 +8,7 @@ import { listCategories } from '../api/resources/catalog/actions/listCategories'
 import { listStoriesByProduct } from '../api/resources/stories/actions/listStoriesByProduct';
 import type { Product, ProductQuantityPolicy } from '../api/types';
 import { Button } from '../components/ui/Button';
+import { BackInStockForm } from '../components/catalog/BackInStockForm';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { AdBanner } from '../components/ui/AdBanner';
 import { ErrorState } from '../components/ui/ErrorState';
@@ -222,6 +223,7 @@ export function ProductDetailsPage() {
           </div>
           {message ? <p className="inline-note" role="status">{message}</p> : null}
           {cart.error ? <p className="inline-error" role="alert">{cart.error}</p> : null}
+          {!data.available ? <BackInStockForm productId={data.id} /> : null}
 
           <dl className="fact-list">
             <div>

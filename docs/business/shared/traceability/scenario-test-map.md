@@ -10,11 +10,11 @@ The status column in each challenge file is the source of truth; this page is th
 | checkout-and-payment | 16 | 1 | 1 | 14 |
 | data-and-platform | 12 | 0 | 1 | 11 |
 | identity-and-security | 14 | 2 | 5 | 7 |
-| inventory-and-cart | 10 | 1 | 1 | 8 |
+| inventory-and-cart | 10 | 3 | 1 | 6 |
 | orders-and-fulfilment | 12 | 2 | 2 | 8 |
 | pricing-and-promotions | 10 | 3 | 5 | 2 |
 | returns-and-refunds | 13 | 5 | 3 | 5 |
-| **Total** | **110** | **20** | **21** | **69** |
+| **Total** | **110** | **22** | **21** | **67** |
 
 ## What "Covered" means here
 
@@ -35,8 +35,11 @@ Vitest suite:
 - `T-RET-003` — a non-returnable item is rejected for a change of mind and accepted when defective (`ReturnRequestTests`).
 - `T-RET-005` — a second `MarkRefunded` is refused by the state machine (`ReturnRequestTests`).
 - `T-RET-006` — inspection cannot approve more than the lines were paid (`ReturnRequestTests`).
+- `T-INV-002`, `T-INV-004` — a stock-take below the reserved quantity warns and lists the holds (`P-INV-28`).
+- `T-INV-005` — a partly received or cancelled transfer never loses or duplicates stock (`InventoryTests`, `P-INV-08`…`P-INV-17`).
+- `T-INV-006` — one waiting row per customer and product, notified in batches (`InventoryTests`, `P-INV-18`…`P-INV-26`).
 
-The remaining **69 open** scenarios are the backlog. They are not claimed as done.
+The remaining **67 open** scenarios are the backlog. They are not claimed as done.
 
 ## Rule
 

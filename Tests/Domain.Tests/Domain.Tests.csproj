@@ -19,6 +19,7 @@
     <ProjectReference Include="../../Services/Audit/Audit/Audit.csproj" />
     <ProjectReference Include="../../Services/Promotions/Promotions/Promotions.csproj" />
     <ProjectReference Include="../../Services/Returns/Returns/Returns.csproj" />
+    <ProjectReference Include="../../Services/Inventory/Inventory/Inventory.csproj" />
     <ProjectReference Include="../../Shared/Shared/Shared.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />

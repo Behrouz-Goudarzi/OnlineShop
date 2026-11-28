@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OnlineShop.Services.Inventory.Domain.Shared.StronglyTypeds;
 using OnlineShop.Services.Inventory.Domain.Stock;
 using OnlineShop.Services.Inventory.Domain.Stock.Enumerations;
+using OnlineShop.Services.Inventory.Features.Outbox;
 using OnlineShop.Services.Inventory.Persistence;
 using OnlineShop.Shared.Contracts;
 
@@ -39,6 +40,7 @@ internal sealed class RestockService(InventoryDbContext db) : IRestockService
 
             db.Set<StockLedgerEntry>().Add(StockLedgerEntry.Record(CatalogProductId.From(line.ProductId),
                 locationId.Value, line.Quantity, StockMovementKind.ReturnRestock, now, reference));
+            await InventoryOutbox.QueueBackInStockIfWaitingAsync(db, line.ProductId, cancellationToken);
             written++;
         }
 

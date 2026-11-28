@@ -17,6 +17,7 @@ using OnlineShop.Services.Returns;
 using OnlineShop.Shared.Seedwork.Pricing;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Api.Infrastructure.Security;
+using OnlineShop.Api.Infrastructure.Notifications;
 using OnlineShop.Api.Features.Uploads;
 using OnlineShop.Shared.Seedwork.Database;
 using OnlineShop.Shared.Seedwork;
@@ -33,6 +34,7 @@ public static class Registration
     public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
+        services.AddSingleton<OnlineShop.Shared.Contracts.INotificationSink, LoggingNotificationSink>();
         services.Configure<CurrencyOptions>(configuration.GetSection(CurrencyOptions.SectionName));
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<CurrencyOptions>>().Value.DisplayCurrency);
         var connectionString = configuration.GetConnectionString("Catalog")
@@ -42,6 +44,7 @@ public static class Registration
         var inventoryConnectionString = configuration.GetConnectionString("Inventory")
             ?? throw new InvalidOperationException("ConnectionStrings:Inventory تنظیم نشده است.");
         services.AddInventoryPersistence(options => options.UseSqlServer(inventoryConnectionString));
+        services.AddInventoryOptions(configuration);
         var accountingConnectionString = configuration.GetConnectionString("Accounting")
             ?? throw new InvalidOperationException("ConnectionStrings:Accounting تنظیم نشده است.");
         services.AddAccountingPersistence(options => options.UseSqlServer(accountingConnectionString));

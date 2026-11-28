@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Boxes, ClipboardList, RefreshCw, Scale, Settings2, Warehouse } from 'lucide-react';
+import { ArrowRightLeft, BellRing, Boxes, ClipboardList, RefreshCw, Scale, Settings2, Warehouse } from 'lucide-react';
 import { listStockLocations } from '../../api/resources/inventory/actions/listStockLocations';
 import { listSuppliers } from '../../api/resources/inventory/actions/listSuppliers';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
@@ -9,14 +9,18 @@ import { LedgerPanel } from './LedgerPanel';
 import { AdjustmentPanel } from './AdjustmentPanel';
 import { ReceiptsPanel } from './ReceiptsPanel';
 import { SettingsPanel } from './SettingsPanel';
+import { TransfersPanel } from './TransfersPanel';
+import { BackInStockPanel } from './BackInStockPanel';
 import type { InventoryLookups } from './lookups';
 import styles from './InventoryPage.module.css';
 
-type TabId = 'balances' | 'receipts' | 'adjust' | 'ledger' | 'setup';
+type TabId = 'balances' | 'receipts' | 'transfers' | 'waiting' | 'adjust' | 'ledger' | 'setup';
 
 const tabs: Array<{ id: TabId; label: string; icon: typeof Boxes }> = [
   { id: 'balances', label: 'موجودی', icon: Boxes },
   { id: 'receipts', label: 'رسید خرید', icon: ClipboardList },
+  { id: 'transfers', label: 'انتقال بین انبارها', icon: ArrowRightLeft },
+  { id: 'waiting', label: 'در انتظار موجودی', icon: BellRing },
   { id: 'adjust', label: 'اصلاح سریع', icon: Scale },
   { id: 'ledger', label: 'دفتر انبار', icon: Warehouse },
   { id: 'setup', label: 'محل‌ها و تأمین‌کنندگان', icon: Settings2 }
@@ -101,6 +105,10 @@ export function InventoryPage() {
           <BalancesPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} />
         ) : tab === 'receipts' ? (
           <ReceiptsPanel lookups={lookups} refreshKey={refreshKey} onChanged={refresh} />
+        ) : tab === 'transfers' ? (
+          <TransfersPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} onChanged={refresh} />
+        ) : tab === 'waiting' ? (
+          <BackInStockPanel productNames={productNames} refreshKey={refreshKey} onChanged={refresh} />
         ) : tab === 'adjust' ? (
           <AdjustmentPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} onChanged={refresh} />
         ) : tab === 'ledger' ? (

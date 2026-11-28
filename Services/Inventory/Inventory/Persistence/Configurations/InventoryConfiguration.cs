@@ -10,6 +10,8 @@ using OnlineShop.Services.Inventory.Domain.Shared.StronglyTypeds;
 using OnlineShop.Services.Inventory.Domain.Shared.ValueObjects;
 using OnlineShop.Services.Inventory.Domain.Stock;
 using OnlineShop.Services.Inventory.Domain.Stock.Enumerations;
+using OnlineShop.Services.Inventory.Domain.Outbox;
+using OnlineShop.Services.Inventory.Domain.Transfers;
 using OnlineShop.Services.Inventory.Domain.Suppliers;
 using OnlineShop.Services.Inventory.Domain.Suppliers.Enumerations;
 
@@ -91,5 +93,62 @@ internal sealed class StockReservationConfiguration : IEntityTypeConfiguration<S
         builder.HasIndex(x => new { x.OrderId, x.ProductId }).IsUnique();
         builder.HasIndex(x => new { x.ProductId, x.Status });
         builder.HasIndex(x => new { x.Status, x.ExpiresAt });
+    }
+}
+
+internal sealed class StockTransferConfiguration : IEntityTypeConfiguration<StockTransfer>
+{
+    public void Configure(EntityTypeBuilder<StockTransfer> builder)
+    {
+        builder.ToTable("StockTransfers", "Inventory"); builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasConversion(x => x.Value, x => new StockTransferId(x)).ValueGeneratedNever();
+        builder.Property(x => x.FromLocationId).HasConversion(x => x.Value, x => new StockLocationId(x)).IsRequired();
+        builder.Property(x => x.ToLocationId).HasConversion(x => x.Value, x => new StockLocationId(x)).IsRequired();
+        builder.Property(x => x.Note).HasMaxLength(1000).IsRequired();
+        builder.Property(x => x.Status).HasConversion<int>().IsRequired();
+        builder.HasMany(x => x.Lines).WithOne().HasForeignKey("StockTransferId").OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasIndex(x => new { x.Status, x.RequestedAt });
+    }
+}
+
+internal sealed class StockTransferLineConfiguration : IEntityTypeConfiguration<StockTransferLine>
+{
+    public void Configure(EntityTypeBuilder<StockTransferLine> builder)
+    {
+        builder.ToTable("StockTransferLines", "Inventory"); builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasConversion(x => x.Value, x => new StockTransferLineId(x)).ValueGeneratedNever();
+        builder.Property(x => x.ProductId).HasConversion(x => x.Value, x => new CatalogProductId(x)).IsRequired();
+        builder.OwnsOne(x => x.RequestedQuantity, value => value.Property(x => x.Value).HasColumnName("RequestedQuantity").HasPrecision(18, 4).IsRequired());
+        builder.Property(x => x.ReceivedQuantity).HasPrecision(18, 4).IsRequired();
+        builder.HasIndex(x => x.ProductId);
+    }
+}
+
+internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+{
+    public void Configure(EntityTypeBuilder<OutboxMessage> builder)
+    {
+        builder.ToTable("OutboxMessages", "Inventory"); builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasConversion(x => x.Value, x => new OutboxMessageId(x)).ValueGeneratedNever();
+        builder.Property(x => x.Type).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.Payload).HasMaxLength(4000).IsRequired();
+        builder.Property(x => x.LastError).HasMaxLength(1000);
+        builder.HasIndex(x => new { x.ProcessedAt, x.OccurredAt });
+    }
+}
+
+internal sealed class BackInStockSubscriptionConfiguration : IEntityTypeConfiguration<BackInStockSubscription>
+{
+    public void Configure(EntityTypeBuilder<BackInStockSubscription> builder)
+    {
+        builder.ToTable("BackInStockSubscriptions", "Inventory"); builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasConversion(x => x.Value, x => new BackInStockSubscriptionId(x)).ValueGeneratedNever();
+        builder.Property(x => x.ProductId).HasConversion(x => x.Value, x => new CatalogProductId(x)).IsRequired();
+        builder.Property(x => x.Email).HasMaxLength(320).IsRequired();
+        builder.Property(x => x.CreatedAt).IsRequired();
+        // One waiting row per person and product: a repeated click must not queue twice.
+        builder.HasIndex(x => new { x.ProductId, x.Email }).IsUnique();
+        builder.HasIndex(x => new { x.NotifiedAt, x.ProductId });
     }
 }

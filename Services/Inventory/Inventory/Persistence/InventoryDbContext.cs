@@ -5,6 +5,8 @@ using OnlineShop.Services.Inventory.Domain.Suppliers;
 using OnlineShop.Services.Inventory.Domain.Purchasing;
 using OnlineShop.Services.Inventory.Domain.Purchasing.Entities;
 using OnlineShop.Services.Inventory.Domain.Stock;
+using OnlineShop.Services.Inventory.Domain.Outbox;
+using OnlineShop.Services.Inventory.Domain.Transfers;
 
 namespace OnlineShop.Services.Inventory.Persistence;
 
@@ -17,6 +19,9 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<PurchaseReceiptLine> PurchaseReceiptLines => Set<PurchaseReceiptLine>();
     internal DbSet<StockLedgerEntry> StockLedgerEntries => Set<StockLedgerEntry>();
     internal DbSet<StockReservation> StockReservations => Set<StockReservation>();
+    internal DbSet<StockTransfer> StockTransfers => Set<StockTransfer>();
+    internal DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    internal DbSet<BackInStockSubscription> BackInStockSubscriptions => Set<BackInStockSubscription>();
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
 }

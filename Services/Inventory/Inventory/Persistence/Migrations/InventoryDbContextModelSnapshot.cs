@@ -47,6 +47,41 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                     b.ToTable("StockLocations", "Inventory");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Outbox.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProcessedAt", "OccurredAt");
+
+                    b.ToTable("OutboxMessages", "Inventory");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Purchasing.Entities.PurchaseReceiptLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -96,6 +131,35 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("PurchaseReceipts", "Inventory");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.BackInStockSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<DateTimeOffset?>("NotifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotifiedAt", "ProductId");
+
+                    b.HasIndex("ProductId", "Email")
+                        .IsUnique();
+
+                    b.ToTable("BackInStockSubscriptions", "Inventory");
                 });
 
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.StockLedgerEntry", b =>
@@ -192,6 +256,65 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Suppliers", "Inventory");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Transfers.StockTransfer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("FromLocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ShippedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ToLocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "RequestedAt");
+
+                    b.ToTable("StockTransfers", "Inventory");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Transfers.StockTransferLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ReceivedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<Guid?>("StockTransferId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("StockTransferId");
+
+                    b.ToTable("StockTransferLines", "Inventory");
                 });
 
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Purchasing.Entities.PurchaseReceiptLine", b =>
@@ -298,7 +421,41 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Transfers.StockTransferLine", b =>
+                {
+                    b.HasOne("OnlineShop.Services.Inventory.Domain.Transfers.StockTransfer", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("StockTransferId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.OwnsOne("OnlineShop.Services.Inventory.Domain.Shared.ValueObjects.InventoryQuantity", "RequestedQuantity", b1 =>
+                        {
+                            b1.Property<Guid>("StockTransferLineId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<decimal>("Value")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("decimal(18,4)")
+                                .HasColumnName("RequestedQuantity");
+
+                            b1.HasKey("StockTransferLineId");
+
+                            b1.ToTable("StockTransferLines", "Inventory");
+
+                            b1.WithOwner()
+                                .HasForeignKey("StockTransferLineId");
+                        });
+
+                    b.Navigation("RequestedQuantity")
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Purchasing.PurchaseReceipt", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Transfers.StockTransfer", b =>
                 {
                     b.Navigation("Lines");
                 });
