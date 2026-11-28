@@ -27,6 +27,13 @@ change. A decision that is not yet wired to configuration says so explicitly in 
 | D-19 | Personal data | Mask phone, national ID and address in admin lists; reveal on demand with an audit entry. Never log PII or payment data. Support export and anonymisation. | Legal minimum for Iranian retail plus GDPR-shaped export. | `Privacy:MaskInLists` (default true) | Admin lists, audit log, privacy endpoints |
 | D-20 | Notifications | Queued with retries; SMS failure falls back to email or in-app. Notification failure never blocks an order. | A dead SMS gateway must not stop sales. | `Notifications:ChannelPriority` | Notifications, orders |
 
+## Round 3 decisions (D-21 and later)
+
+| ID | Topic | Default | Reason | Config key | Impact |
+| --- | --- | --- | --- | --- | --- |
+| D-21 | Idempotency conflict | A repeated `Idempotency-Key` with the **same** body returns the original result. A repeated key with a **different** body must return `409 idempotency.key_reused`. | Returning the first result for a different body would silently accept a request the caller did not make. **Not implemented yet**: a probe found that the current handler returns the original order for any body. Tracked as `P-IDEM-CONFLICT-01` for the test stage. | none (behaviour, not a knob) | Needs a stored request fingerprint on `Order` plus a migration; no config surface. |
+| D-22 | Coupon rejection status | A rejected coupon returns `422` with `coupon.invalid` or `coupon.usage_limit`. `429` stays reserved for rate limiting. | The earlier scenario table said `429`; that is the wrong signal for a business rule. The storefront shows the reason next to the field either way. | none | `docs/business/shared/challenges/pricing-and-promotions.md` corrected. |
+| D-23 | Coupon usage counting | A redemption is `Reserved` when the order is written, `Consumed` when payment succeeds, `Released` on cancel, expiry or payment failure. `UsedCount` only moves on `Consumed`. | Matches D-10 and keeps a failed payment from burning a customer's quota. | none | `CouponRedemption` status column; `GET /api/admin/coupons/{id}/performance` reports reserved, consumed and released separately. |
 ## How to change a decision
 
 1. Change the value under the **Config key** in `appsettings.json` (or the SiteSettings admin screen when the key is listed there).

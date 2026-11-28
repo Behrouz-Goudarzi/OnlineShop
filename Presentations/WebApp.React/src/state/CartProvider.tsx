@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isApiError, errorMessage } from '../api/errors';
-import type { CartSnapshot, Product } from '../api/types';
+import type { AppliedCoupon, CartSnapshot, Product } from '../api/types';
 import { getCart } from '../api/resources/cart/actions/getCart';
 import { addItem } from '../api/resources/cart/actions/addItem';
 import { setQuantity as setQuantityAction } from '../api/resources/cart/actions/setQuantity';
@@ -20,6 +20,9 @@ interface CartContextValue {
   setQuantity: (lineId: string, quantity: number) => Promise<boolean>;
   remove: (lineId: string) => Promise<boolean>;
   clearError: () => void;
+  /** The coupon the server accepted for this cart, or null. Cleared when the basket changes. */
+  coupon: AppliedCoupon | null;
+  setCoupon: (coupon: AppliedCoupon | null) => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -29,8 +32,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const loadedRef = useRef(false);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+
+  // A coupon belongs to the exact basket it was validated against, so any change to the lines
+  // drops it and the customer re-applies the code (D-03, D-10).
+  const cartSignature = cart.items.map((line) => `${line.product.id}:${line.quantity}`).join('|');
+  useEffect(() => {
+    setCoupon(null);
+  }, [cartSignature]);
 
   // Mutations are serialised so two quick clicks cannot overwrite each other's snapshot.
   const enqueue = useCallback(<T,>(operation: () => Promise<T>): Promise<T> => {
@@ -103,8 +114,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     add,
     setQuantity,
     remove,
-    clearError: () => setError(null)
-  }), [cart, busy, error, itemCount, loaded, ensureLoaded, refresh, add, setQuantity, remove]);
+    clearError: () => setError(null),
+    coupon,
+    setCoupon
+  }), [cart, busy, error, itemCount, loaded, ensureLoaded, refresh, add, setQuantity, remove, coupon]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

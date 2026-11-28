@@ -67,6 +67,7 @@ export {
   MessageCircle,
   BadgeCheck as Verified,
   Tag,
+  TicketPercent as Coupon,
   Store,
   FileText as Page,
   Music2 as Music,

@@ -229,6 +229,19 @@ export interface CartQuoteRequest {
   deliverySlotId?: string | null;
 }
 
+/** The coupon the API accepted for this cart, with the amount it removed. */
+export interface AppliedCoupon {
+  code: string;
+  discount: number;
+  couponId: string;
+}
+
+/** POST /api/cart/coupon returns the re-priced cart together with the accepted coupon. */
+export interface ApplyCouponResponse {
+  quote: CartQuote;
+  coupon: AppliedCoupon;
+}
+
 export interface OrderLineRequest {
   productId: string;
   quantity: number;
@@ -243,6 +256,7 @@ export interface OrderRequest {
   shippingMethodId?: string | null;
   shippingZoneId?: string | null;
   shippingFee?: number;
+  couponCode?: string | null;
 }
 
 export interface OrderReceipt {

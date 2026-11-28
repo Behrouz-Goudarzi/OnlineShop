@@ -42,8 +42,8 @@
   <Folder Name="/Services/Audit/">
     <Project Path="Services/Audit/Audit/Audit.csproj" />
   </Folder>
-  <Folder Name="/Services/Pricing/">
-    <Project Path="Services/Pricing/Pricing/Pricing.csproj" />
+  <Folder Name="/Services/Promotions/">
+    <Project Path="Services/Promotions/Promotions/Promotions.csproj" />
   </Folder>
   <Folder Name="/Shared/">
     <Project Path="Shared/Shared/Shared.csproj" />

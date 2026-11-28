@@ -12,7 +12,8 @@ using OnlineShop.Services.Advertising;
 using OnlineShop.Services.Shipping;
 using OnlineShop.Services.SiteSettings;
 using OnlineShop.Services.Audit;
-using OnlineShop.Services.Pricing;
+using OnlineShop.Services.Promotions;
+using OnlineShop.Shared.Seedwork.Pricing;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Api.Infrastructure.Security;
 using OnlineShop.Api.Features.Uploads;
@@ -80,7 +81,13 @@ public static class Registration
         var auditConnectionString = configuration.GetConnectionString("Audit")
             ?? siteSettingsConnectionString;
         services.AddAuditPersistence(options => options.UseSqlServer(auditConnectionString));
-        services.AddPricingFeatures(configuration);
+        // Coupons default to the catalog database so no new secret is required; a dedicated
+        // "Promotions" connection string takes over as soon as one is configured.
+        var promotionsConnectionString = configuration.GetConnectionString("Promotions") ?? connectionString;
+        services.AddPromotionsPersistence(options => options.UseSqlServer(promotionsConnectionString));
+        // Pricing is a shared kernel: the rules live in Shared/Shared/Seedwork/Pricing so every
+        // module can price a cart or an order without a cross-module project reference.
+        services.Configure<PricingOptions>(configuration.GetSection(PricingOptions.SectionName));
         services.AddCatalogFeatures();
         services.AddProblemDetails();
         services.AddExceptionHandler<ApiExceptionHandler>();
@@ -117,7 +124,7 @@ public static class Registration
         endpoints.MapShippingEndpoints();
         endpoints.MapSiteSettingsEndpoints();
         endpoints.MapAuditEndpoints();
-        endpoints.MapPricingEndpoints();
+        endpoints.MapPromotionsEndpoints();
         endpoints.MapUploadImageEndpoint();
         endpoints.MapUploadMediaEndpoint();
         return endpoints;

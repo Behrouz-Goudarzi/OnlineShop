@@ -21,8 +21,12 @@ internal sealed class Order : AggregateRoot<OrderId>
     public Guid? ShippingZoneId { get; private set; }
     public Guid? DeliverySlotId { get; private set; }
     public decimal ShippingFee { get; private set; }
+    /// <summary>D-03: at most one coupon per order. The amount is spread across lines by the pricing engine.</summary>
+    public decimal OrderDiscount { get; private set; }
+    public Guid? CouponId { get; private set; }
+    public string? CouponCode { get; private set; }
     public IReadOnlyCollection<OrderLine> Lines => _lines.AsReadOnly();
-    public decimal Total => _lines.Sum(x => x.Total) + ShippingFee;
+    public decimal Total => Math.Max(0, _lines.Sum(x => x.Total) - OrderDiscount + ShippingFee);
     public static Order Create(Guid? customerId, string customerName) => new(OrderId.New(), customerId, customerName, DateTimeOffset.UtcNow);
     public static Order Create(Guid? customerId, string customerName, Currency currency) => new(OrderId.New(), customerId, customerName, DateTimeOffset.UtcNow) { Currency = currency };
     public static Order Create(string customerName) => Create(null, customerName);
@@ -93,4 +97,22 @@ internal sealed class Order : AggregateRoot<OrderId>
         Status = target;
     }
     private void EnsureDraft() { if (Status != OrderStatus.Draft) throw new InvalidOperationException("Only draft orders can be changed."); }
+    /// <summary>
+    /// Applies a validated coupon. The amount comes from the coupon module and is already clamped
+    /// to the subtotal, so the total can never go negative (D-02).
+    /// </summary>
+    public void ApplyCoupon(Guid couponId, string code, decimal discount)
+    {
+        EnsureDraft();
+        if (couponId == Guid.Empty) throw new ArgumentException("A coupon id is required.", nameof(couponId));
+        if (string.IsNullOrWhiteSpace(code)) throw new ArgumentException("A coupon code is required.", nameof(code));
+        if (discount <= 0) throw new ArgumentOutOfRangeException(nameof(discount));
+        if (CouponId.HasValue) throw new InvalidOperationException("Only one coupon can be applied to an order.");
+        var subtotal = _lines.Sum(x => x.Total);
+        if (discount > subtotal) throw new ArgumentOutOfRangeException(nameof(discount), "The discount cannot exceed the subtotal.");
+        CouponId = couponId;
+        CouponCode = code.Trim().ToUpperInvariant();
+        OrderDiscount = discount;
+    }
+
 }

@@ -796,6 +796,80 @@
   outline-offset: 2px;
 }
 
+/* --------------------------------------------------------- layout utilities */
+
+/* Shared page scaffolding so feature screens never invent their own spacing. */
+.ds-stack {
+  display: grid;
+  gap: var(--ds-space-5);
+  align-content: start;
+}
+
+.ds-page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-4);
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.ds-page-heading h1 {
+  margin: 0;
+  font-size: var(--ds-text-2xl);
+  line-height: 1.35;
+}
+
+.ds-page-heading p {
+  margin: var(--ds-space-1) 0 0;
+  max-width: 62ch;
+}
+
+.ds-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  align-items: center;
+}
+
+.ds-filters,
+.ds-form-grid {
+  display: grid;
+  gap: var(--ds-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: start;
+}
+
+.ds-kv {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+}
+
+.ds-kv > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+  padding-block-end: var(--ds-space-2);
+  border-bottom: 1px solid var(--ds-color-border);
+}
+
+.ds-kv > div:last-child {
+  border-bottom: 0;
+  padding-block-end: 0;
+}
+
+.ds-kv dt {
+  margin: 0;
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-text-sm);
+}
+
+.ds-kv dd {
+  margin: 0;
+  font-weight: 600;
+}
 /* --------------------------------------------------------------- a11y net */
 
 /* Forced-colors mode drops shadows entirely; keep a visible outline for controls. */

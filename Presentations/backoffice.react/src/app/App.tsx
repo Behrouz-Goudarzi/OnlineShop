@@ -23,6 +23,7 @@ import { ShippingPage } from '../features/shipping/ShippingPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { StyleGuidePage } from '../features/style-guide/StyleGuidePage';
 import { AuditPage } from '../features/audit/AuditPage';
+import { CouponsPage } from '../features/promotions/CouponsPage';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 
 const backOfficeRoles = [Roles.admin, Roles.backOffice];
@@ -99,6 +100,11 @@ export function App() {
           <Route path="advertising" element={
             <RequireRole roles={backOfficeRoles}>
               <AdvertisingPage />
+            </RequireRole>
+          } />
+          <Route path="promotions/coupons" element={
+            <RequireRole roles={backOfficeRoles}>
+              <CouponsPage />
             </RequireRole>
           } />
           <Route path="settings" element={

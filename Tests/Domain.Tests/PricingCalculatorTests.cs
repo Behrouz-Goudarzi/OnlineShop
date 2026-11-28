@@ -1,6 +1,6 @@
 using OnlineShop.Services.Orders.Domain.Orders;
 using OrderCatalogProductId = OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds.CatalogProductId;
-using OnlineShop.Services.Pricing.Domain;
+using OnlineShop.Shared.Seedwork.Pricing;
 using OnlineShop.Shared.Contracts;
 using OnlineShop.Shared.Seedwork.Errors;
 using Xunit;

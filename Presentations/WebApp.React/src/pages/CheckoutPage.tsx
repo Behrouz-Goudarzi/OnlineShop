@@ -5,11 +5,13 @@ import { placeOrder } from '../api/resources/orders/actions/placeOrder';
 import { listPaymentChannels } from '../api/resources/payments/actions/listPaymentChannels';
 import { startPayment } from '../api/resources/payments/actions/startPayment';
 import { quoteCart } from '../api/resources/cart/actions/quoteCart';
+import { applyCoupon } from '../api/resources/cart/actions/applyCoupon';
 import { listSlots } from '../api/resources/shipping/actions/listSlots';
 import { listZoneMethods } from '../api/resources/shipping/actions/listZoneMethods';
 import { listZones } from '../api/resources/shipping/actions/listZones';
 import type { CartQuote, OrderReceipt } from '../api/types';
 import { Button } from '../components/ui/Button';
+import { CouponField } from '../components/shop/CouponField';
 import { ErrorState } from '../components/ui/ErrorState';
 import { FloatingField } from '../components/ui/FloatingField';
 import { GlassSelect } from '../components/ui/GlassSelect';
@@ -22,7 +24,7 @@ import { useAsync } from '../hooks/useAsync';
 import { useCart } from '../state/CartProvider';
 
 export function CheckoutPage() {
-  const { cart, refresh } = useCart();
+  const { cart, refresh, coupon, setCoupon } = useCart();
   const { user } = useAuth();
   const zones = useAsync((signal) => listZones(signal), []);
   const channels = useAsync((signal) => listPaymentChannels(signal), []);
@@ -36,6 +38,8 @@ export function CheckoutPage() {
   const [channelId, setChannelId] = useState('');
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [couponQuote, setCouponQuote] = useState<CartQuote | null>(null);
+  const [couponNotice, setCouponNotice] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
   // One key per checkout attempt: a retry after a network failure cannot create a second order.
   const idempotencyKey = useRef(crypto.randomUUID());
@@ -74,6 +78,11 @@ export function CheckoutPage() {
   // D-11: the server prices the whole cart. The client sends ids and quantities only, so the
   // summary below is exactly what the order will be charged.
   const cartSignature = cart.items.map((line) => `${line.product.id}:${line.quantity}`).join('|');
+  const couponItems = cart.items.map((line) => ({
+    productId: line.product.id,
+    quantity: line.quantity,
+    expectedUnitPrice: line.product.price
+  }));
   const quote = useAsync<CartQuote | null>(
     (signal) => (zoneId && methodId
       ? quoteCart({
@@ -89,6 +98,39 @@ export function CheckoutPage() {
       : Promise.resolve(null)),
     [zoneId, methodId, slotId, cartSignature]
   );
+
+  // The coupon is re-validated against the current shipping selection and basket, so the summary
+  // can never show a discount the server would refuse at order time (D-03, D-10).
+  useEffect(() => {
+    if (!coupon || !zoneId || !methodId) {
+      setCouponQuote(null);
+      return;
+    }
+    let cancelled = false;
+    applyCoupon({
+      code: coupon.code,
+      items: couponItems,
+      shippingZoneId: zoneId,
+      shippingMethodId: methodId,
+      deliverySlotId: slotId || null
+    })
+      .then((result) => {
+        if (cancelled) return;
+        setCouponQuote(result.quote);
+        setCouponNotice(null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCouponQuote(null);
+        setCoupon(null);
+        setCouponNotice('کد تخفیف با سبد یا روش ارسال فعلی معتبر نیست و برداشته شد.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [coupon, zoneId, methodId, slotId, cartSignature]);
+
+  const effectiveQuote = couponQuote ?? quote.data;
 
   function checkAddress(): boolean {
     const valid = address.trim().length > 0;
@@ -109,7 +151,8 @@ export function CheckoutPage() {
         lines: cart.items.map((line) => ({ productId: line.product.id, quantity: line.quantity })),
         shippingMethodId: methodId,
         shippingZoneId: zoneId,
-        shippingFee: quote.data?.shipping ?? 0
+        shippingFee: effectiveQuote?.shipping ?? 0,
+        couponCode: coupon?.code ?? null
       }, idempotencyKey.current);
       setReceipt(created);
       idempotencyKey.current = crypto.randomUUID();
@@ -263,17 +306,29 @@ export function CheckoutPage() {
         <aside className="cart-summary">
           <h2>خلاصه پرداخت</h2>
           <dl>
-            <div><dt>جمع سبد</dt><dd>{formatMoney(quote.data?.subtotal ?? cart.subtotal, cart.currency)}</dd></div>
-            <div><dt>تخفیف</dt><dd>{formatMoney(quote.data?.discount ?? cart.discount, cart.currency)}</dd></div>
-            {quote.data && quote.data.tax > 0 ? (
-              <div><dt>از جمله مالیات بر ارزش افزوده</dt><dd>{formatMoney(quote.data.tax, cart.currency)}</dd></div>
+            <div><dt>جمع سبد</dt><dd>{formatMoney(effectiveQuote?.subtotal ?? cart.subtotal, cart.currency)}</dd></div>
+            <div><dt>تخفیف</dt><dd>{formatMoney(effectiveQuote?.discount ?? cart.discount, cart.currency)}</dd></div>
+            {effectiveQuote && effectiveQuote.tax > 0 ? (
+              <div><dt>از جمله مالیات بر ارزش افزوده</dt><dd>{formatMoney(effectiveQuote.tax, cart.currency)}</dd></div>
             ) : null}
-            <div><dt>هزینه ارسال</dt><dd>{quote.data ? (quote.data.shipping === 0 ? 'رایگان' : formatMoney(quote.data.shipping, cart.currency)) : '—'}</dd></div>
+            <div><dt>هزینه ارسال</dt><dd>{effectiveQuote ? (effectiveQuote.shipping === 0 ? 'رایگان' : formatMoney(effectiveQuote.shipping, cart.currency)) : '—'}</dd></div>
             <div className="summary-total">
               <dt>مبلغ نهایی</dt>
-              <dd>{formatMoney(quote.data?.total ?? cart.subtotal - cart.discount, cart.currency)}</dd>
+              <dd>{formatMoney(effectiveQuote?.total ?? cart.subtotal - cart.discount, cart.currency)}</dd>
             </div>
           </dl>
+          {/* skill: input-fields - the server explains why a code was rejected. */}
+          <CouponField
+            items={couponItems}
+            currency={cart.currency}
+            shippingZoneId={zoneId}
+            shippingMethodId={methodId}
+            deliverySlotId={slotId || null}
+            applied={coupon}
+            onApplied={(next) => { setCoupon(next); setCouponNotice(null); }}
+            onCleared={() => { setCoupon(null); setCouponQuote(null); setCouponNotice(null); }}
+          />
+          {couponNotice ? <p className="inline-notice" role="status">{couponNotice}</p> : null}
           {quote.data?.warnings.length ? (
             <ul className="inline-notice" role="status">
               {quote.data.warnings.map((warning) => <li key={warning}>{warning}</li>)}

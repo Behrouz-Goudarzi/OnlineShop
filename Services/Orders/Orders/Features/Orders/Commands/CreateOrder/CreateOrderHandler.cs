@@ -7,11 +7,11 @@ using OnlineShop.Services.Orders.Domain.Orders.Enumerations;
 using OnlineShop.Shared.Contracts;
 using OnlineShop.Shared.Seedwork.ValueObjects;
 using Microsoft.Extensions.Options;
-using OnlineShop.Services.Pricing.Domain;
+using OnlineShop.Shared.Seedwork.Pricing;
 namespace OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
 internal static class CreateOrderHandler
 {
-    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IPaymentChannelSnapshotReader paymentChannels, IShippingQuoteReader shippingQuotes, IInventoryReservationService reservations, IOptions<PricingOptions> pricingOptions, Currency currency, CancellationToken cancellationToken)
+    internal static async Task<IResult> HandleAsync(CreateOrderRequest request, HttpRequest httpRequest, IOrdersDbContext db, ClaimsPrincipal principal, IProductSnapshotReader products, IPaymentChannelSnapshotReader paymentChannels, IShippingQuoteReader shippingQuotes, IInventoryReservationService reservations, ICouponService coupons, IOptions<PricingOptions> pricingOptions, Currency currency, CancellationToken cancellationToken)
     {
         var idempotencyKey = httpRequest.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 128)
@@ -19,11 +19,14 @@ internal static class CreateOrderHandler
         var customerId = Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedCustomerId)
             ? parsedCustomerId
             : (Guid?)null;
-        var prior = await db.Query<Order>().Where(x => x.IdempotencyKey == idempotencyKey).Select(x => new { x.Id, x.CustomerId, x.Status, x.Total, x.ShippingFee, x.Currency }).FirstOrDefaultAsync(cancellationToken);
+        // The summary projection keeps the money arithmetic in SQL: Order.Total is a computed
+        // property, so projecting it directly would be evaluated on an order with no loaded lines.
+        var prior = await db.Query<Order>().Where(x => x.IdempotencyKey == idempotencyKey)
+            .SelectSummary().FirstOrDefaultAsync(cancellationToken);
         if (prior is not null)
         {
             if (prior.CustomerId != customerId && !principal.IsInRole("BackOffice") && !principal.IsInRole("Admin")) return Results.Forbid();
-            return Results.Created($"/api/orders/{prior.Id.Value}", new CreateOrderResponse(prior.Id.Value, prior.Status.ToString(), prior.Total, prior.ShippingFee, prior.Currency.Code));
+            return Results.Created($"/api/orders/{prior.Id}", new CreateOrderResponse(prior.Id, prior.Status.ToString(), prior.Total, prior.ShippingFee, prior.CurrencyCode));
         }
         var customerName = principal.FindFirstValue(ClaimTypes.Email) ?? request.CustomerName;
         var order = Order.Create(customerId, customerName, currency);
@@ -48,6 +51,22 @@ internal static class CreateOrderHandler
             var product = productsById[priced.ProductId];
             order.AddLine(CatalogProductId.From(priced.ProductId), priced.Name, priced.UnitPrice, priced.Quantity,
                 PricingCalculator.TierPercent(priced.Quantity, product.DiscountTiers));
+        }
+
+        // D-03/D-10: the coupon is re-validated here, at the moment the order is written, because
+        // it may have expired or hit its limit since the customer applied it in the cart.
+        CouponValidation? appliedCoupon = null;
+        if (!string.IsNullOrWhiteSpace(request.CouponCode))
+        {
+            var payable = quote.Subtotal - quote.Discount;
+            appliedCoupon = await coupons.ValidateAsync(request.CouponCode, payable, customerId, cancellationToken);
+            if (!appliedCoupon.IsValid)
+                return Results.Problem(
+                    title: "کد تخفیف اعمال نشد",
+                    detail: appliedCoupon.Reason,
+                    statusCode: StatusCodes.Status422UnprocessableEntity,
+                    extensions: new Dictionary<string, object?> { ["code"] = appliedCoupon.ErrorCode });
+            order.ApplyCoupon(appliedCoupon.CouponId!.Value, appliedCoupon.Code!, appliedCoupon.Discount);
         }
         // The channel lives in Payments, so its existence is cross-context data, not an Order invariant.
         // Checking it here keeps an unpayable order from ever being written.
@@ -94,11 +113,18 @@ internal static class CreateOrderHandler
             await reservations.ReleaseAsync(order.Id.Value, "order-save-failed", cancellationToken);
             // The unique database index is the final arbiter when identical keys race.
             var replay = await db.Query<Order>().Where(x => x.IdempotencyKey == idempotencyKey)
-                .Select(x => new { x.Id, x.CustomerId, x.Status, x.Total, x.ShippingFee, x.Currency }).FirstOrDefaultAsync(cancellationToken);
+                .SelectSummary().FirstOrDefaultAsync(cancellationToken);
             if (replay is null) throw;
             if (replay.CustomerId != customerId && !principal.IsInRole("BackOffice") && !principal.IsInRole("Admin")) return Results.Forbid();
-            return Results.Created($"/api/orders/{replay.Id.Value}", new CreateOrderResponse(replay.Id.Value, replay.Status.ToString(), replay.Total, replay.ShippingFee, replay.Currency.Code));
+            return Results.Created($"/api/orders/{replay.Id}", new CreateOrderResponse(replay.Id, replay.Status.ToString(), replay.Total, replay.ShippingFee, replay.CurrencyCode));
         }
+
+        // The redemption row is written only after the order exists, so a failed save leaves no
+        // orphan. Usage is not counted until payment succeeds (D-10).
+        if (appliedCoupon is { IsValid: true })
+            await coupons.ReserveAsync(appliedCoupon.CouponId!.Value, order.Id.Value, customerId,
+                appliedCoupon.Discount, cancellationToken);
+
         return Results.Created($"/api/orders/{order.Id.Value}", new CreateOrderResponse(order.Id.Value, order.Status.ToString(), order.Total, order.ShippingFee, order.Currency.Code));
     }
 }

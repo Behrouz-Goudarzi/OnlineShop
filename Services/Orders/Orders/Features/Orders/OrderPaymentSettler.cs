@@ -11,7 +11,7 @@ namespace OnlineShop.Services.Orders.Features.Orders;
 /// Called by Payments once a gateway confirms. Orders stays the owner of its own state machine:
 /// Payments never writes order rows, it only reports a settled amount.
 /// </summary>
-internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReservationService reservations) : IOrderPaymentSettler
+internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReservationService reservations, ICouponService coupons) : IOrderPaymentSettler
 {
     public async Task<bool> MarkPaidAsync(Guid orderId, decimal amount, string reference,
         CancellationToken cancellationToken = default)
@@ -32,6 +32,9 @@ internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReserva
         order.MarkPaid();
         await db.SaveChangesAsync(cancellationToken);
         await reservations.ConsumeAsync(orderId, cancellationToken);
+        // D-10: the coupon use is counted only now, with a conditional update that respects the
+        // global limit. If the limit was reached meanwhile the redemption is released instead.
+        await coupons.ConsumeAsync(orderId, cancellationToken);
         return true;
     }
 }
