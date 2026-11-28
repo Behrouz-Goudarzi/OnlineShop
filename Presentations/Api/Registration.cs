@@ -14,6 +14,7 @@ using OnlineShop.Services.SiteSettings;
 using OnlineShop.Services.Audit;
 using OnlineShop.Services.Promotions;
 using OnlineShop.Services.Returns;
+using OnlineShop.Services.Loyalty;
 using OnlineShop.Shared.Seedwork.Pricing;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Api.Infrastructure.Security;
@@ -94,6 +95,13 @@ public static class Registration
         var returnsConnectionString = configuration.GetConnectionString("Returns")
             ?? configuration.GetConnectionString("Orders") ?? connectionString;
         services.AddReturnsPersistence(options => options.UseSqlServer(returnsConnectionString));
+        // Wallet, gift cards, the club, referrals and abandoned carts. They default to the orders
+        // database so no new secret is required; a dedicated "Loyalty" connection string takes over
+        // as soon as one is configured.
+        var loyaltyConnectionString = configuration.GetConnectionString("Loyalty")
+            ?? configuration.GetConnectionString("Orders") ?? connectionString;
+        services.AddLoyaltyPersistence(options => options.UseSqlServer(loyaltyConnectionString));
+        services.AddLoyaltyFeatures(configuration);
         // Pricing is a shared kernel: the rules live in Shared/Shared/Seedwork/Pricing so every
         // module can price a cart or an order without a cross-module project reference.
         services.Configure<PricingOptions>(configuration.GetSection(PricingOptions.SectionName));
@@ -135,6 +143,7 @@ public static class Registration
         endpoints.MapAuditEndpoints();
         endpoints.MapPromotionsEndpoints();
         endpoints.MapReturnsEndpoints();
+        endpoints.MapLoyaltyEndpoints();
         endpoints.MapUploadImageEndpoint();
         endpoints.MapUploadMediaEndpoint();
         return endpoints;

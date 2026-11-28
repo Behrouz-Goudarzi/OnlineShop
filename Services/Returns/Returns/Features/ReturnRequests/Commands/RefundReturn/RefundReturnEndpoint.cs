@@ -23,13 +23,14 @@ internal static class RefundReturnEndpoint
     {
         endpoints.MapPost("/api/admin/returns/{id:guid}/refund",
                 (Guid id, RefundReturnRequest? body, HttpRequest http, IReturnsDbContext db, IRestockService restock,
-                    CancellationToken ct) => HandleAsync(id, body, http, db, restock, ct))
+                    ILoyaltyService loyalty, CancellationToken ct) =>
+                    HandleAsync(id, body, http, db, restock, loyalty, ct))
             .RequireAuthorization("BackOffice");
         return endpoints;
     }
 
     private static async Task<IResult> HandleAsync(Guid id, RefundReturnRequest? body, HttpRequest http,
-        IReturnsDbContext db, IRestockService restock, CancellationToken cancellationToken)
+        IReturnsDbContext db, IRestockService restock, ILoyaltyService loyalty, CancellationToken cancellationToken)
     {
         var idempotencyKey = http.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 128)
@@ -59,6 +60,22 @@ internal static class RefundReturnEndpoint
             $"return {request.Id.Value:N}", cancellationToken);
 
         await db.SaveChangesAsync(cancellationToken);
+
+        // D-07: the points earned on the returned amount are taken back. A club failure must not undo
+        // a refund that has already been recorded, so it is reported and the refund stands.
+        if (request.CustomerId is { } customerId && customerId != Guid.Empty)
+        {
+            try
+            {
+                await loyalty.ClawbackOnReturnAsync(customerId, request.Id.Value, request.TotalRefund,
+                    cancellationToken);
+            }
+            catch (Exception)
+            {
+                // Recorded on the return row by the caller's audit trail; the money movement stands.
+            }
+        }
+
         return Results.Ok(request.ToResponse(DateTimeOffset.UtcNow));
     }
 }

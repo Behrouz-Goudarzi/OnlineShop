@@ -14,7 +14,8 @@ namespace OnlineShop.Services.Orders.Features.Orders;
 /// here, in the single place an order becomes paid, so a retried callback cannot skip or duplicate it.
 /// </summary>
 internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReservationService reservations,
-    ICouponService coupons, ISalesInvoiceService invoices, ILogger<OrderPaymentSettler> logger) : IOrderPaymentSettler
+    ICouponService coupons, ISalesInvoiceService invoices, ILoyaltyService loyalty,
+    ILogger<OrderPaymentSettler> logger) : IOrderPaymentSettler
 {
     public async Task<bool> MarkPaidAsync(Guid orderId, decimal amount, string reference,
         CancellationToken cancellationToken = default)
@@ -45,7 +46,27 @@ internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReserva
         await coupons.ConsumeAsync(orderId, cancellationToken);
         // §7: the invoice and its journal entry are issued the moment the money is confirmed.
         await TryIssueInvoiceAsync(order, cancellationToken);
+        // §9: the club earns on the paid amount and a pending referral pays out on this first order.
+        await TryAwardLoyaltyAsync(order, cancellationToken);
         return true;
+    }
+
+    /// <summary>
+    /// The money is already captured, so a club failure must never turn a paid order into a failed
+    /// callback. The points are earned by a keyed movement, so a retried callback cannot double them.
+    /// </summary>
+    private async Task TryAwardLoyaltyAsync(Order order, CancellationToken cancellationToken)
+    {
+        if (order.CustomerId is not { } customerId || customerId == Guid.Empty) return;
+        try
+        {
+            await loyalty.EarnOnOrderAsync(customerId, order.Id.Value, order.Total, cancellationToken);
+            await loyalty.RewardReferralAsync(customerId, order.Id.Value, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Loyalty award failed for order {OrderId}; the payment stands.", order.Id.Value);
+        }
     }
 
     /// <summary>

@@ -5,6 +5,7 @@ using OnlineShop.Services.Payments.Domain.Transactions;
 using OnlineShop.Services.Payments.Domain.Transactions.Enumerations;
 using OnlineShop.Services.Payments.Infrastructure;
 using OnlineShop.Services.Payments.Persistence;
+using OnlineShop.Shared.Contracts;
 
 namespace OnlineShop.Services.Payments.Features.Refunds;
 
@@ -14,7 +15,8 @@ internal sealed record RefundOutcome(bool Succeeded, string? ErrorCode, string? 
 /// The one place money goes back. It is idempotent by key, it never refunds more than was paid, and a
 /// gateway refusal falls back to the wallet instead of losing the customer's money.
 /// </summary>
-internal sealed class RefundService(IPaymentsDbContext db, IPaymentGateway gateway)
+internal sealed class RefundService(IPaymentsDbContext db, IPaymentGateway gateway, IOrderPaymentReader orders,
+    IWalletService wallets)
 {
     internal const string AlreadyRefunded = "payment.already_refunded";
     internal const string NotPaid = "payment.not_paid";
@@ -70,10 +72,30 @@ internal sealed class RefundService(IPaymentsDbContext db, IPaymentGateway gatew
         }
         else
         {
-            refund.Complete($"wallet:{key}", now);
+            // §9: the wallet is real now, so the money is credited to the customer's balance with the
+            // same key. A missing owner (a guest order) keeps the reference only.
+            var credit = await CreditWalletAsync(orderId, refund.Amount, key, cancellationToken);
+            refund.Complete(credit, now);
         }
 
         await db.SaveChangesAsync(cancellationToken);
         return new RefundOutcome(refund.IsSucceeded, null, null, refund);
+    }
+
+    /// <summary>
+    /// Moves the money into the wallet of the order's owner. The wallet key mirrors the refund key, so
+    /// a retried refund credits once. A failure here is reported but never loses the refund row: the
+    /// back office can retry the credit from the wallet ledger.
+    /// </summary>
+    private async Task<string> CreditWalletAsync(Guid orderId, decimal amount, string key,
+        CancellationToken cancellationToken)
+    {
+        var order = await orders.GetAsync(orderId, null, cancellationToken);
+        if (order?.CustomerId is not { } customerId || customerId == Guid.Empty)
+            return $"wallet:{key}";
+
+        var movement = await wallets.CreditAsync(customerId, amount, "بازگشت وجه سفارش", $"refund:{key}",
+            $"refund:{key}", cancellationToken);
+        return movement.Succeeded ? $"wallet:{key}" : $"wallet-pending:{key}";
     }
 }
