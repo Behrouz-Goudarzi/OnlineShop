@@ -14,14 +14,17 @@ const labels: Record<string, string> = {
 };
 
 /**
- * Transitions allowed by Order.ChangeStatus in Services/Orders.
- * The API throws for anything else, so the UI only offers these values.
+ * Mirrors OrderStatusMachine in Services/Orders/Orders/Domain/Orders/OrderStatusMachine.cs.
+ * The API rejects anything else with `order.invalid_transition`, so the UI only offers these.
+ * `Cancelled` is kept as a legacy spelling; the server stores it as `Canceled`.
  */
 const transitions: Record<string, readonly string[]> = {
-  PendingPayment: ['Cancelled', 'Canceled'],
-  Paid: ['Processing', 'Cancelled', 'Canceled', 'Refunded'],
-  Processing: ['Shipped', 'Cancelled'],
-  Shipped: ['Delivered']
+  Draft: ['Canceled'],
+  PendingPayment: ['Paid', 'Expired', 'Canceled'],
+  Paid: ['Processing', 'Canceled', 'Refunded'],
+  Processing: ['Shipped', 'Canceled', 'Refunded'],
+  Shipped: ['Delivered', 'Refunded'],
+  Delivered: ['Refunded']
 };
 
 const tones: Record<string, OrderStatusTone> = {
@@ -57,7 +60,7 @@ export function orderStatusHint(status: string): string {
     case 'PendingPayment':
       return 'تا وقتی پرداخت تأیید نشود، تنها لغو سفارش مجاز است.';
     case 'Delivered':
-      return 'سفارش تحویل‌شده وضعیت بعدی ندارد.';
+      return 'سفارش تحویل‌شده تنها برای بازپرداخت قابل تغییر است.';
     case 'Cancelled':
     case 'Canceled':
       return 'سفارش لغو‌شده قابل تغییر وضعیت نیست.';

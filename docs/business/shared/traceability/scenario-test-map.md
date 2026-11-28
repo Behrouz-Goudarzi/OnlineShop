@@ -11,10 +11,10 @@ The status column in each challenge file is the source of truth; this page is th
 | data-and-platform | 12 | 0 | 1 | 11 |
 | identity-and-security | 14 | 2 | 5 | 7 |
 | inventory-and-cart | 10 | 1 | 1 | 8 |
-| orders-and-fulfilment | 12 | 0 | 4 | 8 |
+| orders-and-fulfilment | 12 | 2 | 2 | 8 |
 | pricing-and-promotions | 10 | 3 | 2 | 5 |
 | returns-and-refunds | 13 | 0 | 2 | 11 |
-| **Total** | **110** | **13** | **19** | **78** |
+| **Total** | **110** | **15** | **17** | **78** |
 
 ## What "Covered" means here
 

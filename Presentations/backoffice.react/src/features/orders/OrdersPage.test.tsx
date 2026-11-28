@@ -94,7 +94,7 @@ describe('OrdersPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'ثبت وضعیت' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('گذار وضعیت در دامنه مجاز نیست.');
-    expect(changeOrderStatusMock).toHaveBeenCalledWith(order.id, 'Cancelled');
+    expect(changeOrderStatusMock).toHaveBeenCalledWith(order.id, 'Paid');
     expect(within(dialog).getAllByText('در انتظار پرداخت').length).toBeGreaterThan(0);
   });
 

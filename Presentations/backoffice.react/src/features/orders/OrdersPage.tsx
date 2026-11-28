@@ -271,7 +271,7 @@ export function OrdersPage() {
           <option value="Processing">در حال پردازش</option>
           <option value="Shipped">ارسال‌شده</option>
           <option value="Delivered">تحویل‌شده</option>
-          <option value="Cancelled">لغو‌شده</option>
+          <option value="Canceled">لغو‌شده</option>
           <option value="Expired">منقضی</option>
           <option value="Refunded">بازگشت وجه</option>
         </select>

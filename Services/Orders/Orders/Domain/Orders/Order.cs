@@ -52,24 +52,45 @@ internal sealed class Order : AggregateRoot<OrderId>
     }
     public void Confirm() => BeginPayment(DateTimeOffset.UtcNow.AddMinutes(20));
     public void BeginPayment(DateTimeOffset expiresAt)
-    { EnsureDraft(); if (_lines.Count == 0) throw new InvalidOperationException("An order must contain at least one line."); if (expiresAt <= DateTimeOffset.UtcNow) throw new ArgumentOutOfRangeException(nameof(expiresAt)); PaymentExpiresAt = expiresAt; Status = OrderStatus.PendingPayment; }
-    public void MarkPaid() { if (Status != OrderStatus.PendingPayment) throw new InvalidOperationException("Only a pending payment can be paid."); Status = OrderStatus.Paid; }
-    public void Expire(DateTimeOffset now) { if (Status != OrderStatus.PendingPayment || PaymentExpiresAt is null || PaymentExpiresAt > now) throw new InvalidOperationException("Order is not eligible for expiration."); Status = OrderStatus.Expired; }
-    public void Cancel() { if (Status is not (OrderStatus.Draft or OrderStatus.PendingPayment or OrderStatus.Paid or OrderStatus.Processing)) throw new InvalidOperationException("Order cannot be canceled in its current state."); Status = OrderStatus.Canceled; }
-    public void Refund() { if (Status is not (OrderStatus.Paid or OrderStatus.Processing or OrderStatus.Shipped or OrderStatus.Delivered)) throw new InvalidOperationException("Only a paid order can be refunded."); Status = OrderStatus.Refunded; }
+    {
+        EnsureDraft();
+        if (_lines.Count == 0) throw new InvalidOperationException("An order must contain at least one line.");
+        if (expiresAt <= DateTimeOffset.UtcNow) throw new ArgumentOutOfRangeException(nameof(expiresAt));
+        OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.PendingPayment);
+        PaymentExpiresAt = expiresAt;
+        Status = OrderStatus.PendingPayment;
+    }
+    public void MarkPaid()
+    {
+        OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Paid);
+        Status = OrderStatus.Paid;
+    }
+    public void Expire(DateTimeOffset now)
+    {
+        if (PaymentExpiresAt is null || PaymentExpiresAt > now)
+            throw new InvalidOperationException("Order is not eligible for expiration.");
+        OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Expired);
+        Status = OrderStatus.Expired;
+    }
+    public void Cancel()
+    {
+        OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Canceled);
+        Status = OrderStatus.Canceled;
+    }
+    public void Refund()
+    {
+        OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Refunded);
+        Status = OrderStatus.Refunded;
+    }
+    /// <summary>
+    /// The only entry point the API uses to move an order. The target is normalized first, then
+    /// checked against the single transition table, so an illegal jump cannot be persisted.
+    /// </summary>
     public void ChangeStatus(OrderStatus status)
     {
-        var allowed = Status switch
-        {
-            OrderStatus.PendingPayment => status is OrderStatus.Cancelled or OrderStatus.Canceled,
-            OrderStatus.Paid => status is OrderStatus.Processing or OrderStatus.Cancelled or OrderStatus.Canceled or OrderStatus.Refunded,
-            OrderStatus.Processing => status is OrderStatus.Shipped or OrderStatus.Cancelled,
-            OrderStatus.Shipped => status == OrderStatus.Delivered,
-            OrderStatus.Delivered or OrderStatus.Cancelled => false,
-            _ => false
-        };
-        if (!allowed) throw new InvalidOperationException("Invalid order status transition.");
-        Status = status;
+        var target = OrderStatusMachine.Normalize(status);
+        OrderStatusMachine.EnsureCanTransition(Status, target);
+        Status = target;
     }
     private void EnsureDraft() { if (Status != OrderStatus.Draft) throw new InvalidOperationException("Only draft orders can be changed."); }
 }

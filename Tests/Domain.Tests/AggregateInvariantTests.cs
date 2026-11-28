@@ -44,7 +44,8 @@ public sealed class AggregateInvariantTests
         order.AddLine(product, "Product", 10, 1);
         Assert.IsType<InvalidOperationException>(Record.Exception(() => order.AddLine(product, "Product", 10, 1)));
         order.Confirm();
-        Assert.Throws<InvalidOperationException>(() => order.ChangeStatus(OrderStatus.Delivered));
+        var illegal = Assert.Throws<OnlineShop.Shared.Seedwork.Errors.DomainException>(() => order.ChangeStatus(OrderStatus.Delivered));
+        Assert.Equal(OnlineShop.Shared.Seedwork.Errors.ErrorCodes.OrderInvalidTransition, illegal.Code);
     }
 
     [Fact]
@@ -57,7 +58,7 @@ public sealed class AggregateInvariantTests
         Assert.Throws<InvalidOperationException>(() => order.Expire(DateTimeOffset.UtcNow));
         order.Expire(DateTimeOffset.UtcNow.AddMinutes(6));
         Assert.Equal(OrderStatus.Expired, order.Status);
-        Assert.Throws<InvalidOperationException>(order.MarkPaid);
+        Assert.Throws<OnlineShop.Shared.Seedwork.Errors.DomainException>(order.MarkPaid);
 
         var paid = Order.Create("customer@example.com");
         paid.AddLine(OrderCatalogProductId.From(Guid.NewGuid()), "Product", 10, 1);
