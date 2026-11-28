@@ -139,6 +139,24 @@
 
 برای تشخیص سریع، در File Manager هاست فایل `web.config` را موقتاً به `web.config.off` تغییر نام دهید و صفحه را دوباره باز کنید. اگر سایت بالا آمد، مشکل از config است؛ اگر باز هم 500 بود، مشکل در تنظیمات هاست است (نوع hosting دامنه در Plesk باید static باشد، نه .NET Application).
 
+#### 500 روی ساب‌دامنهٔ Api
+
+همین قاعده برای `Presentations/Api/web.config` هم برقرار است و در نسخهٔ اول آن رعایت نشده بود: سه کلید `.config`، `.cs` و `.csproj` بدون `<remove>` اضافه شده بودند و IIS برای **هر** درخواست — حتی `/api/site-settings` — صفحهٔ `500.19` برمی‌گرداند. اکنون هر `<add>` یک `<remove>` دارد.
+
+سه علامت برای تشخیص سریع:
+
+| نشانه | معنا |
+| --- | --- |
+| پاسخ HTML با متن «Cannot add duplicate collection entry … fileExtension» | همان تکراری بودن کلید؛ نسخهٔ اصلاح‌شدهٔ `web.config` را آپلود کنید |
+| پاسخ HTML با متن «This configuration section cannot be used at this path» | بخشی در `web.config` روی هاست قفل است؛ نام همان بخش در پیام آمده |
+| پاسخ HTML با متن `500.30` یا `500.31` و خالی بودن `logs\stdout*.log` | اپ اصلاً بالا نیامده؛ `appsettings.Production.json` (رشته‌های اتصال و `Authentication:SigningKey`) را بررسی کنید |
+| پاسخ JSON با `"title":"خطا در پردازش درخواست"` | IIS سالم است و خطا از خود اپلیکیشن می‌آید؛ `code` و `traceId` را ببینید |
+
+دو نکته که در `web.config` عمداً رعایت شده و نباید برگردند:
+
+- `hiddenSegments` تنظیم نشده است، چون IIS آن را در سطح سرور قفل می‌کند و وجودش کل سایت را 500 می‌کند. همان کار با `fileExtensions` انجام می‌شود و `UseStaticFiles` هم فقط `wwwroot` را سرو می‌کند.
+- پسوند `.xml` مسدود نشده است، چون `GET /api/seo/sitemap.xml` یک endpoint واقعی است و request filtering پیش از handler اجرا می‌شود؛ مسدود کردن آن جواب `404.7` می‌داد.
+
 ---
 
 ## ۵) نکات فنی مهم
