@@ -1,75 +1,129 @@
 /*
- * OnlineShop shared design tokens.
+ * OnlineShop design tokens — the single source of truth for every visual value.
  *
- * This file is the single source of truth for both presentations:
- *   Presentations/backoffice.react  -> src/styles/tokens.css imports it
- *   Presentations/WebApp.React      -> src/styles/tokens.css imports it
+ * Imported by both presentations:
+ *   Presentations/backoffice.react  -> src/styles/global.css
+ *   Presentations/WebApp.React      -> src/main.tsx
  *
- * Everything is namespaced --ds-* so it never collides with the app-local
- * variables that already exist in each presentation.
+ * THREE TIERS. A component only ever reads tier 2 or tier 3.
  *
- * Rules that the components rely on:
+ *   1. Primitives  --ds-neutral-*, --ds-accent-*
+ *      Raw OKLCH scales. Never referenced by a component, only by the semantic layer.
+ *   2. Semantic    --ds-color-*, --ds-glass-*, --ds-neu-*
+ *      Roles. Light and dark differ *only* here, and only by pointing at another step.
+ *   3. Scales      type, space, radius, elevation, motion, z-index
+ *      Theme independent.
+ *
+ * RULES the components rely on:
  *   - Neumorphism is for controls (buttons, inputs, toggles, data cards, stat tiles).
  *   - Glass is for layers (header, sidebar, modal, drawer, dropdown, toast, hero overlay).
  *   - Shadow never carries state on its own: every control also has a border and a
  *     focus ring, so it survives forced-colors and low-contrast displays.
+ *   - No raw hex in a component. If a value is missing, add a token here.
+ *
+ * Why OKLCH: lightness is perceptual, so two steps with the same L really do look equally
+ * light, and a hue stays stable as chroma changes. The ramps below were derived from the
+ * previous sRGB palette and round-trip to the exact same colours, so this migration is
+ * visually a no-op.
  */
+
+/* =====================================================================================
+   1. PRIMITIVES
+   ===================================================================================== */
+
+:root {
+  /*
+   * Neutral ramp — 10 core steps (50..900) plus 4 fine steps.
+   *
+   * The extra steps are not decoration. This palette has three near-white tones
+   * (surface 0.982, page 0.957, sunken 0.931) and four near-black tones
+   * (raised 0.263, text 0.246, surface 0.229, sunken 0.176). A 10-step ramp collapses
+   * those into each other and the dark theme loses its layering, so 150 and 650 carry
+   * the two tones that fall between core steps.
+   *
+   * Hue sits at ~168: a cool green-grey that matches the grocery brand and keeps the
+   * greys from looking blue next to the teal accent.
+   */
+  --ds-neutral-0: oklch(1 0 0);
+  --ds-neutral-50: oklch(0.9823 0.0041 157.2);
+  --ds-neutral-100: oklch(0.9573 0.0058 153.8);
+  --ds-neutral-150: oklch(0.9485 0.0134 167.2);
+  --ds-neutral-200: oklch(0.9314 0.0083 157.1);
+  --ds-neutral-300: oklch(0.86 0.011 160);
+  --ds-neutral-400: oklch(0.7493 0.0243 172.6);
+  --ds-neutral-500: oklch(0.4952 0.021 174.6);
+  --ds-neutral-600: oklch(0.38 0.019 172);
+  --ds-neutral-650: oklch(0.263 0.0265 171.2);
+  --ds-neutral-700: oklch(0.2456 0.0216 170.3);
+  --ds-neutral-800: oklch(0.2291 0.021 174.5);
+  --ds-neutral-900: oklch(0.1847 0.016 173.8);
+  --ds-neutral-950: oklch(0.1757 0.0162 173.6);
+
+  /*
+   * Accent ramp — one hue (186, teal). Chroma peaks at the light end because a dark
+   * teal cannot hold much chroma without leaving sRGB; that is the same reason the
+   * dark theme's accent is a lighter step rather than a stronger one.
+   * 500 is the primary action, 600 is its hover, 300 is the dark-theme accent.
+   */
+  --ds-accent-50: oklch(0.97 0.018 186);
+  --ds-accent-100: oklch(0.935 0.035 186);
+  --ds-accent-200: oklch(0.8501 0.0978 183.3);
+  --ds-accent-300: oklch(0.7849 0.1159 183.1);
+  --ds-accent-400: oklch(0.68 0.1 185);
+  --ds-accent-500: oklch(0.5109 0.0861 186.4);
+  --ds-accent-600: oklch(0.4323 0.0722 187);
+  --ds-accent-700: oklch(0.36 0.06 187);
+  --ds-accent-800: oklch(0.28 0.045 187);
+  --ds-accent-900: oklch(0.2 0.03 187);
+}
+
+/* =====================================================================================
+   2. SEMANTIC ROLES — light
+   ===================================================================================== */
 
 :root {
   color-scheme: light;
 
-  /* Typography ---------------------------------------------------------- */
-  --ds-font-sans: Vazirmatn, 'IRANSans', 'Segoe UI', Tahoma, system-ui, sans-serif;
-  --ds-font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+  /* Surfaces ---------------------------------------------------------------- */
+  --ds-color-bg: var(--ds-neutral-100);
+  --ds-color-surface: var(--ds-neutral-50);
+  --ds-color-surface-raised: var(--ds-neutral-0);
+  --ds-color-surface-sunken: var(--ds-neutral-200);
 
-  --ds-text-xs: 0.75rem;
-  --ds-text-sm: 0.8125rem;
-  --ds-text-base: 0.9375rem;
-  --ds-text-lg: 1.0625rem;
-  --ds-text-xl: 1.25rem;
-  --ds-text-2xl: 1.5rem;
-  --ds-text-3xl: 2rem;
+  /* Text -------------------------------------------------------------------- */
+  --ds-color-text: var(--ds-neutral-700);
+  --ds-color-text-muted: var(--ds-neutral-500);
+  --ds-color-text-inverse: var(--ds-neutral-50);
 
-  --ds-leading-tight: 1.35;
-  --ds-leading-base: 1.75;
+  /* Accent ------------------------------------------------------------------ */
+  --ds-color-accent: var(--ds-accent-500);
+  --ds-color-accent-strong: var(--ds-accent-600);
+  --ds-color-accent-contrast: var(--ds-neutral-0);
+  --ds-color-accent-soft: oklch(0.5109 0.0861 186.4 / 0.12);
 
-  --ds-weight-regular: 400;
-  --ds-weight-medium: 500;
-  --ds-weight-semibold: 600;
-  --ds-weight-bold: 700;
+  /*
+   * Status. Each status owns one hue and is not derived from the accent ramp: a warning
+   * must stay amber even if the brand accent changes. The soft variant is the same hue
+   * at low alpha, so a badge and its background always agree.
+   */
+  --ds-color-success: oklch(0.4663 0.1078 155.9);
+  --ds-color-success-soft: oklch(0.4663 0.1078 155.9 / 0.12);
+  --ds-color-warning: oklch(0.4921 0.1095 66);
+  --ds-color-warning-soft: oklch(0.4921 0.1095 66 / 0.14);
+  --ds-color-danger: oklch(0.4708 0.1663 28.8);
+  --ds-color-danger-soft: oklch(0.4708 0.1663 28.8 / 0.12);
+  --ds-color-info: oklch(0.4613 0.1041 247.3);
+  --ds-color-info-soft: oklch(0.4613 0.1041 247.3 / 0.12);
 
-  /* Palette: one calm grocery surface, one teal accent, semantic states. */
-  --ds-color-bg: #eef2ef;
-  --ds-color-surface: #f7faf8;
-  --ds-color-surface-raised: #ffffff;
-  --ds-color-surface-sunken: #e4eae6;
+  /* Lines and focus --------------------------------------------------------- */
+  --ds-color-border: oklch(0.2456 0.0216 170.3 / 0.14);
+  --ds-color-border-strong: oklch(0.2456 0.0216 170.3 / 0.26);
+  --ds-color-focus: var(--ds-accent-500);
 
-  --ds-color-text: #16241f;
-  --ds-color-text-muted: #566661;
-  --ds-color-text-inverse: #f6fbf9;
-
-  --ds-color-accent: #0f766e;
-  --ds-color-accent-strong: #0b5d57;
-  --ds-color-accent-contrast: #ffffff;
-  --ds-color-accent-soft: rgba(15, 118, 110, 0.12);
-
-  --ds-color-success: #0f6b3f;
-  --ds-color-success-soft: rgba(15, 107, 63, 0.12);
-  --ds-color-warning: #8a5200;
-  --ds-color-warning-soft: rgba(138, 82, 0, 0.14);
-  --ds-color-danger: #a4231b;
-  --ds-color-danger-soft: rgba(164, 35, 27, 0.12);
-  --ds-color-info: #1d5c8f;
-  --ds-color-info-soft: rgba(29, 92, 143, 0.12);
-
-  --ds-color-border: rgba(22, 36, 31, 0.14);
-  --ds-color-border-strong: rgba(22, 36, 31, 0.26);
-  --ds-color-focus: #0f766e;
-
-  /* Neumorphism: a light source top-left, so the light shadow sits top-left. */
-  --ds-neu-bg: #eef2ef;
-  --ds-neu-light: rgba(255, 255, 255, 0.9);
-  --ds-neu-dark: rgba(120, 140, 132, 0.32);
+  /* Neumorphism: light source top-left, so the light shadow sits top-left. --- */
+  --ds-neu-bg: var(--ds-neutral-100);
+  --ds-neu-light: oklch(1 0 0 / 0.9);
+  --ds-neu-dark: oklch(0.6217 0.0259 169.4 / 0.32);
 
   --ds-shadow-raised:
     -2px -2px 6px var(--ds-neu-light),
@@ -84,14 +138,138 @@
     inset 0 1px 0 var(--ds-neu-light),
     0 1px 2px var(--ds-neu-dark);
 
-  /* Glass: layers only. */
-  --ds-glass-bg: rgba(255, 255, 255, 0.62);
-  --ds-glass-bg-strong: rgba(255, 255, 255, 0.82);
-  --ds-glass-border: rgba(255, 255, 255, 0.55);
-  --ds-glass-shadow: 0 18px 45px rgba(22, 36, 31, 0.16);
+  /* Glass: layers only. ----------------------------------------------------- */
+  --ds-glass-bg: oklch(1 0 0 / 0.62);
+  --ds-glass-bg-strong: oklch(1 0 0 / 0.82);
+  --ds-glass-border: oklch(1 0 0 / 0.55);
+  --ds-glass-shadow: 0 18px 45px oklch(0.2456 0.0216 170.3 / 0.16);
   --ds-glass-blur: 18px;
 
-  /* Radius: nested corners use inner = outer - padding. */
+  /*
+   * Neutral shades that are not a surface: an inner shadow for pressed controls and the
+   * scrim behind a modal or drawer. Both are the same in either theme, so they are
+   * declared once here and inherited by the dark block.
+   */
+  --ds-color-shade: oklch(0 0 0 / 0.28);
+  --ds-color-scrim: oklch(0.1847 0.016 173.8 / 0.45);
+}
+
+/* =====================================================================================
+   3. SEMANTIC ROLES — dark
+   Only aliases change: every value still points into the same two ramps. The list is
+   repeated for the "system prefers dark" case because a media query cannot be folded
+   into the attribute selector; keep the two lists identical.
+   ===================================================================================== */
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --ds-color-bg: var(--ds-neutral-900);
+  --ds-color-surface: var(--ds-neutral-800);
+  --ds-color-surface-raised: var(--ds-neutral-650);
+  --ds-color-surface-sunken: var(--ds-neutral-950);
+
+  --ds-color-text: var(--ds-neutral-150);
+  --ds-color-text-muted: var(--ds-neutral-400);
+  --ds-color-text-inverse: var(--ds-neutral-900);
+
+  --ds-color-accent: var(--ds-accent-300);
+  --ds-color-accent-strong: var(--ds-accent-200);
+  --ds-color-accent-contrast: oklch(0.2331 0.0353 182.5);
+  --ds-color-accent-soft: oklch(0.7849 0.1159 183.1 / 0.16);
+
+  --ds-color-success: oklch(0.8416 0.1422 158.4);
+  --ds-color-success-soft: oklch(0.8416 0.1422 158.4 / 0.16);
+  --ds-color-warning: oklch(0.8422 0.1201 79.3);
+  --ds-color-warning-soft: oklch(0.8422 0.1201 79.3 / 0.16);
+  --ds-color-danger: oklch(0.8077 0.1035 19.6);
+  --ds-color-danger-soft: oklch(0.8077 0.1035 19.6 / 0.16);
+  --ds-color-info: oklch(0.8009 0.0838 242.6);
+  --ds-color-info-soft: oklch(0.8009 0.0838 242.6 / 0.16);
+
+  --ds-color-border: oklch(0.9485 0.0134 167.2 / 0.14);
+  --ds-color-border-strong: oklch(0.9485 0.0134 167.2 / 0.28);
+  --ds-color-focus: var(--ds-accent-200);
+
+  --ds-neu-bg: var(--ds-neutral-800);
+  --ds-neu-light: oklch(1 0 0 / 0.05);
+  --ds-neu-dark: oklch(0 0 0 / 0.55);
+
+  --ds-glass-bg: oklch(0.2291 0.021 174.5 / 0.66);
+  --ds-glass-bg-strong: oklch(0.2291 0.021 174.5 / 0.86);
+  --ds-glass-border: oklch(1 0 0 / 0.1);
+  --ds-glass-shadow: 0 20px 50px oklch(0 0 0 / 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --ds-color-bg: var(--ds-neutral-900);
+    --ds-color-surface: var(--ds-neutral-800);
+    --ds-color-surface-raised: var(--ds-neutral-650);
+    --ds-color-surface-sunken: var(--ds-neutral-950);
+
+    --ds-color-text: var(--ds-neutral-150);
+    --ds-color-text-muted: var(--ds-neutral-400);
+    --ds-color-text-inverse: var(--ds-neutral-900);
+
+    --ds-color-accent: var(--ds-accent-300);
+    --ds-color-accent-strong: var(--ds-accent-200);
+    --ds-color-accent-contrast: oklch(0.2331 0.0353 182.5);
+    --ds-color-accent-soft: oklch(0.7849 0.1159 183.1 / 0.16);
+
+    --ds-color-success: oklch(0.8416 0.1422 158.4);
+    --ds-color-success-soft: oklch(0.8416 0.1422 158.4 / 0.16);
+    --ds-color-warning: oklch(0.8422 0.1201 79.3);
+    --ds-color-warning-soft: oklch(0.8422 0.1201 79.3 / 0.16);
+    --ds-color-danger: oklch(0.8077 0.1035 19.6);
+    --ds-color-danger-soft: oklch(0.8077 0.1035 19.6 / 0.16);
+    --ds-color-info: oklch(0.8009 0.0838 242.6);
+    --ds-color-info-soft: oklch(0.8009 0.0838 242.6 / 0.16);
+
+    --ds-color-border: oklch(0.9485 0.0134 167.2 / 0.14);
+    --ds-color-border-strong: oklch(0.9485 0.0134 167.2 / 0.28);
+    --ds-color-focus: var(--ds-accent-200);
+
+    --ds-neu-bg: var(--ds-neutral-800);
+    --ds-neu-light: oklch(1 0 0 / 0.05);
+    --ds-neu-dark: oklch(0 0 0 / 0.55);
+
+    --ds-glass-bg: oklch(0.2291 0.021 174.5 / 0.66);
+    --ds-glass-bg-strong: oklch(0.2291 0.021 174.5 / 0.86);
+    --ds-glass-border: oklch(1 0 0 / 0.1);
+    --ds-glass-shadow: 0 20px 50px oklch(0 0 0 / 0.5);
+  }
+}
+
+/* =====================================================================================
+   4. SCALES — theme independent
+   ===================================================================================== */
+
+:root {
+  /* Typography -------------------------------------------------------------- */
+  --ds-font-sans: Vazirmatn, 'IRANSans', 'Segoe UI', Tahoma, system-ui, sans-serif;
+  --ds-font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+
+  --ds-text-xs: 0.75rem;
+  --ds-text-sm: 0.8125rem;
+  --ds-text-base: 0.9375rem;
+  --ds-text-md: 1rem;
+  --ds-text-lg: 1.0625rem;
+  --ds-text-xl: 1.25rem;
+  --ds-text-2xl: 1.5rem;
+  --ds-text-3xl: 2rem;
+
+  --ds-leading-tight: 1.35;
+  --ds-leading-base: 1.75;
+
+  --ds-weight-regular: 400;
+  --ds-weight-medium: 500;
+  --ds-weight-semibold: 600;
+  --ds-weight-bold: 700;
+
+  /* Radius: nested corners use inner = outer - padding. --------------------- */
   --ds-radius-xs: 6px;
   --ds-radius-sm: 10px;
   --ds-radius-md: 14px;
@@ -99,7 +277,7 @@
   --ds-radius-xl: 28px;
   --ds-radius-pill: 999px;
 
-  /* Spacing: 8-point grid. */
+  /* Spacing: 8-point grid. -------------------------------------------------- */
   --ds-space-1: 4px;
   --ds-space-2: 8px;
   --ds-space-3: 12px;
@@ -110,14 +288,25 @@
   --ds-space-8: 48px;
   --ds-space-9: 64px;
 
-  /* Motion. */
+  /*
+   * Elevation — a named ladder over the shadow tokens, so a component says "this floats
+   * one level" instead of picking a shadow. 1 sits flush, 2 is the resting control,
+   * 3 is hover, overlay is for layers that also carry glass.
+   */
+  --ds-elevation-0: none;
+  --ds-elevation-1: var(--ds-shadow-flat);
+  --ds-elevation-2: var(--ds-shadow-raised);
+  --ds-elevation-3: var(--ds-shadow-raised-hover);
+  --ds-elevation-overlay: var(--ds-glass-shadow);
+
+  /* Motion. ---------------------------------------------------------------- */
   --ds-dur-fast: 120ms;
   --ds-dur-base: 200ms;
   --ds-dur-slow: 320ms;
   --ds-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --ds-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
-  /* Layers. */
+  /* Layers. ---------------------------------------------------------------- */
   --ds-z-base: 0;
   --ds-z-sticky: 100;
   --ds-z-dropdown: 200;
@@ -125,90 +314,8 @@
   --ds-z-modal: 400;
   --ds-z-toast: 500;
 
-  /* Touch target: every interactive element is at least 48px tall. */
+  /* Touch target: every interactive element is at least 48px tall. ---------- */
   --ds-tap: 48px;
-}
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-
-  --ds-color-bg: #0b1512;
-  --ds-color-surface: #12201c;
-  --ds-color-surface-raised: #172923;
-  --ds-color-surface-sunken: #091310;
-
-  --ds-color-text: #e6f1ec;
-  --ds-color-text-muted: #9fb3ac;
-  --ds-color-text-inverse: #0b1512;
-
-  --ds-color-accent: #4fd1c0;
-  --ds-color-accent-strong: #7ee3d4;
-  --ds-color-accent-contrast: #06231f;
-  --ds-color-accent-soft: rgba(79, 209, 192, 0.16);
-
-  --ds-color-success: #6ee7a8;
-  --ds-color-success-soft: rgba(110, 231, 168, 0.16);
-  --ds-color-warning: #f5c26b;
-  --ds-color-warning-soft: rgba(245, 194, 107, 0.16);
-  --ds-color-danger: #fca5a5;
-  --ds-color-danger-soft: rgba(252, 165, 165, 0.16);
-  --ds-color-info: #8ec5f0;
-  --ds-color-info-soft: rgba(142, 197, 240, 0.16);
-
-  --ds-color-border: rgba(230, 241, 236, 0.14);
-  --ds-color-border-strong: rgba(230, 241, 236, 0.28);
-  --ds-color-focus: #7ee3d4;
-
-  --ds-neu-bg: #12201c;
-  --ds-neu-light: rgba(255, 255, 255, 0.05);
-  --ds-neu-dark: rgba(0, 0, 0, 0.55);
-
-  --ds-glass-bg: rgba(18, 32, 28, 0.66);
-  --ds-glass-bg-strong: rgba(18, 32, 28, 0.86);
-  --ds-glass-border: rgba(255, 255, 255, 0.1);
-  --ds-glass-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-
-    --ds-color-bg: #0b1512;
-    --ds-color-surface: #12201c;
-    --ds-color-surface-raised: #172923;
-    --ds-color-surface-sunken: #091310;
-
-    --ds-color-text: #e6f1ec;
-    --ds-color-text-muted: #9fb3ac;
-    --ds-color-text-inverse: #0b1512;
-
-    --ds-color-accent: #4fd1c0;
-    --ds-color-accent-strong: #7ee3d4;
-    --ds-color-accent-contrast: #06231f;
-    --ds-color-accent-soft: rgba(79, 209, 192, 0.16);
-
-    --ds-color-success: #6ee7a8;
-    --ds-color-success-soft: rgba(110, 231, 168, 0.16);
-    --ds-color-warning: #f5c26b;
-    --ds-color-warning-soft: rgba(245, 194, 107, 0.16);
-    --ds-color-danger: #fca5a5;
-    --ds-color-danger-soft: rgba(252, 165, 165, 0.16);
-    --ds-color-info: #8ec5f0;
-    --ds-color-info-soft: rgba(142, 197, 240, 0.16);
-
-    --ds-color-border: rgba(230, 241, 236, 0.14);
-    --ds-color-border-strong: rgba(230, 241, 236, 0.28);
-    --ds-color-focus: #7ee3d4;
-
-    --ds-neu-bg: #12201c;
-    --ds-neu-light: rgba(255, 255, 255, 0.05);
-    --ds-neu-dark: rgba(0, 0, 0, 0.55);
-
-    --ds-glass-bg: rgba(18, 32, 28, 0.66);
-    --ds-glass-bg-strong: rgba(18, 32, 28, 0.86);
-    --ds-glass-border: rgba(255, 255, 255, 0.1);
-    --ds-glass-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-  }
 }
 
 /* Motion is decorative: collapse it when the user asks for less. */

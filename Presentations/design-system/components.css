@@ -122,12 +122,12 @@
   --ds-btn-bg: var(--ds-color-accent);
   --ds-btn-fg: var(--ds-color-accent-contrast);
   --ds-btn-border: var(--ds-color-accent-strong);
-  --ds-btn-shadow: 0 10px 22px rgba(15, 118, 110, 0.28);
-  --ds-btn-shadow-hover: 0 14px 28px rgba(15, 118, 110, 0.34);
+  --ds-btn-shadow: 0 10px 22px color-mix(in oklch, var(--ds-color-accent) 28%, transparent);
+  --ds-btn-shadow-hover: 0 14px 28px color-mix(in oklch, var(--ds-color-accent) 34%, transparent);
 }
 
 .ds-btn--primary:active:not(:disabled) {
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 3px 8px var(--ds-color-shade);
 }
 
 .ds-btn--secondary {
@@ -154,14 +154,14 @@
 
 .ds-btn--danger {
   --ds-btn-bg: var(--ds-color-danger);
-  --ds-btn-fg: #ffffff;
+  --ds-btn-fg: var(--ds-neutral-0);
   --ds-btn-border: var(--ds-color-danger);
-  --ds-btn-shadow: 0 10px 22px rgba(164, 35, 27, 0.26);
-  --ds-btn-shadow-hover: 0 14px 28px rgba(164, 35, 27, 0.32);
+  --ds-btn-shadow: 0 10px 22px color-mix(in oklch, var(--ds-color-danger) 26%, transparent);
+  --ds-btn-shadow-hover: 0 14px 28px color-mix(in oklch, var(--ds-color-danger) 32%, transparent);
 }
 
 .ds-btn--danger:active:not(:disabled) {
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 3px 8px var(--ds-color-shade);
 }
 
 .ds-btn--block {
@@ -711,7 +711,7 @@
   position: fixed;
   inset: 0;
   z-index: var(--ds-z-overlay);
-  background: rgba(8, 18, 15, 0.45);
+  background: var(--ds-color-scrim);
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
 }
@@ -896,9 +896,10 @@
 
 @media (prefers-contrast: more) {
   :root {
-    --ds-color-border: rgba(22, 36, 31, 0.4);
-    --ds-color-border-strong: rgba(22, 36, 31, 0.6);
-    --ds-color-text-muted: #3c4a45;
+    /* Derived from the text colour so the increased contrast also works in the dark theme. */
+    --ds-color-border: color-mix(in oklch, var(--ds-color-text) 40%, transparent);
+    --ds-color-border-strong: color-mix(in oklch, var(--ds-color-text) 60%, transparent);
+    --ds-color-text-muted: color-mix(in oklch, var(--ds-color-text) 80%, var(--ds-color-surface));
   }
 }
 
