@@ -15,7 +15,8 @@ The status column in each challenge file is the source of truth; this page is th
 | orders-and-fulfilment | 12 | 6 | 4 | 2 |
 | pricing-and-promotions | 10 | 3 | 5 | 2 |
 | returns-and-refunds | 13 | 5 | 3 | 5 |
-| **Total** | **124** | **30** | **47** | **47** |
+| reports-and-privacy | 8 | 0 | 0 | 8 |
+| **Total** | **132** | **30** | **47** | **55** |
 
 ## What "Covered" means here
 
@@ -43,7 +44,12 @@ Vitest suite:
 - `T-PAY-004`, `T-PAY-007` — a repeated callback and a forged signature (`P-PAY-08`, `P-PAY-04`).
 - `T-PAY-010` — a double payment is refunded to the wallet automatically (`P-PAY-09`, `P-PAY-11`).
 
-The remaining **58 open** scenarios are the backlog. They are not claimed as done.
+The remaining **55 open** scenarios are the backlog. They are not claimed as done.
+
+The `reports-and-privacy` area (8 scenarios) comes from Round 3 §10 and is **Open** with a documented
+reason: the code and the manual probes exist (`docs/analysis/probes/WP-reports-privacy.md`,
+`WP-security.md`), but §13 has not yet converted those probes into automated tests. Funnel-event and
+cohort scenarios are Open because no analytics-event entity exists yet.
 
 ## Rule
 

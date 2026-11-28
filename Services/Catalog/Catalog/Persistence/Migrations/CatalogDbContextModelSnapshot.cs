@@ -184,6 +184,35 @@ namespace OnlineShop.Services.Catalog.Persistence.Migrations
                     b.ToTable("ProductPriceHistory", "Catalog");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Catalog.Domain.Products.Entities.ProductSlugHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CatalogProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RetiredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(220)
+                        .HasColumnType("nvarchar(220)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CatalogProductId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("ProductSlugHistory", "Catalog");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Catalog.Domain.Products.Entities.RelatedProduct", b =>
                 {
                     b.Property<Guid>("Id")
@@ -216,6 +245,14 @@ namespace OnlineShop.Services.Catalog.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Brand")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("CanonicalUrl")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
                     b.Property<Guid?>("CategoryId")
                         .HasColumnType("uniqueidentifier");
 
@@ -234,12 +271,33 @@ namespace OnlineShop.Services.Catalog.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("SeoDescription")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("SeoTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Sku")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(220)
+                        .HasColumnType("nvarchar(220)")
+                        .HasDefaultValue("");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("Slug");
 
                     b.ToTable("Products", "Catalog");
                 });
@@ -357,6 +415,15 @@ namespace OnlineShop.Services.Catalog.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Catalog.Domain.Products.Entities.ProductSlugHistory", b =>
+                {
+                    b.HasOne("OnlineShop.Services.Catalog.Domain.Products.Product", null)
+                        .WithMany("SlugHistory")
+                        .HasForeignKey("CatalogProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Catalog.Domain.Products.Entities.RelatedProduct", b =>
                 {
                     b.HasOne("OnlineShop.Services.Catalog.Domain.Products.Product", null)
@@ -469,6 +536,8 @@ namespace OnlineShop.Services.Catalog.Persistence.Migrations
                     b.Navigation("PriceHistory");
 
                     b.Navigation("RelatedProducts");
+
+                    b.Navigation("SlugHistory");
                 });
 #pragma warning restore 612, 618
         }

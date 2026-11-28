@@ -21,7 +21,9 @@ internal static class GetProductsHandler
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var search = request.Search.Trim();
+            // §10: the keyboard may produce the Arabic yeh or kaf and Persian digits, so the term is
+            // normalized before it is compared with the stored name and description.
+            var search = OnlineShop.Shared.Seedwork.Text.PersianText.ForSearch(request.Search);
             query = query.Where(product => product.Name.Contains(search) || product.Description.Contains(search));
         }
 
@@ -87,7 +89,7 @@ internal static class GetProductsHandler
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var search = request.Search.Trim();
+            var search = OnlineShop.Shared.Seedwork.Text.PersianText.ForSearch(request.Search);
             query = query.Where(product => product.Name.Contains(search) || product.Description.Contains(search));
         }
 

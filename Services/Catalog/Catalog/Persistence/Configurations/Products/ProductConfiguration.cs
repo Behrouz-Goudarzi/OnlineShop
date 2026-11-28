@@ -31,6 +31,15 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .IsRequired();
         // D-06: the return policy is a catalog fact, copied onto the order line when the order is placed.
         builder.Property(product => product.NonReturnable).HasDefaultValue(false).IsRequired();
+        // §10: the search and sharing fields. The slug is not null because every product derives one
+        // from its name; the rest are optional.
+        builder.Property(product => product.Slug).HasMaxLength(220).HasDefaultValue("").IsRequired();
+        builder.HasIndex(product => product.Slug);
+        builder.Property(product => product.Sku).HasMaxLength(64);
+        builder.Property(product => product.Brand).HasMaxLength(120);
+        builder.Property(product => product.SeoTitle).HasMaxLength(200);
+        builder.Property(product => product.SeoDescription).HasMaxLength(400);
+        builder.Property(product => product.CanonicalUrl).HasMaxLength(400);
 
         builder.OwnsOne(product => product.PricingPolicy, pricing =>
         {
@@ -76,6 +85,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .WithOne()
             .HasForeignKey("CatalogProductId")
             .OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(product => product.SlugHistory)
+            .WithOne()
+            .HasForeignKey("CatalogProductId")
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.OwnsMany(product => product.Tags, tag =>
         {
@@ -95,6 +108,26 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Navigation(product => product.DiscountPolicies).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(product => product.Tags).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(product => product.RelatedProducts).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(product => product.SlugHistory).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class ProductSlugHistoryConfiguration : IEntityTypeConfiguration<ProductSlugHistory>
+{
+    public void Configure(EntityTypeBuilder<ProductSlugHistory> builder)
+    {
+        builder.ToTable("ProductSlugHistory", "Catalog");
+        builder.HasKey(history => history.Id);
+        builder.Property(history => history.Id).ValueGeneratedNever();
+        builder.Property(history => history.ProductId)
+            .HasConversion(id => id.Value, value => new ProductId(value))
+            .IsRequired();
+        builder.Property(history => history.Slug).HasMaxLength(220).IsRequired();
+        builder.Property(history => history.RetiredAt).IsRequired();
+        builder.Property<ProductId>("CatalogProductId")
+            .HasConversion(id => id.Value, value => new ProductId(value));
+        // One retired address belongs to one product and is never handed to another one.
+        builder.HasIndex(history => history.Slug).IsUnique();
     }
 }
 

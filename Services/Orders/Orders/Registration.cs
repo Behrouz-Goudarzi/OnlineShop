@@ -36,6 +36,16 @@ public static class Registration
         services.AddScoped<IOrderPaymentReader, OrderPaymentReader>();
         services.AddScoped<IOrderReturnReader, OrderReturnReader>();
         services.AddHostedService<OrderExpiryWorker>();
+        // §10: the report window and row cap are owner-changeable, not compiled in.
+        services.Configure<ReportOptions>(options =>
+        {
+            var section = configuration?.GetSection(ReportOptions.SectionName);
+            if (section is null) return;
+            if (int.TryParse(section[nameof(ReportOptions.DefaultWindowDays)], out var days)) options.DefaultWindowDays = days;
+            if (int.TryParse(section[nameof(ReportOptions.MaxWindowDays)], out var max)) options.MaxWindowDays = max;
+            if (int.TryParse(section[nameof(ReportOptions.MaxOrdersScanned)], out var cap)) options.MaxOrdersScanned = cap;
+            if (int.TryParse(section[nameof(ReportOptions.TopProductsDefault)], out var top)) options.TopProductsDefault = top;
+        });
         return services;
     }
 

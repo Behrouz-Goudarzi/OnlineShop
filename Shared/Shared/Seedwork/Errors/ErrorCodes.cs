@@ -80,4 +80,7 @@ public static class ErrorCodes
 
     // Content
     public const string ContentSlugConflict = "content.slug_conflict";
+
+    /// <summary>§10: a stock-keeping unit is one per catalogue, compared normalized.</summary>
+    public const string CatalogSkuConflict = "catalog.sku_conflict";
 }

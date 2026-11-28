@@ -26,6 +26,9 @@ using OnlineShop.Services.Catalog.Features.Products.Commands.RemoveRelatedProduc
 using OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
 using OnlineShop.Services.Catalog.Features.Products.Queries.GetProduct;
 using OnlineShop.Services.Catalog.Features.Categories.Queries.GetCategories;
+using OnlineShop.Services.Catalog.Features.Products.Commands.SetProductSeo;
+using OnlineShop.Services.Catalog.Features.Seo.Queries.GetSitemap;
+using OnlineShop.Services.Catalog.Features.Seo.Queries.ResolveProductSlug;
 using OnlineShop.Shared.Contracts;
 using OnlineShop.Services.Catalog.Domain.Products;
 using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
@@ -47,6 +50,8 @@ public static class Registration
     {
         services.AddValidatorsFromAssembly(typeof(Registration).Assembly, includeInternalTypes: true);
         services.AddScoped<IProductSnapshotReader, CatalogProductSnapshotReader>();
+        // §10: the public origin the sitemap advertises and the page size it uses.
+        services.AddOptions<Catalog.Features.Seo.SeoOptions>().BindConfiguration(Catalog.Features.Seo.SeoOptions.SectionName);
         return services;
     }
 
@@ -73,6 +78,7 @@ public static class Registration
         admin.MapReplaceProductTagsEndpoint();
         admin.MapAddRelatedProductEndpoint();
         admin.MapRemoveRelatedProductEndpoint();
+        admin.MapSetProductSeoEndpoint();
         return endpoints;
     }
 
@@ -81,6 +87,8 @@ public static class Registration
         endpoints.MapGetProductsEndpoint();
         endpoints.MapGetProductEndpoint();
         endpoints.MapGetCategoriesEndpoint();
+        endpoints.MapResolveProductSlugEndpoint();
+        endpoints.MapGetSitemapEndpoint();
         return endpoints;
     }
 }

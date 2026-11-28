@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Serilog.Events;
 using OnlineShop.Services.Identity;
+using OnlineShop.Services.Catalog.Seeding;
 using OnlineShop.Shared.Seedwork.Web;
 using System.Net;
 
@@ -95,6 +96,9 @@ using (var seedScope = app.Services.CreateScope())
 {
     await StorefrontDataSeeder.RunAsync(seedScope.ServiceProvider, app.Configuration, app.Logger);
 }
+
+// §10: محصولاتی که پیش از افزودن ستون slug ساخته شده‌اند، نشانی خوانا می‌گیرند (idempotent).
+await ProductSlugBackfill.RunAsync(app.Services, app.Logger);
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

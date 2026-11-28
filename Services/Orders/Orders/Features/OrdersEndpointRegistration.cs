@@ -6,6 +6,7 @@ using OnlineShop.Services.Orders.Features.Orders.Queries.GetOrders;
 using OnlineShop.Services.Orders.Features.Orders.Queries.GetOrder;
 
 using OnlineShop.Services.Orders.Features.Checkout;
+using OnlineShop.Services.Orders.Features.Reports;
 
 namespace OnlineShop.Services.Orders.Features;
 
@@ -26,5 +27,6 @@ internal static class OrdersEndpointRegistration
             .MapGetOrdersEndpoint()
             .MapGetOrderEndpoint()
             .MapGetOrderTimelineEndpoint()
-            .MapFulfilmentSlaEndpoint();
+            .MapFulfilmentSlaEndpoint()
+            .MapReportsEndpoints();
 }

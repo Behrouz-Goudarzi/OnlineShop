@@ -61,7 +61,8 @@ internal static class GetProductHandler
                  ? new BundleItemItem(item.ProductId.Value, item.Quantity, component.Name, component.Unit)
                  : new BundleItemItem(item.ProductId.Value, item.Quantity)).ToArray(),
              availability.Available > 0,
-             availability.Available));
+             availability.Available,
+             product.Slug));
     }
 
     internal static async Task<IResult> HandleAsync(
@@ -123,7 +124,13 @@ internal static class GetProductHandler
                 policy.Id.Value, policy.Name, policy.Kind.Name, policy.Type.Name, policy.Value,
                 policy.MinimumQuantity, policy.StartsAt, policy.EndsAt, policy.Priority, policy.IsStackable)).ToArray(),
             availability.Available,
-            product.NonReturnable);
+            product.NonReturnable,
+            product.Slug,
+            product.Sku,
+            product.Brand,
+            product.SeoTitle,
+            product.SeoDescription,
+            product.CanonicalUrl);
 
         return Results.Ok(response);
     }

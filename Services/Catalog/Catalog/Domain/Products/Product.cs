@@ -1,5 +1,6 @@
 using OnlineShop.Shared.Kernel;
 using OnlineShop.Shared.Seedwork;
+using OnlineShop.Shared.Seedwork.Text;
 using OnlineShop.Services.Catalog.Domain.Products.Entities;
 using OnlineShop.Services.Catalog.Domain.Products.Enumerations;
 using OnlineShop.Services.Catalog.Domain.Products.Events;
@@ -23,6 +24,8 @@ internal sealed class Product : AggregateRoot<ProductId>
             throw new InvalidOperationException("A bundle must contain at least one item.");
         _priceHistory.Add(ProductPriceHistory.Create(pricingPolicy, DateTimeOffset.UtcNow, "Initial price"));
         Status = ProductStatus.Draft;
+        // §10: the readable address starts as the name, so every product has one from the first save.
+        Slug = PersianText.Slugify(Name);
         AddDomainEvent(new ProductCreatedDomainEvent(Id, DateTimeOffset.UtcNow));
     }
 
@@ -59,6 +62,66 @@ internal sealed class Product : AggregateRoot<ProductId>
     public bool NonReturnable { get; private set; }
 
     public void SetReturnPolicy(bool nonReturnable) => NonReturnable = nonReturnable;
+
+    /// <summary>
+    /// §10: the readable part of a product link. It is derived from the name when the product is
+    /// created, so two spellings of the same Persian word never become two different addresses.
+    /// </summary>
+    public string Slug { get; private set; } = string.Empty;
+
+    /// <summary>§10: the stock-keeping unit. Unique across the catalogue, compared normalized.</summary>
+    public string? Sku { get; private set; }
+
+    /// <summary>§10: the maker or the packer, a filter and a structured-data field.</summary>
+    public string? Brand { get; private set; }
+
+    /// <summary>§10: the title a search engine shows instead of the product name.</summary>
+    public string? SeoTitle { get; private set; }
+
+    /// <summary>§10: the meta description.</summary>
+    public string? SeoDescription { get; private set; }
+
+    /// <summary>§10: an explicit canonical URL when the product is syndicated from elsewhere.</summary>
+    public string? CanonicalUrl { get; private set; }
+
+    private readonly List<ProductSlugHistory> _slugHistory = [];
+    /// <summary>§10: every slug this product used to answer to, so an old link still resolves.</summary>
+    public IReadOnlyCollection<ProductSlugHistory> SlugHistory => _slugHistory.AsReadOnly();
+
+    /// <summary>§10: the catalogue facts that only exist for search engines and filtering.</summary>
+    public void SetMerchandising(string? sku, string? brand, string? seoTitle, string? seoDescription,
+        string? canonicalUrl)
+    {
+        EnsureEditable();
+        Sku = Optional(sku, 64);
+        Brand = Optional(brand, 120);
+        SeoTitle = Optional(seoTitle, 200);
+        SeoDescription = Optional(seoDescription, 400);
+        CanonicalUrl = Optional(canonicalUrl, 400);
+    }
+
+    /// <summary>
+    /// §10: changing the address retires the old one into the history instead of breaking the link.
+    /// The endpoint that writes the slug checks uniqueness; the model only keeps the trail.
+    /// </summary>
+    public void RenameSlug(string slug, DateTimeOffset at)
+    {
+        EnsureEditable();
+        var next = PersianText.Slugify(slug);
+        if (string.Equals(next, Slug, StringComparison.Ordinal)) return;
+        if (!string.IsNullOrEmpty(Slug)) _slugHistory.Add(ProductSlugHistory.Create(Id, Slug, at));
+        Slug = next;
+    }
+
+    /// <summary>§10: fills an address for a product that predates the slug column. Never retires one.</summary>
+    internal void SetSlugFromName()
+    {
+        if (!string.IsNullOrEmpty(Slug)) return;
+        Slug = PersianText.Slugify(Name);
+    }
+
+    private static string? Optional(string? value, int max) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length > max ? value.Trim()[..max] : value.Trim();
 
     public static Product Create(
         string name,

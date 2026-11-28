@@ -20,6 +20,7 @@ using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Api.Infrastructure.Security;
 using OnlineShop.Api.Infrastructure.Notifications;
 using OnlineShop.Api.Features.Uploads;
+using OnlineShop.Api.Features.Privacy;
 using OnlineShop.Shared.Seedwork.Database;
 using OnlineShop.Shared.Seedwork;
 using Microsoft.Extensions.Options;
@@ -146,6 +147,7 @@ public static class Registration
         endpoints.MapLoyaltyEndpoints();
         endpoints.MapUploadImageEndpoint();
         endpoints.MapUploadMediaEndpoint();
+        endpoints.MapPrivacyEndpoints();
         return endpoints;
     }
 }
