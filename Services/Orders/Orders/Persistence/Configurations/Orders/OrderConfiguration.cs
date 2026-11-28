@@ -28,10 +28,20 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.CouponId);
         builder.Property(x => x.CouponCode).HasMaxLength(32);
         builder.Property(x => x.DeliveredAt);
+        // §6 fulfilment: when the status last changed (SLA), the courier reference and the failure reason.
+        builder.Property(x => x.StatusChangedAt).IsRequired();
+        builder.Property(x => x.Carrier).HasMaxLength(120);
+        builder.Property(x => x.TrackingNumber).HasMaxLength(120);
+        builder.Property(x => x.DeliveryFailure).HasConversion<int?>();
         builder.Property(x => x.Currency).HasConversion(x => x.Code, x => Currency.FromCode(x)).HasMaxLength(3).IsRequired().HasDefaultValue(Currency.IRR);
         builder.HasMany(x => x.Lines).WithOne().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(x => x.Timeline).WithOne().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Timeline).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(x => x.Notes).WithOne().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Notes).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasIndex(x => new { x.Status, x.CreatedAt });
+        builder.HasIndex(x => new { x.Status, x.StatusChangedAt });
         builder.HasIndex(x => new { x.CustomerId, x.CreatedAt });
         builder.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
     }

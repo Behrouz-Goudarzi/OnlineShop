@@ -18,6 +18,9 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
         builder.Property(x => x.UnitPrice).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.Quantity).HasPrecision(18, 4).IsRequired();
         builder.Property(x => x.DiscountPercent).HasPrecision(5, 2).IsRequired();
+        // §6: how much of the line left the warehouse and how much was cancelled before shipping.
+        builder.Property(x => x.ShippedQuantity).HasPrecision(18, 4).HasDefaultValue(0m).IsRequired();
+        builder.Property(x => x.CanceledQuantity).HasPrecision(18, 4).HasDefaultValue(0m).IsRequired();
         // D-06: the return policy snapshot, so a later catalog edit cannot change an old order.
         builder.Property(x => x.NonReturnable).HasDefaultValue(false).IsRequired();
         builder.Property<OrderId>("OrderId").HasConversion(x => x.Value, x => new OrderId(x)).IsRequired();

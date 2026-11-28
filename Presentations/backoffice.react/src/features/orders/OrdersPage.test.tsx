@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ToastProvider } from '../../components/ui/ToastProvider';
 import { listOrders } from '../../api/resources/orders/actions/listOrders';
+import { listSlaQueue } from '../../api/resources/orders/actions/listSlaQueue';
+import { getOrderDetail } from '../../api/resources/orders/actions/getOrderDetail';
+import { getOrderTimeline } from '../../api/resources/orders/actions/getOrderTimeline';
 import { createOrder } from '../../api/resources/orders/actions/createOrder';
 import { changeOrderStatus } from '../../api/resources/orders/actions/changeOrderStatus';
 import { listPaymentChannels } from '../../api/resources/payments/actions/listPaymentChannels';
@@ -13,12 +16,18 @@ import type { CatalogProductListItem } from '../../api/resources/catalog/types';
 import { OrdersPage } from './OrdersPage';
 
 vi.mock('../../api/resources/orders/actions/listOrders', () => ({ listOrders: vi.fn() }));
+vi.mock('../../api/resources/orders/actions/listSlaQueue', () => ({ listSlaQueue: vi.fn() }));
+vi.mock('../../api/resources/orders/actions/getOrderDetail', () => ({ getOrderDetail: vi.fn() }));
+vi.mock('../../api/resources/orders/actions/getOrderTimeline', () => ({ getOrderTimeline: vi.fn() }));
 vi.mock('../../api/resources/orders/actions/createOrder', () => ({ createOrder: vi.fn() }));
 vi.mock('../../api/resources/orders/actions/changeOrderStatus', () => ({ changeOrderStatus: vi.fn() }));
 vi.mock('../../api/resources/payments/actions/listPaymentChannels', () => ({ listPaymentChannels: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/listProducts', () => ({ listProducts: vi.fn() }));
 
 const listOrdersMock = vi.mocked(listOrders);
+const listSlaQueueMock = vi.mocked(listSlaQueue);
+const getOrderDetailMock = vi.mocked(getOrderDetail);
+const getOrderTimelineMock = vi.mocked(getOrderTimeline);
 const createOrderMock = vi.mocked(createOrder);
 const changeOrderStatusMock = vi.mocked(changeOrderStatus);
 const listPaymentChannelsMock = vi.mocked(listPaymentChannels);
@@ -73,6 +82,31 @@ describe('OrdersPage', () => {
   beforeEach(() => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     listOrdersMock.mockResolvedValue({ items: [order], page: 1, pageSize: 20, totalCount: 1 });
+    listSlaQueueMock.mockResolvedValue({ slaHours: 48, count: 0, items: [] });
+    getOrderDetailMock.mockResolvedValue({
+      id: order.id,
+      status: order.status,
+      statusTitle: 'در انتظار پرداخت',
+      createdAt: order.createdAt,
+      deliveredAt: null,
+      total: order.total,
+      shippingFee: order.shippingFee,
+      currency: order.currency,
+      lineCount: 1,
+      lines: [{
+        id: '44444444-4444-4444-4444-444444444444',
+        productId: product.id,
+        productName: product.name,
+        unitPrice: 120000,
+        quantity: 2,
+        discountPercent: 0,
+        total: 240000,
+        nonReturnable: false,
+        shippedQuantity: 0,
+        canceledQuantity: 0
+      }]
+    });
+    getOrderTimelineMock.mockResolvedValue({ orderId: order.id, entries: [] });
     listPaymentChannelsMock.mockResolvedValue([]);
     listProductsMock.mockResolvedValue({ items: [product], page: 1, pageSize: 20, totalCount: 1 });
   });

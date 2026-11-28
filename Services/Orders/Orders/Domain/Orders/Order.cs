@@ -1,4 +1,5 @@
-using OnlineShop.Shared.Seedwork;
+﻿using OnlineShop.Shared.Seedwork;
+using OnlineShop.Shared.Seedwork.Errors;
 using OnlineShop.Shared.Seedwork.ValueObjects;
 using OnlineShop.Services.Orders.Domain.Orders.Entities;
 using OnlineShop.Services.Orders.Domain.Orders.Enumerations;
@@ -7,11 +8,22 @@ namespace OnlineShop.Services.Orders.Domain.Orders;
 internal sealed class Order : AggregateRoot<OrderId>
 {
     private readonly List<OrderLine> _lines = [];
-    private Order(OrderId id, Guid? customerId, string customerName, DateTimeOffset createdAt) : base(id) { CustomerId = customerId; CustomerName = string.IsNullOrWhiteSpace(customerName) ? throw new ArgumentException("Customer name is required.") : customerName.Trim(); CreatedAt = createdAt; }
+    private readonly List<OrderTimelineEntry> _timeline = [];
+    private readonly List<OrderNote> _notes = [];
+    private Order(OrderId id, Guid? customerId, string customerName, DateTimeOffset createdAt) : base(id)
+    {
+        CustomerId = customerId;
+        CustomerName = string.IsNullOrWhiteSpace(customerName) ? throw new ArgumentException("Customer name is required.") : customerName.Trim();
+        CreatedAt = createdAt;
+        StatusChangedAt = createdAt;
+        _timeline.Add(OrderTimelineEntry.Create(OrderTimelineKind.Created, null, OrderStatus.Draft, "system", null, createdAt));
+    }
     private Order() : base(default) { CustomerName = string.Empty; }
     public string CustomerName { get; private set; }
     public Guid? CustomerId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    /// <summary>§6: when the order last changed status. The fulfilment SLA is measured from here.</summary>
+    public DateTimeOffset StatusChangedAt { get; private set; }
     public DateTimeOffset? PaymentExpiresAt { get; private set; }
     public string? IdempotencyKey { get; private set; }
     public Currency Currency { get; private set; } = Currency.IRR;
@@ -30,8 +42,22 @@ internal sealed class Order : AggregateRoot<OrderId>
     /// timestamp is written once, by the transition that delivers the order.
     /// </summary>
     public DateTimeOffset? DeliveredAt { get; private set; }
+    /// <summary>§6: the courier or tracking reference captured with the last shipment.</summary>
+    public string? Carrier { get; private set; }
+    public string? TrackingNumber { get; private set; }
+    /// <summary>§6: why the last delivery attempt failed, when it did.</summary>
+    public DeliveryFailureReason? DeliveryFailure { get; private set; }
     public IReadOnlyCollection<OrderLine> Lines => _lines.AsReadOnly();
+    public IReadOnlyCollection<OrderTimelineEntry> Timeline => _timeline.AsReadOnly();
+    public IReadOnlyCollection<OrderNote> Notes => _notes.AsReadOnly();
     public decimal Total => Math.Max(0, _lines.Sum(x => x.Total) - OrderDiscount + ShippingFee);
+    /// <summary>Money the customer paid for goods that were cancelled before shipping (§6).</summary>
+    public decimal CanceledLinesAmount => _lines.Sum(x => x.CanceledAmount);
+    /// <summary>
+    /// True while some goods are still waiting to leave the warehouse. It follows the status, so a
+    /// shipped order whose remainder was cancelled is not reported as partial.
+    /// </summary>
+    public bool IsPartiallyShipped => Status == OrderStatus.PartiallyShipped;
     public static Order Create(Guid? customerId, string customerName) => new(OrderId.New(), customerId, customerName, DateTimeOffset.UtcNow);
     public static Order Create(Guid? customerId, string customerName, Currency currency) => new(OrderId.New(), customerId, customerName, DateTimeOffset.UtcNow) { Currency = currency };
     public static Order Create(string customerName) => Create(null, customerName);
@@ -68,40 +94,135 @@ internal sealed class Order : AggregateRoot<OrderId>
         if (expiresAt <= DateTimeOffset.UtcNow) throw new ArgumentOutOfRangeException(nameof(expiresAt));
         OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.PendingPayment);
         PaymentExpiresAt = expiresAt;
-        Status = OrderStatus.PendingPayment;
+        Step(OrderStatus.PendingPayment, "system", null);
     }
-    public void MarkPaid()
+    public void MarkPaid() => MarkPaid("system");
+    public void MarkPaid(string actor)
     {
         OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Paid);
-        Status = OrderStatus.Paid;
+        Step(OrderStatus.Paid, actor, null);
     }
     public void Expire(DateTimeOffset now)
     {
         if (PaymentExpiresAt is null || PaymentExpiresAt > now)
             throw new InvalidOperationException("Order is not eligible for expiration.");
         OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Expired);
-        Status = OrderStatus.Expired;
+        Step(OrderStatus.Expired, "system", null);
     }
-    public void Cancel()
+    public void Cancel() => Cancel("system");
+    public void Cancel(string actor)
     {
         OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Canceled);
-        Status = OrderStatus.Canceled;
+        Step(OrderStatus.Canceled, actor, null);
     }
-    public void Refund()
+    public void Refund() => Refund("system");
+    public void Refund(string actor)
     {
         OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Refunded);
-        Status = OrderStatus.Refunded;
+        Step(OrderStatus.Refunded, actor, null);
     }
     /// <summary>
     /// The only entry point the API uses to move an order. The target is normalized first, then
     /// checked against the single transition table, so an illegal jump cannot be persisted.
     /// </summary>
-    public void ChangeStatus(OrderStatus status)
+    public void ChangeStatus(OrderStatus status) => ChangeStatus(status, "system");
+    public void ChangeStatus(OrderStatus status, string actor)
     {
         var target = OrderStatusMachine.Normalize(status);
         OrderStatusMachine.EnsureCanTransition(Status, target);
+        Step(target, actor, null);
+    }
+    /// <summary>
+    /// §6 partial shipment: hands the given quantity of one line to the courier. The order status
+    /// follows the lines: everything shipped is <see cref="OrderStatus.Shipped"/>, anything less is
+    /// <see cref="OrderStatus.PartiallyShipped"/>.
+    /// </summary>
+    public void ShipLine(Guid orderLineId, decimal quantity, string actor, string? carrier = null, string? trackingNumber = null)
+    {
+        EnsureFulfilmentOpen();
+        var line = FindLine(orderLineId);
+        line.Ship(quantity);
+        if (!string.IsNullOrWhiteSpace(carrier)) Carrier = carrier.Trim();
+        if (!string.IsNullOrWhiteSpace(trackingNumber)) TrackingNumber = trackingNumber.Trim();
+        _timeline.Add(OrderTimelineEntry.Create(OrderTimelineKind.LineShipped, Status, null, actor,
+            $"{line.ProductName}: {quantity}", DateTimeOffset.UtcNow));
+        RecomputeAfterFulfilmentChange(actor);
+    }
+    /// <summary>
+    /// §6 partial cancel: cancels goods that have not shipped. The returned money is
+    /// <see cref="CanceledLinesAmount"/>, which the caller refunds through the payment module.
+    /// </summary>
+    public void CancelLine(Guid orderLineId, decimal quantity, string actor, string? reason = null)
+    {
+        EnsureFulfilmentOpen();
+        var line = FindLine(orderLineId);
+        line.Cancel(quantity);
+        _timeline.Add(OrderTimelineEntry.Create(OrderTimelineKind.LineCanceled, Status, null, actor,
+            $"{line.ProductName}: {quantity}{(string.IsNullOrWhiteSpace(reason) ? string.Empty : $" — {reason.Trim()}")}",
+            DateTimeOffset.UtcNow));
+        RecomputeAfterFulfilmentChange(actor);
+    }
+    /// <summary>§6: a courier failure, a lost parcel or a refused cash-on-delivery parcel.</summary>
+    public void RecordDeliveryFailure(DeliveryFailureReason reason, string actor, string? note = null)
+    {
+        OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.DeliveryFailed);
+        DeliveryFailure = reason;
+        _timeline.Add(OrderTimelineEntry.Create(OrderTimelineKind.DeliveryFailed, Status, OrderStatus.DeliveryFailed,
+            actor, note, DateTimeOffset.UtcNow));
+        Step(OrderStatus.DeliveryFailed, actor, null, recordTimeline: false);
+    }
+    /// <summary>§6: a free-text note. It is also a timeline row so the history reads in one list.</summary>
+    public OrderNote AddNote(string text, string actor)
+    {
+        var note = OrderNote.Create(text, actor, DateTimeOffset.UtcNow);
+        _notes.Add(note);
+        _timeline.Add(OrderTimelineEntry.Create(OrderTimelineKind.Note, Status, Status, actor, note.Text, note.CreatedAt));
+        return note;
+    }
+    private OrderLine FindLine(Guid orderLineId)
+    {
+        var line = _lines.FirstOrDefault(x => x.Id.Value == orderLineId);
+        if (line is null)
+            throw new DomainException(ErrorCodes.ResourceNotFound, "قلم سفارش پیدا نشد.", 404);
+        return line;
+    }
+    /// <summary>Only an order that has been paid and not yet closed can be shipped or partly cancelled.</summary>
+    private void EnsureFulfilmentOpen()
+    {
+        if (Status is OrderStatus.Canceled or OrderStatus.Cancelled or OrderStatus.Expired or OrderStatus.Refunded
+            or OrderStatus.Delivered or OrderStatus.Draft or OrderStatus.PendingPayment)
+            throw new DomainException(ErrorCodes.OrderInvalidTransition,
+                $"سفارش در وضعیت «{OrderStatusMachine.Label(Status)}» قابل ارسال یا لغو جزئی نیست.", 409);
+    }
+    private void RecomputeAfterFulfilmentChange(string actor)
+    {
+        if (_lines.Count == 0) return;
+        if (_lines.All(line => line.IsFullyShipped)) { MoveTo(OrderStatus.Shipped, actor); return; }
+        if (_lines.All(line => line.IsFullyClosed))
+        {
+            MoveTo(_lines.Any(line => line.ShippedQuantity > 0) ? OrderStatus.Shipped : OrderStatus.Canceled, actor);
+            return;
+        }
+        MoveTo(_lines.Any(line => line.ShippedQuantity > 0) ? OrderStatus.PartiallyShipped : OrderStatus.Processing, actor);
+    }
+    /// <summary>Moves through <see cref="OrderStatus.Processing"/> when the order was still only paid.</summary>
+    private void MoveTo(OrderStatus target, string actor)
+    {
+        if (Status == target) return;
+        if (!OrderStatusMachine.CanTransition(Status, target) && Status == OrderStatus.Paid)
+            Step(OrderStatus.Processing, actor, null);
+        if (Status == target) return;
+        OrderStatusMachine.EnsureCanTransition(Status, target);
+        Step(target, actor, null);
+    }
+    private void Step(OrderStatus target, string actor, string? note, bool recordTimeline = true)
+    {
+        var from = Status;
         Status = target;
-        if (target == OrderStatus.Delivered && DeliveredAt is null) DeliveredAt = DateTimeOffset.UtcNow;
+        StatusChangedAt = DateTimeOffset.UtcNow;
+        if (target == OrderStatus.Delivered && DeliveredAt is null) DeliveredAt = StatusChangedAt;
+        if (recordTimeline)
+            _timeline.Add(OrderTimelineEntry.Create(OrderTimelineKind.StatusChanged, from, target, actor, note, StatusChangedAt));
     }
     private void EnsureDraft() { if (Status != OrderStatus.Draft) throw new InvalidOperationException("Only draft orders can be changed."); }
     /// <summary>

@@ -52,7 +52,7 @@ public static class Registration
         var ordersConnectionString = configuration.GetConnectionString("Orders")
             ?? throw new InvalidOperationException("ConnectionStrings:Orders تنظیم نشده است.");
         services.AddOrdersPersistence(options => options.UseSqlServer(ordersConnectionString));
-        services.AddOrdersFeatures();
+        services.AddOrdersFeatures(configuration);
         var paymentsConnectionString = configuration.GetConnectionString("Payments")
             ?? throw new InvalidOperationException("ConnectionStrings:Payments تنظیم نشده است.");
         services.AddPaymentsPersistence(options => options.UseSqlServer(paymentsConnectionString));

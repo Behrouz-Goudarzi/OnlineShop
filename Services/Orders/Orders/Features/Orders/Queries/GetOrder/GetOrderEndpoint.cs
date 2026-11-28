@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Builder;
+﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +46,7 @@ internal static class GetOrderEndpoint
         var lines = await db.Query<Order>()
             .Where(order => order.Id == new Domain.Orders.StronglyTypeds.OrderId(orderId))
             .SelectMany(order => order.Lines.Select(line => new OrderLineResponse(
+                line.Id.Value,
                 line.ProductId.Value,
                 line.ProductName,
                 line.UnitPrice,
@@ -53,7 +54,9 @@ internal static class GetOrderEndpoint
                 line.DiscountPercent,
                 decimal.Round(line.UnitPrice * line.Quantity, 0)
                     - decimal.Round(decimal.Round(line.UnitPrice * line.Quantity, 0) * line.DiscountPercent / 100m, 0),
-                line.NonReturnable)))
+                line.NonReturnable,
+                line.ShippedQuantity,
+                line.CanceledQuantity)))
             .ToListAsync(cancellationToken);
 
         var deliveredAt = await db.Query<Order>()
@@ -76,13 +79,16 @@ internal static class GetOrderEndpoint
 }
 
 internal sealed record OrderLineResponse(
+    Guid Id,
     Guid ProductId,
     string ProductName,
     decimal UnitPrice,
     decimal Quantity,
     decimal DiscountPercent,
     decimal Total,
-    bool NonReturnable);
+    bool NonReturnable,
+    decimal ShippedQuantity,
+    decimal CanceledQuantity);
 
 internal sealed record OrderDetailResponse(
     Guid Id,

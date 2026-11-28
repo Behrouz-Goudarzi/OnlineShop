@@ -37,6 +37,8 @@ public static class ErrorCodes
     public const string OrderConcurrencyConflict = "order.concurrency_conflict";
     public const string OrderCancelPartialNotAllowed = "order.cancel_partial_not_allowed";
     public const string OrderPartialFulfilment = "order.partial_fulfilment";
+    public const string OrderShipmentQuantityInvalid = "order.shipment_quantity_invalid";
+    public const string OrderNoteInvalid = "order.note_invalid";
 
     // Payments
     public const string PaymentPending = "payment.pending";

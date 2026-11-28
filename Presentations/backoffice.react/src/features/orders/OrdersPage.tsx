@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { LoaderCircle, Plus, RefreshCw, Search, ShoppingCart, Trash2 } from 'lucide-react';
 import { listOrders } from '../../api/resources/orders/actions/listOrders';
+import { listSlaQueue } from '../../api/resources/orders/actions/listSlaQueue';
 import { createOrder } from '../../api/resources/orders/actions/createOrder';
 import { changeOrderStatus } from '../../api/resources/orders/actions/changeOrderStatus';
 import { listPaymentChannels } from '../../api/resources/payments/actions/listPaymentChannels';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
-import type { OrderListItem, OrderPage } from '../../api/resources/orders/types';
+import type { OrderListItem, OrderPage, SlaQueueResult } from '../../api/resources/orders/types';
 import type { PaymentChannelItem } from '../../api/resources/payments/types';
 import type { CatalogProductListItem } from '../../api/resources/catalog/types';
 import { EmptyState, PageError, PageLoading } from '../../components/ui/PageState';
@@ -14,6 +15,7 @@ import { useToast } from '../../components/ui/ToastProvider';
 import { formatAmount, formatDateTime, formatNumber, parseNumericInput } from '../../lib/format';
 import { nextOrderStatuses, orderStatusHint, orderStatusLabel, orderStatusTone } from '../../lib/orderStatus';
 import { newIdempotencyKey, orderDraftTotal, quantityError, type OrderDraftLine } from './orderDraft';
+import { OrderFulfilmentPanel } from './OrderFulfilmentPanel';
 import styles from './OrdersPage.module.css';
 
 const PAGE_SIZE = 20;
@@ -38,6 +40,8 @@ export function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState('');
 
   const [selected, setSelected] = useState<OrderListItem | null>(null);
+  const [sla, setSla] = useState<SlaQueueResult | null>(null);
+  const [slaOnly, setSlaOnly] = useState(false);
   const [nextStatus, setNextStatus] = useState('');
   const [statusBusy, setStatusBusy] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -77,18 +81,31 @@ export function OrdersPage() {
     return () => controller.abort();
   }, [page, refreshKey]);
 
+  // §6: the SLA queue is a separate read, so a slow queue never blocks the order list.
+  useEffect(() => {
+    const controller = new AbortController();
+    listSlaQueue(controller.signal)
+      .then((result) => setSla(result))
+      .catch(() => {
+        if (!controller.signal.aborted) setSla(null);
+      });
+    return () => controller.abort();
+  }, [refreshKey]);
+
   const items = data?.items ?? [];
   const total = data?.totalCount ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const visibleItems = useMemo(() => {
     const term = search.trim();
+    const slaIds = slaOnly ? new Set((sla?.items ?? []).map((row) => row.id)) : null;
     return items.filter((order) => {
+      if (slaIds && !slaIds.has(order.id)) return false;
       if (statusFilter && order.status !== statusFilter) return false;
       if (!term) return true;
       return order.customerName.includes(term) || order.id.includes(term);
     });
-  }, [items, search, statusFilter]);
+  }, [items, search, statusFilter, slaOnly, sla]);
 
   const openDetails = (order: OrderListItem) => {
     setSelected(order);
@@ -269,8 +286,10 @@ export function OrdersPage() {
           <option value="PendingPayment">در انتظار پرداخت</option>
           <option value="Paid">پرداخت‌شده</option>
           <option value="Processing">در حال پردازش</option>
+          <option value="PartiallyShipped">ارسال جزئی</option>
           <option value="Shipped">ارسال‌شده</option>
           <option value="Delivered">تحویل‌شده</option>
+          <option value="DeliveryFailed">تحویل ناموفق</option>
           <option value="Canceled">لغو‌شده</option>
           <option value="Expired">منقضی</option>
           <option value="Refunded">بازگشت وجه</option>
@@ -279,6 +298,22 @@ export function OrdersPage() {
       <p className={styles.filterNote}>
         API سفارش‌ها فقط صفحه‌بندی سمت سرور دارد؛ جست‌وجو و فیلتر وضعیت روی سفارش‌های همین صفحه اعمال می‌شود.
       </p>
+
+      {sla && sla.count > 0 && (
+        <div className={styles.slaBanner} role="status">
+          <span>
+            {formatNumber(sla.count)} سفارش بیش از {formatNumber(sla.slaHours)} ساعت در صف انجام مانده است.
+          </span>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setSlaOnly((current) => !current)}
+            aria-pressed={slaOnly}
+          >
+            {slaOnly ? 'نمایش همهٔ سفارش‌ها' : 'فقط سفارش‌های تأخیری'}
+          </button>
+        </div>
+      )}
 
       {loading && !data ? (
         <PageLoading label="در حال بارگذاری سفارش‌ها…" />
@@ -377,10 +412,6 @@ export function OrdersPage() {
               </div>
             </dl>
 
-            <p className={styles.note}>
-              API فهرست سفارش‌ها ردیف‌های کالا را برنمی‌گرداند؛ فقط تعداد اقلام در دسترس است.
-            </p>
-
             {nextOrderStatuses(selected.status).length === 0 ? (
               <p className={styles.note} role="status">{orderStatusHint(selected.status)}</p>
             ) : (
@@ -406,6 +437,11 @@ export function OrdersPage() {
                 </button>
               </form>
             )}
+
+            <OrderFulfilmentPanel
+              orderId={selected.id}
+              onChanged={() => setRefreshKey((key) => key + 1)}
+            />
           </div>
         )}
       </SidePanel>

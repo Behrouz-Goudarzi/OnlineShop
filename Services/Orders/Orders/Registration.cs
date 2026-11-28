@@ -18,9 +18,20 @@ public static class Registration
         return services;
     }
 
-    public static IServiceCollection AddOrdersFeatures(this IServiceCollection services)
+    public static IServiceCollection AddOrdersFeatures(this IServiceCollection services,
+        Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
         services.AddValidatorsFromAssembly(typeof(Registration).Assembly, includeInternalTypes: true);
+        // §6: the fulfilment SLA is a knob, not a constant.
+        services.Configure<OrdersOptions>(options =>
+        {
+            var section = configuration?.GetSection(OrdersOptions.SectionName);
+            if (section is null) return;
+            if (int.TryParse(section[nameof(OrdersOptions.FulfilmentSlaHours)], out var slaHours))
+                options.FulfilmentSlaHours = slaHours;
+            if (int.TryParse(section[nameof(OrdersOptions.SlaQueuePageSize)], out var pageSize))
+                options.SlaQueuePageSize = pageSize;
+        });
         services.AddScoped<IOrderPaymentSettler, OrderPaymentSettler>();
         services.AddScoped<IOrderPaymentReader, OrderPaymentReader>();
         services.AddScoped<IOrderReturnReader, OrderReturnReader>();
