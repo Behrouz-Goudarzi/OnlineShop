@@ -18,6 +18,8 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
         builder.Property(x => x.UnitPrice).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.Quantity).HasPrecision(18, 4).IsRequired();
         builder.Property(x => x.DiscountPercent).HasPrecision(5, 2).IsRequired();
+        // D-06: the return policy snapshot, so a later catalog edit cannot change an old order.
+        builder.Property(x => x.NonReturnable).HasDefaultValue(false).IsRequired();
         builder.Property<OrderId>("OrderId").HasConversion(x => x.Value, x => new OrderId(x)).IsRequired();
         builder.HasIndex("OrderId", nameof(OrderLine.ProductId));
     }

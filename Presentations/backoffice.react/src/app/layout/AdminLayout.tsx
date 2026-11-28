@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react';
+﻿import { useEffect, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   CreditCard,
@@ -11,6 +11,7 @@ import {
   Monitor,
   Moon,
   Package,
+  PackageCheck,
   Palette,
   ScrollText,
   Scale,
@@ -49,6 +50,7 @@ const backOfficeNav: NavItem[] = [
   { to: '/engagement', label: 'نظرات و پیام‌ها', icon: MessageCircle },
   { to: '/advertising', label: 'تبلیغات', icon: Tag },
   { to: '/promotions/coupons', label: 'کدهای تخفیف', icon: TicketPercent },
+  { to: '/returns', label: 'مرجوعی‌ها', icon: PackageCheck },
   { to: '/shipping', label: 'ارسال و تحویل', icon: Truck },
   { to: '/reports', label: 'گزارش‌ها', icon: LayoutGrid },
   { to: '/settings', label: 'تنظیمات', icon: Settings },
@@ -72,6 +74,7 @@ const titles: Record<string, string> = {
   '/engagement': 'نظرات و پیام‌ها',
   '/advertising': 'تبلیغات',
   '/promotions/coupons': 'کدهای تخفیف',
+  '/returns': 'مرجوعی‌ها',
   '/shipping': 'ارسال و تحویل',
   '/reports': 'گزارش‌ها',
   '/settings': 'تنظیمات',

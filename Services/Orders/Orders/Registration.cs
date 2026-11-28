@@ -23,6 +23,7 @@ public static class Registration
         services.AddValidatorsFromAssembly(typeof(Registration).Assembly, includeInternalTypes: true);
         services.AddScoped<IOrderPaymentSettler, OrderPaymentSettler>();
         services.AddScoped<IOrderPaymentReader, OrderPaymentReader>();
+        services.AddScoped<IOrderReturnReader, OrderReturnReader>();
         services.AddHostedService<OrderExpiryWorker>();
         return services;
     }

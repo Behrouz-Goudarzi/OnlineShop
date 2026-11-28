@@ -27,6 +27,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.OrderDiscount).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.CouponId);
         builder.Property(x => x.CouponCode).HasMaxLength(32);
+        builder.Property(x => x.DeliveredAt);
         builder.Property(x => x.Currency).HasConversion(x => x.Code, x => Currency.FromCode(x)).HasMaxLength(3).IsRequired().HasDefaultValue(Currency.IRR);
         builder.HasMany(x => x.Lines).WithOne().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);

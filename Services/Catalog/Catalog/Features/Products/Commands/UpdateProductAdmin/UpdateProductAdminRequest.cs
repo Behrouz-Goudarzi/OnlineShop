@@ -11,6 +11,8 @@ internal sealed record UpdateProductAdminRequest(
     decimal Price,
     decimal MinimumQuantity,
     decimal QuantityIncrement,
-    IReadOnlyCollection<UpdateProductAdminTier>? QuantityDiscounts = null);
+    IReadOnlyCollection<UpdateProductAdminTier>? QuantityDiscounts = null,
+    /// <summary>D-06: food, perishable and hygiene goods come back only when defective, wrong or damaged.</summary>
+    bool NonReturnable = false);
 
 internal sealed record UpdateProductAdminTier(decimal MinimumQuantity, decimal Percentage);

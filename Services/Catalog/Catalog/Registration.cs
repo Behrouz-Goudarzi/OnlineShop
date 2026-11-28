@@ -99,9 +99,10 @@ internal sealed class CatalogProductSnapshotReader(ICatalogDbContext db) : IProd
             ProductId = x.Id, x.Name, UnitPrice = x.PricingPolicy.PricePerUnit,
             Minimum = x.PricingPolicy.MinimumOrderQuantity, Increment = x.PricingPolicy.OrderIncrement,
             Maximum = x.SalesUnit == SalesUnit.Gram ? 100000m : 9999m, IsByWeight = x.SalesUnit == SalesUnit.Gram,
+            NonReturnable = x.NonReturnable,
             Tiers = x.PricingPolicy.DiscountTiers.Select(tier => new CatalogQuantityDiscountTier(tier.MinimumQuantity, tier.Percentage)).ToArray()
         }).ToListAsync(cancellationToken);
         return rows.Select(product => new CatalogProductSnapshot(product.ProductId.Value, product.Name, product.UnitPrice,
-            product.Minimum, product.Increment, product.Maximum, product.IsByWeight, product.Tiers)).ToArray();
+            product.Minimum, product.Increment, product.Maximum, product.IsByWeight, product.Tiers, product.NonReturnable)).ToArray();
     }
 }

@@ -77,6 +77,8 @@ export interface CatalogProductListItem {
   statusTitle: string;
   defaultImageUrl?: string | null;
   stockQuantity: number;
+  /** D-06: when true the item is only returnable if defective, wrong or damaged. */
+  nonReturnable?: boolean;
 }
 
 export interface CatalogProduct extends CatalogProductListItem {
@@ -131,6 +133,8 @@ export interface UpdateProductAdminInput {
   minimumQuantity: number;
   quantityIncrement: number;
   quantityDiscounts?: ProductDiscountTier[] | null;
+  /** D-06: when true the item is only returnable if defective, wrong or damaged. */
+  nonReturnable?: boolean;
 }
 
 export interface CategoryInput {

@@ -27,6 +27,7 @@ public static class Registration
         services.AddScoped<IInventoryDbContext>(provider => provider.GetRequiredService<InventoryDbContext>());
         services.AddScoped<IStockAvailabilityReader, StockAvailabilityReader>();
         services.AddScoped<IInventoryReservationService, InventoryReservationService>();
+        services.AddScoped<IRestockService, RestockService>();
         return services;
     }
 

@@ -19,6 +19,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { OffersPage } from './pages/OffersPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { PaymentCallbackPage } from './pages/PaymentCallbackPage';
+import { ReturnsPage } from './pages/ReturnsPage';
 import { StoryRoute } from './pages/StoryRoute';
 import { StoriesPage } from './pages/StoriesPage';
 import { ProductDetailsPage } from './pages/ProductDetailsPage';
@@ -60,6 +61,7 @@ export function App() {
         <Route path="checkout" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
         <Route path="payment/callback" element={<PaymentCallbackPage />} />
         <Route path="orders" element={<RequireAuth><OrdersPage /></RequireAuth>} />
+        <Route path="returns" element={<RequireAuth><ReturnsPage /></RequireAuth>} />
         <Route path="account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="editor" element={<RequireAuth><Deferred><ContentEditorPage /></Deferred></RequireAuth>} />
         <Route path="wishlist" element={<RequireAuth><WishlistPage /></RequireAuth>} />

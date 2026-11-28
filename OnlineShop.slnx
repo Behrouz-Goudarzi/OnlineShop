@@ -45,6 +45,9 @@
   <Folder Name="/Services/Promotions/">
     <Project Path="Services/Promotions/Promotions/Promotions.csproj" />
   </Folder>
+  <Folder Name="/Services/Returns/">
+    <Project Path="Services/Returns/Returns/Returns.csproj" />
+  </Folder>
   <Folder Name="/Shared/">
     <Project Path="Shared/Shared/Shared.csproj" />
   </Folder>

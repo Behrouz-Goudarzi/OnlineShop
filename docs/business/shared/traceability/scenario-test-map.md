@@ -1,4 +1,4 @@
-# Scenario → test coverage map
+﻿# Scenario → test coverage map
 
 Generated from `docs/business/shared/challenges/*.md` on 2026-11-28.
 The status column in each challenge file is the source of truth; this page is the summary.
@@ -13,8 +13,8 @@ The status column in each challenge file is the source of truth; this page is th
 | inventory-and-cart | 10 | 1 | 1 | 8 |
 | orders-and-fulfilment | 12 | 2 | 2 | 8 |
 | pricing-and-promotions | 10 | 3 | 5 | 2 |
-| returns-and-refunds | 13 | 0 | 2 | 11 |
-| **Total** | **110** | **15** | **20** | **75** |
+| returns-and-refunds | 13 | 5 | 3 | 5 |
+| **Total** | **110** | **20** | **21** | **69** |
 
 ## What "Covered" means here
 
@@ -30,8 +30,13 @@ Vitest suite:
 - `T-CHK-003` — order creation policy (`CustomerOrBackOffice`).
 - `T-PRM-001` — a price change is re-detected and warned at quote (`PricingCalculatorTests`).
 - `T-PRM-003`, `T-PRM-004` — totals and lines clamp at zero and a discount never exceeds the amount (`PricingCalculatorTests`).
+- `T-RET-001` — the refund is proportional to the returned quantity and rounds half-up (`ReturnRequestTests`).
+- `T-RET-002` — the seven-day window and the never-delivered case (`ReturnRequestTests`).
+- `T-RET-003` — a non-returnable item is rejected for a change of mind and accepted when defective (`ReturnRequestTests`).
+- `T-RET-005` — a second `MarkRefunded` is refused by the state machine (`ReturnRequestTests`).
+- `T-RET-006` — inspection cannot approve more than the lines were paid (`ReturnRequestTests`).
 
-The remaining **75 open** scenarios are the backlog. They are not claimed as done.
+The remaining **69 open** scenarios are the backlog. They are not claimed as done.
 
 ## Rule
 

@@ -447,3 +447,48 @@ textarea,
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* Returns desk: one calm card per step, 8-point spacing, 48px tap targets. */
+.return-panel {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  margin-block: 24px;
+  border-radius: 20px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.35));
+  background: var(--surface, rgba(255, 255, 255, 0.6));
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+.return-panel h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.return-lines,
+.return-list {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.return-lines > li,
+.return-list > li {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.35));
+}
+
+.return-panel button {
+  min-height: 48px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .return-panel {
+    backdrop-filter: none;
+  }
+}

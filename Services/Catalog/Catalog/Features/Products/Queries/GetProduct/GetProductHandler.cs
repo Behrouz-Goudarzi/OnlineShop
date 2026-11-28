@@ -122,7 +122,8 @@ internal static class GetProductHandler
             product.DiscountPolicies.Select(policy => new DiscountPolicyItem(
                 policy.Id.Value, policy.Name, policy.Kind.Name, policy.Type.Name, policy.Value,
                 policy.MinimumQuantity, policy.StartsAt, policy.EndsAt, policy.Priority, policy.IsStackable)).ToArray(),
-            availability.Available);
+            availability.Available,
+            product.NonReturnable);
 
         return Results.Ok(response);
     }

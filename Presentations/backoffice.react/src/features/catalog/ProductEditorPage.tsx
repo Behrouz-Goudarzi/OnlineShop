@@ -80,6 +80,8 @@ interface EditorForm {
   salesUnit: string;
   imageUrl: string;
   imageAlternativeText: string;
+  /** D-06: food, perishable and hygiene goods come back only when defective, wrong or damaged. */
+  nonReturnable: boolean;
 }
 
 const emptyForm: EditorForm = {
@@ -91,7 +93,8 @@ const emptyForm: EditorForm = {
   quantityIncrement: 100,
   salesUnit: 'Gram',
   imageUrl: '',
-  imageAlternativeText: ''
+  imageAlternativeText: '',
+  nonReturnable: false
 };
 
 export function ProductEditorPage() {
@@ -151,7 +154,8 @@ export function ProductEditorPage() {
         quantityIncrement: productResult.orderIncrement,
         salesUnit: productResult.salesUnit,
         imageUrl: productResult.defaultImageUrl || productResult.imageUrl || '',
-        imageAlternativeText: productResult.images.find((image) => image.isDefault)?.alternativeText ?? ''
+        imageAlternativeText: productResult.images.find((image) => image.isDefault)?.alternativeText ?? '',
+        nonReturnable: productResult.nonReturnable ?? false
       });
       setTiers(productResult.quantityDiscounts ?? []);
       setTagsText(productResult.tags.join('، '));
@@ -211,7 +215,8 @@ export function ProductEditorPage() {
           price: form.price,
           minimumQuantity: form.minimumQuantity,
           quantityIncrement: form.quantityIncrement,
-          quantityDiscounts: tiers
+          quantityDiscounts: tiers,
+          nonReturnable: form.nonReturnable
         });
         notify('محصول ذخیره شد.', 'success');
         await refresh();
@@ -344,6 +349,23 @@ export function ProductEditorPage() {
               <label htmlFor="product-description">توضیح</label>
               <textarea id="product-description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
             </div>
+            {!isNew && (
+              <div className={`field ${styles.full}`}>
+                <label htmlFor="product-return-policy">
+                  <input
+                    id="product-return-policy"
+                    type="checkbox"
+                    checked={form.nonReturnable}
+                    onChange={(event) => setForm({ ...form, nonReturnable: event.target.checked })}
+                  />{' '}
+                  این کالا برای انصراف از خرید مرجوع نمی‌شود
+                </label>
+                <p className="muted">
+                  برای مواد غذایی، فاسدشدنی و بهداشتی فعال کنید: کالا فقط در صورت معیوب، اشتباه یا آسیب‌دیده بودن
+                  و حداکثر ۲۴ ساعت پس از تحویل با تصویر پذیرفته می‌شود. تنظیم هنگام ثبت سفارش روی همان سفارش قفل می‌شود.
+                </p>
+              </div>
+            )}
           </div>
           {!isNew && productId && (
             <div className={styles.inlineActions}>

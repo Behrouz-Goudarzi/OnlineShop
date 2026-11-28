@@ -1,3 +1,4 @@
+﻿import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { AdminLayout } from './layout/AdminLayout';
 import { NotFoundPage } from './NotFoundPage';
@@ -8,7 +9,6 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { AccountPage } from '../features/auth/AccountPage';
 import { OverviewPage } from '../features/home/OverviewPage';
 import { CatalogPage } from '../features/catalog/CatalogPage';
-import { ProductEditorPage } from '../features/catalog/ProductEditorPage';
 import { CategoriesPage } from '../features/catalog/CategoriesPage';
 import { OrdersPage } from '../features/orders/OrdersPage';
 import { CustomersPage } from '../features/customers/CustomersPage';
@@ -20,11 +20,20 @@ import { EngagementPage } from '../features/engagement/EngagementPage';
 import { AdvertisingPage } from '../features/advertising/AdvertisingPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { ShippingPage } from '../features/shipping/ShippingPage';
-import { ReportsPage } from '../features/reports/ReportsPage';
 import { StyleGuidePage } from '../features/style-guide/StyleGuidePage';
 import { AuditPage } from '../features/audit/AuditPage';
 import { CouponsPage } from '../features/promotions/CouponsPage';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
+import { PageLoading } from '../components/ui/PageState';
+
+// The RMA screen is only opened by back-office staff, so it is split out of the initial bundle.
+const ReturnsPage = lazy(() => import('../features/returns/ReturnsPage').then((module) => ({ default: module.ReturnsPage })));
+// The product editor and the reports screen are the two heaviest feature bundles; neither is on
+// the path of a daily order check, so both load on demand.
+const ProductEditorPage = lazy(() =>
+  import('../features/catalog/ProductEditorPage').then((module) => ({ default: module.ProductEditorPage })));
+const ReportsPage = lazy(() =>
+  import('../features/reports/ReportsPage').then((module) => ({ default: module.ReportsPage })));
 
 const backOfficeRoles = [Roles.admin, Roles.backOffice];
 const warehouseRoles = [Roles.admin, Roles.backOffice, Roles.warehouse];
@@ -54,12 +63,16 @@ export function App() {
           } />
           <Route path="catalog/new" element={
             <RequireRole roles={backOfficeRoles}>
-              <ProductEditorPage />
+              <Suspense fallback={<PageLoading />}>
+                <ProductEditorPage />
+              </Suspense>
             </RequireRole>
           } />
           <Route path="catalog/:productId" element={
             <RequireRole roles={backOfficeRoles}>
-              <ProductEditorPage />
+              <Suspense fallback={<PageLoading />}>
+                <ProductEditorPage />
+              </Suspense>
             </RequireRole>
           } />
           <Route path="orders" element={
@@ -107,6 +120,13 @@ export function App() {
               <CouponsPage />
             </RequireRole>
           } />
+          <Route path="returns" element={
+            <RequireRole roles={backOfficeRoles}>
+              <Suspense fallback={<PageLoading />}>
+                <ReturnsPage />
+              </Suspense>
+            </RequireRole>
+          } />
           <Route path="settings" element={
             <RequireRole roles={backOfficeRoles}>
               <SettingsPage />
@@ -119,7 +139,9 @@ export function App() {
           } />
           <Route path="reports" element={
             <RequireRole roles={backOfficeRoles}>
-              <ReportsPage />
+              <Suspense fallback={<PageLoading />}>
+                <ReportsPage />
+              </Suspense>
             </RequireRole>
           } />
           <Route path="audit" element={

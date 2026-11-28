@@ -30,7 +30,9 @@ internal sealed record GetProductResponse(
     IReadOnlyList<RelatedProductItem> RelatedProducts,
     IReadOnlyList<PriceHistoryItem> PriceHistory,
     IReadOnlyList<DiscountPolicyItem> DiscountPolicies,
-    decimal StockQuantity);
+    decimal StockQuantity,
+    /// <summary>D-06: when true the item is only returnable if defective, wrong or damaged.</summary>
+    bool NonReturnable = false);
 
 internal sealed record DiscountTierItem(decimal MinimumQuantity, decimal Percentage);
 internal sealed record ProductImageItem(Guid Id, string Url, string AlternativeText, int DisplayOrder, bool IsDefault);

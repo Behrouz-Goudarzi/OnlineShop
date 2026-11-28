@@ -85,6 +85,7 @@ internal static class UpdateProductAdminHandler
 
         product.ChangeDiscountTiers(tiers.Select(tier =>
             QuantityDiscountTier.Create(tier.MinimumQuantity, tier.Percentage)));
+        product.SetReturnPolicy(request.NonReturnable);
 
         await db.SaveChangesAsync(cancellationToken);
         return Results.Ok(new UpdateProductAdminResponse(product.Id.Value, product.Status.Name));

@@ -50,7 +50,7 @@ internal static class CreateOrderHandler
         {
             var product = productsById[priced.ProductId];
             order.AddLine(CatalogProductId.From(priced.ProductId), priced.Name, priced.UnitPrice, priced.Quantity,
-                PricingCalculator.TierPercent(priced.Quantity, product.DiscountTiers));
+                PricingCalculator.TierPercent(priced.Quantity, product.DiscountTiers), product.NonReturnable);
         }
 
         // D-03/D-10: the coupon is re-validated here, at the moment the order is written, because

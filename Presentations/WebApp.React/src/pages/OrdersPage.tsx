@@ -102,7 +102,8 @@ export function OrdersPage() {
         </>
       ) : null}
       <p className="muted">
-        برای مشاهده جزئیات هر سفارش با پشتیبانی تماس بگیرید یا به <Link className="text-link" to="/pages/contact">صفحه تماس</Link> بروید.
+        کالایی مشکل داشته؟ <Link className="text-link" to="/returns">درخواست مرجوعی</Link> ثبت کنید. برای سایر موارد با{' '}
+        <Link className="text-link" to="/contact">پشتیبانی</Link> در تماس باشید.
       </p>
     </>
   );

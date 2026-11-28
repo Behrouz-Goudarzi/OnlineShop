@@ -51,6 +51,15 @@ internal sealed class Product : AggregateRoot<ProductId>
     public IReadOnlyCollection<RelatedProduct> RelatedProducts => _relatedProducts.AsReadOnly();
     public ProductStatus Status { get; private set; }
 
+    /// <summary>
+    /// D-06: food, perishable, hygiene and personalised goods are not returnable for a change of
+    /// mind; they come back only when defective, wrong or damaged. The flag is copied onto the order
+    /// line at purchase time, so later catalog edits never change an existing order's policy.
+    /// </summary>
+    public bool NonReturnable { get; private set; }
+
+    public void SetReturnPolicy(bool nonReturnable) => NonReturnable = nonReturnable;
+
     public static Product Create(
         string name,
         string description,

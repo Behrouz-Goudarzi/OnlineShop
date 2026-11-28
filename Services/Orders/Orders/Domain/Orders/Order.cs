@@ -25,6 +25,11 @@ internal sealed class Order : AggregateRoot<OrderId>
     public decimal OrderDiscount { get; private set; }
     public Guid? CouponId { get; private set; }
     public string? CouponCode { get; private set; }
+    /// <summary>
+    /// When the order reached the customer. The return window (D-06) is counted from here, so the
+    /// timestamp is written once, by the transition that delivers the order.
+    /// </summary>
+    public DateTimeOffset? DeliveredAt { get; private set; }
     public IReadOnlyCollection<OrderLine> Lines => _lines.AsReadOnly();
     public decimal Total => Math.Max(0, _lines.Sum(x => x.Total) - OrderDiscount + ShippingFee);
     public static Order Create(Guid? customerId, string customerName) => new(OrderId.New(), customerId, customerName, DateTimeOffset.UtcNow);
@@ -46,13 +51,14 @@ internal sealed class Order : AggregateRoot<OrderId>
         DeliverySlotId = deliverySlotId;
         ShippingFee = shippingFee;
     }
-    public void AddLine(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity, decimal discountPercent = 0)
+    public void AddLine(CatalogProductId productId, string productName, decimal unitPrice, decimal quantity,
+        decimal discountPercent = 0, bool nonReturnable = false)
     {
         if (Status != OrderStatus.Draft) throw new InvalidOperationException("Only draft orders can be changed.");
         if (productId.Value == Guid.Empty || string.IsNullOrWhiteSpace(productName) || unitPrice < 0 || quantity <= 0) throw new ArgumentException("Invalid order line.");
         if (_lines.Any(x => x.ProductId == productId)) throw new InvalidOperationException("A product can only appear once in an order.");
         if (discountPercent is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(discountPercent));
-        _lines.Add(OrderLine.Create(productId, productName, unitPrice, quantity, discountPercent));
+        _lines.Add(OrderLine.Create(productId, productName, unitPrice, quantity, discountPercent, nonReturnable));
     }
     public void Confirm() => BeginPayment(DateTimeOffset.UtcNow.AddMinutes(20));
     public void BeginPayment(DateTimeOffset expiresAt)
@@ -95,6 +101,7 @@ internal sealed class Order : AggregateRoot<OrderId>
         var target = OrderStatusMachine.Normalize(status);
         OrderStatusMachine.EnsureCanTransition(Status, target);
         Status = target;
+        if (target == OrderStatus.Delivered && DeliveredAt is null) DeliveredAt = DateTimeOffset.UtcNow;
     }
     private void EnsureDraft() { if (Status != OrderStatus.Draft) throw new InvalidOperationException("Only draft orders can be changed."); }
     /// <summary>

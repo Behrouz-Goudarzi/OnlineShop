@@ -29,6 +29,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(product => product.Status)
             .HasConversion(status => status.Id, value => Enumeration.FromValue<ProductStatus>(value))
             .IsRequired();
+        // D-06: the return policy is a catalog fact, copied onto the order line when the order is placed.
+        builder.Property(product => product.NonReturnable).HasDefaultValue(false).IsRequired();
 
         builder.OwnsOne(product => product.PricingPolicy, pricing =>
         {

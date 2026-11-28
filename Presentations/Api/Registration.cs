@@ -13,6 +13,7 @@ using OnlineShop.Services.Shipping;
 using OnlineShop.Services.SiteSettings;
 using OnlineShop.Services.Audit;
 using OnlineShop.Services.Promotions;
+using OnlineShop.Services.Returns;
 using OnlineShop.Shared.Seedwork.Pricing;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Api.Infrastructure.Security;
@@ -85,6 +86,11 @@ public static class Registration
         // "Promotions" connection string takes over as soon as one is configured.
         var promotionsConnectionString = configuration.GetConnectionString("Promotions") ?? connectionString;
         services.AddPromotionsPersistence(options => options.UseSqlServer(promotionsConnectionString));
+        // Returns default to the orders database so no new secret is required; a dedicated
+        // "Returns" connection string takes over as soon as one is configured.
+        var returnsConnectionString = configuration.GetConnectionString("Returns")
+            ?? configuration.GetConnectionString("Orders") ?? connectionString;
+        services.AddReturnsPersistence(options => options.UseSqlServer(returnsConnectionString));
         // Pricing is a shared kernel: the rules live in Shared/Shared/Seedwork/Pricing so every
         // module can price a cart or an order without a cross-module project reference.
         services.Configure<PricingOptions>(configuration.GetSection(PricingOptions.SectionName));
@@ -125,6 +131,7 @@ public static class Registration
         endpoints.MapSiteSettingsEndpoints();
         endpoints.MapAuditEndpoints();
         endpoints.MapPromotionsEndpoints();
+        endpoints.MapReturnsEndpoints();
         endpoints.MapUploadImageEndpoint();
         endpoints.MapUploadMediaEndpoint();
         return endpoints;
