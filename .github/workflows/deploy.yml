@@ -8,6 +8,10 @@ on:
 
 env:
   DOTNET_VERSION: "10.0.x"
+  # Throw-away credential for the SQL Server container the integration tests run against. It only
+  # ever exists inside a disposable runner, and it is the same value the container and the test
+  # connection string are built from, so there is one place to change it.
+  TEST_SQL_PASSWORD: "Str0ngPassw0rd2026"
 
 jobs:
   build-and-test:
@@ -26,7 +30,38 @@ jobs:
       - name: Build
         run: dotnet build OnlineShop.slnx -c Release --no-restore
 
+      # The integration suite hosts the real Api against a real SQL Server. LocalDB only exists on
+      # Windows, so the Linux job runs the same engine in a container; TestApiFactory picks it up
+      # from ONLINESHOP_TEST_SQL and still creates a throw-away database per run.
+      - name: Start SQL Server
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name onlineshop-sql \
+            -e ACCEPT_EULA=Y \
+            -e MSSQL_SA_PASSWORD="$TEST_SQL_PASSWORD" \
+            -e MSSQL_PID=Developer \
+            -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+
+          for attempt in $(seq 1 90); do
+            if docker exec -e PW="$TEST_SQL_PASSWORD" onlineshop-sql sh -c '
+                 /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PW" -C -Q "SELECT 1" -b -o /dev/null ||
+                 /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P "$PW" -Q "SELECT 1" -b -o /dev/null' \
+                 >/dev/null 2>&1; then
+              echo "SQL Server accepted a connection after ${attempt} attempt(s)."
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::SQL Server did not become ready within 180 seconds."
+          docker logs onlineshop-sql | tail -n 40
+          exit 1
+
       - name: Test
+        env:
+          ONLINESHOP_TEST_SQL: Server=localhost,1433;User Id=sa;Password=${{ env.TEST_SQL_PASSWORD }};TrustServerCertificate=True;Encrypt=False
         run: dotnet test OnlineShop.slnx -c Release --no-build --logger "console;verbosity=normal"
 
   storefront:

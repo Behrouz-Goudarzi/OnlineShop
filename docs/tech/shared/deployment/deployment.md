@@ -202,6 +202,20 @@ origins مجاز از `Cors:Origins` خوانده می‌شوند که CI آن �
 ### HTTPS
 حتماً برای هر سه ساب‌دامنه در Plesk گواهی SSL بگیرید (رایگان: **Let's Encrypt** از بخش SSL/TLS Certificates).
 
+### اجرای تست‌های یکپارچه
+
+`Tests/Integration.Tests` خود Api را در حافظه بالا می‌آورد و به یک **SQL Server واقعی** وصل می‌شود؛ بدون دیتابیس، هاست تست بالا نمی‌آید و همهٔ تست‌ها با پیام «The test host did not start» شکست می‌خورند.
+
+- **روی ویندوز (لوکال):** بدون تنظیم اضافه اجرا می‌شود؛ از `(localdb)\MSSQLLocalDB` استفاده می‌کند.
+- **روی لینوکس / CI:** LocalDB وجود ندارد. متغیر `ONLINESHOP_TEST_SQL` را به یک connection string پایه (سرور و کاربری، **بدون** `Database`) بدهید:
+
+  ```bash
+  export ONLINESHOP_TEST_SQL='Server=localhost,1433;User Id=sa;Password=...;TrustServerCertificate=True;Encrypt=False'
+  dotnet test Tests/Integration.Tests/Integration.Tests.csproj -c Release
+  ```
+
+  هر اجرا دیتابیس مخصوص خودش را با نام یکتا می‌سازد (`ONLINESHOP_TEST_DB` برای نام ثابت). ورک‌فلو `CI` این کار را با یک کانتینر `mcr.microsoft.com/mssql/server:2022-latest` انجام می‌دهد؛ همان موتور SQL Serverی که پروداکشن استفاده می‌کند.
+
 ---
 
 ## ۷) دیپلوی دستی (بدون CI)

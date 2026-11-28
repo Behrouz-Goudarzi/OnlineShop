@@ -6,8 +6,9 @@ using Microsoft.Extensions.Hosting;
 namespace OnlineShop.Integration.Tests.Infrastructure;
 
 /// <summary>
-/// §13: hosts the real API in-process against a real SQL Server database (LocalDB), with the same
-/// provider, the same migrations and the same seeding path the deployed service uses. Only three
+/// §13: hosts the real API in-process against a real SQL Server database (LocalDB on a developer
+/// machine, a SQL Server container in CI), with the same provider, the same migrations and the same
+/// seeding path the deployed service uses. Only three
 /// things are overridden: the connection strings point at a throw-away database, the editorial
 /// storefront seed is off (the tests build the catalogue they need), and the per-IP throttles are
 /// lifted because every request comes from one test host address.
@@ -18,6 +19,14 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
 
     private static readonly string DatabaseName =
         Environment.GetEnvironmentVariable("ONLINESHOP_TEST_DB") ?? $"OnlineShopTests_{Guid.NewGuid():N}";
+
+    /// <summary>
+    /// LocalDB only exists on Windows, and CI runs on Linux. When <c>ONLINESHOP_TEST_SQL</c> holds a
+    /// base connection string (server, credentials, no <c>Database</c>) the suite runs against that
+    /// SQL Server instead — the same engine production uses — and each run still creates its own
+    /// throw-away database.
+    /// </summary>
+    private static readonly string? ExternalServer = Environment.GetEnvironmentVariable("ONLINESHOP_TEST_SQL");
 
     /// <summary>
     /// Uploads land under the web root, so the test host gets a throw-away one. Without this an
@@ -39,8 +48,11 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
     }
 
     public static string ConnectionString =>
-        $@"Server=(localdb)\MSSQLLocalDB;Database={DatabaseName};Trusted_Connection=True;" +
-        "MultipleActiveResultSets=True;TrustServerCertificate=True;Connect Timeout=60;Max Pool Size=200";
+        ExternalServer is { Length: > 0 } server
+            ? $"{server.TrimEnd(';')};Database={DatabaseName};" +
+              "MultipleActiveResultSets=True;Connect Timeout=60;Max Pool Size=200"
+            : $@"Server=(localdb)\MSSQLLocalDB;Database={DatabaseName};Trusted_Connection=True;" +
+              "MultipleActiveResultSets=True;TrustServerCertificate=True;Connect Timeout=60;Max Pool Size=200";
 
     public static string Database => DatabaseName;
 
