@@ -3,12 +3,14 @@ import { registerServiceWorker } from '../../pwa/register';
 import { InstallPrompt } from './InstallPrompt';
 import { UpdateToast } from './UpdateToast';
 import { useTheme } from '../../state/ThemeProvider';
+import { useCart } from '../../state/CartProvider';
 
 /** Mounts the service worker lifecycle UI: install offer and new-version notice. */
 export function PwaLayer() {
   const [updateReady, setUpdateReady] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const { theme } = useTheme();
+  const { itemCount } = useCart();
 
   useEffect(() => {
     registerServiceWorker(() => setUpdateReady(true));
@@ -25,6 +27,15 @@ export function PwaLayer() {
     window.addEventListener('offline', update);
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
   }, []);
+
+  useEffect(() => {
+    const badge = navigator as Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    const update = itemCount > 0 ? badge.setAppBadge?.(itemCount) : badge.clearAppBadge?.();
+    void Promise.resolve(update).catch(() => {});
+  }, [itemCount]);
 
   return (
     <>
