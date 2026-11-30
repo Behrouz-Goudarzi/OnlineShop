@@ -1,7 +1,7 @@
 # Scenario → test coverage map
 
-Regenerated on 2026-11-28 from `docs/business/shared/challenges/*.md` after the §13 integration
-suite landed (commit `d5e42a0`). The status column in each challenge file is the source of truth;
+Regenerated on 2026-11-30 from `docs/business/shared/challenges/*.md` after stocktake and PDF text
+coverage were added. The status column in each challenge file is the source of truth;
 this page is the summary, and the numbers below are counted from those files by
 `docs/business/shared/traceability/README.md`'s rule: one scenario ID, one status.
 
@@ -11,14 +11,14 @@ this page is the summary, and the numbers below are counted from those files by
 | catalog-content-shipping | 15 | 5 | 2 | 8 |
 | checkout-and-payment | 18 | 8 | 7 | 3 |
 | data-and-platform | 12 | 0 | 1 | 11 |
-| identity-and-security | 14 | 3 | 4 | 7 |
-| inventory-and-cart | 10 | 8 | 0 | 2 |
-| orders-and-fulfilment | 10 | 8 | 1 | 1 |
+| identity-and-security | 14 | 4 | 4 | 6 |
+| inventory-and-cart | 11 | 9 | 0 | 2 |
+| orders-and-fulfilment | 9 | 6 | 2 | 1 |
 | pricing-and-promotions | 10 | 5 | 3 | 2 |
 | returns-and-refunds | 11 | 6 | 2 | 3 |
-| **Total** | **108** | **49** | **22** | **37** |
+| **Total** | **108** | **49** | **23** | **36** |
 
-Round 2 counted 132 scenarios because it also counted two areas that have no challenge table with
+Round 2 counted 128 scenarios because it also counted two areas that have no challenge table with
 scenario IDs: loyalty-and-wallets (12) and reports-and-privacy (8). Those two areas are tracked in
 `docs/analysis/probes/WP-loyalty.md` and `WP-reports-privacy.md` and in the final report; their race
 scenarios are exercised by `ParallelWalletGiftCardTests`, but they carry no `T-…` IDs yet, so they
@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (220 tests) and `Tests/Integration.Tests` (118 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (127 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
@@ -41,6 +41,7 @@ against LocalDB).
 | `T-CRT-003` tampered price | `IdorAndMassAssignmentTests.A_client_cannot_send_a_price_and_have_it_used`, `PricingQuoteTests.The_quote_uses_the_catalog_price_and_not_the_one_in_the_body` |
 | `T-CRT-004` archived product at checkout | `PricingQuoteTests.An_order_for_an_unpublished_product_is_refused` |
 | `T-INV-001` two buyers, the last unit | `ParallelInventoryTests.The_last_unit_is_sold_to_exactly_one_buyer`, `Stock_that_is_already_reserved_cannot_be_sold_again` |
+| `T-INV-007` physical stock count | `ParallelInventoryTests.A_stocktake_records_the_system_count_and_posts_its_difference` |
 | `T-PAY-002` double click on pay | `ParallelPaymentTests.A_second_payment_for_the_same_order_is_refunded_to_the_wallet` |
 | `T-PAY-013` gift card used twice at once | `ParallelWalletGiftCardTests.Two_orders_cannot_both_spend_the_same_gift_card_balance`, `Neither_a_wallet_nor_a_gift_card_can_go_negative` |
 | `T-PRM-002` coupon expires or is disabled before pay | `ParallelCouponTests.An_expired_or_disabled_coupon_is_refused_at_order_time` |
@@ -60,7 +61,7 @@ against LocalDB).
 - `T-CHK-003` order creation policy.
 - `T-PRM-001` a price change is re-detected at quote; `T-PRM-003`, `T-PRM-004` totals and lines clamp at zero.
 - `T-RET-001`, `T-RET-002`, `T-RET-003`, `T-RET-005`, `T-RET-006` — proportional refund, the seven-day window, non-returnable goods, a second refund refused, a refund over the paid amount.
-- `T-INV-002`, `T-INV-004`, `T-INV-005`, `T-INV-006` — stock-take below reserved, transfers, back-in-stock batching.
+- `T-INV-002`, `T-INV-004`, `T-INV-005`, `T-INV-006` — adjustment warnings, transfers, back-in-stock batching.
 - `T-PAY-004` repeated callback; `T-PAY-007` forged signature; `T-PAY-010` double payment refunded.
 - `T-ORD-003`, `T-ORD-008`, `T-FUL-001`, `T-FUL-004`, `T-FUL-005`, `T-FUL-006`, `T-FUL-007`, `T-FUL-008`.
 
