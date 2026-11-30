@@ -175,6 +175,25 @@ export function ProductDetailsPage() {
     }
   }
 
+  async function handleShare() {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: data.name, text: data.description, url });
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        setMessage('پیوند محصول کپی شد.');
+        return;
+      }
+      setMessage(`پیوند محصول: ${url}`);
+    } catch (failure) {
+      if (failure instanceof DOMException && failure.name === 'AbortError') return;
+      setMessage('اشتراک‌گذاری در این مرورگر در دسترس نیست.');
+    }
+  }
+
   function handleDetailsTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     const tabs = ['description', 'specs', 'reviews'] as const;
     const current = tabs.indexOf(activeDetailsTab);
@@ -274,6 +293,15 @@ export function ProductDetailsPage() {
               onClick={() => compare.toggle(data.id)}
             >
               <Icon name="Compare" size={20} />
+            </button>
+            <button
+              type="button"
+              className="icon-button neu-btn"
+              aria-label={`اشتراک‌گذاری ${data.name}`}
+              title="اشتراک‌گذاری محصول"
+              onClick={() => void handleShare()}
+            >
+              <Icon name="Share" size={20} />
             </button>
           </div>
           {message ? <p className="glass-dense inline-note product-inline-toast" role="status">{message}</p> : null}
