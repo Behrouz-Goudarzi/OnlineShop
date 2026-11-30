@@ -1,8 +1,7 @@
 /* OnlineShop storefront service worker: offline shell, fast repeat visits, safe data caching. */
-const VERSION = 'v1';
-const STATIC_CACHE = `shop-static-${VERSION}`;
-const PAGE_CACHE = `shop-pages-${VERSION}`;
-const DATA_CACHE = `shop-data-${VERSION}`;
+const STATIC_CACHE = 'shop-static-v2';
+const PAGE_CACHE = 'shop-pages-v2';
+const DATA_CACHE = 'shop-data-v2';
 const KEEP = new Set([STATIC_CACHE, PAGE_CACHE, DATA_CACHE]);
 
 const PRECACHE = [
@@ -37,7 +36,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const names = await caches.keys();
-      await Promise.all(names.filter((name) => !KEEP.has(name)).map((name) => caches.delete(name)));
+      await Promise.all(names.filter((name) => name.startsWith('shop-') && !KEEP.has(name)).map((name) => caches.delete(name)));
+      if (self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
       await self.clients.claim();
     })()
   );
@@ -76,7 +76,10 @@ async function networkFirst(request, cacheName, timeoutMs) {
   } catch (error) {
     const cached = await cache.match(request);
     if (cached) return cached;
-    return network;
+    return new Response(JSON.stringify({ message: 'اتصال اینترنت در دسترس نیست.' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+    });
   }
 }
 
@@ -104,7 +107,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         try {
-          const response = await fetch(request);
+          const response = (await event.preloadResponse) || await fetch(request);
           const cache = await caches.open(PAGE_CACHE);
           if (response.ok) cache.put(request, response.clone());
           return response;
@@ -112,7 +115,7 @@ self.addEventListener('fetch', (event) => {
           const cache = await caches.open(PAGE_CACHE);
           return (
             (await cache.match(request)) ||
-            (await cache.match('/index.html')) ||
+            (await caches.match('/index.html')) ||
             (await caches.match('/offline.html'))
           );
         }
@@ -123,6 +126,7 @@ self.addEventListener('fetch', (event) => {
 
   // Public catalogue reads: quick when cached, refreshed in the background.
   if (isCacheableApi(url)) {
+    if (request.headers.has('Authorization')) return;
     event.respondWith(networkFirst(request, DATA_CACHE, 4000));
     return;
   }

@@ -27,6 +27,10 @@
       }
       button { background: #4d7c3a; color: #fff; }
       a { background: #eef2e6; color: #2f4a26; margin-inline-start: 8px; }
+      #recent { margin-top: 22px; text-align: start; }
+      #recent:empty { display: none; }
+      #recent h2 { font-size: 1rem; }
+      #recent ul { padding-inline-start: 20px; line-height: 2; }
       @media (prefers-color-scheme: dark) {
         body { background: #14170f; color: #eef2e6; }
         main { background: #1c2118; border-color: #2c3327; }
@@ -42,6 +46,40 @@
       <p>صفحه‌هایی که قبلاً دیده‌اید در دسترس می‌مانند. برای ادامهٔ خرید، اتصال را بررسی کنید و دوباره تلاش کنید.</p>
       <button type="button" onclick="location.reload()">تلاش دوباره</button>
       <a href="/">بازگشت به خانه</a>
+      <section id="recent" aria-live="polite"></section>
     </main>
+    <script>
+      (async () => {
+        const host = document.getElementById('recent');
+        try {
+          const names = await caches.keys();
+          const responses = await Promise.all(names.map(async (name) => {
+            const cache = await caches.open(name);
+            return (await cache.keys()).filter((request) => new URL(request.url).pathname.includes('/api/catalog/products'))
+              .map(async (request) => ({ request, response: await cache.match(request) }));
+          }));
+          const rows = [];
+          for (const group of responses) for (const item of group) {
+            const { request, response } = await item;
+            if (!response) continue;
+            try {
+              const data = await response.clone().json();
+              const products = Array.isArray(data) ? data : (data.items || data.data?.items || []);
+              for (const product of products) if (product?.id && product?.name) rows.push(product);
+            } catch { /* Ignore unrelated or invalid cached responses. */ }
+          }
+          const unique = [...new Map(rows.map((product) => [String(product.id), product])).values()].slice(0, 6);
+          if (!unique.length) return;
+          const heading = document.createElement('h2'); heading.textContent = 'محصولات دیده‌شده'; host.append(heading);
+          const list = document.createElement('ul');
+          for (const product of unique) {
+            const item = document.createElement('li'); const link = document.createElement('a');
+            link.href = '/products/' + encodeURIComponent(product.id); link.textContent = product.name;
+            item.append(link); list.append(item);
+          }
+          host.append(list);
+        } catch { /* Cache Storage may be unavailable. */ }
+      })();
+    </script>
   </body>
 </html>

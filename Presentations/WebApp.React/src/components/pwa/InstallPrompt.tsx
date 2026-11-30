@@ -22,9 +22,13 @@ function recentlyDismissed(): boolean {
 /** Offers the browser install prompt once, and remembers a refusal for two weeks. */
 export function InstallPrompt() {
   const [event, setEvent] = useState<InstallEvent | null>(null);
+  const [iosHint, setIosHint] = useState(false);
 
   useEffect(() => {
     if (window.matchMedia?.('(display-mode: standalone)').matches || recentlyDismissed()) return;
+    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent) ||
+      (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+    if (isIos && !(window.navigator as Navigator & { standalone?: boolean }).standalone) setIosHint(true);
 
     function onBeforeInstall(promptEvent: Event) {
       promptEvent.preventDefault();
@@ -34,6 +38,12 @@ export function InstallPrompt() {
     return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
 
+  if (iosHint) return (
+    <div className="pwa-install" role="region" aria-label="نصب فروشگاه">
+      <div><strong>فروشگاه را روی گوشی نصب کنید</strong><p>از دکمهٔ اشتراک‌گذاری مرورگر، «افزودن به صفحهٔ اصلی» را انتخاب کنید.</p></div>
+      <button type="button" className="pwa-toast-ghost" onClick={() => setIosHint(false)}>بستن</button>
+    </div>
+  );
   if (!event) return null;
 
   return (
