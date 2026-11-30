@@ -45,6 +45,7 @@
     <ProjectReference Include="..\..\Services\Promotions\Promotions\Promotions.csproj" />
     <ProjectReference Include="..\..\Services\Returns\Returns\Returns.csproj" />
     <ProjectReference Include="..\..\Services\Loyalty\Loyalty\Loyalty.csproj" />
+    <ProjectReference Include="..\..\Services\Pos\Pos\Pos.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -3,6 +3,9 @@
     <Project Path="Presentations/Api/Api.csproj" />
   </Folder>
   <Folder Name="/Services/" />
+  <Folder Name="/Services/Pos/">
+    <Project Path="Services/Pos/Pos/Pos.csproj" />
+  </Folder>
   <Folder Name="/Services/Catalog/">
     <Project Path="Services/Catalog/Catalog/Catalog.csproj" />
   </Folder>

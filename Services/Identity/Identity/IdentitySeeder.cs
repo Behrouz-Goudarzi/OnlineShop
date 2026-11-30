@@ -11,7 +11,7 @@ public static class IdentitySeeder
     {
         var configuration = services.GetRequiredService<IConfiguration>();
         var roles = services.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-        foreach (var role in new[] { "Customer", "BackOffice", "Warehouse", "Admin" })
+        foreach (var role in new[] { "Customer", "BackOffice", "Warehouse", "Cashier", "Admin" })
         {
             if (await roles.RoleExistsAsync(role))
                 continue;
@@ -39,6 +39,7 @@ public static class IdentitySeeder
             new SeedAccount("admin@onlineshop.local", "System Administrator", new[] { "Admin", "BackOffice" }),
             new SeedAccount("backoffice@onlineshop.local", "Back Office User", new[] { "BackOffice" }),
             new SeedAccount("warehouse@onlineshop.local", "Warehouse Keeper", new[] { "Warehouse" }),
+            new SeedAccount("cashier@onlineshop.local", "Cashier", new[] { "Cashier" }),
             new SeedAccount("customer@onlineshop.local", "Demo Customer", new[] { "Customer" })
         };
 

@@ -15,6 +15,7 @@ using OnlineShop.Services.Audit;
 using OnlineShop.Services.Promotions;
 using OnlineShop.Services.Returns;
 using OnlineShop.Services.Loyalty;
+using OnlineShop.Services.Pos;
 using OnlineShop.Shared.Seedwork.Pricing;
 using OnlineShop.Api.Infrastructure.Exceptions;
 using OnlineShop.Api.Infrastructure.Security;
@@ -91,6 +92,8 @@ public static class Registration
             ?? OptionalConnectionString(configuration, "Orders") ?? connectionString;
         services.AddLoyaltyPersistence(options => options.UseSqlServer(loyaltyConnectionString));
         services.AddLoyaltyFeatures(configuration);
+        var posConnectionString = OptionalConnectionString(configuration, "Pos") ?? ordersConnectionString;
+        services.AddPosPersistence(options => options.UseSqlServer(posConnectionString));
         // Pricing is a shared kernel: the rules live in Shared/Shared/Seedwork/Pricing so every
         // module can price a cart or an order without a cross-module project reference.
         services.Configure<PricingOptions>(configuration.GetSection(PricingOptions.SectionName));
@@ -133,6 +136,7 @@ public static class Registration
         endpoints.MapPromotionsEndpoints();
         endpoints.MapReturnsEndpoints();
         endpoints.MapLoyaltyEndpoints();
+        endpoints.MapPosEndpoints();
         endpoints.MapUploadImageEndpoint();
         endpoints.MapUploadMediaEndpoint();
         endpoints.MapPrivacyEndpoints();
