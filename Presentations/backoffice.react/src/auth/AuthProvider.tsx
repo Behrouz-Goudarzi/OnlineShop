@@ -20,7 +20,7 @@ import { changePassword as changePasswordAction, type ChangePasswordInput } from
 import { updateProfile as updateProfileAction } from '../api/resources/auth/actions/updateProfile';
 import { readSession, writeSession } from './tokenStorage';
 import { clearPrivateBrowserData } from '../lib/privateBrowserData';
-import { canUseBackOffice, canUseWarehouse, hasAnyRole, hasRole } from './permissions';
+import { canAccessOperationalPanel, canUseBackOffice, canUseWarehouse, hasAnyRole, hasRole } from './permissions';
 
 type Status = 'loading' | 'anonymous' | 'authenticated';
 
@@ -70,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadUser = useCallback(async () => {
     const me = await getMe();
-    if (!canUseWarehouse(me)) {
+    if (!canAccessOperationalPanel(me)) {
       clearSession(NO_ACCESS_MESSAGE);
       throw new Error(NO_ACCESS_MESSAGE);
     }

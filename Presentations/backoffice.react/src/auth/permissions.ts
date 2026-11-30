@@ -32,6 +32,10 @@ export function canUseCashier(user: CurrentUser | null): boolean {
   return hasAnyRole(user, [Roles.admin, Roles.backOffice, Roles.cashier]);
 }
 
+export function canAccessOperationalPanel(user: CurrentUser | null): boolean {
+  return canUseWarehouse(user) || canUseCashier(user);
+}
+
 export function landingPathFor(user: CurrentUser | null): string {
   return canUseBackOffice(user) ? '/' : canUseCashier(user) ? '/pos' : '/inventory';
 }
