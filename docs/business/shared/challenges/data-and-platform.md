@@ -16,7 +16,7 @@
 | Unbounded query | Memory blow-up | Page size capped server-side; `totalCount` returned separately | `400` `pagination.page_size_too_large` | — | Clamp to the cap | `T-DAT-003` | Partial (orders paginated) |
 | N+1 queries in a list | Slow list | Projection queries with explicit joins | — | — | — | `T-DAT-004` | Open |
 | Heavy report request | Request timeout | Reports are precomputed or cached per period | `202` | «گزارش در حال آماده‌سازی است.» | Cached result | `T-DAT-005` | Open |
-| Arabic yeh/kaf, ZWNJ, Persian digits in phone or search | Search misses results | Normalise `ي→ی`, `ك→ک`, strip ZWNJ, map Persian digits before matching | `200` | — | Stored normalised form alongside the display form | `T-DAT-006` | Open |
+| Arabic yeh/kaf, ZWNJ, Persian digits in phone or search | Search misses results | Normalise `ي→ی`, `ك→ک`, strip ZWNJ, map Persian digits before matching | `200` | — | Stored normalised form alongside the display form | `T-DAT-006` | Partial (`PersianText.Normalize` and `ForSearch` unit tests cover folding; identity and search endpoint integration remains untested) |
 | RTL in invoices and CSV | Garbled Persian | UTF-8 with BOM for CSV; RTL layout for PDF | `200` | — | — | `T-DAT-007` | Open |
 | Slug change | Broken links and lost SEO | Old slug kept in history and answered with a 301 | `301` | — | Redirect table | `T-DAT-008` | Open |
 | Deleted product page requested | 404 with no guidance | Return 410 with similar-product suggestions | `410` | «این کالا دیگر موجود نیست؛ کالاهای مشابه را ببینید.» | — | `T-DAT-009` | Open |
