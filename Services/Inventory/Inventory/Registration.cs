@@ -53,6 +53,7 @@ public static class Registration
         CreatePurchaseReceipt.Map(admin); AddPurchaseReceiptLine.Map(admin); ReceivePurchaseReceiptEndpoint.Map(admin);
         GetPurchaseReceipts.Map(admin); CancelPurchaseReceipt.Map(admin);
         GetStockBalances.Map(admin); GetStockLedger.Map(admin); GetStockAvailability.Map(admin); AdjustStock.Map(admin);
+        admin.MapRecordStocktake();
         endpoints.MapStockTransferEndpoints();
         endpoints.MapBackInStockEndpoints();
         return endpoints;

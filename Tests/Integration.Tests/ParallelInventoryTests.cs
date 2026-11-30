@@ -106,4 +106,30 @@ public sealed class ParallelInventoryTests
         Assert.Equal(1m, await Sql.OnHandAsync(product));
         Assert.Equal(3m, await Sql.ReservedAsync(product));
     }
+
+    [Fact]
+    public async Task A_stocktake_records_the_system_count_and_posts_its_difference()
+    {
+        var location = await TestData.CreateLocationAsync(_fixture.Warehouse);
+        var product = await TestData.CreateSellableProductAsync(_fixture.BackOffice, _fixture.Warehouse,
+            location, 1_000_000, stock: 5);
+
+        var response = await _fixture.Warehouse.PostJsonAsync("/api/inventory/stocktakes", new
+        {
+            locationId = location,
+            reference = "شمارش قفسه A",
+            counts = new[] { new { productId = product, countedQuantity = 3m } }
+        });
+        await response.ExpectAsync(HttpStatusCode.Created, "record a stocktake");
+        var body = await response.JsonAsync();
+        var line = body.GetProperty("lines")[0];
+        Assert.Equal(5m, line.GetProperty("systemQuantity").GetDecimal());
+        Assert.Equal(3m, line.GetProperty("countedQuantity").GetDecimal());
+        Assert.Equal(-2m, line.GetProperty("difference").GetDecimal());
+        Assert.Equal(3m, await Sql.OnHandAsync(product));
+
+        var history = await _fixture.Warehouse.GetAsync("/api/inventory/stocktakes");
+        await history.ExpectAsync(HttpStatusCode.OK, "list stocktakes");
+        Assert.Contains((await history.JsonAsync()).EnumerateArray(), item => item.GetProperty("id").GetGuid() == body.GetProperty("id").GetGuid());
+    }
 }

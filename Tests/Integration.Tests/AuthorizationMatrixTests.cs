@@ -78,6 +78,8 @@ public sealed class AuthorizationMatrixTests
         Row("GET", "/api/inventory/ledger", Policy.Warehouse);
         Row("POST", "/api/inventory/locations", Policy.Warehouse);
         Row("POST", "/api/inventory/adjustments", Policy.Warehouse);
+        Row("POST", "/api/inventory/stocktakes", Policy.Warehouse);
+        Row("GET", "/api/inventory/stocktakes", Policy.Warehouse);
         Row("POST", "/api/inventory/purchase-receipts", Policy.Warehouse);
         Row("GET", "/api/inventory/transfers", Policy.Warehouse);
 

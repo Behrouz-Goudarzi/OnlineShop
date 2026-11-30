@@ -229,6 +229,60 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                     b.ToTable("StockReservations", "Inventory");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.Stocktake", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CountedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocationId", "CountedAt");
+
+                    b.ToTable("Stocktakes", "Inventory");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.StocktakeLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("CountedQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Difference")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StocktakeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("SystemQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StocktakeId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("StocktakeLines", "Inventory");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Suppliers.Supplier", b =>
                 {
                     b.Property<Guid>("Id")
@@ -421,6 +475,15 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.StocktakeLine", b =>
+                {
+                    b.HasOne("OnlineShop.Services.Inventory.Domain.Stock.Stocktake", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("StocktakeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Transfers.StockTransferLine", b =>
                 {
                     b.HasOne("OnlineShop.Services.Inventory.Domain.Transfers.StockTransfer", null)
@@ -451,6 +514,11 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                 });
 
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Purchasing.PurchaseReceipt", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.Stocktake", b =>
                 {
                     b.Navigation("Lines");
                 });

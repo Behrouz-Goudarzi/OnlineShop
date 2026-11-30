@@ -77,6 +77,34 @@ internal sealed class StockLedgerEntryConfiguration : IEntityTypeConfiguration<S
     }
 }
 
+internal sealed class StocktakeConfiguration : IEntityTypeConfiguration<Stocktake>
+{
+    public void Configure(EntityTypeBuilder<Stocktake> builder)
+    {
+        builder.ToTable("Stocktakes", "Inventory"); builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasConversion(x => x.Value, x => new StocktakeId(x)).ValueGeneratedNever();
+        builder.Property(x => x.LocationId).HasConversion(x => x.Value, x => new StockLocationId(x)).IsRequired();
+        builder.Property(x => x.CountedAt).IsRequired(); builder.Property(x => x.Reference).HasMaxLength(200).IsRequired();
+        builder.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.StocktakeId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasIndex(x => new { x.LocationId, x.CountedAt });
+    }
+}
+
+internal sealed class StocktakeLineConfiguration : IEntityTypeConfiguration<StocktakeLine>
+{
+    public void Configure(EntityTypeBuilder<StocktakeLine> builder)
+    {
+        builder.ToTable("StocktakeLines", "Inventory"); builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasConversion(x => x.Value, x => new StocktakeLineId(x)).ValueGeneratedNever();
+        builder.Property(x => x.ProductId).HasConversion(x => x.Value, x => new CatalogProductId(x)).IsRequired();
+        builder.Property(x => x.SystemQuantity).HasPrecision(18, 4).IsRequired();
+        builder.Property(x => x.CountedQuantity).HasPrecision(18, 4).IsRequired();
+        builder.Property(x => x.Difference).HasPrecision(18, 4).IsRequired();
+        builder.HasIndex(x => new { x.StocktakeId, x.ProductId }).IsUnique();
+    }
+}
+
 internal sealed class StockReservationConfiguration : IEntityTypeConfiguration<StockReservation>
 {
     public void Configure(EntityTypeBuilder<StockReservation> builder)
