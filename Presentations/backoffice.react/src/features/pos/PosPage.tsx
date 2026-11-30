@@ -10,6 +10,7 @@ type ScannedProduct = { productId: string; name: string; sku: string | null; bar
 type BasketLine = { product: ScannedProduct; quantity: number };
 type SaleQuote = { total: number; currency: string; lines: Array<{ productId: string; name: string; unitPrice: number; quantity: number; gross: number; discount: number; tax: number; net: number }> };
 type RecordedSale = { id: string; receiptNumber: number; total: number; createdAt: string; lines: Array<{ productId: string; name: string; unitPrice: number; quantity: number; lineTotal: number }>; payments: Array<{ method: string; amount: number }> };
+type ShiftReport = { kind: 'X' | 'Z'; id: string; openingCash: number; expectedCash: number; closingCash: number | null; cashDifference: number | null; openedAt: string; closedAt: string | null; saleCount: number; salesTotal: number; latestReceiptNumber: number | null; payments: Array<{ method: string; total: number; count: number }> };
 
 function makeIdempotencyKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -35,6 +36,7 @@ export function PosPage() {
   const [welfareAmount, setWelfareAmount] = useState('0');
   const [cashAmount, setCashAmount] = useState('0');
   const [receipt, setReceipt] = useState<RecordedSale | null>(null);
+  const [report, setReport] = useState<ShiftReport | null>(null);
   const scannerRef = useRef<HTMLInputElement>(null);
   const idempotencyKey = useRef<string | null>(null);
 
@@ -117,9 +119,13 @@ export function PosPage() {
       <section className={styles.shiftBar} aria-live="polite">
         <div><strong>شیفت باز</strong><span>موجودی آغازین: {money(shift.openingCash)}</span><span>وجه نقد مورد انتظار: {money(shift.expectedCash)}</span></div>
         <div className={styles.closeShift}>
+          <button className={styles.secondary} disabled={busy} onClick={() => void run(async () => {
+            setReport(await get<ShiftReport>(`api/pos/shifts/${shift.id}/report`, { auth: true }));
+          })}>گزارش میان‌شیفت X</button>
           <label>وجه نقد شمارش‌شده<input inputMode="numeric" value={countedCash} onChange={(event) => setCountedCash(event.target.value)} /></label>
           <button className={styles.secondary} disabled={busy || !countedCash || basket.length > 0} onClick={() => void run(async () => {
             const result = await post<Shift>(`api/pos/shifts/${shift.id}/close`, { countedCash: Number(countedCash) }, { auth: true });
+            setReport(await get<ShiftReport>(`api/pos/shifts/${shift.id}/report`, { auth: true }));
             setShift(null); setCountedCash(''); setNotice(`شیفت بسته شد. اختلاف صندوق: ${money(result.cashDifference ?? 0)}`);
           })}>بستن شیفت</button>
         </div>
@@ -179,7 +185,7 @@ export function PosPage() {
               payments
             }, { auth: true, idempotencyKey: idempotencyKey.current });
             idempotencyKey.current = null;
-            setBasket([]); setQuote(null); setReceipt(sale); setCardAmount('0'); setWelfareAmount('0'); setCashAmount('0');
+            setBasket([]); setQuote(null); setReceipt(sale); setReport(null); setCardAmount('0'); setWelfareAmount('0'); setCashAmount('0');
             setNotice(`فروش با رسید ${new Intl.NumberFormat('fa-IR').format(sale.receiptNumber)} ثبت شد.`);
             idempotencyKey.current = null;
           })}>ثبت فروش</button>
@@ -204,6 +210,16 @@ export function PosPage() {
         const opened = await post<Shift>('api/pos/shifts', { terminalId, openingCash: Number(openingCash) }, { auth: true });
         setShift(opened); setCountedCash(''); setOpeningCash('');
       })}>بازکردن شیفت</button>
+    </section>}
+
+    {report && <section className={styles.receipt} aria-label={report.kind === 'X' ? 'گزارش میان‌شیفت' : 'گزارش پایان شیفت'}>
+      <h2>گزارش {report.kind} صندوق</h2>
+      <p>تعداد فروش: {new Intl.NumberFormat('fa-IR').format(report.saleCount)}</p>
+      <p>جمع فروش: {money(report.salesTotal)}</p>
+      <p>وجه نقد مورد انتظار: {money(report.expectedCash)}</p>
+      {report.closingCash !== null && <p>وجه شمارش‌شده: {money(report.closingCash)}</p>}
+      {report.cashDifference !== null && <p>اختلاف صندوق: {money(report.cashDifference)}</p>}
+      {report.payments.map((payment) => <p key={payment.method}>{payment.method}: {money(payment.total)} ({new Intl.NumberFormat('fa-IR').format(payment.count)} پرداخت)</p>)}
     </section>}
 
     {canUseBackOffice(user) && <section className={styles.manageTerminal}>

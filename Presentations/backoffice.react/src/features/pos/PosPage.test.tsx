@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), reportKind: 'X' }));
 vi.mock('../../api/client', () => api);
 vi.mock('../../auth/AuthProvider', () => ({
   useAuth: () => ({ user: { id: 'cashier-1', email: 'cashier@example.com', name: 'Cashier', displayName: 'Cashier', roles: ['Cashier'] } })
@@ -15,8 +15,13 @@ describe('PosPage', () => {
   beforeEach(() => {
     api.get.mockReset();
     api.post.mockReset();
+    api.reportKind = 'X';
     api.get.mockImplementation((path: string) => {
       if (path === 'api/pos/terminals') return Promise.resolve([{ id: 'terminal-1', code: 'C1', name: 'صندوق یک', isActive: true }]);
+      if (path === 'api/pos/shifts/shift-1/report') return Promise.resolve({ kind: api.reportKind, id: 'shift-1', openingCash: 500000,
+        expectedCash: 650000, closingCash: api.reportKind === 'Z' ? 650000 : null, cashDifference: api.reportKind === 'Z' ? 0 : null,
+        openedAt: '2026-11-30T00:00:00Z', closedAt: api.reportKind === 'Z' ? '2026-11-30T01:00:00Z' : null,
+        saleCount: 1, salesTotal: 150000, latestReceiptNumber: 1, payments: [{ method: 'Cash', total: 150000, count: 1 }] });
       if (path.startsWith('api/catalog/barcodes/')) return Promise.resolve({
         productId: 'product-1', name: 'نخود', sku: 'SKU-1', barcode: '55123457', salesUnit: 'کیلوگرم',
         pricePerUnit: 150000, minimumQuantity: 1, orderIncrement: 1
@@ -34,6 +39,7 @@ describe('PosPage', () => {
       }] });
       if (path === 'api/pos/sales') return Promise.resolve({ id: 'sale-1', receiptNumber: 1, total: 150000,
         createdAt: '2026-11-30T00:00:00Z', lines: [], payments: [{ method: 'Cash', amount: 150000 }] });
+      if (path === 'api/pos/shifts/shift-1/close') return Promise.resolve({ id: 'shift-1', cashDifference: 0 });
       return Promise.reject(new Error('unexpected endpoint'));
     });
     render(<MemoryRouter><PosPage /></MemoryRouter>);
@@ -55,5 +61,12 @@ describe('PosPage', () => {
       shiftId: 'shift-1', lines: [{ productId: 'product-1', quantity: 1 }], payments: [{ method: 'Cash', amount: 150000 }]
     }, expect.objectContaining({ auth: true, idempotencyKey: expect.any(String) })));
     expect(await screen.findByText(/فروش با رسید/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /گزارش میان‌شیفت X/ }));
+    expect(await screen.findByText('گزارش X صندوق')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('api/pos/shifts/shift-1/report', { auth: true });
+    await user.type(screen.getByLabelText('وجه نقد شمارش‌شده'), '650000');
+    api.reportKind = 'Z';
+    await user.click(screen.getByRole('button', { name: 'بستن شیفت' }));
+    expect(await screen.findByText('گزارش Z صندوق')).toBeInTheDocument();
   });
 });

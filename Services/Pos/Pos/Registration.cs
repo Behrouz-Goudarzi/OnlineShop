@@ -26,6 +26,7 @@ public static class Registration
         GetOpenCashierShift.Map(cashier);
         OpenCashierShift.Map(cashier);
         CloseCashierShift.Map(cashier);
+        GetCashierShiftReport.Map(cashier);
         RecordPosSale.Map(cashier);
         QuotePosSale.Map(cashier);
         return endpoints;
