@@ -1,19 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, post } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { canUseBackOffice } from '../../auth/permissions';
+import styles from './PosPage.module.css';
 
 type Terminal = { id: string; code: string; name: string; isActive: boolean };
-type Shift = { id: string; terminalId: string; openingCash: number; closingCash?: number; cashDifference?: number; openedAt: string };
+type Shift = { id: string; terminalId: string; openingCash: number; expectedCash: number; cashDifference?: number; openedAt: string };
 type ScannedProduct = { productId: string; name: string; sku: string | null; barcode: string; salesUnit: string; pricePerUnit: number; minimumQuantity: number; orderIncrement: number };
+type BasketLine = { product: ScannedProduct; quantity: number };
+type SaleQuote = { total: number; currency: string; lines: Array<{ productId: string; name: string; unitPrice: number; quantity: number; gross: number; discount: number; tax: number; net: number }> };
+type RecordedSale = { id: string; receiptNumber: number; total: number; createdAt: string; lines: Array<{ productId: string; name: string; unitPrice: number; quantity: number; lineTotal: number }>; payments: Array<{ method: string; amount: number }> };
+
+function makeIdempotencyKey(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
 
 export function PosPage() {
   const { user } = useAuth();
   const [terminals, setTerminals] = useState<Terminal[]>([]);
   const [terminalId, setTerminalId] = useState('');
   const [shift, setShift] = useState<Shift | null>(null);
-  const [cash, setCash] = useState('');
-  const [counted, setCounted] = useState('');
+  const [openingCash, setOpeningCash] = useState('');
+  const [countedCash, setCountedCash] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -21,12 +29,20 @@ export function PosPage() {
   const [name, setName] = useState('');
   const [scan, setScan] = useState('');
   const [product, setProduct] = useState<ScannedProduct | null>(null);
+  const [basket, setBasket] = useState<BasketLine[]>([]);
+  const [quote, setQuote] = useState<SaleQuote | null>(null);
+  const [cardAmount, setCardAmount] = useState('0');
+  const [welfareAmount, setWelfareAmount] = useState('0');
+  const [cashAmount, setCashAmount] = useState('0');
+  const [receipt, setReceipt] = useState<RecordedSale | null>(null);
+  const scannerRef = useRef<HTMLInputElement>(null);
+  const idempotencyKey = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const rows = await get<Terminal[]>('api/pos/terminals', { auth: true });
       setTerminals(rows);
-      if (!terminalId && rows.length) setTerminalId(rows.find((x) => x.isActive)?.id ?? '');
+      if (!terminalId && rows.length) setTerminalId(rows.find((item) => item.isActive)?.id ?? '');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'دریافت صندوق‌ها ناموفق بود.'); }
   }, [terminalId]);
 
@@ -39,57 +55,158 @@ export function PosPage() {
     return () => controller.abort();
   }, [terminalId]);
 
+  useEffect(() => {
+    if (!shift || basket.length === 0) { setQuote(null); return; }
+    const controller = new AbortController();
+    post<SaleQuote>('api/pos/sales/quote', basket.map((line) => ({ productId: line.product.productId, quantity: line.quantity })),
+      { auth: true, signal: controller.signal })
+      .then((result) => { setQuote(result); setError(''); })
+      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'قیمت‌گذاری سبد ناموفق بود.'); });
+    return () => controller.abort();
+  }, [basket, shift]);
+
+  useEffect(() => {
+    if (!quote) return;
+    const remaining = Math.max(0, quote.total - Number(cardAmount || 0) - Number(welfareAmount || 0));
+    setCashAmount(String(remaining));
+  }, [quote, cardAmount, welfareAmount]);
+
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('');
     try { await action(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'عملیات انجام نشد.'); }
     finally { setBusy(false); }
   }
 
+  function changeBasket(next: BasketLine[]) {
+    idempotencyKey.current = null;
+    setReceipt(null);
+    setBasket(next);
+  }
+
+  function addProduct(scanned: ScannedProduct) {
+    const existing = basket.find((line) => line.product.productId === scanned.productId);
+    changeBasket(existing
+      ? basket.map((line) => line.product.productId === scanned.productId
+        ? { ...line, quantity: line.quantity + scanned.orderIncrement }
+        : line)
+      : [...basket, { product: scanned, quantity: scanned.minimumQuantity }]);
+    setProduct(null);
+    scannerRef.current?.focus();
+  }
+
   const money = (value: number) => new Intl.NumberFormat('fa-IR').format(value) + ' ریال';
-  return <main dir="rtl" style={{ maxWidth: 900, margin: '2rem auto', padding: '1rem' }}>
-    <h1>صندوق فروش</h1>
-    <p>صندوق فعال را انتخاب کنید و شیفت را با موجودی نقدی اولیه باز کنید.</p>
-    {error && <p role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    <label>صندوق فروش
-      <select value={terminalId} onChange={(event) => setTerminalId(event.target.value)} disabled={busy}>
-        <option value="">انتخاب صندوق</option>
-        {terminals.filter((terminal) => terminal.isActive).map((terminal) => <option key={terminal.id} value={terminal.id}>{terminal.code} — {terminal.name}</option>)}
-      </select>
-    </label>
-    {!terminals.length && <p>هنوز صندوقی تعریف نشده است. از بخش مدیریت یک صندوق بسازید.</p>}
-    {shift ? <section aria-live="polite">
-      <h2>شیفت باز است</h2><p>موجودی اولیه و مورد انتظار: {money(shift.openingCash)}</p>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const code = scan.trim();
-        if (!code) return;
-        void run(async () => {
-          const result = await get<ScannedProduct>(`api/catalog/barcodes/${encodeURIComponent(code)}`, { auth: true });
-          setProduct(result); setScan('');
-        });
-      }}>
-        <label>اسکن یا ورود بارکد
-          <input autoFocus value={scan} onChange={(event) => setScan(event.target.value)} aria-label="اسکن یا ورود بارکد" />
-        </label>
-        <button type="submit" disabled={busy || !scan.trim()}>جستجوی کالا</button>
-      </form>
-      {product && <p role="status">{product.name} — {product.sku ?? 'بدون SKU'} — {money(product.pricePerUnit)} / {product.salesUnit}</p>}
-      <label>وجه نقد شمارش‌شده (ریال)<input inputMode="decimal" value={counted} onChange={(event) => setCounted(event.target.value)} /></label>
-      <button disabled={busy || !counted} onClick={() => void run(async () => {
-        const result = await post<Shift>(`api/pos/shifts/${shift.id}/close`, { countedCash: Number(counted) }, { auth: true });
-        setShift(null); setCounted(''); setCash('');
-        setNotice(`شیفت بسته شد. اختلاف صندوق: ${money(result.cashDifference ?? 0)}`);
-      })}>بستن شیفت</button>
-    </section> : <section>
+  const unitTitle = (unit: string) => ({ Gram: 'گرم', Piece: 'عدد', Package: 'بسته', Bundle: 'پکیج' }[unit] ?? unit);
+  const canSubmitSale = Boolean(shift && quote && basket.length &&
+    Number(cashAmount || 0) + Number(cardAmount || 0) + Number(welfareAmount || 0) === quote.total);
+
+  return <main dir="rtl" className={styles.page}>
+    <header className={styles.header}>
+      <div><p className={styles.eyebrow}>فروش حضوری</p><h1>صندوق فروش</h1></div>
+      <label className={styles.terminal}>صندوق فروش
+        <select value={terminalId} onChange={(event) => setTerminalId(event.target.value)} disabled={busy}>
+          <option value="">انتخاب صندوق</option>
+          {terminals.filter((terminal) => terminal.isActive).map((terminal) => <option key={terminal.id} value={terminal.id}>{terminal.code} — {terminal.name}</option>)}
+        </select>
+      </label>
+    </header>
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    {notice && <p className={styles.notice} role="status">{notice}</p>}
+    {!terminals.length && <p className={styles.empty}>هنوز صندوقی تعریف نشده است. از بخش مدیریت یک صندوق بسازید.</p>}
+
+    {shift ? <>
+      <section className={styles.shiftBar} aria-live="polite">
+        <div><strong>شیفت باز</strong><span>موجودی آغازین: {money(shift.openingCash)}</span><span>وجه نقد مورد انتظار: {money(shift.expectedCash)}</span></div>
+        <div className={styles.closeShift}>
+          <label>وجه نقد شمارش‌شده<input inputMode="numeric" value={countedCash} onChange={(event) => setCountedCash(event.target.value)} /></label>
+          <button className={styles.secondary} disabled={busy || !countedCash || basket.length > 0} onClick={() => void run(async () => {
+            const result = await post<Shift>(`api/pos/shifts/${shift.id}/close`, { countedCash: Number(countedCash) }, { auth: true });
+            setShift(null); setCountedCash(''); setNotice(`شیفت بسته شد. اختلاف صندوق: ${money(result.cashDifference ?? 0)}`);
+          })}>بستن شیفت</button>
+        </div>
+      </section>
+
+      <section className={styles.saleGrid}>
+        <div className={styles.workArea}>
+          <form className={styles.scanner} onSubmit={(event) => {
+            event.preventDefault();
+            const scannedCode = scan.trim();
+            if (!scannedCode) return;
+            void run(async () => {
+              const result = await get<ScannedProduct>(`api/catalog/barcodes/${encodeURIComponent(scannedCode)}`, { auth: true });
+              setProduct(result); setScan(''); scannerRef.current?.focus();
+            });
+          }}>
+            <label htmlFor="pos-barcode">اسکن بارکد کالا</label>
+            <div><input ref={scannerRef} id="pos-barcode" autoFocus value={scan} onChange={(event) => setScan(event.target.value)} autoComplete="off" />
+              <button type="submit" disabled={busy || !scan.trim()}>جستجو</button></div>
+          </form>
+          {product && <div className={styles.foundProduct} role="status">
+            <div><strong>{product.name}</strong><span>{product.sku ?? 'بدون SKU'} · {money(product.pricePerUnit)} / {unitTitle(product.salesUnit)}</span></div>
+            <button onClick={() => addProduct(product)}>افزودن به سبد</button>
+          </div>}
+          <div className={styles.basket}>
+            <h2>سبد فروش <span>{new Intl.NumberFormat('fa-IR').format(basket.length)} کالا</span></h2>
+            {basket.length === 0 ? <p className={styles.empty}>برای شروع، بارکد کالا را اسکن کنید.</p> : <>
+              <div className={styles.lines}>
+                {basket.map((line) => <article className={styles.line} key={line.product.productId}>
+                  <div><strong>{line.product.name}</strong><small>{money(line.product.pricePerUnit)} / {unitTitle(line.product.salesUnit)}</small></div>
+                  <label>مقدار<input type="number" min={line.product.minimumQuantity} step={line.product.orderIncrement} value={line.quantity}
+                    onChange={(event) => changeBasket(basket.map((item) => item.product.productId === line.product.productId
+                      ? { ...item, quantity: Number(event.target.value) } : item))} /></label>
+                  <button className={styles.remove} aria-label={`حذف ${line.product.name}`} onClick={() => changeBasket(basket.filter((item) => item.product.productId !== line.product.productId))}>حذف</button>
+                </article>)}
+              </div>
+              {quote && <div className={styles.total}><span>مبلغ نهایی</span><strong>{money(quote.total)}</strong></div>}
+            </>}
+          </div>
+        </div>
+
+        <aside className={styles.payment}>
+          <h2>پرداخت ترکیبی</h2>
+          <label>نقدی (ریال)<input inputMode="numeric" value={cashAmount} onChange={(event) => { idempotencyKey.current = null; setCashAmount(event.target.value); }} /></label>
+          <label>کارت‌خوان (ریال)<input inputMode="numeric" value={cardAmount} onChange={(event) => { idempotencyKey.current = null; setCardAmount(event.target.value); }} /></label>
+          <label>رفاه (ریال)<input inputMode="numeric" value={welfareAmount} onChange={(event) => { idempotencyKey.current = null; setWelfareAmount(event.target.value); }} /></label>
+          <button className={styles.complete} disabled={busy || !canSubmitSale} onClick={() => void run(async () => {
+            idempotencyKey.current ??= makeIdempotencyKey();
+            const payments = [
+              { method: 'Cash', amount: Number(cashAmount) },
+              { method: 'CardTerminal', amount: Number(cardAmount) },
+              { method: 'Welfare', amount: Number(welfareAmount) }
+            ].filter((payment) => payment.amount > 0);
+            const sale = await post<RecordedSale>('api/pos/sales', {
+              shiftId: shift.id,
+              lines: basket.map((line) => ({ productId: line.product.productId, quantity: line.quantity })),
+              payments
+            }, { auth: true, idempotencyKey: idempotencyKey.current });
+            idempotencyKey.current = null;
+            setBasket([]); setQuote(null); setReceipt(sale); setCardAmount('0'); setWelfareAmount('0'); setCashAmount('0');
+            setNotice(`فروش با رسید ${new Intl.NumberFormat('fa-IR').format(sale.receiptNumber)} ثبت شد.`);
+            idempotencyKey.current = null;
+          })}>ثبت فروش</button>
+          <p className={styles.hint}>مبلغ هر روش پرداخت باید با جمع سبد برابر شود. جمع پرداخت نقدی در گزارش بستن شیفت منظور می‌شود.</p>
+        </aside>
+      </section>
+      {receipt && <section className={styles.receipt} aria-label="رسید فروش">
+        <p className={styles.receiptBrand}>فروشگاه حبوبات</p><h2>رسید فروش حضوری</h2>
+        <p>شماره رسید: {new Intl.NumberFormat('fa-IR').format(receipt.receiptNumber)}</p>
+        <p>{new Date(receipt.createdAt).toLocaleString('fa-IR')}</p>
+        {receipt.lines.map((line, index) => <div key={`${line.productId}-${index}`} className={styles.receiptLine}>
+          <span>{line.name} × {new Intl.NumberFormat('fa-IR').format(line.quantity)}</span><strong>{money(line.lineTotal)}</strong>
+        </div>)}
+        <div className={styles.total}><span>جمع پرداخت</span><strong>{money(receipt.total)}</strong></div>
+        <div className={styles.receiptPayments}>{receipt.payments.map((payment, index) => <p key={index}>{payment.method}: {money(payment.amount)}</p>)}</div>
+        <button className={styles.secondary} onClick={() => window.print()}>چاپ رسید ۸۰ میلی‌متری</button>
+      </section>}
+    </> : <section className={styles.openShift}>
       <h2>بازکردن شیفت</h2>
-      <label>موجودی نقدی اولیه (ریال)<input inputMode="decimal" value={cash} onChange={(event) => setCash(event.target.value)} /></label>
-      <button disabled={busy || !terminalId || !cash || Number(cash) < 0} onClick={() => void run(async () => {
-        const opened = await post<Shift>('api/pos/shifts', { terminalId, openingCash: Number(cash) }, { auth: true });
-        setShift(opened); setCounted('');
+      <label>موجودی نقدی اولیه (ریال)<input inputMode="numeric" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} /></label>
+      <button disabled={busy || !terminalId || !openingCash || Number(openingCash) < 0} onClick={() => void run(async () => {
+        const opened = await post<Shift>('api/pos/shifts', { terminalId, openingCash: Number(openingCash) }, { auth: true });
+        setShift(opened); setCountedCash(''); setOpeningCash('');
       })}>بازکردن شیفت</button>
     </section>}
-    {canUseBackOffice(user) && <section>
+
+    {canUseBackOffice(user) && <section className={styles.manageTerminal}>
       <h2>تعریف صندوق</h2>
       <label>کد صندوق<input value={code} onChange={(event) => setCode(event.target.value)} maxLength={32} /></label>
       <label>نام صندوق<input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} /></label>

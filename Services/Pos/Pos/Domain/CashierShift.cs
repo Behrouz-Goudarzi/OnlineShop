@@ -14,6 +14,7 @@ internal sealed class CashierShift
         TerminalId = terminalId;
         CashierId = cashierId.Trim();
         OpeningCash = openingCash;
+        ExpectedCash = openingCash;
         OpenedAt = openedAt;
     }
 
@@ -21,10 +22,12 @@ internal sealed class CashierShift
     public Guid TerminalId { get; private set; }
     public string CashierId { get; private set; }
     public decimal OpeningCash { get; private set; }
+    public decimal ExpectedCash { get; private set; }
     public decimal? ClosingCash { get; private set; }
     public decimal? CashDifference { get; private set; }
     public DateTimeOffset OpenedAt { get; private set; }
     public DateTimeOffset? ClosedAt { get; private set; }
+    public byte[] Version { get; private set; } = [];
     public bool IsOpen => ClosedAt is null;
 
     public static CashierShift Open(Guid terminalId, string cashierId, decimal openingCash, DateTimeOffset at) =>
@@ -38,5 +41,12 @@ internal sealed class CashierShift
         ClosingCash = countedCash;
         CashDifference = countedCash - expectedCash;
         ClosedAt = at;
+    }
+
+    public void RegisterCashSale(decimal cashAmount)
+    {
+        if (!IsOpen) throw new InvalidOperationException("A sale cannot be added to a closed shift.");
+        if (cashAmount < 0) throw new ArgumentOutOfRangeException(nameof(cashAmount));
+        ExpectedCash += cashAmount;
     }
 }

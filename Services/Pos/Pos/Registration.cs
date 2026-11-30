@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineShop.Services.Pos.Features.Shifts;
 using OnlineShop.Services.Pos.Features.Terminals;
+using OnlineShop.Services.Pos.Features.Sales;
 using OnlineShop.Services.Pos.Persistence;
 
 namespace OnlineShop.Services.Pos;
@@ -25,6 +26,8 @@ public static class Registration
         GetOpenCashierShift.Map(cashier);
         OpenCashierShift.Map(cashier);
         CloseCashierShift.Map(cashier);
+        RecordPosSale.Map(cashier);
+        QuotePosSale.Map(cashier);
         return endpoints;
     }
 }

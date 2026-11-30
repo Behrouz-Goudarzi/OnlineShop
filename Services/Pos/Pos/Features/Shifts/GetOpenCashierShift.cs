@@ -17,7 +17,7 @@ internal static class GetOpenCashierShift
         if (string.IsNullOrWhiteSpace(cashierId)) return Results.Unauthorized();
         var shift = await db.CashierShifts.AsNoTracking()
             .Where(x => x.TerminalId == terminalId && x.CashierId == cashierId && x.ClosedAt == null)
-            .Select(x => new { x.Id, x.TerminalId, x.OpeningCash, x.OpenedAt })
+            .Select(x => new { x.Id, x.TerminalId, x.OpeningCash, x.ExpectedCash, x.OpenedAt })
             .SingleOrDefaultAsync(cancellationToken);
         return Results.Ok(shift);
     }
