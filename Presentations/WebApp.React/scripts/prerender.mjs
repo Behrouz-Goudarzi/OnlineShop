@@ -379,15 +379,135 @@ Disallow: /search?
 
 User-agent: GPTBot
 Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
 
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
+
+User-agent: CCBot
+Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
+
+User-agent: Bytespider
+Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
+
+User-agent: Amazonbot
+Allow: /
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /login
+Disallow: /payment/
+Disallow: /search?
 
 Sitemap: ${site}/sitemap.xml
 `,

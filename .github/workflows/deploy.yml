@@ -92,6 +92,10 @@ jobs:
         working-directory: Presentations/WebApp.React
         run: npm run build
 
+      - name: Verify prerendered SEO output
+        working-directory: Presentations/WebApp.React
+        run: npm run verify:prerender
+
   backoffice:
     name: BackOffice typecheck, tests & build
     runs-on: ubuntu-latest
