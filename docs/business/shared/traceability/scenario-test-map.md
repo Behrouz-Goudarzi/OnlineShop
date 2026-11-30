@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (127 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (129 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
