@@ -19,6 +19,7 @@ import { verifyOtpBackOffice } from '../api/resources/auth/actions/verifyOtpBack
 import { changePassword as changePasswordAction, type ChangePasswordInput } from '../api/resources/auth/actions/changePassword';
 import { updateProfile as updateProfileAction } from '../api/resources/auth/actions/updateProfile';
 import { readSession, writeSession } from './tokenStorage';
+import { clearPrivateBrowserData } from '../lib/privateBrowserData';
 import { canUseBackOffice, canUseWarehouse, hasAnyRole, hasRole } from './permissions';
 
 type Status = 'loading' | 'anonymous' | 'authenticated';
@@ -57,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     writeSession(null);
     setUser(null);
     setStatus('anonymous');
+    void clearPrivateBrowserData().catch(() => undefined);
     if (reason) setAuthError(reason);
   }, []);
 

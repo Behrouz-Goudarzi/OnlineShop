@@ -1,0 +1,27 @@
+.status {
+  position: fixed;
+  z-index: 1000;
+  inset: auto 1rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+  padding: .75rem 1rem;
+  border: 1px solid var(--color-border, #cbd5e1);
+  border-radius: .75rem;
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #0f172a);
+  box-shadow: 0 8px 28px #0f172a24;
+}
+
+.status button {
+  min-height: 2.5rem;
+  padding: .4rem .8rem;
+  border: 0;
+  border-radius: .5rem;
+  background: #0f766e;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
