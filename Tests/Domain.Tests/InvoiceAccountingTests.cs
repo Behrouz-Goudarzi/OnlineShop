@@ -5,6 +5,9 @@ using OnlineShop.Services.Accounting.Domain.Journals;
 using OnlineShop.Services.Accounting.Domain.Periods;
 using OnlineShop.Services.Accounting.Domain.Shared.StronglyTypeds;
 using OnlineShop.Shared.Seedwork.Errors;
+using System.Text;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using Xunit;
 
 namespace OnlineShop.Domain.Tests;
@@ -112,5 +115,22 @@ public sealed class InvoiceAccountingTests
         Assert.Equal(1, sequence.TakeNext());
         Assert.Equal(2, sequence.TakeNext());
         Assert.Equal(3, sequence.TakeNext());
+    }
+
+    [Fact] // G10: PDF text extraction verifies embedded Persian font output.
+    public void The_invoice_pdf_extracts_persian_text_and_digits()
+    {
+        var bytes = OnlineShop.Services.Accounting.Features.Invoices.InvoicePdfRenderer.Render(NewInvoice(), "فروشگاه آزمایشی");
+
+        using var pdf = PdfDocument.Open(bytes);
+        var text = string.Join("\n", pdf.GetPages().Select(page => ContentOrderTextExtractor.GetText(page)));
+        var logicalText = string.Join("\n", text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => new string(line.Normalize(NormalizationForm.FormKC).Reverse().ToArray())));
+
+        Assert.Single(pdf.GetPages());
+        Assert.Contains("زعفران", logicalText);
+        Assert.Contains("۱۴۰۵", text);
+        Assert.Contains("۰۰۰۰۱", text);
+        Assert.Contains("فروشگاه آزمایشی", logicalText);
     }
 }
