@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), reportKind: 'X' }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), reportKind: 'X', heldLines: [] as unknown[] }));
 vi.mock('../../api/client', () => api);
 vi.mock('../../auth/AuthProvider', () => ({
   useAuth: () => ({ user: { id: 'cashier-1', email: 'cashier@example.com', name: 'Cashier', displayName: 'Cashier', roles: ['Cashier'] } })
@@ -16,8 +16,10 @@ describe('PosPage', () => {
     api.get.mockReset();
     api.post.mockReset();
     api.reportKind = 'X';
+    api.heldLines = [];
     api.get.mockImplementation((path: string) => {
       if (path === 'api/pos/terminals') return Promise.resolve([{ id: 'terminal-1', code: 'C1', name: 'صندوق یک', isActive: true }]);
+      if (path === 'api/pos/shifts/shift-1/held-baskets') return Promise.resolve([]);
       if (path === 'api/pos/shifts/shift-1/report') return Promise.resolve({ kind: api.reportKind, id: 'shift-1', openingCash: 500000,
         expectedCash: 650000, closingCash: api.reportKind === 'Z' ? 650000 : null, cashDifference: api.reportKind === 'Z' ? 0 : null,
         openedAt: '2026-11-30T00:00:00Z', closedAt: api.reportKind === 'Z' ? '2026-11-30T01:00:00Z' : null,
@@ -32,8 +34,13 @@ describe('PosPage', () => {
 
   it('opens a shift for the selected active terminal', async () => {
     const user = userEvent.setup();
-    api.post.mockImplementation((path: string) => {
+    api.post.mockImplementation((path: string, body?: { lines?: Array<Record<string, unknown>> }) => {
       if (path === 'api/pos/shifts') return Promise.resolve({ id: 'shift-1', terminalId: 'terminal-1', openingCash: 500000, expectedCash: 500000 });
+      if (path === 'api/pos/baskets/hold') {
+        api.heldLines = body?.lines ?? [];
+        return Promise.resolve({ id: 'held-1', heldAt: '2026-11-30T00:01:00Z', lineCount: 1, preview: 'نخود' });
+      }
+      if (path === 'api/pos/baskets/held-1/resume') return Promise.resolve({ id: 'held-1', lines: api.heldLines });
       if (path === 'api/pos/sales/quote') return Promise.resolve({ total: 150000, currency: 'IRR', lines: [{
         productId: 'product-1', name: 'نخود', unitPrice: 150000, quantity: 1, gross: 150000, discount: 0, tax: 0, net: 150000
       }] });
@@ -55,6 +62,13 @@ describe('PosPage', () => {
     await user.type(screen.getByLabelText(/بارکد کالا/), '55123457{Enter}');
     expect(await screen.findByText(/نخود/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'افزودن به سبد' }));
+    await user.click(screen.getByRole('button', { name: 'نگه‌داشتن سبد' }));
+    expect(api.post).toHaveBeenCalledWith('api/pos/baskets/hold', expect.objectContaining({
+      shiftId: 'shift-1', lines: [expect.objectContaining({ productId: 'product-1', quantity: 1 })]
+    }), { auth: true });
+    await user.click(await screen.findByRole('button', { name: 'بازیابی سبد' }));
+    expect(api.post).toHaveBeenCalledWith('api/pos/baskets/held-1/resume', {}, { auth: true });
+    expect(await screen.findByText('نخود')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: /ثبت فروش/ })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: /ثبت فروش/ }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('api/pos/sales', {

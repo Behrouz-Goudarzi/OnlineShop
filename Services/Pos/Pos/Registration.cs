@@ -29,6 +29,9 @@ public static class Registration
         GetCashierShiftReport.Map(cashier);
         RecordPosSale.Map(cashier);
         QuotePosSale.Map(cashier);
+        HoldPosBasket.Map(cashier);
+        ListHeldPosBaskets.Map(cashier);
+        ResumePosBasket.Map(cashier);
         return endpoints;
     }
 }

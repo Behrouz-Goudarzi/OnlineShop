@@ -11,6 +11,8 @@ type BasketLine = { product: ScannedProduct; quantity: number };
 type SaleQuote = { total: number; currency: string; lines: Array<{ productId: string; name: string; unitPrice: number; quantity: number; gross: number; discount: number; tax: number; net: number }> };
 type RecordedSale = { id: string; receiptNumber: number; total: number; createdAt: string; lines: Array<{ productId: string; name: string; unitPrice: number; quantity: number; lineTotal: number }>; payments: Array<{ method: string; amount: number }> };
 type ShiftReport = { kind: 'X' | 'Z'; id: string; openingCash: number; expectedCash: number; closingCash: number | null; cashDifference: number | null; openedAt: string; closedAt: string | null; saleCount: number; salesTotal: number; latestReceiptNumber: number | null; payments: Array<{ method: string; total: number; count: number }> };
+type HeldBasket = { id: string; heldAt: string; lineCount: number; preview: string | null };
+type HeldBasketLine = Omit<ScannedProduct, 'productId'> & { productId: string; quantity: number };
 
 function makeIdempotencyKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -37,6 +39,7 @@ export function PosPage() {
   const [cashAmount, setCashAmount] = useState('0');
   const [receipt, setReceipt] = useState<RecordedSale | null>(null);
   const [report, setReport] = useState<ShiftReport | null>(null);
+  const [heldBaskets, setHeldBaskets] = useState<HeldBasket[]>([]);
   const scannerRef = useRef<HTMLInputElement>(null);
   const idempotencyKey = useRef<string | null>(null);
 
@@ -56,6 +59,14 @@ export function PosPage() {
       .then(setShift).catch(() => setShift(null));
     return () => controller.abort();
   }, [terminalId]);
+
+  useEffect(() => {
+    if (!shift) { setHeldBaskets([]); return; }
+    const controller = new AbortController();
+    get<HeldBasket[]>(`api/pos/shifts/${shift.id}/held-baskets`, { auth: true, signal: controller.signal })
+      .then(setHeldBaskets).catch(() => { if (!controller.signal.aborted) setHeldBaskets([]); });
+    return () => controller.abort();
+  }, [shift]);
 
   useEffect(() => {
     if (!shift || basket.length === 0) { setQuote(null); return; }
@@ -123,7 +134,7 @@ export function PosPage() {
             setReport(await get<ShiftReport>(`api/pos/shifts/${shift.id}/report`, { auth: true }));
           })}>گزارش میان‌شیفت X</button>
           <label>وجه نقد شمارش‌شده<input inputMode="numeric" value={countedCash} onChange={(event) => setCountedCash(event.target.value)} /></label>
-          <button className={styles.secondary} disabled={busy || !countedCash || basket.length > 0} onClick={() => void run(async () => {
+          <button className={styles.secondary} disabled={busy || !countedCash || basket.length > 0 || heldBaskets.length > 0} onClick={() => void run(async () => {
             const result = await post<Shift>(`api/pos/shifts/${shift.id}/close`, { countedCash: Number(countedCash) }, { auth: true });
             setReport(await get<ShiftReport>(`api/pos/shifts/${shift.id}/report`, { auth: true }));
             setShift(null); setCountedCash(''); setNotice(`شیفت بسته شد. اختلاف صندوق: ${money(result.cashDifference ?? 0)}`);
@@ -165,6 +176,28 @@ export function PosPage() {
               {quote && <div className={styles.total}><span>مبلغ نهایی</span><strong>{money(quote.total)}</strong></div>}
             </>}
           </div>
+          {basket.length > 0 && <button className={styles.secondary} disabled={busy} onClick={() => void run(async () => {
+            const held = await post<HeldBasket>('api/pos/baskets/hold', {
+              shiftId: shift.id,
+              lines: basket.map(({ product, quantity }) => ({ productId: product.productId, name: product.name,
+                sku: product.sku, barcode: product.barcode, salesUnit: product.salesUnit,
+                pricePerUnit: product.pricePerUnit, minimumQuantity: product.minimumQuantity,
+                orderIncrement: product.orderIncrement, quantity }))
+            }, { auth: true });
+            setHeldBaskets((current) => [...current, { ...held, lineCount: basket.length, preview: basket[0]?.product.name ?? null }]);
+            changeBasket([]); setNotice('سبد برای ادامه در همین شیفت نگه داشته شد.');
+          })}>نگه‌داشتن سبد</button>}
+          {heldBaskets.length > 0 && <section className={styles.receipt} aria-label="سبدهای نگه‌داشته‌شده">
+            <h2>سبدهای نگه‌داشته‌شده</h2>
+            {heldBaskets.map((held) => <div className={styles.receiptLine} key={held.id}>
+              <span>{held.preview ?? 'سبد فروش'} · {new Intl.NumberFormat('fa-IR').format(held.lineCount)} کالا</span>
+              <button className={styles.secondary} disabled={busy || basket.length > 0} onClick={() => void run(async () => {
+                const resumed = await post<{ id: string; lines: HeldBasketLine[] }>(`api/pos/baskets/${held.id}/resume`, {}, { auth: true });
+                changeBasket(resumed.lines.map(({ quantity, ...product }) => ({ product, quantity })));
+                setHeldBaskets((current) => current.filter((item) => item.id !== held.id)); setReport(null);
+              })}>بازیابی سبد</button>
+            </div>)}
+          </section>}
         </div>
 
         <aside className={styles.payment}>

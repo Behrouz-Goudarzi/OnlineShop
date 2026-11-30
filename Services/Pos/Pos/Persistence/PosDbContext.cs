@@ -9,6 +9,7 @@ public sealed class PosDbContext(DbContextOptions<PosDbContext> options) : DbCon
     internal DbSet<Terminal> Terminals => Set<Terminal>();
     internal DbSet<PosSale> PosSales => Set<PosSale>();
     internal DbSet<PosReceiptSequence> ReceiptSequences => Set<PosReceiptSequence>();
+    internal DbSet<PosHeldBasket> HeldBaskets => Set<PosHeldBasket>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -51,6 +52,29 @@ public sealed class PosDbContext(DbContextOptions<PosDbContext> options) : DbCon
         sequence.HasKey(x => x.TerminalId);
         sequence.Property(x => x.NextNumber).IsRequired();
         sequence.HasOne<Terminal>().WithMany().HasForeignKey(x => x.TerminalId).OnDelete(DeleteBehavior.Cascade);
+
+        var heldBasket = modelBuilder.Entity<PosHeldBasket>();
+        heldBasket.ToTable("PosHeldBaskets");
+        heldBasket.HasKey(x => x.Id);
+        heldBasket.Property(x => x.CashierId).HasMaxLength(450).IsRequired();
+        heldBasket.Property(x => x.Version).IsRowVersion();
+        heldBasket.Ignore(x => x.IsHeld);
+        heldBasket.HasIndex(x => new { x.ShiftId, x.ResumedAt });
+        heldBasket.HasOne<CashierShift>().WithMany().HasForeignKey(x => x.ShiftId).OnDelete(DeleteBehavior.Restrict);
+        heldBasket.HasOne<Terminal>().WithMany().HasForeignKey(x => x.TerminalId).OnDelete(DeleteBehavior.Restrict);
+        heldBasket.HasMany(x => x.Lines).WithOne().HasForeignKey("HeldBasketId").OnDelete(DeleteBehavior.Cascade);
+
+        var heldLine = modelBuilder.Entity<PosHeldBasketLine>();
+        heldLine.ToTable("PosHeldBasketLines");
+        heldLine.HasKey(x => x.Id);
+        heldLine.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        heldLine.Property(x => x.Sku).HasMaxLength(64);
+        heldLine.Property(x => x.Barcode).HasMaxLength(80).IsRequired();
+        heldLine.Property(x => x.SalesUnit).HasMaxLength(32).IsRequired();
+        heldLine.Property(x => x.PricePerUnit).HasPrecision(18, 4);
+        heldLine.Property(x => x.MinimumQuantity).HasPrecision(18, 4);
+        heldLine.Property(x => x.OrderIncrement).HasPrecision(18, 4);
+        heldLine.Property(x => x.Quantity).HasPrecision(18, 4);
 
         var shift = modelBuilder.Entity<CashierShift>();
         shift.ToTable("CashierShifts");

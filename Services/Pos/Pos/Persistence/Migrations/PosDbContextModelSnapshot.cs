@@ -50,6 +50,38 @@ public sealed class PosDbContextModelSnapshot : ModelSnapshot
             entity.ToTable("PosReceiptSequences");
         });
 
+        modelBuilder.Entity("OnlineShop.Services.Pos.Domain.PosHeldBasket", entity =>
+        {
+            entity.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+            entity.Property<string>("CashierId").IsRequired().HasMaxLength(450).HasColumnType("nvarchar(450)");
+            entity.Property<DateTimeOffset>("HeldAt").HasColumnType("datetimeoffset");
+            entity.Property<DateTimeOffset?>("ResumedAt").HasColumnType("datetimeoffset");
+            entity.Property<Guid>("ShiftId").HasColumnType("uniqueidentifier");
+            entity.Property<Guid>("TerminalId").HasColumnType("uniqueidentifier");
+            entity.Property<byte[]>("Version").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().IsRequired().HasColumnType("rowversion");
+            entity.HasKey("Id");
+            entity.HasIndex("ShiftId", "ResumedAt");
+            entity.ToTable("PosHeldBaskets");
+        });
+
+        modelBuilder.Entity("OnlineShop.Services.Pos.Domain.PosHeldBasketLine", entity =>
+        {
+            entity.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+            entity.Property<string>("Barcode").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
+            entity.Property<Guid>("HeldBasketId").HasColumnType("uniqueidentifier");
+            entity.Property<decimal>("MinimumQuantity").HasPrecision(18, 4).HasColumnType("decimal(18,4)");
+            entity.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+            entity.Property<decimal>("OrderIncrement").HasPrecision(18, 4).HasColumnType("decimal(18,4)");
+            entity.Property<decimal>("PricePerUnit").HasPrecision(18, 4).HasColumnType("decimal(18,4)");
+            entity.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+            entity.Property<decimal>("Quantity").HasPrecision(18, 4).HasColumnType("decimal(18,4)");
+            entity.Property<string>("SalesUnit").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+            entity.Property<string>("Sku").HasMaxLength(64).HasColumnType("nvarchar(64)");
+            entity.HasKey("Id");
+            entity.HasIndex("HeldBasketId");
+            entity.ToTable("PosHeldBasketLines");
+        });
+
         modelBuilder.Entity("OnlineShop.Services.Pos.Domain.PosSale", entity =>
         {
             entity.Property<Guid>("Id").HasColumnType("uniqueidentifier");
@@ -107,6 +139,17 @@ public sealed class PosDbContextModelSnapshot : ModelSnapshot
                 .HasForeignKey("TerminalId").OnDelete(DeleteBehavior.Restrict).IsRequired();
             entity.Navigation("Lines");
             entity.Navigation("Payments");
+        });
+        modelBuilder.Entity("OnlineShop.Services.Pos.Domain.PosHeldBasketLine", entity =>
+            entity.HasOne("OnlineShop.Services.Pos.Domain.PosHeldBasket", null).WithMany("Lines")
+                .HasForeignKey("HeldBasketId").OnDelete(DeleteBehavior.Cascade).IsRequired());
+        modelBuilder.Entity("OnlineShop.Services.Pos.Domain.PosHeldBasket", entity =>
+        {
+            entity.HasOne("OnlineShop.Services.Pos.Domain.CashierShift", null).WithMany()
+                .HasForeignKey("ShiftId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.HasOne("OnlineShop.Services.Pos.Domain.Terminal", null).WithMany()
+                .HasForeignKey("TerminalId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+            entity.Navigation("Lines");
         });
         modelBuilder.Entity("OnlineShop.Services.Pos.Domain.PosReceiptSequence", entity =>
             entity.HasOne("OnlineShop.Services.Pos.Domain.Terminal", null).WithMany()

@@ -39,6 +39,21 @@ public sealed class PosSaleTests
     }
 
     [Fact]
+    public void HeldBasket_CanOnlyBeResumedOnce()
+    {
+        var heldAt = DateTimeOffset.UtcNow;
+        var line = PosHeldBasketLine.Create(Guid.NewGuid(), "عدس", "SKU-1", "12345678", "Kilogram",
+            120_000m, 0.1m, 0.01m, 0.25m);
+        var basket = PosHeldBasket.Hold(Guid.NewGuid(), Guid.NewGuid(), "cashier-1", heldAt, [line]);
+
+        Assert.True(basket.IsHeld);
+        Assert.Throws<ArgumentOutOfRangeException>(() => basket.Resume(heldAt.AddMinutes(-1)));
+        basket.Resume(heldAt.AddMinutes(1));
+        Assert.False(basket.IsHeld);
+        Assert.Throws<InvalidOperationException>(() => basket.Resume(heldAt.AddMinutes(2)));
+    }
+
+    [Fact]
     public void PosModel_MapsReceiptSequenceAndSaleIdempotencyUniquely()
     {
         var options = new DbContextOptionsBuilder<PosDbContext>()
@@ -48,10 +63,15 @@ public sealed class PosSaleTests
 
         var sale = db.Model.FindEntityType(typeof(PosSale));
         var sequence = db.Model.FindEntityType(typeof(PosReceiptSequence));
+        var heldBasket = db.Model.FindEntityType(typeof(PosHeldBasket));
         Assert.NotNull(sale);
         Assert.NotNull(sequence);
+        Assert.NotNull(heldBasket);
         Assert.Contains(sale!.GetIndexes(), index => index.IsUnique && index.Properties.Any(property => property.Name == nameof(PosSale.IdempotencyKey)));
         Assert.Contains(sale.GetIndexes(), index => index.IsUnique && index.Properties.Any(property => property.Name == nameof(PosSale.ReceiptNumber)));
         Assert.Equal(nameof(PosReceiptSequence.TerminalId), Assert.Single(sequence!.FindPrimaryKey()!.Properties).Name);
+        Assert.Contains(heldBasket!.GetIndexes(), index => index.Properties.Select(property => property.Name)
+            .SequenceEqual([nameof(PosHeldBasket.ShiftId), nameof(PosHeldBasket.ResumedAt)]));
+        Assert.True(heldBasket.FindProperty(nameof(PosHeldBasket.Version))!.IsConcurrencyToken);
     }
 }

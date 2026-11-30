@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using OnlineShop.Services.Pos.Domain;
+using OnlineShop.Services.Pos.Features.Shifts;
 using OnlineShop.Services.Pos.Persistence;
 using OnlineShop.Shared.Contracts;
 using OnlineShop.Shared.Seedwork.Pricing;
@@ -56,6 +57,7 @@ internal static class RecordPosSale
                 return Results.Ok(ToResponse(previous));
             }
 
+            await PosShiftLock.AcquireAsync(db, request.ShiftId, cancellationToken);
             var shift = await db.CashierShifts.SingleOrDefaultAsync(x => x.Id == request.ShiftId
                 && x.CashierId == cashierId && x.ClosedAt == null, cancellationToken);
             if (shift is null) return Results.Conflict(new { message = "شیفت فعال متعلق به این صندوقدار پیدا نشد." });
