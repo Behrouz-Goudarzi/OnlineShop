@@ -19,6 +19,7 @@ builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddHealthChecks();
 builder.Services.AddSwaggerGen(options => options.CustomSchemaIds(type => type.FullName?.Replace('+', '.') ?? type.Name));
 builder.Host.UseSerilog((_, _, loggerConfiguration) => loggerConfiguration
     // Serilog owns the console sink here, so Logging:LogLevel in appsettings.json is not consulted.
@@ -161,6 +162,7 @@ app.UseAuthentication();
 // so the marker claim is on the principal, and before authorization so the refusal is immediate.
 app.UseMiddleware<OnlineShop.Api.Infrastructure.Security.ImpersonationGuard>();
 app.UseAuthorization();
+app.MapHealthChecks("/health/live").AllowAnonymous();
 // Records successful back-office mutations (D-19). It runs after authorization so the actor
 // is known, and before endpoint mapping so the response status is available afterwards.
 app.UseMiddleware<OnlineShop.Api.Infrastructure.Audit.AuditTrailMiddleware>();

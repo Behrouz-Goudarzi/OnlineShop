@@ -33,6 +33,7 @@ public sealed class AuthorizationMatrixTests
             data.Add(method, path, $"{method} {path}", policy);
 
         // Public reads
+        Row("GET", "/health/live", Policy.Public);
         Row("GET", "/api/catalog/products", Policy.Public);
         Row("GET", "/api/catalog/categories", Policy.Public);
         Row("GET", "/api/seo/sitemap.xml", Policy.Public);
