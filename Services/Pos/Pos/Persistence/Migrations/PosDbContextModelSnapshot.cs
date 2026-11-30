@@ -26,6 +26,7 @@ public sealed class PosDbContextModelSnapshot : ModelSnapshot
             entity.Property<byte[]>("Version").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().IsRequired().HasColumnType("rowversion");
             entity.HasKey("Id");
             entity.HasIndex("TerminalId");
+            entity.HasIndex("TerminalId", "ClosedAt");
             entity.HasIndex("TerminalId").IsUnique().HasFilter("[ClosedAt] IS NULL").HasDatabaseName("IX_CashierShifts_TerminalId_Active");
             entity.ToTable("CashierShifts");
         });
@@ -35,9 +36,6 @@ public sealed class PosDbContextModelSnapshot : ModelSnapshot
             entity.Property<Guid>("Id").HasColumnType("uniqueidentifier");
             entity.Property<string>("Code").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
             entity.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
-            entity.Property<DateTimeOffset?>("VoidedAt").HasColumnType("datetimeoffset");
-            entity.Property<string>("VoidedBy").HasMaxLength(450).HasColumnType("nvarchar(450)");
-            entity.Property<string>("VoidReason").HasMaxLength(500).HasColumnType("nvarchar(500)");
             entity.Property<bool>("IsActive").HasColumnType("bit");
             entity.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
             entity.HasKey("Id");
@@ -63,6 +61,7 @@ public sealed class PosDbContextModelSnapshot : ModelSnapshot
             entity.Property<Guid>("TerminalId").HasColumnType("uniqueidentifier");
             entity.Property<byte[]>("Version").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().IsRequired().HasColumnType("rowversion");
             entity.HasKey("Id");
+            entity.HasIndex("TerminalId");
             entity.HasIndex("ShiftId", "ResumedAt");
             entity.ToTable("PosHeldBaskets");
         });
@@ -90,6 +89,9 @@ public sealed class PosDbContextModelSnapshot : ModelSnapshot
             entity.Property<Guid>("Id").HasColumnType("uniqueidentifier");
             entity.Property<string>("CashierId").IsRequired().HasMaxLength(450).HasColumnType("nvarchar(450)");
             entity.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+            entity.Property<DateTimeOffset?>("VoidedAt").HasColumnType("datetimeoffset");
+            entity.Property<string>("VoidedBy").HasMaxLength(450).HasColumnType("nvarchar(450)");
+            entity.Property<string>("VoidReason").HasMaxLength(500).HasColumnType("nvarchar(500)");
             entity.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(128).UseCollation("Latin1_General_100_BIN2").HasColumnType("nvarchar(128)");
             entity.Property<long>("ReceiptNumber").HasColumnType("bigint");
             entity.Property<string>("RequestFingerprint").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");

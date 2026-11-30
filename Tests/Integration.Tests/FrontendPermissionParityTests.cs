@@ -23,10 +23,13 @@ public sealed class FrontendPermissionParityTests
 
         Assert.Equal(Set("Admin", "BackOffice"), apiPolicies["BackOffice"]);
         Assert.Equal(Set("Admin", "BackOffice", "Warehouse"), apiPolicies["Warehouse"]);
+        Assert.Equal(Set("Admin", "BackOffice", "Cashier", "Supervisor"), apiPolicies["Cashier"]);
+        Assert.Equal(Set("Admin", "Supervisor"), apiPolicies["Supervisor"]);
         Assert.Equal(Set("Admin"), apiPolicies["AdminOnly"]);
 
         Assert.Equal(apiPolicies["BackOffice"], RolesIn(permissions, "canUseBackOffice"));
         Assert.Equal(apiPolicies["Warehouse"], RolesIn(permissions, "canUseWarehouse"));
+        Assert.Equal(apiPolicies["Cashier"], RolesIn(permissions, "canUseCashier"));
 
         // The role names themselves must be spelled the same on both sides.
         foreach (var role in apiPolicies["Warehouse"])
@@ -39,11 +42,12 @@ public sealed class FrontendPermissionParityTests
         var root = RepositoryRoot();
         var app = Path.Combine(root, "Presentations", "backoffice.react", "src");
 
-        // The shell admits every staff role, because the inventory screens answer the Warehouse
-        // policy; a warehouse keeper must not be bounced out of the panel.
+        // The panel admits warehouse and cashier staff while office-only sections keep their own gate.
         var authProvider = File.ReadAllText(Path.Combine(app, "auth", "AuthProvider.tsx"));
-        Assert.Contains("canUseWarehouse(me)", authProvider);
+        Assert.Contains("canAccessOperationalPanel(me)", authProvider);
         Assert.DoesNotContain("canUseBackOffice(me)", authProvider);
+        var permissions = File.ReadAllText(Path.Combine(app, "auth", "permissions.ts"));
+        Assert.Contains("return canUseWarehouse(user) || canUseCashier(user)", permissions);
 
         // The office sections (dashboard, orders, reports) ask for the back-office role only.
         var layout = File.ReadAllText(Path.Combine(app, "app", "layout", "AdminLayout.tsx"));

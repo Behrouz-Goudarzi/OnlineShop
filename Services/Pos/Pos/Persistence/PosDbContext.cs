@@ -33,8 +33,8 @@ public sealed class PosDbContext(DbContextOptions<PosDbContext> options) : DbCon
         sale.HasIndex(x => new { x.TerminalId, x.ReceiptNumber }).IsUnique();
         sale.HasOne<CashierShift>().WithMany().HasForeignKey(x => x.ShiftId).OnDelete(DeleteBehavior.Restrict);
         sale.HasOne<Terminal>().WithMany().HasForeignKey(x => x.TerminalId).OnDelete(DeleteBehavior.Restrict);
-        sale.HasMany(x => x.Lines).WithOne().HasForeignKey("PosSaleId").OnDelete(DeleteBehavior.Cascade);
-        sale.HasMany(x => x.Payments).WithOne().HasForeignKey("PosSaleId").OnDelete(DeleteBehavior.Cascade);
+        sale.HasMany(x => x.Lines).WithOne().HasForeignKey("PosSaleId").IsRequired().OnDelete(DeleteBehavior.Cascade);
+        sale.HasMany(x => x.Payments).WithOne().HasForeignKey("PosSaleId").IsRequired().OnDelete(DeleteBehavior.Cascade);
 
         var line = modelBuilder.Entity<PosSaleLine>();
         line.ToTable("PosSaleLines");
@@ -64,7 +64,7 @@ public sealed class PosDbContext(DbContextOptions<PosDbContext> options) : DbCon
         heldBasket.HasIndex(x => new { x.ShiftId, x.ResumedAt });
         heldBasket.HasOne<CashierShift>().WithMany().HasForeignKey(x => x.ShiftId).OnDelete(DeleteBehavior.Restrict);
         heldBasket.HasOne<Terminal>().WithMany().HasForeignKey(x => x.TerminalId).OnDelete(DeleteBehavior.Restrict);
-        heldBasket.HasMany(x => x.Lines).WithOne().HasForeignKey("HeldBasketId").OnDelete(DeleteBehavior.Cascade);
+        heldBasket.HasMany(x => x.Lines).WithOne().HasForeignKey("HeldBasketId").IsRequired().OnDelete(DeleteBehavior.Cascade);
 
         var heldLine = modelBuilder.Entity<PosHeldBasketLine>();
         heldLine.ToTable("PosHeldBasketLines");

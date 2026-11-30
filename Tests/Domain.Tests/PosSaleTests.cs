@@ -1,6 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Metadata;
 using OnlineShop.Services.Pos.Domain;
 using OnlineShop.Services.Pos.Persistence;
+using OnlineShop.Services.Pos.Persistence.Migrations;
 using Xunit;
 
 namespace OnlineShop.Domain.Tests;
@@ -91,6 +95,20 @@ public sealed class PosSaleTests
             .UseSqlServer("Server=(localdb)\\MSSQLLocalDB;Database=PosModelTest;Trusted_Connection=True")
             .Options;
         using var db = new PosDbContext(options);
+
+        var differ = db.GetService<IMigrationsModelDiffer>();
+        var modelInitializer = db.GetService<IModelRuntimeInitializer>();
+        var snapshotModel = modelInitializer.Initialize(new PosDbContextModelSnapshot().Model, designTime: true);
+        var designModel = db.GetService<IDesignTimeModel>().Model;
+        var schemaDifferences = differ.GetDifferences(snapshotModel.GetRelationalModel(), designModel.GetRelationalModel());
+        var differenceDetails = schemaDifferences.Select(operation =>
+        {
+            var fields = operation.GetType().GetProperties()
+                .Where(property => property.Name is "Name" or "Table" or "ColumnType" or "OldColumnType" or "IsNullable" or "IsUnique" or "Columns" or "Filter")
+                .Select(property => $"{property.Name}={property.GetValue(operation)}");
+            return $"{operation.GetType().Name}: {string.Join(", ", fields)}";
+        });
+        Assert.True(schemaDifferences.Count == 0, string.Join(Environment.NewLine, differenceDetails));
 
         var sale = db.Model.FindEntityType(typeof(PosSale));
         var sequence = db.Model.FindEntityType(typeof(PosReceiptSequence));
