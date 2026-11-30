@@ -27,6 +27,8 @@ using OnlineShop.Services.Catalog.Features.Products.Queries.GetProducts;
 using OnlineShop.Services.Catalog.Features.Products.Queries.GetProduct;
 using OnlineShop.Services.Catalog.Features.Categories.Queries.GetCategories;
 using OnlineShop.Services.Catalog.Features.Products.Commands.SetProductSeo;
+using OnlineShop.Services.Catalog.Features.Products.Commands.ManageProductBarcode;
+using OnlineShop.Services.Catalog.Features.Products.Queries.FindProductByBarcode;
 using OnlineShop.Services.Catalog.Features.Seo.Queries.GetSitemap;
 using OnlineShop.Services.Catalog.Features.Seo.Queries.ResolveProductSlug;
 using OnlineShop.Shared.Contracts;
@@ -79,12 +81,14 @@ public static class Registration
         admin.MapAddRelatedProductEndpoint();
         admin.MapRemoveRelatedProductEndpoint();
         admin.MapSetProductSeoEndpoint();
+        admin.MapManageProductBarcodeEndpoint();
         return endpoints;
     }
 
     public static IEndpointRouteBuilder MapCatalogQueries(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGetProductsEndpoint();
+        endpoints.MapFindProductByBarcodeEndpoint();
         endpoints.MapGetProductEndpoint();
         endpoints.MapGetCategoriesEndpoint();
         endpoints.MapResolveProductSlugEndpoint();

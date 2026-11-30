@@ -151,6 +151,18 @@ namespace OnlineShop.Services.Catalog.Persistence.Migrations
                     b.ToTable("ProductImages", "Catalog");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Catalog.Domain.Products.Entities.ProductBarcode", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Code").IsRequired().HasMaxLength(80).UseCollation("Latin1_General_100_BIN2").HasColumnType("nvarchar(80)");
+                    b.Property<int>("Format").HasColumnType("int");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("Code").IsUnique();
+                    b.HasIndex("ProductId");
+                    b.ToTable("ProductBarcodes", "Catalog");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Catalog.Domain.Products.Entities.ProductPriceHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -406,6 +418,15 @@ namespace OnlineShop.Services.Catalog.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Catalog.Domain.Products.Entities.ProductBarcode", b =>
+                {
+                    b.HasOne("OnlineShop.Services.Catalog.Domain.Products.Product", null)
+                        .WithMany("Barcodes")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Catalog.Domain.Products.Entities.ProductPriceHistory", b =>
                 {
                     b.HasOne("OnlineShop.Services.Catalog.Domain.Products.Product", null)
@@ -528,6 +549,7 @@ namespace OnlineShop.Services.Catalog.Persistence.Migrations
             modelBuilder.Entity("OnlineShop.Services.Catalog.Domain.Products.Product", b =>
                 {
                     b.Navigation("BundleItems");
+                    b.Navigation("Barcodes");
 
                     b.Navigation("DiscountPolicies");
 

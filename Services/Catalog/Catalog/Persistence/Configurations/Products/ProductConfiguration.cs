@@ -69,6 +69,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .WithOne()
             .HasForeignKey("CatalogProductId")
             .OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(product => product.Barcodes)
+            .WithOne()
+            .HasForeignKey(barcode => barcode.ProductId)
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(product => product.BundleItems)
             .WithOne()
             .HasForeignKey("CatalogProductId")

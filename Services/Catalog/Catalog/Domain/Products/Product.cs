@@ -34,6 +34,7 @@ internal sealed class Product : AggregateRoot<ProductId>
 
     private readonly List<BundleItem> _bundleItems = [];
     private readonly List<ProductImage> _images = [];
+    private readonly List<ProductBarcode> _barcodes = [];
     private readonly List<ProductPriceHistory> _priceHistory = [];
     private readonly List<DiscountPolicy> _discountPolicies = [];
     private readonly List<ProductTag> _tags = [];
@@ -47,6 +48,7 @@ internal sealed class Product : AggregateRoot<ProductId>
     public SalesUnit SalesUnit => PricingPolicy.SalesUnit;
     public IReadOnlyCollection<BundleItem> BundleItems => _bundleItems.AsReadOnly();
     public IReadOnlyCollection<ProductImage> Images => _images.AsReadOnly();
+    public IReadOnlyCollection<ProductBarcode> Barcodes => _barcodes.AsReadOnly();
     public ProductImage? DefaultImage => _images.FirstOrDefault(image => image.IsDefault);
     public IReadOnlyCollection<ProductPriceHistory> PriceHistory => _priceHistory.AsReadOnly();
     public IReadOnlyCollection<DiscountPolicy> DiscountPolicies => _discountPolicies.AsReadOnly();
@@ -62,6 +64,24 @@ internal sealed class Product : AggregateRoot<ProductId>
     public bool NonReturnable { get; private set; }
 
     public void SetReturnPolicy(bool nonReturnable) => NonReturnable = nonReturnable;
+
+    public Guid AddBarcode(ProductBarcode barcode)
+    {
+        EnsureEditable();
+        ArgumentNullException.ThrowIfNull(barcode);
+        if (barcode.ProductId != Id) throw new ArgumentException("Barcode must belong to this product.", nameof(barcode));
+        if (_barcodes.Any(item => string.Equals(item.Code, barcode.Code, StringComparison.Ordinal)))
+            throw new InvalidOperationException("Barcode is already assigned to this product.");
+        _barcodes.Add(barcode);
+        return barcode.Id;
+    }
+
+    public void RemoveBarcode(Guid barcodeId)
+    {
+        EnsureEditable();
+        if (_barcodes.RemoveAll(item => item.Id == barcodeId) == 0)
+            throw new InvalidOperationException("Barcode was not found on this product.");
+    }
 
     /// <summary>
     /// §10: the readable part of a product link. It is derived from the name when the product is

@@ -15,9 +15,14 @@ describe('PosPage', () => {
   beforeEach(() => {
     api.get.mockReset();
     api.post.mockReset();
-    api.get.mockImplementation((path: string) => path === 'api/pos/terminals'
-      ? Promise.resolve([{ id: 'terminal-1', code: 'C1', name: 'صندوق یک', isActive: true }])
-      : Promise.resolve(null));
+    api.get.mockImplementation((path: string) => {
+      if (path === 'api/pos/terminals') return Promise.resolve([{ id: 'terminal-1', code: 'C1', name: 'صندوق یک', isActive: true }]);
+      if (path.startsWith('api/catalog/barcodes/')) return Promise.resolve({
+        productId: 'product-1', name: 'نخود', sku: 'SKU-1', barcode: '55123457', salesUnit: 'کیلوگرم',
+        pricePerUnit: 150000, minimumQuantity: 100, orderIncrement: 100
+      });
+      return Promise.resolve(null);
+    });
   });
 
   it('opens a shift for the selected active terminal', async () => {
@@ -33,5 +38,7 @@ describe('PosPage', () => {
       terminalId: 'terminal-1', openingCash: 500000
     }, { auth: true }));
     expect(await screen.findByText('شیفت باز است')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('اسکن یا ورود بارکد'), '55123457{Enter}');
+    expect(await screen.findByText(/نخود — SKU-1/)).toBeInTheDocument();
   });
 });

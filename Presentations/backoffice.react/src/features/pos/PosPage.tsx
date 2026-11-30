@@ -5,6 +5,7 @@ import { canUseBackOffice } from '../../auth/permissions';
 
 type Terminal = { id: string; code: string; name: string; isActive: boolean };
 type Shift = { id: string; terminalId: string; openingCash: number; closingCash?: number; cashDifference?: number; openedAt: string };
+type ScannedProduct = { productId: string; name: string; sku: string | null; barcode: string; salesUnit: string; pricePerUnit: number; minimumQuantity: number; orderIncrement: number };
 
 export function PosPage() {
   const { user } = useAuth();
@@ -18,6 +19,8 @@ export function PosPage() {
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
+  const [scan, setScan] = useState('');
+  const [product, setProduct] = useState<ScannedProduct | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -57,6 +60,21 @@ export function PosPage() {
     {!terminals.length && <p>هنوز صندوقی تعریف نشده است. از بخش مدیریت یک صندوق بسازید.</p>}
     {shift ? <section aria-live="polite">
       <h2>شیفت باز است</h2><p>موجودی اولیه و مورد انتظار: {money(shift.openingCash)}</p>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const code = scan.trim();
+        if (!code) return;
+        void run(async () => {
+          const result = await get<ScannedProduct>(`api/catalog/barcodes/${encodeURIComponent(code)}`, { auth: true });
+          setProduct(result); setScan('');
+        });
+      }}>
+        <label>اسکن یا ورود بارکد
+          <input autoFocus value={scan} onChange={(event) => setScan(event.target.value)} aria-label="اسکن یا ورود بارکد" />
+        </label>
+        <button type="submit" disabled={busy || !scan.trim()}>جستجوی کالا</button>
+      </form>
+      {product && <p role="status">{product.name} — {product.sku ?? 'بدون SKU'} — {money(product.pricePerUnit)} / {product.salesUnit}</p>}
       <label>وجه نقد شمارش‌شده (ریال)<input inputMode="decimal" value={counted} onChange={(event) => setCounted(event.target.value)} /></label>
       <button disabled={busy || !counted} onClick={() => void run(async () => {
         const result = await post<Shift>(`api/pos/shifts/${shift.id}/close`, { countedCash: Number(counted) }, { auth: true });
