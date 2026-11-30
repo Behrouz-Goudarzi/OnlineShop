@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OnlineShop.Services.Pos.Features.Shifts;
 using OnlineShop.Services.Pos.Features.Terminals;
 using OnlineShop.Services.Pos.Features.Sales;
+using OnlineShop.Services.Pos.Features.Sales.Void;
 using OnlineShop.Services.Pos.Persistence;
 
 namespace OnlineShop.Services.Pos;
@@ -32,6 +33,8 @@ public static class Registration
         HoldPosBasket.Map(cashier);
         ListHeldPosBaskets.Map(cashier);
         ResumePosBasket.Map(cashier);
+        var supervisor = endpoints.MapGroup("/api/pos").RequireAuthorization("Cashier").RequireAuthorization("Supervisor");
+        VoidPosSale.Map(supervisor);
         return endpoints;
     }
 }

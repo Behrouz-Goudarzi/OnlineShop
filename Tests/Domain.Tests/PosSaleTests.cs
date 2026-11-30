@@ -54,6 +54,37 @@ public sealed class PosSaleTests
     }
 
     [Fact]
+    public void PosSale_CashOnlyVoidRequiresReasonAndUpdatesShiftCash()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var line = PosSaleLine.Create(Guid.NewGuid(), "عدس", 100_000m, 1m, 100_000m);
+        var sale = PosSale.Record(Guid.NewGuid(), Guid.NewGuid(), "cashier-1", "key-void", new string('C', 64),
+            1, now, [line], [PosPayment.Create(PosPaymentMethod.Cash, 100_000m)]);
+        var shift = CashierShift.Open(sale.TerminalId, "cashier-1", 0m, now);
+        shift.RegisterCashSale(sale.Total);
+
+        sale.Void("supervisor-1", "مبلغ اشتباه ثبت شد", now.AddMinutes(1));
+        shift.RegisterCashRefund(sale.Total);
+
+        Assert.NotNull(sale.VoidedAt);
+        Assert.Equal("supervisor-1", sale.VoidedBy);
+        Assert.Equal(0m, shift.ExpectedCash);
+        Assert.Throws<InvalidOperationException>(() => sale.Void("supervisor-1", "تکرار", now.AddMinutes(2)));
+    }
+
+    [Fact]
+    public void PosSale_RejectsVoidingMixedOrElectronicTenders()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var line = PosSaleLine.Create(Guid.NewGuid(), "عدس", 100_000m, 1m, 100_000m);
+        var sale = PosSale.Record(Guid.NewGuid(), Guid.NewGuid(), "cashier-1", "key-card", new string('D', 64),
+            1, now, [line], [PosPayment.Create(PosPaymentMethod.CardTerminal, 100_000m)]);
+
+        Assert.Throws<InvalidOperationException>(() => sale.Void("supervisor-1", "تست", now.AddMinutes(1)));
+        Assert.Null(sale.VoidedAt);
+    }
+
+    [Fact]
     public void PosModel_MapsReceiptSequenceAndSaleIdempotencyUniquely()
     {
         var options = new DbContextOptionsBuilder<PosDbContext>()

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, post } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
-import { canUseBackOffice } from '../../auth/permissions';
+import { canUseBackOffice, hasRole, Roles } from '../../auth/permissions';
 import styles from './PosPage.module.css';
 
 type Terminal = { id: string; code: string; name: string; isActive: boolean };
@@ -9,8 +9,8 @@ type Shift = { id: string; terminalId: string; openingCash: number; expectedCash
 type ScannedProduct = { productId: string; name: string; sku: string | null; barcode: string; salesUnit: string; pricePerUnit: number; minimumQuantity: number; orderIncrement: number };
 type BasketLine = { product: ScannedProduct; quantity: number };
 type SaleQuote = { total: number; currency: string; lines: Array<{ productId: string; name: string; unitPrice: number; quantity: number; gross: number; discount: number; tax: number; net: number }> };
-type RecordedSale = { id: string; receiptNumber: number; total: number; createdAt: string; lines: Array<{ productId: string; name: string; unitPrice: number; quantity: number; lineTotal: number }>; payments: Array<{ method: string; amount: number }> };
-type ShiftReport = { kind: 'X' | 'Z'; id: string; openingCash: number; expectedCash: number; closingCash: number | null; cashDifference: number | null; openedAt: string; closedAt: string | null; saleCount: number; salesTotal: number; latestReceiptNumber: number | null; payments: Array<{ method: string; total: number; count: number }> };
+type RecordedSale = { id: string; receiptNumber: number; total: number; createdAt: string; voidedAt?: string | null; voidReason?: string | null; lines: Array<{ productId: string; name: string; unitPrice: number; quantity: number; lineTotal: number }>; payments: Array<{ method: string; amount: number }> };
+type ShiftReport = { kind: 'X' | 'Z'; id: string; openingCash: number; expectedCash: number; closingCash: number | null; cashDifference: number | null; openedAt: string; closedAt: string | null; saleCount: number; salesTotal: number; voidedSaleCount: number; cashRefundTotal: number; latestReceiptNumber: number | null; payments: Array<{ method: string; total: number; count: number }> };
 type HeldBasket = { id: string; heldAt: string; lineCount: number; preview: string | null };
 type HeldBasketLine = Omit<ScannedProduct, 'productId'> & { productId: string; quantity: number };
 
@@ -228,6 +228,7 @@ export function PosPage() {
       {receipt && <section className={styles.receipt} aria-label="رسید فروش">
         <p className={styles.receiptBrand}>فروشگاه حبوبات</p><h2>رسید فروش حضوری</h2>
         <p>شماره رسید: {new Intl.NumberFormat('fa-IR').format(receipt.receiptNumber)}</p>
+        {receipt.voidedAt && <p className={styles.error}>این فروش باطل شده است: {receipt.voidReason}</p>}
         <p>{new Date(receipt.createdAt).toLocaleString('fa-IR')}</p>
         {receipt.lines.map((line, index) => <div key={`${line.productId}-${index}`} className={styles.receiptLine}>
           <span>{line.name} × {new Intl.NumberFormat('fa-IR').format(line.quantity)}</span><strong>{money(line.lineTotal)}</strong>
@@ -235,6 +236,15 @@ export function PosPage() {
         <div className={styles.total}><span>جمع پرداخت</span><strong>{money(receipt.total)}</strong></div>
         <div className={styles.receiptPayments}>{receipt.payments.map((payment, index) => <p key={index}>{payment.method}: {money(payment.amount)}</p>)}</div>
         <button className={styles.secondary} onClick={() => window.print()}>چاپ رسید ۸۰ میلی‌متری</button>
+        {!receipt.voidedAt && (hasRole(user, Roles.supervisor) || hasRole(user, Roles.admin)) && <button className={styles.remove} onClick={() => {
+          const reason = window.prompt('دلیل ابطال فروش را وارد کنید:')?.trim();
+          if (!reason) return;
+          void run(async () => {
+            const voided = await post<RecordedSale>(`api/pos/sales/${receipt.id}/void`, { reason }, { auth: true });
+            setReceipt((current) => current ? { ...current, ...voided } : current);
+            setReport(null); setNotice('فروش باطل شد و مبلغ نقدی از وجه مورد انتظار صندوق کسر شد.');
+          });
+        }}>ابطال و برگشت نقدی</button>}
       </section>}
     </> : <section className={styles.openShift}>
       <h2>بازکردن شیفت</h2>
@@ -249,6 +259,7 @@ export function PosPage() {
       <h2>گزارش {report.kind} صندوق</h2>
       <p>تعداد فروش: {new Intl.NumberFormat('fa-IR').format(report.saleCount)}</p>
       <p>جمع فروش: {money(report.salesTotal)}</p>
+      <p>فروش باطل‌شده: {new Intl.NumberFormat('fa-IR').format(report.voidedSaleCount)} · برگشت نقدی: {money(report.cashRefundTotal)}</p>
       <p>وجه نقد مورد انتظار: {money(report.expectedCash)}</p>
       {report.closingCash !== null && <p>وجه شمارش‌شده: {money(report.closingCash)}</p>}
       {report.cashDifference !== null && <p>اختلاف صندوق: {money(report.cashDifference)}</p>}

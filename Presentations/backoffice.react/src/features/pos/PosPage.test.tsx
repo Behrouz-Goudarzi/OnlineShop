@@ -23,7 +23,8 @@ describe('PosPage', () => {
       if (path === 'api/pos/shifts/shift-1/report') return Promise.resolve({ kind: api.reportKind, id: 'shift-1', openingCash: 500000,
         expectedCash: 650000, closingCash: api.reportKind === 'Z' ? 650000 : null, cashDifference: api.reportKind === 'Z' ? 0 : null,
         openedAt: '2026-11-30T00:00:00Z', closedAt: api.reportKind === 'Z' ? '2026-11-30T01:00:00Z' : null,
-        saleCount: 1, salesTotal: 150000, latestReceiptNumber: 1, payments: [{ method: 'Cash', total: 150000, count: 1 }] });
+        saleCount: 1, salesTotal: 150000, voidedSaleCount: 0, cashRefundTotal: 0,
+        latestReceiptNumber: 1, payments: [{ method: 'Cash', total: 150000, count: 1 }] });
       if (path.startsWith('api/catalog/barcodes/')) return Promise.resolve({
         productId: 'product-1', name: 'نخود', sku: 'SKU-1', barcode: '55123457', salesUnit: 'کیلوگرم',
         pricePerUnit: 150000, minimumQuantity: 1, orderIncrement: 1

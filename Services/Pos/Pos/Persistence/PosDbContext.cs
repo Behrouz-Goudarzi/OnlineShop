@@ -27,6 +27,8 @@ public sealed class PosDbContext(DbContextOptions<PosDbContext> options) : DbCon
         sale.Property(x => x.IdempotencyKey).HasMaxLength(128).UseCollation("Latin1_General_100_BIN2").IsRequired();
         sale.Property(x => x.RequestFingerprint).HasMaxLength(64).IsRequired();
         sale.Property(x => x.Total).HasPrecision(18, 0);
+        sale.Property(x => x.VoidedBy).HasMaxLength(450);
+        sale.Property(x => x.VoidReason).HasMaxLength(500);
         sale.HasIndex(x => x.IdempotencyKey).IsUnique();
         sale.HasIndex(x => new { x.TerminalId, x.ReceiptNumber }).IsUnique();
         sale.HasOne<CashierShift>().WithMany().HasForeignKey(x => x.ShiftId).OnDelete(DeleteBehavior.Restrict);

@@ -25,9 +25,10 @@ internal static class GetCashierShiftReport
         if (shift is null) return Results.NotFound();
 
         var sales = await db.PosSales.AsNoTracking().Where(x => x.ShiftId == shiftId)
-            .Select(x => new { x.Id, x.ReceiptNumber, x.Total, Payments = x.Payments.Select(payment => new { payment.Method, payment.Amount }).ToList() })
+            .Select(x => new { x.Id, x.ReceiptNumber, x.Total, x.VoidedAt, Payments = x.Payments.Select(payment => new { payment.Method, payment.Amount }).ToList() })
             .ToListAsync(cancellationToken);
-        var payments = sales.SelectMany(sale => sale.Payments)
+        var activeSales = sales.Where(sale => sale.VoidedAt is null).ToArray();
+        var payments = activeSales.SelectMany(sale => sale.Payments)
             .GroupBy(payment => payment.Method)
             .Select(group => new { Method = group.Key.ToString(), Total = group.Sum(payment => payment.Amount), Count = group.Count() })
             .OrderBy(payment => payment.Method)
@@ -45,8 +46,10 @@ internal static class GetCashierShiftReport
             shift.CashDifference,
             shift.OpenedAt,
             shift.ClosedAt,
-            SaleCount = sales.Count,
-            SalesTotal = sales.Sum(sale => sale.Total),
+            SaleCount = activeSales.Length,
+            SalesTotal = activeSales.Sum(sale => sale.Total),
+            VoidedSaleCount = sales.Count - activeSales.Length,
+            CashRefundTotal = sales.Where(sale => sale.VoidedAt is not null).Sum(sale => sale.Total),
             LatestReceiptNumber = sales.Select(sale => (long?)sale.ReceiptNumber).Max(),
             Payments = payments
         });

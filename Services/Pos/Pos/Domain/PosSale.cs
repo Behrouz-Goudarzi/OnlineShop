@@ -34,6 +34,9 @@ internal sealed class PosSale
     public string RequestFingerprint { get; private set; }
     public long ReceiptNumber { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? VoidedAt { get; private set; }
+    public string? VoidedBy { get; private set; }
+    public string? VoidReason { get; private set; }
     public decimal Total { get; private set; }
     public IReadOnlyCollection<PosSaleLine> Lines => _lines.AsReadOnly();
     public IReadOnlyCollection<PosPayment> Payments => _payments.AsReadOnly();
@@ -41,6 +44,18 @@ internal sealed class PosSale
     public static PosSale Record(Guid shiftId, Guid terminalId, string cashierId, string key, string fingerprint,
         long receiptNumber, DateTimeOffset createdAt, IReadOnlyList<PosSaleLine> lines, IReadOnlyList<PosPayment> payments) =>
         new(shiftId, terminalId, cashierId, key, fingerprint, receiptNumber, createdAt, lines, payments);
+
+    public void Void(string supervisorId, string reason, DateTimeOffset at)
+    {
+        if (VoidedAt is not null) throw new InvalidOperationException("The sale is already voided.");
+        if (string.IsNullOrWhiteSpace(supervisorId)) throw new ArgumentException("Supervisor is required.", nameof(supervisorId));
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 3 || reason.Trim().Length > 500)
+            throw new ArgumentException("A void reason between 3 and 500 characters is required.", nameof(reason));
+        if (at < CreatedAt) throw new ArgumentOutOfRangeException(nameof(at));
+        if (_payments.Any(payment => payment.Method != PosPaymentMethod.Cash))
+            throw new InvalidOperationException("Only cash-only sales can be voided from this register.");
+        VoidedAt = at; VoidedBy = supervisorId.Trim(); VoidReason = reason.Trim();
+    }
 }
 
 internal sealed class PosSaleLine

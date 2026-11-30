@@ -4,7 +4,8 @@ export const Roles = {
   admin: 'Admin',
   backOffice: 'BackOffice',
   warehouse: 'Warehouse',
-  cashier: 'Cashier'
+  cashier: 'Cashier',
+  supervisor: 'Supervisor'
 } as const;
 
 export type Role = (typeof Roles)[keyof typeof Roles];
@@ -29,7 +30,7 @@ export function canUseWarehouse(user: CurrentUser | null): boolean {
 }
 
 export function canUseCashier(user: CurrentUser | null): boolean {
-  return hasAnyRole(user, [Roles.admin, Roles.backOffice, Roles.cashier]);
+  return hasAnyRole(user, [Roles.admin, Roles.backOffice, Roles.cashier, Roles.supervisor]);
 }
 
 export function canAccessOperationalPanel(user: CurrentUser | null): boolean {

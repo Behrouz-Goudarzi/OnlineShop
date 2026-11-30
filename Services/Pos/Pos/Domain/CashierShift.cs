@@ -49,4 +49,11 @@ internal sealed class CashierShift
         if (cashAmount < 0) throw new ArgumentOutOfRangeException(nameof(cashAmount));
         ExpectedCash += cashAmount;
     }
+
+    public void RegisterCashRefund(decimal cashAmount)
+    {
+        if (!IsOpen) throw new InvalidOperationException("A refund cannot be added to a closed shift.");
+        if (cashAmount <= 0 || cashAmount > ExpectedCash) throw new ArgumentOutOfRangeException(nameof(cashAmount));
+        ExpectedCash -= cashAmount;
+    }
 }

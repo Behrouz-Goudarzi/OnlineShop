@@ -35,6 +35,9 @@ public sealed class PosDbContextModelSnapshot : ModelSnapshot
             entity.Property<Guid>("Id").HasColumnType("uniqueidentifier");
             entity.Property<string>("Code").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
             entity.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+            entity.Property<DateTimeOffset?>("VoidedAt").HasColumnType("datetimeoffset");
+            entity.Property<string>("VoidedBy").HasMaxLength(450).HasColumnType("nvarchar(450)");
+            entity.Property<string>("VoidReason").HasMaxLength(500).HasColumnType("nvarchar(500)");
             entity.Property<bool>("IsActive").HasColumnType("bit");
             entity.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
             entity.HasKey("Id");

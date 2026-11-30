@@ -38,7 +38,7 @@ const ReportsPage = lazy(() =>
 
 const backOfficeRoles = [Roles.admin, Roles.backOffice];
 const warehouseRoles = [Roles.admin, Roles.backOffice, Roles.warehouse];
-const cashierRoles = [Roles.admin, Roles.backOffice, Roles.cashier];
+const cashierRoles = [Roles.admin, Roles.backOffice, Roles.cashier, Roles.supervisor];
 
 export function App() {
   return (

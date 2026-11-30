@@ -121,7 +121,7 @@ internal static class RecordPosSale
 
     private static object ToResponse(PosSale sale) => new
     {
-        sale.Id, sale.ReceiptNumber, sale.Total, sale.CreatedAt,
+        sale.Id, sale.ReceiptNumber, sale.Total, sale.CreatedAt, sale.VoidedAt, sale.VoidReason,
         Lines = sale.Lines.Select(line => new { line.ProductId, line.Name, line.UnitPrice, line.Quantity, line.LineTotal }),
         Payments = sale.Payments.Select(payment => new { Method = payment.Method.ToString(), payment.Amount })
     };

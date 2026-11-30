@@ -35,5 +35,7 @@ describe('role rules', () => {
     expect(canAccessOperationalPanel(user('Cashier'))).toBe(true);
     expect(canAccessOperationalPanel(user('Customer'))).toBe(false);
     expect(landingPathFor(user('Cashier'))).toBe('/pos');
+    expect(canUseCashier(user('Supervisor'))).toBe(true);
+    expect(landingPathFor(user('Supervisor'))).toBe('/pos');
   });
 });

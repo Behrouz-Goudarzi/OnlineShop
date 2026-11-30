@@ -60,7 +60,8 @@ public static class IdentityRegistration
             options.AddPolicy("BackOffice", policy => policy.RequireRole("Admin", "BackOffice"));
             // The warehouse keeper signs in to the same panel but only touches stock operations.
             options.AddPolicy("Warehouse", policy => policy.RequireRole("Admin", "BackOffice", "Warehouse"));
-            options.AddPolicy("Cashier", policy => policy.RequireRole("Admin", "BackOffice", "Cashier"));
+            options.AddPolicy("Cashier", policy => policy.RequireRole("Admin", "BackOffice", "Cashier", "Supervisor"));
+            options.AddPolicy("Supervisor", policy => policy.RequireRole("Admin", "Supervisor"));
             // The address book and the customer-side checkout belong to shoppers. Staff reach the same
             // data through the back-office endpoints, so a warehouse-only account must not pass here.
             options.AddPolicy("Customer", policy => policy.RequireRole("Customer"));
