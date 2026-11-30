@@ -3,7 +3,8 @@ import type { CurrentUser } from '../api/types';
 export const Roles = {
   admin: 'Admin',
   backOffice: 'BackOffice',
-  warehouse: 'Warehouse'
+  warehouse: 'Warehouse',
+  cashier: 'Cashier'
 } as const;
 
 export type Role = (typeof Roles)[keyof typeof Roles];
@@ -27,6 +28,10 @@ export function canUseWarehouse(user: CurrentUser | null): boolean {
   return hasAnyRole(user, [Roles.admin, Roles.backOffice, Roles.warehouse]);
 }
 
+export function canUseCashier(user: CurrentUser | null): boolean {
+  return hasAnyRole(user, [Roles.admin, Roles.backOffice, Roles.cashier]);
+}
+
 export function landingPathFor(user: CurrentUser | null): string {
-  return canUseBackOffice(user) ? '/' : '/inventory';
+  return canUseBackOffice(user) ? '/' : canUseCashier(user) ? '/pos' : '/inventory';
 }

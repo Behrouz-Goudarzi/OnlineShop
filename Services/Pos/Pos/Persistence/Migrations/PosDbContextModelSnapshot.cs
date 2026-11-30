@@ -29,5 +29,17 @@ public sealed class PosDbContextModelSnapshot : ModelSnapshot
             entity.HasIndex("TerminalId").IsUnique().HasFilter("[ClosedAt] IS NULL").HasDatabaseName("IX_CashierShifts_TerminalId_Active");
             entity.ToTable("CashierShifts");
         });
+
+        modelBuilder.Entity("OnlineShop.Services.Pos.Domain.Terminal", entity =>
+        {
+            entity.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+            entity.Property<string>("Code").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+            entity.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+            entity.Property<bool>("IsActive").HasColumnType("bit");
+            entity.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+            entity.HasKey("Id");
+            entity.HasIndex("Code").IsUnique();
+            entity.ToTable("PosTerminals");
+        });
     }
 }

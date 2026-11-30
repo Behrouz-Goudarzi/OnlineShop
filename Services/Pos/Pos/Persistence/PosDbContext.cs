@@ -6,9 +6,17 @@ namespace OnlineShop.Services.Pos.Persistence;
 public sealed class PosDbContext(DbContextOptions<PosDbContext> options) : DbContext(options)
 {
     internal DbSet<CashierShift> CashierShifts => Set<CashierShift>();
+    internal DbSet<Terminal> Terminals => Set<Terminal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        var terminal = modelBuilder.Entity<Terminal>();
+        terminal.ToTable("PosTerminals");
+        terminal.HasKey(x => x.Id);
+        terminal.Property(x => x.Code).HasMaxLength(32).IsRequired();
+        terminal.Property(x => x.Name).HasMaxLength(120).IsRequired();
+        terminal.HasIndex(x => x.Code).IsUnique();
+
         var shift = modelBuilder.Entity<CashierShift>();
         shift.ToTable("CashierShifts");
         shift.HasKey(x => x.Id);

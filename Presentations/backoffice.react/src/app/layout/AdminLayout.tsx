@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  Calculator,
   FileText,
   House,
   LayoutGrid,
@@ -30,7 +31,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthProvider';
-import { canUseBackOffice } from '../../auth/permissions';
+import { canUseBackOffice, canUseCashier } from '../../auth/permissions';
 import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/ui/ToastProvider';
 import { CommandPalette, Drawer, IconButton, type CommandItem } from '../../components/ds';
@@ -58,6 +59,7 @@ const backOfficeNav: NavGroup[] = [
     items: [
       { to: '/', label: 'نمای کلی', icon: House, end: true },
       { to: '/orders', label: 'سفارش‌ها', icon: ShoppingCart },
+      { to: '/pos', label: 'صندوق فروش', icon: Calculator },
       { to: '/returns', label: 'مرجوعی‌ها', icon: PackageCheck },
       { to: '/payments', label: 'پرداخت‌ها', icon: CreditCard }
     ]
@@ -100,11 +102,15 @@ const backOfficeNav: NavGroup[] = [
 const warehouseNav: NavGroup[] = [
   { label: 'انبار', items: [{ to: '/inventory', label: 'انبار', icon: Package }] }
 ];
+const cashierNav: NavGroup[] = [
+  { label: 'فروش', items: [{ to: '/pos', label: 'صندوق فروش', icon: Calculator }] }
+];
 
 const titles: Record<string, string> = {
   '/': 'نمای کلی',
   '/catalog': 'محصولات و دسته‌ها',
   '/orders': 'سفارش‌ها',
+  '/pos': 'صندوق فروش',
   '/customers': 'کاربران',
   '/inventory': 'انبار',
   '/accounting': 'حسابداری',
@@ -152,7 +158,8 @@ export function AdminLayout() {
   });
 
   const backOffice = canUseBackOffice(user);
-  const nav = backOffice ? backOfficeNav : warehouseNav;
+  const cashier = canUseCashier(user);
+  const nav = backOffice ? backOfficeNav : cashier ? cashierNav : warehouseNav;
   const flatNav = useMemo(() => nav.flatMap((group) => group.items), [nav]);
   const title = titles[location.pathname] ?? 'پنل مدیریت';
   const ThemeIcon = preference === 'dark' ? Moon : preference === 'light' ? Sun : Monitor;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canUseBackOffice, canUseWarehouse, hasAnyRole, hasRole, landingPathFor } from './permissions';
+import { canUseBackOffice, canUseCashier, canUseWarehouse, hasAnyRole, hasRole, landingPathFor } from './permissions';
 import type { CurrentUser } from '../api/types';
 
 function user(...roles: string[]): CurrentUser {
@@ -27,5 +27,11 @@ describe('role rules', () => {
   it('sends warehouse-only users to inventory', () => {
     expect(landingPathFor(user('Warehouse'))).toBe('/inventory');
     expect(landingPathFor(user('BackOffice'))).toBe('/');
+  });
+
+  it('gives cashiers the POS landing page without BackOffice access', () => {
+    expect(canUseCashier(user('Cashier'))).toBe(true);
+    expect(canUseBackOffice(user('Cashier'))).toBe(false);
+    expect(landingPathFor(user('Cashier'))).toBe('/pos');
   });
 });

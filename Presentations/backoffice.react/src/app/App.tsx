@@ -13,6 +13,7 @@ import { CategoriesPage } from '../features/catalog/CategoriesPage';
 import { OrdersPage } from '../features/orders/OrdersPage';
 import { CustomersPage } from '../features/customers/CustomersPage';
 import { InventoryPage } from '../features/inventory/InventoryPage';
+import { PosPage } from '../features/pos/PosPage';
 import { AccountingPage } from '../features/accounting/AccountingPage';
 import { PaymentsPage } from '../features/payments/PaymentsPage';
 import { ContentPage } from '../features/content/ContentPage';
@@ -37,6 +38,7 @@ const ReportsPage = lazy(() =>
 
 const backOfficeRoles = [Roles.admin, Roles.backOffice];
 const warehouseRoles = [Roles.admin, Roles.backOffice, Roles.warehouse];
+const cashierRoles = [Roles.admin, Roles.backOffice, Roles.cashier];
 
 export function App() {
   return (
@@ -88,6 +90,11 @@ export function App() {
           <Route path="inventory" element={
             <RequireRole roles={warehouseRoles} message="میز کار انبار برای نقش‌های انبار و مدیریت در دسترس است.">
               <InventoryPage />
+            </RequireRole>
+          } />
+          <Route path="pos" element={
+            <RequireRole roles={cashierRoles} message="صندوق فروش برای نقش صندوقدار و مدیریت در دسترس است.">
+              <PosPage />
             </RequireRole>
           } />
           <Route path="accounting" element={

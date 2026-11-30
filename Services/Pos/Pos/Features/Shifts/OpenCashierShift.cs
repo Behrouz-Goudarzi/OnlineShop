@@ -19,6 +19,8 @@ internal static class OpenCashierShift
         if (request.TerminalId == Guid.Empty || request.OpeningCash < 0) return Results.ValidationProblem(new Dictionary<string, string[]> { ["shift"] = ["صندوق و موجودی اولیه معتبر الزامی است."] });
         var cashierId = http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrWhiteSpace(cashierId)) return Results.Unauthorized();
+        var terminalExists = await db.Terminals.AnyAsync(x => x.Id == request.TerminalId && x.IsActive, cancellationToken);
+        if (!terminalExists) return Results.ValidationProblem(new Dictionary<string, string[]> { ["terminalId"] = ["صندوق فعال پیدا نشد."] });
         var exists = await db.CashierShifts.AnyAsync(x => x.TerminalId == request.TerminalId && x.CashierId == cashierId && x.ClosedAt == null, cancellationToken);
         if (exists) return Results.Conflict(new { message = "برای این صندوق شیفت بازی دارید." });
         var shift = CashierShift.Open(request.TerminalId, cashierId, request.OpeningCash, DateTimeOffset.UtcNow);
