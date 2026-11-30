@@ -65,7 +65,7 @@ jobs:
         run: dotnet test OnlineShop.slnx -c Release --no-build --logger "console;verbosity=normal"
 
   storefront:
-    name: Storefront typecheck
+    name: Storefront typecheck & build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -80,14 +80,20 @@ jobs:
         working-directory: Presentations/WebApp.React
         run: npm ci
 
-      # The full build (vite + prerender) needs a reachable API, so CI only gates the
-      # types. Deploy Storefront runs the real build and verifies its output.
       - name: Typecheck
         working-directory: Presentations/WebApp.React
         run: npm run typecheck
 
+      - name: Check service worker syntax
+        working-directory: Presentations/WebApp.React
+        run: node --check public/sw.js
+
+      - name: Build
+        working-directory: Presentations/WebApp.React
+        run: npm run build
+
   backoffice:
-    name: BackOffice typecheck
+    name: BackOffice typecheck, tests & build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -109,3 +115,7 @@ jobs:
       - name: Tests
         working-directory: Presentations/backoffice.react
         run: npm run test -- --run
+
+      - name: Build
+        working-directory: Presentations/backoffice.react
+        run: npm run build
