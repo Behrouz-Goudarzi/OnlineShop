@@ -51,12 +51,13 @@ export function WeightSelector({
 
   const [draft, setDraft] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [unitOverride, setUnitOverride] = useState<'gram' | 'kilogram' | null>(null);
 
   useEffect(() => setDraft(null), [value]);
 
-  // Unit is automatic: 1000 g and up reads as kilograms; shoppers never change the unit.
+  // Keep the familiar automatic default, while allowing shoppers to choose how the amount is shown.
   const autoUnit = byWeight && value >= gramsPerKilogram ? 'kilogram' : 'gram';
-  const unit = autoUnit;
+  const unit = unitOverride ?? autoUnit;
   const unitLabel = byWeight ? (unit === 'kilogram' ? 'کیلوگرم' : 'گرم') : unitTitle?.trim() || 'عدد';
   const shown = fromGrams(value, unit);
 
@@ -118,6 +119,13 @@ export function WeightSelector({
       <div className={styles.head}>
         <span className={styles.label}>{label}</span>
       </div>
+
+      {byWeight ? (
+        <div className={styles.unitChoices} role="group" aria-label="واحد نمایش مقدار">
+          <button type="button" className={styles.unitChoice} aria-pressed={unit === 'gram'} onClick={() => setUnitOverride('gram')}>گرم</button>
+          <button type="button" className={styles.unitChoice} aria-pressed={unit === 'kilogram'} onClick={() => setUnitOverride('kilogram')}>کیلوگرم</button>
+        </div>
+      ) : null}
 
       <div className={styles.stepper} role="group" aria-label={label}>
         <button

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const galleryCss = readFileSync('src/components/shop/ImageGallery.module.css', 'utf8');
 const storiesCss = readFileSync('src/styles/stories.css', 'utf8');
+const weightCss = readFileSync('src/components/shop/WeightSelector.module.css', 'utf8');
 
 describe('touch gallery and story rails', () => {
   it('keeps gallery sizing stable and supports vertical page scroll with pinch zoom', () => {
@@ -17,5 +18,12 @@ describe('touch gallery and story rails', () => {
     expect(galleryCss).toContain('@media (hover: none), (pointer: coarse)');
     expect(storiesCss).toContain('scroll-snap-type: x mandatory');
     expect(storiesCss).toContain('scroll-snap-align: center');
+  });
+});
+
+describe('mobile weight controls', () => {
+  it('keeps the gram/kilogram choice and stepper usable by touch', () => {
+    expect(weightCss).toMatch(/\.unitChoice\s*\{[^}]*min-height:\s*48px/s);
+    expect(weightCss).toMatch(/\.stepButton\s*\{[^}]*width:\s*48px[^}]*height:\s*48px/s);
   });
 });
