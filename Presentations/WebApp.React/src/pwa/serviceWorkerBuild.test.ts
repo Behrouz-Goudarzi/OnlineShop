@@ -1,0 +1,41 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createBuildRevision, renderVersionedServiceWorker } from '../../scripts/revision-sw.mjs';
+
+describe('storefront service worker build revision', () => {
+  it('replaces the worker cache token with a stable build revision', async () => {
+    const distDirectory = await mkdtemp(join(tmpdir(), 'shop-sw-build-'));
+    try {
+      await Promise.all([
+        writeFile(join(distDirectory, 'index.html'), '<script src="/assets/app-a1.js"></script>'),
+        writeFile(join(distDirectory, 'manifest.webmanifest'), '{"name":"shop"}'),
+        writeFile(join(distDirectory, 'sw.js'), "const CACHE_REVISION = '__BUILD_REVISION__';")
+      ]);
+      const revision = await createBuildRevision(distDirectory);
+      const worker = await readFile(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+
+      expect(revision).toMatch(/^[a-f0-9]{12}$/);
+      const versionedWorker = renderVersionedServiceWorker(worker, revision);
+      expect(versionedWorker).toContain(`const CACHE_REVISION = '${revision}'`);
+      expect(versionedWorker).toContain('`shop-static-${CACHE_REVISION}`');
+      expect(() => renderVersionedServiceWorker(worker, 'invalid')).toThrow(/12 lowercase hex/);
+    } finally {
+      await rm(distDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps cart, identity, order and payment endpoints out of every cache strategy', async () => {
+    const worker = await readFile(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+    const networkOnlyGuard = worker.indexOf('if (url.pathname.startsWith(\'/api/\') && isNeverCacheApi(url)) return;');
+    const publicApiCache = worker.indexOf('if (isCacheableApi(url)) {');
+
+    expect(worker).toContain("/^\\/api\\/cart(?:\\/|$)/");
+    expect(worker).toContain("/^\\/api\\/identity(?:\\/|$)/");
+    expect(worker).toContain("/^\\/api\\/orders(?:\\/|$)/");
+    expect(worker).toContain("/^\\/api\\/payments(?:\\/|$)/");
+    expect(networkOnlyGuard).toBeGreaterThan(-1);
+    expect(networkOnlyGuard).toBeLessThan(publicApiCache);
+  });
+});

@@ -1,7 +1,8 @@
 /* OnlineShop storefront service worker: offline shell, fast repeat visits, safe data caching. */
-const STATIC_CACHE = 'shop-static-v2';
-const PAGE_CACHE = 'shop-pages-v2';
-const DATA_CACHE = 'shop-data-v2';
+const CACHE_REVISION = '__BUILD_REVISION__';
+const STATIC_CACHE = `shop-static-${CACHE_REVISION}`;
+const PAGE_CACHE = `shop-pages-${CACHE_REVISION}`;
+const DATA_CACHE = `shop-data-${CACHE_REVISION}`;
 const KEEP = new Set([STATIC_CACHE, PAGE_CACHE, DATA_CACHE]);
 
 const PRECACHE = [
@@ -16,6 +17,7 @@ const PRECACHE = [
 
 /* Only public catalogue data is cached; anything personal stays network-only. */
 const CACHEABLE_API = [/\/api\/catalog\//, /\/api\/stories/, /\/api\/content\//, /\/api\/site-settings/, /\/api\/advertising\//];
+const NEVER_CACHE_API = [/^\/api\/cart(?:\/|$)/, /^\/api\/identity(?:\/|$)/, /^\/api\/orders(?:\/|$)/, /^\/api\/payments(?:\/|$)/];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -49,6 +51,10 @@ self.addEventListener('message', (event) => {
 
 function isCacheableApi(url) {
   return CACHEABLE_API.some((pattern) => pattern.test(url.pathname));
+}
+
+function isNeverCacheApi(url) {
+  return NEVER_CACHE_API.some((pattern) => pattern.test(url.pathname));
 }
 
 async function networkFirst(request, cacheName, timeoutMs) {
@@ -101,6 +107,10 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+
+  // Personal and transaction endpoints are always network-only, even if a future
+  // public API rule is broadened.
+  if (url.pathname.startsWith('/api/') && isNeverCacheApi(url)) return;
 
   // Page navigations: fresh HTML when online, cached page or the offline screen when not.
   if (request.mode === 'navigate') {

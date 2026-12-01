@@ -6,7 +6,7 @@
   "description": "فروشگاه اینترنتی حبوبات و خواربار — React + TypeScript",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/prerender.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/revision-sw.mjs && node scripts/prerender.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "preview": "vite preview",
