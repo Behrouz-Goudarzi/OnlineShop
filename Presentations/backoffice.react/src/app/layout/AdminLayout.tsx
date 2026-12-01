@@ -10,6 +10,7 @@ import {
   House,
   LayoutGrid,
   LogOut,
+  MoreHorizontal,
   Menu,
   MessageCircle,
   Monitor,
@@ -39,6 +40,7 @@ import { getDashboardReport } from '../../api/resources/reports/actions/getDashb
 import type { KpiSnapshot } from '../../api/resources/reports/types';
 import { formatNumber } from '../../lib/format';
 import styles from './AdminLayout.module.css';
+import { getMobilePrimaryTabs } from './mobileNavigation';
 
 interface NavItem {
   to: string;
@@ -161,6 +163,7 @@ export function AdminLayout() {
   const cashier = canUseCashier(user);
   const nav = backOffice ? backOfficeNav : cashier ? cashierNav : warehouseNav;
   const flatNav = useMemo(() => nav.flatMap((group) => group.items), [nav]);
+  const mobileTabs = useMemo(() => getMobilePrimaryTabs(new Set(flatNav.map((item) => item.to))), [flatNav]);
   const title = titles[location.pathname] ?? 'پنل مدیریت';
   const ThemeIcon = preference === 'dark' ? Moon : preference === 'light' ? Sun : Monitor;
 
@@ -342,6 +345,22 @@ export function AdminLayout() {
           <Outlet />
         </main>
       </div>
+
+      <nav className={styles.mobileNav} aria-label="ناوبری سریع موبایل">
+        {mobileTabs.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setNavOpen(false)}>
+              <Icon aria-hidden="true" />
+              <span>{item.label}</span>
+            </NavLink>
+          );
+        })}
+        <button type="button" onClick={() => setNavOpen(true)} aria-label="بیشتر" aria-expanded={navOpen}>
+          <MoreHorizontal aria-hidden="true" />
+          <span>بیشتر</span>
+        </button>
+      </nav>
 
       <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
 
