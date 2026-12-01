@@ -13,7 +13,7 @@ namespace OnlineShop.Integration.Tests.Infrastructure;
 /// storefront seed is off (the tests build the catalogue they need), and the per-IP throttles are
 /// lifted because every request comes from one test host address.
 /// </summary>
-public sealed class TestApiFactory : WebApplicationFactory<Program>
+public class TestApiFactory : WebApplicationFactory<Program>
 {
     public const string SigningKey = "integration-tests-only-signing-key-0123456789";
 

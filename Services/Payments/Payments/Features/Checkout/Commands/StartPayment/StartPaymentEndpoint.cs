@@ -1,8 +1,10 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using OnlineShop.Services.Payments.Domain.Channels;
 using OnlineShop.Services.Payments.Domain.Channels.Enumerations;
 using OnlineShop.Services.Payments.Domain.Channels.StronglyTypeds;
@@ -28,7 +30,9 @@ internal static class StartPaymentEndpoint
     }
 
     private static async Task<IResult> HandleAsync(StartPaymentRequest request, ClaimsPrincipal principal,
-        IPaymentsDbContext db, IOrderPaymentReader orders, IPaymentGateway gateway, CancellationToken ct)
+        IPaymentsDbContext db, IOrderPaymentReader orders, IPaymentGateway gateway,
+        [FromServices] ILogger<PaymentTransaction> logger,
+        CancellationToken ct)
     {
         var isBackOffice = principal.IsInRole("BackOffice") || principal.IsInRole("Admin");
         var customerId = Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed) ? parsed : (Guid?)null;
@@ -49,7 +53,21 @@ internal static class StartPaymentEndpoint
             return Results.Problem("این روش پرداخت آنلاین نیست و از این مسیر قابل استفاده نیست.",
                 statusCode: StatusCodes.Status400BadRequest);
 
-        var redirect = gateway.Start(order.Amount, order.Currency);
+        PaymentRedirect redirect;
+        try
+        {
+            redirect = gateway.Start(order.Amount, order.Currency);
+        }
+        catch (PaymentGatewayUnavailableException exception)
+        {
+            logger.LogWarning(exception, "Payment gateway {Gateway} is unavailable for order {OrderId}.",
+                gateway.Name, order.OrderId);
+            return Results.Problem(
+                title: "درگاه پرداخت موقتاً در دسترس نیست.",
+                detail: "سفارش شما همچنان در انتظار پرداخت است. کمی بعد دوباره تلاش کنید.",
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                extensions: new Dictionary<string, object?> { ["code"] = "payment.gateway_unavailable" });
+        }
         var transaction = PaymentTransaction.Create(order.OrderId, channel.Id, order.Amount, order.Currency,
             redirect.Token, DateTimeOffset.UtcNow);
         db.Set<PaymentTransaction>().Add(transaction);

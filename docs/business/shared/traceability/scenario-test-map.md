@@ -1,6 +1,6 @@
 # Scenario → test coverage map
 
-Regenerated on 2026-11-30 from `docs/business/shared/challenges/*.md` after stocktake and PDF text
+Regenerated on 2026-12-01 from `docs/business/shared/challenges/*.md` after stocktake and PDF text
 coverage were added. The status column in each challenge file is the source of truth;
 this page is the summary, and the numbers below are counted from those files by
 `docs/business/shared/traceability/README.md`'s rule: one scenario ID, one status.
@@ -9,14 +9,14 @@ this page is the summary, and the numbers below are counted from those files by
 | --- | --- | --- | --- | --- |
 | accounting | 8 | 6 | 2 | 0 |
 | catalog-content-shipping | 15 | 5 | 2 | 8 |
-| checkout-and-payment | 18 | 8 | 7 | 3 |
+| checkout-and-payment | 18 | 8 | 8 | 2 |
 | data-and-platform | 12 | 0 | 2 | 10 |
 | identity-and-security | 14 | 4 | 4 | 6 |
 | inventory-and-cart | 11 | 9 | 0 | 2 |
 | orders-and-fulfilment | 9 | 6 | 2 | 1 |
 | pricing-and-promotions | 10 | 5 | 3 | 2 |
 | returns-and-refunds | 11 | 6 | 2 | 3 |
-| **Total** | **108** | **49** | **24** | **35** |
+| **Total** | **108** | **49** | **25** | **34** |
 
 Round 2 counted 128 scenarios because it also counted two areas that have no challenge table with
 scenario IDs: loyalty-and-wallets (12) and reports-and-privacy (8). Those two areas are tracked in
@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (129 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (130 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
@@ -71,10 +71,11 @@ against LocalDB).
   automated test asserts the whole path: `T-ACC-002`, `T-ACC-005`, `T-CNT-004`, `T-SHP-005`,
   `T-PAY-001`, `T-PAY-003`, `T-PAY-005`, `T-PAY-006`, `T-PAY-009`, `T-CHK-001`, `T-IDN-001`,
   `T-IDN-004`, `T-SEC-007`, `T-SEC-010`, `T-DAT-003`, `T-PRM-005`, `T-PRM-006`, `T-PRM-007`,
-  `T-RET-004`, `T-RET-011`, `T-FUL-009`, `T-SHP-002`'s zone side, `T-DAT-006`'s missing endpoint integration.
+  `T-RET-004`, `T-RET-011`, `T-FUL-009`, `T-SHP-002`'s zone side, `T-DAT-006`'s missing endpoint integration,
+  `T-PAY-011`'s gateway fallback or pay-later link.
 - **Open** rows are a backlog, not a claim. The largest block is `data-and-platform` (10), where
   outbox delivery, N+1 detection, backup/restore and product-slug history have no test harness yet.
-  `T-PAY-008` (late payment), `T-PAY-011` (gateway down), `T-PAY-012` (wallet plus gateway split),
+  `T-PAY-008` (late payment), `T-PAY-012` (wallet plus gateway split),
   `T-INV-003` (reservation expires during the redirect) and `T-ORD-006` (two admins, one order) are
   the business-critical Open items; each has a probe in `docs/analysis/probes/` that shows the
   current behaviour.

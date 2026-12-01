@@ -95,6 +95,28 @@ public sealed class ParallelPaymentTests
     }
 
     [Fact]
+    public async Task An_unavailable_gateway_keeps_the_order_payable_without_creating_a_transaction()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        Assert.Equal(2m, await Sql.ScalarAsync(
+            "SELECT [Status] FROM [Orders].[Orders] WHERE [Id] = @order", ("@order", orderId)));
+        using var factory = new UnavailablePaymentGatewayFactory();
+        using var client = factory.CreateClient();
+        var unavailableCustomer = new Session(client, customer.AccessToken);
+
+        var response = await unavailableCustomer.PostJsonAsync("/api/payments/checkout", new { orderId, channelId = channel });
+
+        Assert.True(response.StatusCode == HttpStatusCode.ServiceUnavailable,
+            $"Expected 503, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        var problem = await response.JsonAsync();
+        Assert.Equal("payment.gateway_unavailable", problem.GetProperty("code").GetString());
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order", ("@order", orderId)));
+        Assert.Equal(2m, await Sql.ScalarAsync(
+            "SELECT [Status] FROM [Orders].[Orders] WHERE [Id] = @order", ("@order", orderId)));
+    }
+
+    [Fact]
     public async Task Concurrent_refunds_never_refund_more_than_was_paid()
     {
         for (var run = 1; run <= 3; run++)

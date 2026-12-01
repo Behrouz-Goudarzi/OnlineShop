@@ -12,6 +12,10 @@ internal sealed record GatewayVerification(bool Paid, string? Reference, string?
 /// <summary>The provider's answer to a refund request.</summary>
 internal sealed record GatewayRefund(bool Succeeded, string? Reference, string? Error);
 
+/// <summary>A provider could not start a payment because its service is temporarily unavailable.</summary>
+internal sealed class PaymentGatewayUnavailableException(string message, Exception? innerException = null)
+    : Exception(message, innerException);
+
 internal interface IPaymentGateway
 {
     string Name { get; }
