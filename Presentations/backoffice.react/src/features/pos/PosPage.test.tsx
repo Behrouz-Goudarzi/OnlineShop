@@ -1,7 +1,9 @@
 ﻿import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { indexedDB } from 'fake-indexeddb';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listQueuedPosSales } from './posSaleQueue';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), reportKind: 'X', heldLines: [] as unknown[] }));
 vi.mock('../../api/client', () => api);
@@ -12,6 +14,16 @@ vi.mock('../../auth/AuthProvider', () => ({
 import { PosPage } from './PosPage';
 
 describe('PosPage', () => {
+  afterEach(async () => {
+    await new Promise<void>((resolve) => {
+      const request = indexedDB.deleteDatabase('pos-queue');
+      request.onsuccess = () => resolve();
+      request.onerror = () => resolve();
+      request.onblocked = () => resolve();
+    });
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     api.get.mockReset();
     api.post.mockReset();
@@ -85,5 +97,31 @@ describe('PosPage', () => {
     api.reportKind = 'Z';
     await user.click(screen.getByRole('button', { name: 'بستن شیفت' }));
     expect(await screen.findByText('گزارش Z صندوق')).toBeInTheDocument();
+  });
+
+  it('queues a completed sale locally while offline and exposes the pending sync count', async () => {
+    vi.stubGlobal('indexedDB', indexedDB);
+    vi.stubGlobal('navigator', Object.create(window.navigator, { onLine: { configurable: true, value: false } }));
+    const user = userEvent.setup();
+    api.post.mockImplementation((path: string) => {
+      if (path === 'api/pos/shifts') return Promise.resolve({ id: 'shift-1', terminalId: 'terminal-1', openingCash: 0, expectedCash: 0 });
+      if (path === 'api/pos/sales/quote') return Promise.resolve({ total: 150000, currency: 'IRR', lines: [{
+        productId: 'product-1', name: 'نخود', unitPrice: 150000, quantity: 1, gross: 150000, discount: 0, tax: 0, net: 150000
+      }] });
+      return Promise.reject(new Error(`unexpected endpoint: ${path}`));
+    });
+
+    render(<MemoryRouter><PosPage /></MemoryRouter>);
+    await user.selectOptions(await screen.findByLabelText('صندوق فروش'), 'terminal-1');
+    await user.type(screen.getByLabelText('موجودی نقدی اولیه (ریال)'), '0');
+    await user.click(screen.getByRole('button', { name: 'بازکردن شیفت' }));
+    await user.type(await screen.findByLabelText(/بارکد کالا/), '55123457{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'افزودن به سبد' }));
+    await user.click(await screen.findByRole('button', { name: /ثبت فروش/ }));
+
+    expect(await screen.findByText(/فروش آفلاین ثبت محلی شد/)).toBeInTheDocument();
+    expect(await screen.findByText(/۱ فروش در صف همگام‌سازی است/)).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalledWith('api/pos/sales', expect.anything(), expect.anything());
+    await expect(listQueuedPosSales()).resolves.toHaveLength(1);
   });
 });

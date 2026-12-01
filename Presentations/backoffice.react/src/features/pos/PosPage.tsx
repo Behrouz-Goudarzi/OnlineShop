@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, post } from '../../api/client';
+import { ApiError } from '../../api/errors';
 import { useAuth } from '../../auth/AuthProvider';
 import { canUseBackOffice, hasRole, Roles } from '../../auth/permissions';
+import { enqueuePosSale, listQueuedPosSales, PosSaleRequest, removeQueuedPosSale } from './posSaleQueue';
 import styles from './PosPage.module.css';
 
 type Terminal = { id: string; code: string; name: string; isActive: boolean };
@@ -16,6 +18,13 @@ type HeldBasketLine = Omit<ScannedProduct, 'productId'> & { productId: string; q
 
 function makeIdempotencyKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function requestPosSaleBackgroundSync(): void {
+  void navigator.serviceWorker?.ready.then((registration) => {
+    const sync = (registration as ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }).sync;
+    return sync?.register('backoffice-pos-sales');
+  }).catch(() => undefined);
 }
 
 export function PosPage() {
@@ -40,8 +49,52 @@ export function PosPage() {
   const [receipt, setReceipt] = useState<RecordedSale | null>(null);
   const [report, setReport] = useState<ShiftReport | null>(null);
   const [heldBaskets, setHeldBaskets] = useState<HeldBasket[]>([]);
+  const [queuedSales, setQueuedSales] = useState(0);
+  const [queueStatus, setQueueStatus] = useState('');
   const scannerRef = useRef<HTMLInputElement>(null);
   const idempotencyKey = useRef<string | null>(null);
+  const syncingQueue = useRef(false);
+
+  const syncQueuedSales = useCallback(async () => {
+    if (!navigator.onLine || syncingQueue.current) return;
+    syncingQueue.current = true;
+    try {
+      const queued = (await listQueuedPosSales()).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+      setQueuedSales(queued.length);
+      for (const sale of queued) {
+        try {
+          await post<RecordedSale>('api/pos/sales', sale.request, { auth: true, idempotencyKey: sale.id });
+          await removeQueuedPosSale(sale.id);
+        } catch (cause) {
+          setQueueStatus(cause instanceof ApiError && cause.status === 409
+            ? 'یک فروش آفلاین با وضعیت فعلی شیفت تعارض دارد و در صف باقی مانده است.'
+            : 'همگام‌سازی فروش‌های آفلاین کامل نشد؛ فروش‌ها در صف باقی ماندند.');
+          return;
+        }
+      }
+      setQueuedSales(0);
+      setQueueStatus(queued.length ? 'فروش‌های آفلاین همگام‌سازی شدند.' : '');
+    } catch {
+      setQueueStatus('صف فروش آفلاین در دسترس نیست.');
+    } finally {
+      syncingQueue.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    void listQueuedPosSales().then((queued) => setQueuedSales(queued.length)).catch(() => setQueueStatus('صف فروش آفلاین در دسترس نیست.'));
+    const syncOnOnline = () => { void syncQueuedSales(); };
+    const syncMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'POS_SALES_SYNC_REQUIRED') void syncQueuedSales();
+    };
+    window.addEventListener('online', syncOnOnline);
+    navigator.serviceWorker?.addEventListener('message', syncMessage);
+    void syncQueuedSales();
+    return () => {
+      window.removeEventListener('online', syncOnOnline);
+      navigator.serviceWorker?.removeEventListener('message', syncMessage);
+    };
+  }, [syncQueuedSales]);
 
   const load = useCallback(async () => {
     try {
@@ -124,6 +177,10 @@ export function PosPage() {
     </header>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
+    {(queuedSales > 0 || queueStatus) && <p className={styles.notice} role="status" aria-live="polite">
+      {queuedSales > 0 ? `${new Intl.NumberFormat('fa-IR').format(queuedSales)} فروش در صف همگام‌سازی است. ` : ''}{queueStatus}
+      {queuedSales > 0 && <button className={styles.secondary} onClick={() => void syncQueuedSales()} disabled={!navigator.onLine}>همگام‌سازی</button>}
+    </p>}
     {!terminals.length && <p className={styles.empty}>هنوز صندوقی تعریف نشده است. از بخش مدیریت یک صندوق بسازید.</p>}
 
     {shift ? <>
@@ -134,7 +191,7 @@ export function PosPage() {
             setReport(await get<ShiftReport>(`api/pos/shifts/${shift.id}/report`, { auth: true }));
           })}>گزارش میان‌شیفت X</button>
           <label>وجه نقد شمارش‌شده<input inputMode="numeric" value={countedCash} onChange={(event) => setCountedCash(event.target.value)} /></label>
-          <button className={styles.secondary} disabled={busy || !countedCash || basket.length > 0 || heldBaskets.length > 0} onClick={() => void run(async () => {
+          <button className={styles.secondary} disabled={busy || !countedCash || basket.length > 0 || heldBaskets.length > 0 || queuedSales > 0} onClick={() => void run(async () => {
             const result = await post<Shift>(`api/pos/shifts/${shift.id}/close`, { countedCash: Number(countedCash) }, { auth: true });
             setReport(await get<ShiftReport>(`api/pos/shifts/${shift.id}/report`, { auth: true }));
             setShift(null); setCountedCash(''); setNotice(`شیفت بسته شد. اختلاف صندوق: ${money(result.cashDifference ?? 0)}`);
@@ -212,11 +269,34 @@ export function PosPage() {
               { method: 'CardTerminal', amount: Number(cardAmount) },
               { method: 'Welfare', amount: Number(welfareAmount) }
             ].filter((payment) => payment.amount > 0);
-            const sale = await post<RecordedSale>('api/pos/sales', {
+            const request: PosSaleRequest = {
               shiftId: shift.id,
               lines: basket.map((line) => ({ productId: line.product.productId, quantity: line.quantity })),
               payments
-            }, { auth: true, idempotencyKey: idempotencyKey.current });
+            };
+            if (!navigator.onLine) {
+              await enqueuePosSale({ id: idempotencyKey.current, createdAt: new Date().toISOString(), request });
+              requestPosSaleBackgroundSync();
+              idempotencyKey.current = null;
+              setBasket([]); setQuote(null); setCardAmount('0'); setWelfareAmount('0'); setCashAmount('0');
+              const pending = await listQueuedPosSales();
+              setQueuedSales(pending.length);
+              setQueueStatus('فروش آفلاین ثبت محلی شد و پس از اتصال همگام‌سازی می‌شود.');
+              return;
+            }
+            let sale: RecordedSale;
+            try {
+              sale = await post<RecordedSale>('api/pos/sales', request, { auth: true, idempotencyKey: idempotencyKey.current });
+            } catch (cause) {
+              if (!(cause instanceof ApiError) || cause.status !== 0) throw cause;
+              await enqueuePosSale({ id: idempotencyKey.current, createdAt: new Date().toISOString(), request });
+              requestPosSaleBackgroundSync();
+              idempotencyKey.current = null;
+              setBasket([]); setQuote(null); setCardAmount('0'); setWelfareAmount('0'); setCashAmount('0');
+              setQueuedSales((count) => count + 1);
+              setQueueStatus('ارتباط قطع شد؛ فروش در صف محلی قرار گرفت و با اتصال دوباره همگام می‌شود.');
+              return;
+            }
             idempotencyKey.current = null;
             setBasket([]); setQuote(null); setReceipt(sale); setReport(null); setCardAmount('0'); setWelfareAmount('0'); setCashAmount('0');
             setNotice(`فروش با رسید ${new Intl.NumberFormat('fa-IR').format(sale.receiptNumber)} ثبت شد.`);

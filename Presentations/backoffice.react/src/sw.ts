@@ -35,3 +35,11 @@ registerRoute(new NavigationRoute(async (context) => {
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
 });
+
+self.addEventListener('sync', (event) => {
+  const syncEvent = event as ExtendableEvent & { tag?: string };
+  if (syncEvent.tag !== 'backoffice-pos-sales') return;
+  syncEvent.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+    for (const client of windows) client.postMessage({ type: 'POS_SALES_SYNC_REQUIRED' });
+  }));
+});
