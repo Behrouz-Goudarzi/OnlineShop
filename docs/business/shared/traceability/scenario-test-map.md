@@ -10,13 +10,13 @@ this page is the summary, and the numbers below are counted from those files by
 | accounting | 8 | 6 | 2 | 0 |
 | catalog-content-shipping | 15 | 5 | 2 | 8 |
 | checkout-and-payment | 18 | 8 | 8 | 2 |
-| data-and-platform | 12 | 0 | 2 | 10 |
+| data-and-platform | 12 | 1 | 1 | 10 |
 | identity-and-security | 14 | 9 | 1 | 4 |
 | inventory-and-cart | 11 | 9 | 0 | 2 |
 | orders-and-fulfilment | 9 | 6 | 2 | 1 |
 | pricing-and-promotions | 10 | 5 | 3 | 2 |
 | returns-and-refunds | 11 | 6 | 2 | 3 |
-| **Total** | **108** | **54** | **22** | **32** |
+| **Total** | **108** | **55** | **21** | **32** |
 
 Round 2 counted 128 scenarios because it also counted two areas that have no challenge table with
 scenario IDs: loyalty-and-wallets (12) and reports-and-privacy (8). Those two areas are tracked in
@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (140 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (141 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
@@ -38,6 +38,7 @@ against LocalDB).
 | `T-CHK-002` slot becomes full during checkout | `ParallelSlotCapacityTests.A_delivery_slot_is_never_overbooked` |
 | `T-CHK-004` another customer's address | `IdorAndMassAssignmentTests.A_customer_cannot_touch_another_customers_address` |
 | `T-CHK-005` warehouse account on the address book | `AuthorizationMatrixTests.Every_endpoint_enforces_its_policy` |
+| `T-DAT-006` Persian text and digit normalization | `PersianSearchIntegrationTests.Arabic_keyboard_letters_and_zwnj_match_a_persian_catalog_name`, `AddressNumberNormalizationTests.Persian_digits_in_phone_and_postal_code_are_stored_as_ascii_digits` |
 | `T-CRT-003` tampered price | `IdorAndMassAssignmentTests.A_client_cannot_send_a_price_and_have_it_used`, `PricingQuoteTests.The_quote_uses_the_catalog_price_and_not_the_one_in_the_body` |
 | `T-CRT-004` archived product at checkout | `PricingQuoteTests.An_order_for_an_unpublished_product_is_refused` |
 | `T-INV-001` two buyers, the last unit | `ParallelInventoryTests.The_last_unit_is_sold_to_exactly_one_buyer`, `Stock_that_is_already_reserved_cannot_be_sold_again` |
@@ -79,7 +80,7 @@ origin (`SecurityHeadersTests`), and exercises the paid-order dashboard comparis
   automated test asserts the whole path: `T-ACC-002`, `T-ACC-005`, `T-CNT-004`, `T-SHP-005`,
   `T-PAY-001`, `T-PAY-003`, `T-PAY-005`, `T-PAY-006`, `T-PAY-009`, `T-CHK-001`, `T-IDN-001`,
   `T-SEC-007`, `T-DAT-003`, `T-PRM-005`, `T-PRM-006`, `T-PRM-007`,
-  `T-RET-004`, `T-RET-011`, `T-FUL-009`, `T-SHP-002`'s zone side, `T-DAT-006`'s missing identity integration,
+  `T-RET-004`, `T-RET-011`, `T-FUL-009`, `T-SHP-002`'s zone side,
   `T-PAY-011`'s gateway fallback or pay-later link.
 - **Open** rows are a backlog, not a claim. The largest block is `data-and-platform` (10), where
   outbox delivery, N+1 detection, backup/restore and product-slug history have no test harness yet.
