@@ -25,8 +25,9 @@ export default defineConfig({
       background_color: '#f8fafc',
       categories: ['business', 'productivity'],
       icons: [
-        { src: '/icons/admin.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-        { src: '/icons/admin.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }
+        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
       ],
       shortcuts: [
         { name: 'صندوق فروش', short_name: 'صندوق', url: '/pos', icons: [{ src: '/icons/admin.svg', sizes: 'any' }] },
