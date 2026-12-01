@@ -327,7 +327,7 @@ export function CheckoutPage() {
         ) : null}
       </header>
 
-      <div className="checkout-layout">
+      <div className="checkout-layout checkout-page-layout">
         <section className="checkout-panel">
           <h2>آدرس تحویل</h2>
           {isAuthenticated ? (
@@ -358,19 +358,19 @@ export function CheckoutPage() {
               ) : null}
               {showAddressForm || (book.data?.length ?? 0) === 0 ? (
                 <div className="checkout-address-form">
-                  <FloatingField label="نام تحویل‌گیرنده" value={draft.receiverName}
+                  <FloatingField label="نام تحویل‌گیرنده" value={draft.receiverName} autoComplete="name" enterKeyHint="next"
                     onChange={(next) => setDraft((current) => ({ ...current, receiverName: next }))} required />
-                  <FloatingField label="شمارهٔ تماس" value={draft.phone} inputMode="tel" dir="ltr"
+                  <FloatingField label="شمارهٔ تماس" value={draft.phone} inputMode="tel" autoComplete="tel" enterKeyHint="next" dir="ltr"
                     onChange={(next) => setDraft((current) => ({ ...current, phone: next }))}
                     hint="۱۱ رقم، با ۰۹ شروع شود." required />
-                  <FloatingField label="استان" value={draft.province}
+                  <FloatingField label="استان" value={draft.province} autoComplete="address-level1" enterKeyHint="next"
                     onChange={(next) => setDraft((current) => ({ ...current, province: next }))} required />
-                  <FloatingField label="شهر" value={draft.city}
+                  <FloatingField label="شهر" value={draft.city} autoComplete="address-level2" enterKeyHint="next"
                     onChange={(next) => setDraft((current) => ({ ...current, city: next }))} required />
-                  <FloatingField label="کد پستی" value={draft.postalCode} inputMode="numeric" dir="ltr"
+                  <FloatingField label="کد پستی" value={draft.postalCode} inputMode="numeric" autoComplete="postal-code" enterKeyHint="next" dir="ltr"
                     onChange={(next) => setDraft((current) => ({ ...current, postalCode: next }))}
                     hint="۱۰ رقم." required />
-                  <FloatingField label="نشانی کامل" value={draft.line1}
+                  <FloatingField label="نشانی کامل" value={draft.line1} autoComplete="street-address" enterKeyHint="done"
                     onChange={(next) => setDraft((current) => ({ ...current, line1: next }))} required />
                   {addressError ? <p className="inline-error" role="alert">{addressError}</p> : null}
                   <div className="hero-actions">
@@ -388,20 +388,20 @@ export function CheckoutPage() {
             </>
           ) : (
             <div className="checkout-address-form">
-              <FloatingField label="نام تحویل‌گیرنده" value={guestDraft.receiverName}
+              <FloatingField label="نام تحویل‌گیرنده" value={guestDraft.receiverName} autoComplete="name" enterKeyHint="next"
                 onChange={(next) => setGuestDraft((current) => ({ ...current, receiverName: next }))} required />
-              <FloatingField label="شمارهٔ تماس" value={guestDraft.phone} inputMode="tel" dir="ltr"
+              <FloatingField label="شمارهٔ تماس" value={guestDraft.phone} inputMode="tel" autoComplete="tel" enterKeyHint="next" dir="ltr"
                 onChange={(next) => setGuestDraft((current) => ({ ...current, phone: next }))}
                 hint="۱۱ رقم، با ۰۹ شروع شود." required />
-              <FloatingField label="استان" value={guestDraft.province}
+              <FloatingField label="استان" value={guestDraft.province} autoComplete="address-level1" enterKeyHint="next"
                 onChange={(next) => setGuestDraft((current) => ({ ...current, province: next }))} required />
-              <FloatingField label="شهر" value={guestDraft.city}
+              <FloatingField label="شهر" value={guestDraft.city} autoComplete="address-level2" enterKeyHint="next"
                 onChange={(next) => setGuestDraft((current) => ({ ...current, city: next }))}
                 hint="ارسال فقط به شهرهای تحت پوشش انجام می‌شود." required />
-              <FloatingField label="کد پستی" value={guestDraft.postalCode} inputMode="numeric" dir="ltr"
+              <FloatingField label="کد پستی" value={guestDraft.postalCode} inputMode="numeric" autoComplete="postal-code" enterKeyHint="next" dir="ltr"
                 onChange={(next) => setGuestDraft((current) => ({ ...current, postalCode: next }))}
                 hint="۱۰ رقم." required />
-              <FloatingField label="نشانی کامل" value={guestDraft.line1}
+              <FloatingField label="نشانی کامل" value={guestDraft.line1} autoComplete="street-address" enterKeyHint="done"
                 onChange={(next) => setGuestDraft((current) => ({ ...current, line1: next }))} required />
               {guestError ? <p className="inline-error" role="alert">{guestError}</p> : null}
             </div>
@@ -518,7 +518,7 @@ export function CheckoutPage() {
             </ul>
           ) : null}
           {/* skill: button-system - the one primary action, with a real loading state. */}
-          <Button variant="glass" block loading={placing} disabled={!canSubmit} onClick={submit}>
+          <Button className="checkout-submit" variant="glass" block loading={placing} disabled={!canSubmit} onClick={submit}>
             {placing ? 'در حال ثبت سفارش…' : 'ثبت نهایی سفارش'}
           </Button>
           <ul className="checkout-trust">

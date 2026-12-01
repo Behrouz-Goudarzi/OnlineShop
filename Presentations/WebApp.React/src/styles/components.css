@@ -973,6 +973,19 @@
     grid-template-columns: 1fr;
   }
 
+  .checkout-page-layout {
+    padding-block-end: 84px;
+  }
+
+  .checkout-submit {
+    position: fixed;
+    inset-inline: 16px;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    z-index: 39;
+    width: calc(100% - 32px);
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--text) 18%, transparent);
+  }
+
   .hero-art {
     display: none;
   }
