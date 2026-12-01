@@ -4,6 +4,7 @@ import { InstallPrompt } from './InstallPrompt';
 import { UpdateToast } from './UpdateToast';
 import { useTheme } from '../../state/ThemeProvider';
 import { useCart } from '../../state/CartProvider';
+import { UPDATE_DISMISS_KEY, wasPromptDismissedRecently } from './promptPreferences';
 
 /** Mounts the service worker lifecycle UI: install offer and new-version notice. */
 export function PwaLayer() {
@@ -13,7 +14,9 @@ export function PwaLayer() {
   const { itemCount } = useCart();
 
   useEffect(() => {
-    registerServiceWorker(() => setUpdateReady(true));
+    registerServiceWorker(() => {
+      if (!wasPromptDismissedRecently(UPDATE_DISMISS_KEY)) setUpdateReady(true);
+    });
   }, []);
 
   useEffect(() => {

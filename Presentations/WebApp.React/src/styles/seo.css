@@ -89,6 +89,11 @@
 .pwa-toast-ghost { background: transparent; border-color: var(--border-control); color: var(--text); }
 .pwa-toast-primary:active,
 .pwa-toast-ghost:active { transform: translateY(1px); }
+.pwa-prompt-close {
+  display: inline-grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px;
+  border: 1px solid var(--border-control); border-radius: 50%; background: transparent;
+  color: var(--text); font: inherit; font-size: 1.35rem; cursor: pointer;
+}
 
 /* The header keeps brand + six links + actions above this width; below it the /search page owns search. */
 @media (max-width: 1179px) {

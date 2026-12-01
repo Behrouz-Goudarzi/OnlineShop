@@ -1,31 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { INSTALL_DISMISS_KEY, PROMPT_AUTO_DISMISS_MS, rememberPromptDismissal, wasPromptDismissedRecently } from './promptPreferences';
 
 interface InstallEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const DISMISS_KEY = 'shop:install-dismissed-at';
-const DISMISS_DAYS = 14;
-
-function recentlyDismissed(): boolean {
-  try {
-    const raw = window.localStorage.getItem(DISMISS_KEY);
-    if (!raw) return false;
-    const at = Number(raw);
-    return Number.isFinite(at) && Date.now() - at < DISMISS_DAYS * 24 * 60 * 60 * 1000;
-  } catch {
-    return false;
-  }
-}
-
-/** Offers the browser install prompt once, and remembers a refusal for two weeks. */
+/** Offers the browser install prompt once and pauses reminders for seven days after dismissal. */
 export function InstallPrompt() {
   const [event, setEvent] = useState<InstallEvent | null>(null);
   const [iosHint, setIosHint] = useState(false);
 
   useEffect(() => {
-    if (window.matchMedia?.('(display-mode: standalone)').matches || recentlyDismissed()) return;
+    if (window.matchMedia?.('(display-mode: standalone)').matches || wasPromptDismissedRecently(INSTALL_DISMISS_KEY)) return;
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent) ||
       (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
     if (isIos && !(window.navigator as Navigator & { standalone?: boolean }).standalone) setIosHint(true);
@@ -38,10 +25,22 @@ export function InstallPrompt() {
     return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
 
+  const dismiss = useCallback(() => {
+    rememberPromptDismissal(INSTALL_DISMISS_KEY);
+    setEvent(null);
+    setIosHint(false);
+  }, []);
+
+  useEffect(() => {
+    if (!event && !iosHint) return;
+    const timer = window.setTimeout(dismiss, PROMPT_AUTO_DISMISS_MS);
+    return () => window.clearTimeout(timer);
+  }, [dismiss, event, iosHint]);
+
   if (iosHint) return (
     <div className="pwa-install" role="region" aria-label="نصب فروشگاه">
       <div><strong>فروشگاه را روی گوشی نصب کنید</strong><p>از دکمهٔ اشتراک‌گذاری مرورگر، «افزودن به صفحهٔ اصلی» را انتخاب کنید.</p></div>
-      <button type="button" className="pwa-toast-ghost" onClick={() => setIosHint(false)}>بستن</button>
+      <button type="button" className="pwa-prompt-close" aria-label="بستن پیام نصب" onClick={dismiss}>×</button>
     </div>
   );
   if (!event) return null;
@@ -58,7 +57,8 @@ export function InstallPrompt() {
           className="pwa-toast-primary"
           onClick={async () => {
             await event.prompt();
-            await event.userChoice;
+            const choice = await event.userChoice;
+            if (choice.outcome === 'dismissed') rememberPromptDismissal(INSTALL_DISMISS_KEY);
             setEvent(null);
           }}
         >
@@ -68,16 +68,12 @@ export function InstallPrompt() {
           type="button"
           className="pwa-toast-ghost"
           onClick={() => {
-            try {
-              window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
-            } catch {
-              // Ignore storage failures.
-            }
-            setEvent(null);
+            dismiss();
           }}
         >
           بعداً
         </button>
+        <button type="button" className="pwa-prompt-close" aria-label="بستن پیام نصب" onClick={dismiss}>×</button>
       </div>
     </div>
   );
