@@ -20,7 +20,7 @@ html {
 body {
   margin: 0;
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
   color: var(--text);
   background:
@@ -63,7 +63,7 @@ a {
 .app-centered {
   display: grid;
   place-items: center;
-  min-height: 100vh;
+  min-height: 100dvh;
   padding: 1.25rem;
 }
 

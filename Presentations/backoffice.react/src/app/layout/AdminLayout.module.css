@@ -1,7 +1,7 @@
 .frame {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .sidebar {
@@ -9,8 +9,8 @@
   inset-block-start: 0;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  padding: 1rem;
+  height: 100dvh;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--surface-strong) 88%, var(--accent-soft));
   border-inline-end: 1px solid var(--line);
   box-shadow: inset -1px -1px 0 var(--neu-light), inset 2px 2px 6px var(--neu-dark), var(--shadow-soft);
@@ -170,7 +170,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   min-height: var(--header-height);
-  padding: 0.7rem clamp(0.9rem, 3vw, 1.75rem);
+  padding: max(0.7rem, env(safe-area-inset-top)) clamp(0.9rem, 3vw, 1.75rem) 0.7rem;
   background: color-mix(in srgb, var(--surface-strong) 82%, transparent);
   border-block-end: 1px solid var(--line);
   backdrop-filter: blur(var(--blur));
@@ -240,6 +240,7 @@
   .sidebar {
     position: fixed;
     inset-block: 0;
+    height: 100dvh;
     inset-inline-start: 0;
     width: min(19rem, 88vw);
     transform: translateX(105%);
