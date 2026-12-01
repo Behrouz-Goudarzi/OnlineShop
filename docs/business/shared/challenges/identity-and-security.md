@@ -11,7 +11,7 @@
 
 | Trigger | What can go wrong | Rule | API | Message | Compensation | Test | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| OTP brute force | Account takeover | `otp-verify` rate limit plus 5 attempts per code | `429` `auth.too_many_attempts` | «تعداد تلاش‌ها بیش از حد مجاز است. کمی بعد دوباره امتحان کنید.» | Code invalidated | `T-IDN-001` | Partial (attempt counter exists) |
+| OTP brute force | Account takeover | `otp-verify` rate limit plus 5 attempts per code | `429` `auth.too_many_attempts` | «تعداد تلاش‌ها بیش از حد مجاز است. کمی بعد دوباره امتحان کنید.» | Code invalidated | `T-IDN-001` | Partial (`OtpAttemptLimitTests.Otp_code_is_rejected_after_five_incorrect_attempts` verifies the per-code limit; rate-limit response and stable error code still lack a focused assertion) |
 | SMS bombing | Cost and harassment | `otp-request` rate limit per phone and per IP | `429` `auth.otp_throttled` | «درخواست کد زیاد بوده است.» | None | `T-IDN-002` | Covered by rate limiter |
 | SIM swap / phone-number change | Account takeover | Phone change requires the current password plus OTP to the old number | `409` `auth.phone_change_requires_verification` | «برای تغییر شماره، تأیید شمارهٔ فعلی لازم است.» | None | `T-IDN-003` | Open |
 | Session theft | Long-lived stolen token | Short access TTL plus refresh rotation; logout revokes | `401` | «نشست شما منقضی شده است؛ دوباره وارد شوید.» | Refresh family revoked | `T-IDN-004` | Partial (rotation exists) |

@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (133 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (134 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
@@ -76,6 +76,7 @@ only the configured origin (`SecurityHeadersTests`).
   `T-PAY-001`, `T-PAY-003`, `T-PAY-005`, `T-PAY-006`, `T-PAY-009`, `T-CHK-001`, `T-IDN-001`,
   `T-IDN-004`, `T-SEC-007`, `T-SEC-010`, `T-DAT-003`, `T-PRM-005`, `T-PRM-006`, `T-PRM-007`,
   `T-RET-004`, `T-RET-011`, `T-FUL-009`, `T-SHP-002`'s zone side, `T-DAT-006`'s missing endpoint integration,
+  `T-IDN-001`'s rate-limit response and stable error code,
   `T-PAY-011`'s gateway fallback or pay-later link.
 - **Open** rows are a backlog, not a claim. The largest block is `data-and-platform` (10), where
   outbox delivery, N+1 detection, backup/restore and product-slug history have no test harness yet.
