@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (138 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (139 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
@@ -57,8 +57,8 @@ against LocalDB).
 | `T-SEC-009` refresh-token replay | `RefreshTokenReplayTests.Reusing_a_rotated_refresh_token_revokes_the_entire_family` |
 | `T-SHP-002` slot capacity reached | `ParallelSlotCapacityTests.A_delivery_slot_is_never_overbooked` |
 
-The same integration suite also checks the production API's restrictive CSP and that CORS grants
-only the configured origin (`SecurityHeadersTests`).
+The same integration suite also checks the production API's restrictive CSP and configured CORS
+origin (`SecurityHeadersTests`), and exercises the paid-order dashboard comparison (`DashboardReportTests`).
 
 ### Covered before §13
 
