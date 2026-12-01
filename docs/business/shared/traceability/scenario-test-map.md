@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (130 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (132 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
@@ -51,6 +51,9 @@ against LocalDB).
 | `T-SEC-002` mass assignment of price or owner | `IdorAndMassAssignmentTests.A_client_cannot_send_a_price_and_have_it_used`, `A_client_cannot_choose_the_owner_of_an_address` |
 | `T-SEC-003` lower-privilege admin | `AuthorizationMatrixTests.Every_endpoint_enforces_its_policy`, `FrontendPermissionParityTests` |
 | `T-SHP-002` slot capacity reached | `ParallelSlotCapacityTests.A_delivery_slot_is_never_overbooked` |
+
+The same integration suite also checks the production API's restrictive CSP and that CORS grants
+only the configured origin (`SecurityHeadersTests`).
 
 ### Covered before §13
 
