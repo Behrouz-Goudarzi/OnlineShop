@@ -60,7 +60,8 @@ against LocalDB).
 | `T-SHP-002` slot capacity reached | `ParallelSlotCapacityTests.A_delivery_slot_is_never_overbooked` |
 
 The same integration suite also checks the production API's restrictive CSP and configured CORS
-origin (`SecurityHeadersTests`), and exercises the paid-order dashboard comparison (`DashboardReportTests`).
+origin (`SecurityHeadersTests`), and checks the paid-order dashboard comparison and its UTF-8 CSV export
+(`DashboardReportTests`).
 
 ### Covered before §13
 

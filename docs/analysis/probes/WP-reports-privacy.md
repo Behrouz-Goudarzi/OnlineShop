@@ -18,7 +18,7 @@ Rows record the original manual probes. The Pending test column names the automa
 | P-SEO-09 | A page past the end is an empty urlset, not an error | 200, 0 `<loc>` | Pass | `T-SEO-109` |
 | P-REP-01 | The dashboard returns KPIs and a comparison window | 200, populated revenue and paid orders, previous window present | Pass | Automated: `DashboardReportTests.Dashboard_returns_kpis_for_paid_orders_and_a_comparison_window` |
 | P-REP-02 | A window longer than the cap is clamped and explained | 200, two notes: end clamped to today, window capped at 366 days | Pass | `T-REP-102` |
-| P-REP-03 | The KPI report downloads as UTF-8 CSV with a BOM and Persian digits | 200 `text/csv`, BOM present, `شاخص` header | Pass | `T-REP-103` |
+| P-REP-03 | The KPI report downloads as UTF-8 CSV with a BOM and Persian digits | 200 `text/csv`, BOM present, `شاخص` header | Pass | Automated: `DashboardReportTests.Dashboard_returns_kpis_for_paid_orders_and_a_comparison_window` |
 | P-REP-04 | Top products come from the paid order lines | 200, 4 rows | Pass | `T-REP-104` |
 | P-REP-05 | Top products download as CSV | 200 `text/csv` | Pass | `T-REP-105` |
 | P-REP-06 | A customer cannot read the sales KPIs | 403 | Pass | `T-REP-106` |

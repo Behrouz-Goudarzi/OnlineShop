@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using OnlineShop.Integration.Tests.Infrastructure;
 using Xunit;
@@ -37,5 +38,14 @@ public sealed class DashboardReportTests(ApiFixture fixture)
         Assert.True(DateOnly.Parse(report.GetProperty("from").GetString()!)
             <= DateOnly.Parse(report.GetProperty("to").GetString()!));
         Assert.False(string.IsNullOrWhiteSpace(report.GetProperty("currency").GetString()));
+
+        using var csvResponse = await fixture.BackOffice.GetAsync("/api/admin/reports/dashboard.csv");
+        await csvResponse.ExpectAsync(HttpStatusCode.OK, "download the sales dashboard CSV");
+        Assert.Equal("text/csv", csvResponse.Content.Headers.ContentType?.MediaType);
+        var bytes = await csvResponse.Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble()), "CSV must start with a UTF-8 BOM.");
+        var csv = Encoding.UTF8.GetString(bytes.AsSpan(Encoding.UTF8.GetPreamble().Length));
+        Assert.Contains("شاخص", csv);
+        Assert.Matches("[۰-۹]", csv);
     }
 }
