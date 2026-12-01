@@ -37,6 +37,25 @@ namespace OnlineShop.Services.Cart.Migrations
                     b.ToTable("Carts", "Cart");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Cart.Domain.Carts.Entities.CartAddOperation", b =>
+                {
+                    b.Property<Guid>("CartId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.HasKey("CartId", "Id");
+
+                    b.ToTable("CartAddOperations", "Cart");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Cart.Domain.Carts.Entities.CartLine", b =>
                 {
                     b.Property<Guid>("Id")

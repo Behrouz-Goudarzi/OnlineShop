@@ -4,6 +4,6 @@ import { getCartId } from '../../../cartId';
 import type { CartSnapshot } from '../../../types';
 
 /** POST /api/cart/items — adds a product quantity to the basket. */
-export function addItem(productId: string, quantity: number): Promise<CartSnapshot> {
-  return post<CartSnapshot>(`${endpoints.cart}/items`, { productId, quantity }, { cartId: getCartId() });
+export function addItem(productId: string, quantity: number, idempotencyKey = crypto.randomUUID()): Promise<CartSnapshot> {
+  return post<CartSnapshot>(`${endpoints.cart}/items`, { productId, quantity }, { cartId: getCartId(), idempotencyKey });
 }
