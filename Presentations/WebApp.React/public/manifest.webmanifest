@@ -16,7 +16,6 @@
     "enctype": "application/x-www-form-urlencoded",
     "params": { "title": "title", "text": "q", "url": "url" }
   },
-  "orientation": "portrait-primary",
   "background_color": "#f7f4ee",
   "theme_color": "#4d7c3a",
   "categories": ["shopping", "food", "lifestyle"],
@@ -24,7 +23,11 @@
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon-monochrome.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "monochrome" }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/home-mobile.jpg", "sizes": "668x656", "type": "image/jpeg", "form_factor": "narrow", "label": "نمای موبایل فروشگاه" }
   ],
   "shortcuts": [
     { "name": "جست‌وجو در فروشگاه", "short_name": "جست‌وجو", "url": "/search", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
