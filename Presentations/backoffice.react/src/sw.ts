@@ -2,6 +2,7 @@
 import { clientsClaim } from 'workbox-core';
 import { createHandlerBoundToURL, precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { isCachedAppRoute } from './pwa/appShellRoutes';
 
 declare let self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<string | { url: string; revision: string | null }> };
 
@@ -10,7 +11,24 @@ cleanupOutdatedCaches();
 clientsClaim();
 
 // Keep authenticated API responses and user data network-only.
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+const appShell = createHandlerBoundToURL('/index.html');
+const offlinePage = createHandlerBoundToURL('/offline.html');
+
+registerRoute(new NavigationRoute(async (context) => {
+  if (!isCachedAppRoute(new URL(context.request.url).pathname)) {
+    try {
+      return await fetch(context.request);
+    } catch {
+      return offlinePage(context);
+    }
+  }
+
+  try {
+    return await appShell(context);
+  } catch {
+    return offlinePage(context);
+  }
+}, {
   denylist: [/^\/api\//]
 }));
 
