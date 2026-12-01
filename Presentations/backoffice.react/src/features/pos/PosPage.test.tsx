@@ -60,6 +60,8 @@ describe('PosPage', () => {
       terminalId: 'terminal-1', openingCash: 500000
     }, { auth: true }));
     expect(await screen.findByText(/باز/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/بارکد کالا/)).toHaveAttribute('inputmode', 'none');
+    expect(screen.getByLabelText(/بارکد کالا/)).toHaveAttribute('enterkeyhint', 'search');
     await user.type(screen.getByLabelText(/بارکد کالا/), '55123457{Enter}');
     expect(await screen.findByText(/نخود/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'افزودن به سبد' }));

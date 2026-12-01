@@ -154,7 +154,7 @@ export function PosPage() {
             });
           }}>
             <label htmlFor="pos-barcode">اسکن بارکد کالا</label>
-            <div><input ref={scannerRef} id="pos-barcode" autoFocus value={scan} onChange={(event) => setScan(event.target.value)} autoComplete="off" />
+            <div><input ref={scannerRef} id="pos-barcode" autoFocus value={scan} onChange={(event) => setScan(event.target.value)} autoComplete="off" inputMode="none" enterKeyHint="search" />
               <button type="submit" disabled={busy || !scan.trim()}>جستجو</button></div>
           </form>
           {product && <div className={styles.foundProduct} role="status">

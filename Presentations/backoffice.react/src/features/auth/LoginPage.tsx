@@ -142,6 +142,7 @@ export function LoginPage() {
                 autoComplete="username"
                 dir="ltr"
                 inputMode="email"
+                enterKeyHint="next"
                 onChange={(event) => setEmail(event.target.value)}
                 disabled={busy}
               />
@@ -155,6 +156,7 @@ export function LoginPage() {
                   value={password}
                   autoComplete="current-password"
                   dir="ltr"
+                  enterKeyHint="go"
                   onChange={(event) => setPassword(event.target.value)}
                   disabled={busy}
                 />
@@ -185,6 +187,7 @@ export function LoginPage() {
                 autoComplete="username"
                 dir="ltr"
                 inputMode="email"
+                enterKeyHint="next"
                 onChange={(event) => setEmail(event.target.value)}
                 disabled={busy || otpSent}
               />
@@ -198,6 +201,7 @@ export function LoginPage() {
                   autoComplete="one-time-code"
                   dir="ltr"
                   inputMode="numeric"
+                  enterKeyHint="go"
                   maxLength={8}
                   onChange={(event) => setCode(event.target.value)}
                   disabled={busy}
