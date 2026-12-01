@@ -7,6 +7,7 @@ import { listCategories } from '../../api/resources/catalog/actions/listCategori
 import { useAsync } from '../../hooks/useAsync';
 import { Icon, type IconName } from '../../icons/Icon';
 import { useCart } from '../../state/CartProvider';
+import { isSwipeDown } from '../../hooks/touchGesture';
 
 export interface SheetLink {
   to: string;
@@ -16,6 +17,7 @@ export interface SheetLink {
 
 export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () => void }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const handleStart = useRef<number | null>(null);
   const { itemCount } = useCart();
   const categories = useAsync((signal) => listCategories(signal), []);
 
@@ -64,7 +66,21 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
         ref={panelRef}
         onClick={(event) => event.stopPropagation()}
       >
-        <span className="sheet-handle" aria-hidden="true" />
+        <button
+          type="button"
+          className="sheet-handle"
+          aria-label="بستن منو با کشیدن به پایین"
+          onPointerDown={(event) => {
+            handleStart.current = event.pointerType === 'touch' ? event.clientY : null;
+            if (event.pointerType === 'touch') event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerUp={(event) => {
+            const start = handleStart.current;
+            handleStart.current = null;
+            if (start !== null && isSwipeDown(start, event.clientY)) onClose();
+          }}
+          onClick={onClose}
+        />
         <h2 id="more-sheet-title">همهٔ فروشگاه</h2>
 
         <div className="sheet-tiles">

@@ -92,9 +92,25 @@
 
 .sheet-handle {
   display: block;
-  width: 40px;
-  height: 4px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   margin: 0 auto 12px;
+  position: relative;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+  cursor: grab;
+}
+
+.sheet-handle::after {
+  content: '';
+  position: absolute;
+  width: 36px;
+  inset-inline-start: 4px;
+  height: 4px;
+  inset-inline-start: 0;
+  top: 0;
   border-radius: 999px;
   background: var(--border);
 }

@@ -84,6 +84,10 @@ jobs:
         working-directory: Presentations/WebApp.React
         run: npm run typecheck
 
+      - name: Tests
+        working-directory: Presentations/WebApp.React
+        run: npm test
+
       - name: Check service worker syntax
         working-directory: Presentations/WebApp.React
         run: node --check public/sw.js

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useHideOnScroll } from '../../hooks/useHideOnScroll';
+import { isSwipeUp } from '../../hooks/touchGesture';
 import { Icon, type IconName } from '../../icons/Icon';
 import { accountLinks, mainLinks } from '../../navigation/links';
 import { useSearchOverlay } from '../search/SearchOverlay';
@@ -23,6 +24,7 @@ export function BottomNav() {
   const [open, setOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
+  const moreTouchStart = useRef<number | null>(null);
   const search = useSearchOverlay();
 
   // D6: fixed bars elsewhere read this variable instead of guessing the bar height, so a
@@ -75,6 +77,15 @@ export function BottomNav() {
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(true)}
+          onPointerDown={(event) => {
+            moreTouchStart.current = event.pointerType === 'touch' ? event.clientY : null;
+            if (event.pointerType === 'touch') event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerUp={(event) => {
+            const start = moreTouchStart.current;
+            moreTouchStart.current = null;
+            if (start !== null && isSwipeUp(start, event.clientY)) setOpen(true);
+          }}
         >
           <Icon name="More" />
           <small>بیشتر</small>
