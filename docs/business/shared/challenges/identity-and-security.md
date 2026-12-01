@@ -23,7 +23,7 @@
 | Admin impersonation | Unaudited access | Impersonation is read-only and writes an audit entry | `200` | Admin: «شما در حالت مشاهدهٔ حساب کاربر هستید.» | Audit record | `T-SEC-006` | Open |
 | Upload with a fake extension, huge size, or SVG with scripts | Stored XSS / disk exhaustion | Extension and magic bytes checked; size capped; SVG rejected; served with `nosniff` and a restrictive CSP | `415` `upload.type_not_allowed` | «فقط تصویر JPG/PNG/WebP تا ۵ مگابایت.» | File discarded | `T-SEC-007` | Partial (`ImageUploadPolicy` tested) |
 | CSV import with formula injection | Spreadsheet code execution | Cells starting with `=`, `+`, `-`, `@` are prefixed with `'` | `200` | — | Sanitised export | `T-SEC-008` | Open |
-| Refresh token replay after rotation | Token reuse | A reused refresh token revokes the whole family | `401` | «نشست شما بسته شد؛ دوباره وارد شوید.» | Family revoked | `T-SEC-009` | Open |
+| Refresh token replay after rotation | Token reuse | A reused refresh token revokes the whole family | `401` | «نشست شما بسته شد؛ دوباره وارد شوید.» | Family revoked | `T-SEC-009` | Covered (`RefreshTokenReplayTests.Reusing_a_rotated_refresh_token_revokes_the_entire_family`) |
 | Login lockout after repeated failures | Brute force | Lockout after N failures for M minutes | `429` | «حساب موقتاً قفل شد.» | None | `T-SEC-010` | Partial (rate limit only) |
 
 ## KPIs

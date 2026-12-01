@@ -11,12 +11,12 @@ this page is the summary, and the numbers below are counted from those files by
 | catalog-content-shipping | 15 | 5 | 2 | 8 |
 | checkout-and-payment | 18 | 8 | 8 | 2 |
 | data-and-platform | 12 | 0 | 2 | 10 |
-| identity-and-security | 14 | 4 | 4 | 6 |
+| identity-and-security | 14 | 5 | 4 | 5 |
 | inventory-and-cart | 11 | 9 | 0 | 2 |
 | orders-and-fulfilment | 9 | 6 | 2 | 1 |
 | pricing-and-promotions | 10 | 5 | 3 | 2 |
 | returns-and-refunds | 11 | 6 | 2 | 3 |
-| **Total** | **108** | **49** | **25** | **34** |
+| **Total** | **108** | **50** | **25** | **33** |
 
 Round 2 counted 128 scenarios because it also counted two areas that have no challenge table with
 scenario IDs: loyalty-and-wallets (12) and reports-and-privacy (8). Those two areas are tracked in
@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (132 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (133 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
@@ -50,6 +50,7 @@ against LocalDB).
 | `T-SEC-001` IDOR on orders, addresses, wallet, returns | `IdorAndMassAssignmentTests` |
 | `T-SEC-002` mass assignment of price or owner | `IdorAndMassAssignmentTests.A_client_cannot_send_a_price_and_have_it_used`, `A_client_cannot_choose_the_owner_of_an_address` |
 | `T-SEC-003` lower-privilege admin | `AuthorizationMatrixTests.Every_endpoint_enforces_its_policy`, `FrontendPermissionParityTests` |
+| `T-SEC-009` refresh-token replay | `RefreshTokenReplayTests.Reusing_a_rotated_refresh_token_revokes_the_entire_family` |
 | `T-SHP-002` slot capacity reached | `ParallelSlotCapacityTests.A_delivery_slot_is_never_overbooked` |
 
 The same integration suite also checks the production API's restrictive CSP and that CORS grants
