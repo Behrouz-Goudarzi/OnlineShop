@@ -11,12 +11,12 @@ this page is the summary, and the numbers below are counted from those files by
 | catalog-content-shipping | 15 | 5 | 2 | 8 |
 | checkout-and-payment | 18 | 8 | 8 | 2 |
 | data-and-platform | 12 | 1 | 1 | 10 |
-| identity-and-security | 14 | 9 | 1 | 4 |
+| identity-and-security | 14 | 10 | 0 | 4 |
 | inventory-and-cart | 11 | 9 | 0 | 2 |
 | orders-and-fulfilment | 9 | 6 | 2 | 1 |
 | pricing-and-promotions | 10 | 5 | 3 | 2 |
 | returns-and-refunds | 11 | 6 | 2 | 3 |
-| **Total** | **108** | **55** | **21** | **32** |
+| **Total** | **108** | **56** | **20** | **32** |
 
 Round 2 counted 128 scenarios because it also counted two areas that have no challenge table with
 scenario IDs: loyalty-and-wallets (12) and reports-and-privacy (8). Those two areas are tracked in
@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (141 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (142 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
@@ -52,6 +52,7 @@ against LocalDB).
 | `T-SEC-002` mass assignment of price or owner | `IdorAndMassAssignmentTests.A_client_cannot_send_a_price_and_have_it_used`, `A_client_cannot_choose_the_owner_of_an_address` |
 | `T-SEC-003` lower-privilege admin | `AuthorizationMatrixTests.Every_endpoint_enforces_its_policy`, `FrontendPermissionParityTests` |
 | `T-SEC-006` admin impersonation | `ImpersonationTests.Impersonation_is_read_only_and_the_start_is_audited` |
+| `T-SEC-007` upload signature and served-file policy | `ImageUploadSecurityTests.Rejects_svg_and_serves_an_accepted_image_with_browser_security_headers`; `ImageUploadPolicyTests` covers accepted types, size and signatures |
 | `T-SEC-010` login lockout | `AccountLockoutTests.Five_wrong_passwords_lock_the_account_for_fifteen_minutes` |
 | `T-IDN-004` refresh rotation and logout | `RefreshTokenReplayTests.Logout_revokes_the_refresh_token_and_access_tokens_expire_within_fifteen_minutes`, `RefreshTokenReplayTests.Reusing_a_rotated_refresh_token_revokes_the_entire_family` |
 | `T-IDN-001` OTP brute force | `OtpRateLimitTests.Otp_verification_is_rate_limited_per_ip`, `OtpAttemptLimitTests.Otp_code_is_rejected_after_five_incorrect_attempts` |
