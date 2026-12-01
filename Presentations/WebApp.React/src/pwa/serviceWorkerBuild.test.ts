@@ -38,4 +38,13 @@ describe('storefront service worker build revision', () => {
     expect(networkOnlyGuard).toBeGreaterThan(-1);
     expect(networkOnlyGuard).toBeLessThan(publicApiCache);
   });
+
+  it('replays queued cart additions through Background Sync with the same client key', async () => {
+    const worker = await readFile(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+
+    expect(worker).toContain("self.addEventListener('sync'");
+    expect(worker).toContain("event.tag === 'shop-cart-adds'");
+    expect(worker).toContain("'Idempotency-Key': item.id");
+    expect(worker).toContain("event.data.type === 'SYNC_CART_ADDS'");
+  });
 });

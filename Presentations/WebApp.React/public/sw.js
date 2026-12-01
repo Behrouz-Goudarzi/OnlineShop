@@ -18,6 +18,75 @@ const PRECACHE = [
 /* Only public catalogue data is cached; anything personal stays network-only. */
 const CACHEABLE_API = [/\/api\/catalog\//, /\/api\/stories/, /\/api\/content\//, /\/api\/site-settings/, /\/api\/advertising\//];
 const NEVER_CACHE_API = [/^\/api\/cart(?:\/|$)/, /^\/api\/identity(?:\/|$)/, /^\/api\/orders(?:\/|$)/, /^\/api\/payments(?:\/|$)/];
+const CART_QUEUE_DB = 'onlineshop-private-browser-data';
+const CART_QUEUE_STORE = 'pending-cart-adds';
+
+function openCartQueue() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(CART_QUEUE_DB, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(CART_QUEUE_STORE)) request.result.createObjectStore(CART_QUEUE_STORE, { keyPath: 'id' });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function readCartQueue(database) {
+  return new Promise((resolve, reject) => {
+    const request = database.transaction(CART_QUEUE_STORE, 'readonly').objectStore(CART_QUEUE_STORE).getAll();
+    request.onsuccess = () => resolve(request.result.sort((left, right) => left.addedAt - right.addedAt));
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function changeCartQueue(database, operation) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(CART_QUEUE_STORE, 'readwrite');
+    operation(transaction.objectStore(CART_QUEUE_STORE));
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+async function syncQueuedCartAdds() {
+  const database = await openCartQueue();
+  let remaining = 0;
+  let rejected = 0;
+  try {
+    const queue = await readCartQueue(database);
+    remaining = queue.length;
+    for (const item of queue) {
+      if (item.failure) { rejected++; continue; }
+      const response = await fetch(new URL('/api/cart/items', item.apiBaseUrl), {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'X-Cart-Id': item.cartId,
+          'Idempotency-Key': item.id
+        },
+        body: JSON.stringify({ productId: item.productId, quantity: item.quantity }),
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer'
+      });
+      if (response.ok) {
+        await changeCartQueue(database, (store) => store.delete(item.id));
+        remaining--;
+      }
+      else if (response.status >= 400 && response.status < 500 && ![408, 409, 429].includes(response.status)) {
+        await changeCartQueue(database, (store) => store.put({ ...item, failure: 'rejected' }));
+        rejected++;
+      } else throw new Error(`Cart sync temporarily failed (${response.status}).`);
+    }
+    remaining = (await readCartQueue(database)).length;
+  } finally {
+    database.close();
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) client.postMessage({ type: 'CART_SYNC_UPDATED', remaining, rejected });
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -47,6 +116,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data && event.data.type === 'SYNC_CART_ADDS') event.waitUntil(syncQueuedCartAdds());
+});
+
+self.addEventListener('sync', (event) => {
+  if (event.tag === 'shop-cart-adds') event.waitUntil(syncQueuedCartAdds());
 });
 
 function isCacheableApi(url) {

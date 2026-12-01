@@ -154,8 +154,10 @@ export function ProductDetailsPage() {
     setMessage(null);
     setAdding(true);
     try {
-      const ok = await cart.add(data, quantity);
-      if (ok) setMessage(`${formatQuantity(quantity, policy, data.unit)} به سبد خرید اضافه شد.`);
+      const result = await cart.add(data, quantity);
+      if (result) setMessage(result === 'queued'
+        ? `${formatQuantity(quantity, policy, data.unit)} پس از اتصال به سبد افزوده می‌شود.`
+        : `${formatQuantity(quantity, policy, data.unit)} به سبد خرید اضافه شد.`);
     } finally {
       setAdding(false);
     }

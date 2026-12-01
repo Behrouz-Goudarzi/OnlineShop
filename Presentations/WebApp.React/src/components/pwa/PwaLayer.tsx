@@ -11,7 +11,7 @@ export function PwaLayer() {
   const [updateReady, setUpdateReady] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const { theme } = useTheme();
-  const { itemCount } = useCart();
+  const { itemCount, pendingSyncCount, syncNotice } = useCart();
 
   useEffect(() => {
     registerServiceWorker(() => {
@@ -43,7 +43,13 @@ export function PwaLayer() {
   return (
     <>
       <InstallPrompt />
-      {!online ? <div className="pwa-toast" role="status" aria-live="polite">اتصال اینترنت برقرار نیست؛ برخی اطلاعات ممکن است قدیمی باشند.</div> : null}
+      {!online || pendingSyncCount > 0 ? (
+        <div className="pwa-toast" role="status" aria-live="polite">
+          {pendingSyncCount > 0
+            ? `${syncNotice ?? 'آیتم‌های سبد در صف انتظار هستند.'} (${new Intl.NumberFormat('fa-IR').format(pendingSyncCount)})`
+            : 'اتصال اینترنت برقرار نیست؛ برخی اطلاعات ممکن است قدیمی باشند.'}
+        </div>
+      ) : null}
       {updateReady ? <UpdateToast onDismiss={() => setUpdateReady(false)} /> : null}
     </>
   );

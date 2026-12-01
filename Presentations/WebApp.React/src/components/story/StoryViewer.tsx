@@ -215,8 +215,14 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
     setAdding(true);
     setNote(null);
     try {
-      for (const product of products) await cart.add(product);
-      setNote('همهٔ اقلام این پکیج به سبد خرید اضافه شد.');
+      const results = await Promise.all(products.map((product) => cart.add(product)));
+      if (results.some((result) => result === false)) {
+        setNote('افزودن همهٔ اقلام این پکیج انجام نشد.');
+      } else if (results.some((result) => result === 'queued')) {
+        setNote('اقلام پکیج پس از اتصال به سبد افزوده می‌شوند.');
+      } else {
+        setNote('همهٔ اقلام این پکیج به سبد خرید اضافه شد.');
+      }
     } finally {
       setAdding(false);
     }

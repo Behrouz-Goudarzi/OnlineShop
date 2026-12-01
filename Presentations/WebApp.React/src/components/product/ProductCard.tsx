@@ -69,13 +69,17 @@ export function ProductCard({ product }: { product: Product }) {
     setMessage(null);
     setAdding(true);
     try {
-      const ok = await add(product, quickAddQuantity);
-      if (!ok) return;
-      setMessage(`${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)} به سبد خرید اضافه شد.`);
-      setJustAdded(true);
-      bounceCartBadge();
-      if (addedTimer.current !== null) window.clearTimeout(addedTimer.current);
-      addedTimer.current = window.setTimeout(() => setJustAdded(false), 1200);
+      const result = await add(product, quickAddQuantity);
+      if (!result) return;
+      setMessage(result === 'queued'
+        ? `${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)} پس از اتصال به سبد افزوده می‌شود.`
+        : `${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)} به سبد خرید اضافه شد.`);
+      if (result === 'added') {
+        setJustAdded(true);
+        bounceCartBadge();
+        if (addedTimer.current !== null) window.clearTimeout(addedTimer.current);
+        addedTimer.current = window.setTimeout(() => setJustAdded(false), 1200);
+      }
     } finally {
       setAdding(false);
     }
