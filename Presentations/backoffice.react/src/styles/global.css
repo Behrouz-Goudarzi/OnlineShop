@@ -202,6 +202,22 @@ a {
   font-size: 0.82rem;
 }
 
+/* Dense design-system controls keep full-size targets on touch devices. */
+@media (pointer: coarse) {
+  .ds-btn--sm,
+  .ds-tab,
+  .ds-chip,
+  .ds-table__sort,
+  .ds-dropdown__item,
+  .ds-toast__close {
+    min-block-size: 44px;
+  }
+
+  .ds-toast__close {
+    min-inline-size: 44px;
+  }
+}
+
 .muted {
   color: var(--muted);
 }

@@ -71,7 +71,7 @@
 
 .tab,
 .activeTab {
-  min-height: 2.4rem;
+  min-height: 44px;
   padding: 0.35rem 0.5rem;
   border: 0;
   border-radius: 0.5rem;
