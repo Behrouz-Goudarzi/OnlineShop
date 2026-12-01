@@ -47,4 +47,16 @@ describe('storefront service worker build revision', () => {
     expect(worker).toContain("'Idempotency-Key': item.id");
     expect(worker).toContain("event.data.type === 'SYNC_CART_ADDS'");
   });
+
+  it('uses a separate size-limited LRU cache for same-origin product images', async () => {
+    const worker = await readFile(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+
+    expect(worker).toContain('const IMAGE_CACHE_MAX_ENTRIES = 100;');
+    expect(worker).toContain('const IMAGE_CACHE_MAX_BYTES = 25 * 1024 * 1024;');
+    expect(worker).toContain("request.destination === 'image'");
+    expect(worker).toMatch(/cache\.delete\(request\)[\s\S]*?cache\.put\(request, cached\.clone\(\)\)/);
+    expect(worker).toContain('then(() => trimImageCache(cache))');
+    expect(worker).toContain("response.headers.get('Cache-Control')");
+    expect(worker).toContain('event.waitUntil(backgroundTask)');
+  });
 });

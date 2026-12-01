@@ -3,7 +3,10 @@ const CACHE_REVISION = '__BUILD_REVISION__';
 const STATIC_CACHE = `shop-static-${CACHE_REVISION}`;
 const PAGE_CACHE = `shop-pages-${CACHE_REVISION}`;
 const DATA_CACHE = `shop-data-${CACHE_REVISION}`;
-const KEEP = new Set([STATIC_CACHE, PAGE_CACHE, DATA_CACHE]);
+const IMAGE_CACHE = `shop-images-${CACHE_REVISION}`;
+const KEEP = new Set([STATIC_CACHE, PAGE_CACHE, DATA_CACHE, IMAGE_CACHE]);
+const IMAGE_CACHE_MAX_ENTRIES = 100;
+const IMAGE_CACHE_MAX_BYTES = 25 * 1024 * 1024;
 
 const PRECACHE = [
   '/',
@@ -175,12 +178,70 @@ async function staleWhileRevalidate(request, cacheName) {
   return cached || network;
 }
 
+async function trimImageCache(cache) {
+  const keys = await cache.keys();
+  const entries = await Promise.all(keys.map(async (request) => {
+    const response = await cache.match(request);
+    return { request, size: Number(response?.headers.get('X-Shop-Cache-Size')) || 0 };
+  }));
+  let totalBytes = entries.reduce((total, entry) => total + entry.size, 0);
+  let entryCount = entries.length;
+  for (const entry of entries) {
+    if (entryCount <= IMAGE_CACHE_MAX_ENTRIES && totalBytes <= IMAGE_CACHE_MAX_BYTES) break;
+    await cache.delete(entry.request);
+    entryCount--;
+    totalBytes -= entry.size;
+  }
+}
+
+async function cacheFirstImage(request, finishBackground) {
+  let cacheUpdateStarted = false;
+  try {
+    const cache = await caches.open(IMAGE_CACHE);
+    const cached = await cache.match(request);
+    if (cached) {
+      cacheUpdateStarted = true;
+      void cache.delete(request)
+        .then(() => cache.put(request, cached.clone()))
+        .then(() => trimImageCache(cache))
+        .catch(() => {})
+        .finally(finishBackground);
+      return cached;
+    }
+
+    const response = await fetch(request);
+    if (response.status !== 200 || response.type === 'opaque' || /(?:private|no-store)/i.test(response.headers.get('Cache-Control') ?? '')) return response;
+    const declaredSize = Number(response.headers.get('Content-Length'));
+    const size = Number.isFinite(declaredSize) && declaredSize > 0
+      ? declaredSize
+      : (await response.clone().arrayBuffer()).byteLength;
+    if (size > IMAGE_CACHE_MAX_BYTES) return response;
+
+    const headers = new Headers(response.headers);
+    headers.set('X-Shop-Cache-Size', String(size));
+    const cacheResponse = new Response(response.clone().body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers
+    });
+    cacheUpdateStarted = true;
+    void cache.put(request, cacheResponse)
+      .then(() => trimImageCache(cache))
+      .catch(() => {})
+      .finally(finishBackground);
+    return response;
+  } finally {
+    if (!cacheUpdateStarted) finishBackground();
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+  if (request.headers.has('Authorization')) return;
 
   // Personal and transaction endpoints are always network-only, even if a future
   // public API rule is broadened.
@@ -220,6 +281,13 @@ self.addEventListener('fetch', (event) => {
 
   // Hashed bundles, styles, fonts and images.
   if (url.origin === self.location.origin) {
+    if (request.destination === 'image') {
+      let finishBackground;
+      const backgroundTask = new Promise((resolve) => { finishBackground = resolve; });
+      event.waitUntil(backgroundTask);
+      event.respondWith(cacheFirstImage(request, finishBackground));
+      return;
+    }
     event.respondWith(staleWhileRevalidate(request, STATIC_CACHE));
   }
 });
