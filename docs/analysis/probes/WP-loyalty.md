@@ -82,4 +82,5 @@ defaulted to the orders database.
 | P-LOY-48b | `GET /api/wallet` after the refund | the balance grew by 10,000 | 5,000 → 15,000 | Pass |
 | P-LOY-49b | Wallet ledger | a `Refund` row | `+10000 Refund`, `+5000 ManualCredit` | Pass |
 
-Every `P-LOY-*` above is a pending test ID for §13.
+These are the original manual probes. Automated scenario coverage, where present, is listed in
+`docs/business/shared/challenges/loyalty-and-wallets.md` and the scenario-test map.
