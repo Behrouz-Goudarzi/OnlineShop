@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build && node scripts/revision-sw.mjs && node scripts/prerender.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "preview": "vite preview",
     "icons": "node scripts/make-icons.mjs",
     "prerender": "node scripts/prerender.mjs",
@@ -28,6 +29,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.1.9",

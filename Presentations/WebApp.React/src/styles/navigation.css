@@ -46,6 +46,20 @@
     display: none;
   }
 
+  .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .brand-name {
+    min-width: 0;
+    max-width: 32vw;
+  }
+
+  .wishlist-link {
+    display: none;
+  }
+
   .header-inner {
     gap: 8px;
     padding-inline: 12px;

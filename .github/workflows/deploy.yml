@@ -80,6 +80,10 @@ jobs:
         working-directory: Presentations/WebApp.React
         run: npm ci
 
+      - name: Install Playwright Chromium
+        working-directory: Presentations/WebApp.React
+        run: npx playwright install --with-deps chromium
+
       - name: Typecheck
         working-directory: Presentations/WebApp.React
         run: npm run typecheck
@@ -87,6 +91,10 @@ jobs:
       - name: Tests
         working-directory: Presentations/WebApp.React
         run: npm test
+
+      - name: Mobile viewport E2E
+        working-directory: Presentations/WebApp.React
+        run: npm run test:e2e
 
       - name: Check service worker syntax
         working-directory: Presentations/WebApp.React

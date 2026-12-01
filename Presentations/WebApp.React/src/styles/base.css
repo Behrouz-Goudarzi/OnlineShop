@@ -383,8 +383,9 @@ a:focus-visible {
 
 .skip-link {
   position: absolute;
-  inset-inline-start: -999px;
+  inset-inline-start: 8px;
   top: 8px;
+  transform: translateY(calc(-100% - 16px));
   background: var(--surface);
   padding: 8px 14px;
   border-radius: var(--radius-sm);
@@ -392,7 +393,7 @@ a:focus-visible {
 }
 
 .skip-link:focus {
-  inset-inline-start: 8px;
+  transform: none;
 }
 
 .inline-error {

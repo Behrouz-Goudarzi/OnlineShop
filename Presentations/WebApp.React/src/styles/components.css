@@ -812,11 +812,14 @@
   .loyalty-ledger li { grid-template-columns: minmax(0, 1fr) auto; }
   .loyalty-ledger time { grid-column: 1; }
   .loyalty-ledger li strong { grid-column: 2; grid-row: 1 / span 2; }
+  .auth-card { padding: var(--space-md); }
+  .tabs button { min-width: 0; padding-inline: 4px; overflow-wrap: anywhere; }
 }
 
 .auth-layout {
   display: grid;
   place-items: center;
+  overflow-x: clip;
   padding-block: 24px;
 }
 
