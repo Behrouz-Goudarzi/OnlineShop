@@ -18,7 +18,7 @@
   overflow: hidden;
   border-radius: var(--radius-surface);
   background: var(--surface-muted);
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   cursor: zoom-in;
 }
 
@@ -118,8 +118,8 @@
 }
 
 .dot {
-  width: 24px;
-  height: 24px; /* 24px hit area with a small visual dot inside */
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: none;
   background: transparent;
@@ -179,6 +179,8 @@
   display: flex;
   gap: var(--space-2xs);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
   padding-block-end: 2px;
   scrollbar-width: none;
 }
@@ -192,6 +194,7 @@
   flex: none;
   width: 64px;
   height: 64px;
+  scroll-snap-align: center;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -200,6 +203,10 @@
   box-shadow: var(--neo-out-xs);
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease-standard);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .arrow { display: none; }
 }
 
 .thumb img {

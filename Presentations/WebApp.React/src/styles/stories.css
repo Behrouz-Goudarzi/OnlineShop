@@ -15,7 +15,7 @@
   list-style: none;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
+  scroll-snap-type: x mandatory;
   scrollbar-width: none;
   -ms-overflow-style: none;
   /* D7: no scrollbar, but the inline-end fade shows the rail continues. */
@@ -29,7 +29,7 @@
 
 .story-rail-track > li {
   flex: 0 0 auto;
-  scroll-snap-align: start;
+  scroll-snap-align: center;
 }
 
 .story-card {
