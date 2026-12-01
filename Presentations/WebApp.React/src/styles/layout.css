@@ -5,6 +5,7 @@
 
 .storefront {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -16,10 +17,10 @@
 
 .site-header {
   position: sticky;
-  top: 14px;
+  top: calc(14px + env(safe-area-inset-top, 0px));
   z-index: 40;
   width: min(100% - 32px, var(--max-width));
-  margin: 14px auto 0;
+  margin: calc(14px + env(safe-area-inset-top, 0px)) auto 0;
 }
 
 .header-inner {

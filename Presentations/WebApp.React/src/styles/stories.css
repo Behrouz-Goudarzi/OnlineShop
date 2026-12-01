@@ -161,7 +161,7 @@
 
 .story-progress {
   position: absolute;
-  inset-block-start: 10px;
+  inset-block-start: calc(10px + env(safe-area-inset-top, 0px));
   inset-inline: 12px;
   display: flex;
   gap: 4px;
@@ -191,7 +191,7 @@
 
 .story-head {
   position: absolute;
-  inset-block-start: 22px;
+  inset-block-start: calc(22px + env(safe-area-inset-top, 0px));
   inset-inline: 12px;
   z-index: 5;
   display: flex;
@@ -305,7 +305,7 @@
 
 .story-caption {
   position: absolute;
-  inset-block-end: 84px;
+  inset-block-end: calc(84px + env(safe-area-inset-bottom, 0px));
   inset-inline: 18px;
   z-index: 3;
   margin: 0;
@@ -320,7 +320,7 @@
 
 .story-controls {
   position: absolute;
-  inset-block-end: 18px;
+  inset-block-end: calc(18px + env(safe-area-inset-bottom, 0px));
   inset-inline: 0;
   z-index: 4;
   display: flex;
@@ -330,7 +330,7 @@
 
 .story-note {
   position: absolute;
-  inset-block-end: 76px;
+  inset-block-end: calc(76px + env(safe-area-inset-bottom, 0px));
   inset-inline: 16px;
   z-index: 6;
   margin: 0;
