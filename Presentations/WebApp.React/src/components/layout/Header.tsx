@@ -5,6 +5,7 @@ import { APP_NAME } from '../../api/config';
 import { useAuth } from '../../auth/AuthProvider';
 import { useSearchOverlay } from '../search/SearchOverlay';
 import { useCart } from '../../state/CartProvider';
+import { useWishlist } from '../../state/WishlistProvider';
 import { useSite } from '../../state/SiteProvider';
 import { useTheme } from '../../state/ThemeProvider';
 import { Icon } from '../../icons/Icon';
@@ -19,6 +20,7 @@ import { SideNavigation } from './SideNavigation';
 export function Header() {
   const { isAuthenticated, user } = useAuth();
   const { itemCount } = useCart();
+  const wishlist = useWishlist();
   const { theme, toggle } = useTheme();
   const { settings } = useSite();
   const search = useSearchOverlay();
@@ -65,6 +67,9 @@ export function Header() {
             >
               <Icon name="Search" />
             </button>
+            <NavLink to="/wishlist" className="wishlist-link" aria-label={`ذخیره‌شده‌ها، ${wishlist.ids.size} کالا`}>
+              <Icon name="Heart" />
+            </NavLink>
             <NavLink to="/cart" className="cart-link" aria-label={`سبد خرید، ${itemCount} کالا`}
               onClick={(event) => {
                 // Below 768px the cart opens the mini sheet; desktop keeps the /cart page.

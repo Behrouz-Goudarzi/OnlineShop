@@ -28,6 +28,12 @@
 }
 
 @media (max-width: 900px) {
+  .header-menu-button,
+  .header-theme-button,
+  .account-link {
+    display: none;
+  }
+
   .brand-name {
     max-width: 40vw;
     overflow: hidden;
@@ -40,15 +46,12 @@
     display: none;
   }
 
-  /* The theme switch also lives in the drawer, so the header keeps room for search and cart. */
-  .header-theme-button {
-    display: none;
-  }
-
   .header-inner {
     gap: 8px;
     padding-inline: 12px;
   }
+
+  .header-actions { gap: 8px; }
 }
 
 .footer-social {
