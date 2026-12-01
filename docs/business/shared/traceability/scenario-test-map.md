@@ -11,12 +11,12 @@ this page is the summary, and the numbers below are counted from those files by
 | catalog-content-shipping | 15 | 5 | 2 | 8 |
 | checkout-and-payment | 18 | 8 | 8 | 2 |
 | data-and-platform | 12 | 0 | 2 | 10 |
-| identity-and-security | 14 | 7 | 3 | 4 |
+| identity-and-security | 14 | 8 | 2 | 4 |
 | inventory-and-cart | 11 | 9 | 0 | 2 |
 | orders-and-fulfilment | 9 | 6 | 2 | 1 |
 | pricing-and-promotions | 10 | 5 | 3 | 2 |
 | returns-and-refunds | 11 | 6 | 2 | 3 |
-| **Total** | **108** | **52** | **24** | **32** |
+| **Total** | **108** | **53** | **23** | **32** |
 
 Round 2 counted 128 scenarios because it also counted two areas that have no challenge table with
 scenario IDs: loyalty-and-wallets (12) and reports-and-privacy (8). Those two areas are tracked in
@@ -27,7 +27,7 @@ are not counted here. Creating the two challenge tables is the remaining documen
 ## What "Covered" means here
 
 A scenario is **Covered** only when a test with the listed ID exists and passes. Two suites count:
-`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (136 tests, real API in process
+`Tests/Domain.Tests` (240 tests) and `Tests/Integration.Tests` (137 tests, real API in process
 against LocalDB).
 
 ### Covered by the §13 integration suite
@@ -51,6 +51,7 @@ against LocalDB).
 | `T-SEC-002` mass assignment of price or owner | `IdorAndMassAssignmentTests.A_client_cannot_send_a_price_and_have_it_used`, `A_client_cannot_choose_the_owner_of_an_address` |
 | `T-SEC-003` lower-privilege admin | `AuthorizationMatrixTests.Every_endpoint_enforces_its_policy`, `FrontendPermissionParityTests` |
 | `T-SEC-006` admin impersonation | `ImpersonationTests.Impersonation_is_read_only_and_the_start_is_audited` |
+| `T-SEC-010` login lockout | `AccountLockoutTests.Five_wrong_passwords_lock_the_account_for_fifteen_minutes` |
 | `T-IDN-004` refresh rotation and logout | `RefreshTokenReplayTests.Logout_revokes_the_refresh_token_and_access_tokens_expire_within_fifteen_minutes`, `RefreshTokenReplayTests.Reusing_a_rotated_refresh_token_revokes_the_entire_family` |
 | `T-SEC-009` refresh-token replay | `RefreshTokenReplayTests.Reusing_a_rotated_refresh_token_revokes_the_entire_family` |
 | `T-SHP-002` slot capacity reached | `ParallelSlotCapacityTests.A_delivery_slot_is_never_overbooked` |
@@ -76,7 +77,7 @@ only the configured origin (`SecurityHeadersTests`).
 - **Partial** rows have the rule enforced in code and at least one probe or unit test, but no
   automated test asserts the whole path: `T-ACC-002`, `T-ACC-005`, `T-CNT-004`, `T-SHP-005`,
   `T-PAY-001`, `T-PAY-003`, `T-PAY-005`, `T-PAY-006`, `T-PAY-009`, `T-CHK-001`, `T-IDN-001`,
-  `T-SEC-007`, `T-SEC-010`, `T-DAT-003`, `T-PRM-005`, `T-PRM-006`, `T-PRM-007`,
+  `T-SEC-007`, `T-DAT-003`, `T-PRM-005`, `T-PRM-006`, `T-PRM-007`,
   `T-RET-004`, `T-RET-011`, `T-FUL-009`, `T-SHP-002`'s zone side, `T-DAT-006`'s missing endpoint integration,
   `T-IDN-001`'s rate-limit response and stable error code,
   `T-PAY-011`'s gateway fallback or pay-later link.
