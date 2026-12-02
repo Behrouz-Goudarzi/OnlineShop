@@ -68,8 +68,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-circle);
   background: var(--glass-bg-strong);
@@ -118,8 +118,8 @@
 }
 
 .dot {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   padding: 0;
   border: none;
   background: transparent;

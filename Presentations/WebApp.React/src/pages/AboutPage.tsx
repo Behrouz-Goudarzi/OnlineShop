@@ -182,10 +182,6 @@ export function AboutPage() {
           <h2 id="about-cta-title">سبد خریدتان را با خیال راحت پر کنید</h2>
           <p>قیمت هر کیلو مشخص است، وزن را خودتان انتخاب می‌کنید و پیش از پرداخت همه‌چیز را می‌بینید.</p>
         </div>
-        <div className="about-cta-actions">
-          <Link className="button button-primary" to="/search">شروع خرید</Link>
-          <Link className="button button-secondary" to="/stories">دستور پخت‌ها</Link>
-        </div>
       </section>
     </>
   );

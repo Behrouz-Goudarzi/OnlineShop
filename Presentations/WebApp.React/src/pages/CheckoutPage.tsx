@@ -27,6 +27,8 @@ import { StepProgress } from '../components/ui/StepProgress';
 import { useAuth } from '../auth/AuthProvider';
 import { useAsync } from '../hooks/useAsync';
 import { useCart } from '../state/CartProvider';
+import { useSite } from '../state/SiteProvider';
+import { TrustBadgeSlot } from '../components/shop/TrustBadgeSlot';
 
 interface AddressDraft {
   receiverName: string;
@@ -45,6 +47,7 @@ function slotKeyOf(slotId: string, date: string): string {
 }
 
 export function CheckoutPage() {
+  const { settings } = useSite();
   const { cart, refresh, coupon, setCoupon } = useCart();
   const { isAuthenticated, status } = useAuth();
   const channels = useAsync((signal) => listPaymentChannels(signal), []);
@@ -526,6 +529,7 @@ export function CheckoutPage() {
             <li>بازگشت کالا تا ۷ روز</li>
             <li>پشتیبانی تلفنی در ساعات کاری</li>
           </ul>
+          <TrustBadgeSlot settings={settings} className="checkout-trust-badge" />
           <p className="muted">هزینهٔ نهایی ارسال در سرور محاسبه و تأیید می‌شود.</p>
         </aside>
       </div>

@@ -29,9 +29,13 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
   const categories = useAsync((signal) => listCategories(signal), []);
 
   const [deck, setDeck] = useState(recent);
-  const startX = useRef<number | null>(null);
+  const startY = useRef<number | null>(null);
+  const dragYRef = useRef(0);
+  const drawerCloseStartX = useRef<number | null>(null);
   const rotated = useRef(false);
   const wheelLock = useRef(false);
+  const [dragY, setDragY] = useState(0);
+  const [deckDragging, setDeckDragging] = useState(false);
 
   useEffect(() => setDeck(recent), [recent]);
 
@@ -90,21 +94,51 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
   }
 
   function onDeckDown(event: ReactPointerEvent<HTMLDivElement>) {
-    startX.current = event.clientX;
+    if (!(event.target instanceof Element) || !event.target.closest('.side-nav-card')) return;
+    startY.current = event.clientY;
+    dragYRef.current = 0;
+    setDragY(0);
+    setDeckDragging(true);
     rotated.current = false;
   }
 
   function onDeckMove(event: ReactPointerEvent<HTMLDivElement>) {
-    if (startX.current === null) return;
-    const delta = event.clientX - startX.current;
-    if (Math.abs(delta) < 48) return;
-    rotate(delta < 0 ? 1 : -1);
-    startX.current = event.clientX;
-    rotated.current = true;
+    if (startY.current === null) return;
+    const delta = Math.max(0, event.clientY - startY.current);
+    dragYRef.current = Math.min(delta, 112);
+    setDragY(dragYRef.current);
   }
 
   function onDeckUp() {
-    startX.current = null;
+    if (startY.current === null) return;
+    startY.current = null;
+    setDeckDragging(false);
+    setDragY(0);
+    if (dragYRef.current >= 72) {
+      rotate(1);
+      rotated.current = true;
+    }
+    dragYRef.current = 0;
+  }
+
+  function bringToTop(path: string) {
+    setDeck((current) => {
+      const index = current.findIndex((entry) => entry.path === path);
+      if (index <= 0) return current;
+      const selected = current[index];
+      return selected ? [selected, ...current.slice(0, index), ...current.slice(index + 1)] : current;
+    });
+  }
+
+  function onDrawerPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    drawerCloseStartX.current = event.clientX >= bounds.right - 24 ? event.clientX : null;
+  }
+
+  function onDrawerPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = drawerCloseStartX.current;
+    drawerCloseStartX.current = null;
+    if (start !== null && event.clientX - start >= 56) onClose();
   }
 
   const top = deck[0];
@@ -118,6 +152,8 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
         aria-labelledby="side-nav-title"
         ref={panelRef}
         onClick={(event) => event.stopPropagation()}
+        onPointerDown={onDrawerPointerDown}
+        onPointerUp={onDrawerPointerUp}
       >
         <header className="side-nav-head">
           <span className="brand">
@@ -174,7 +210,7 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
               </div>
             </div>
             <div
-              className="side-nav-stack"
+              className={`side-nav-stack${deckDragging ? ' is-dragging' : ''}`}
               onPointerDown={onDeckDown}
               onPointerMove={onDeckMove}
               onPointerUp={onDeckUp}
@@ -194,13 +230,14 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
                   key={screen.path}
                   type="button"
                   className="side-nav-card"
-                  style={{ '--depth': index } as CSSProperties}
+                  style={{ '--depth': index, '--drag-y': index === 0 ? `${dragY}px` : '0px' } as CSSProperties}
                   onClick={() => {
                     if (rotated.current) {
                       rotated.current = false;
                       return;
                     }
-                    go(screen.path);
+                    if (index === 0) go(screen.path);
+                    else bringToTop(screen.path);
                   }}
                 >
                   <span className="side-nav-card-icon" aria-hidden="true"><Icon name={screen.icon} size={20} /></span>

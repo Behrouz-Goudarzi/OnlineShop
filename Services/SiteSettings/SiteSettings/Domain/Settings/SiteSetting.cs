@@ -32,6 +32,12 @@ public sealed class SiteSetting : AggregateRoot<SiteSettingId>
     public string? AboutHeroImageUrl { get; private set; }
     public string? AboutBody { get; private set; }
     public string? AboutHighlights { get; private set; }
+    public string? HeroEyebrow { get; private set; }
+    public string? HeroTitle { get; private set; }
+    public string? HeroSubtitle { get; private set; }
+    public string? HeroImageUrl { get; private set; }
+    public bool TrustBadgeEnabled { get; private set; }
+    public string? TrustBadgeScriptUrl { get; private set; }
     public string? HeadScripts { get; private set; }
     public string? BodyStartScripts { get; private set; }
     public string? BodyEndScripts { get; private set; }
@@ -98,6 +104,30 @@ public sealed class SiteSetting : AggregateRoot<SiteSettingId>
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
+    public void UpdateStorefrontHero(string? eyebrow, string? title, string? subtitle, string? imageUrl)
+    {
+        HeroEyebrow = Limit(eyebrow, 200, nameof(eyebrow));
+        HeroTitle = Limit(title, 200, nameof(title));
+        HeroSubtitle = Limit(subtitle, 500, nameof(subtitle));
+        HeroImageUrl = Limit(imageUrl, 2000, nameof(imageUrl));
+        if (HeroImageUrl is not null && !IsAbsoluteHttpUrl(HeroImageUrl))
+            throw new ArgumentException("نشانی تصویر باید یک آدرس کامل http یا https باشد.", nameof(imageUrl));
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void UpdateTrustBadge(bool enabled, string? scriptUrl)
+    {
+        var cleanUrl = Limit(scriptUrl, 2000, nameof(scriptUrl));
+        if (cleanUrl is not null && !IsAbsoluteHttpsUrl(cleanUrl))
+            throw new ArgumentException("نشانی اسکریپت نماد اعتماد باید یک آدرس کامل https باشد.", nameof(scriptUrl));
+        if (enabled && cleanUrl is null)
+            throw new ArgumentException("برای فعال‌کردن نماد اعتماد، نشانی اسکریپت https الزامی است.", nameof(scriptUrl));
+
+        TrustBadgeEnabled = enabled;
+        TrustBadgeScriptUrl = cleanUrl;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
     public void UpdateScripts(string? headScripts, string? bodyStartScripts, string? bodyEndScripts, Guid? actorId = null)
     {
         var head = Clean(headScripts);
@@ -123,6 +153,12 @@ public sealed class SiteSetting : AggregateRoot<SiteSettingId>
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static bool IsAbsoluteHttpUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    private static bool IsAbsoluteHttpsUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host) &&
+        uri.Scheme == Uri.UriSchemeHttps;
 
     private static string? Limit(string? value, int max, string name)
     {

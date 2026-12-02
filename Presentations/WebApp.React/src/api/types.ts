@@ -397,6 +397,12 @@ export interface PublicSiteSettings {
   aboutHeroImageUrl?: string | null;
   aboutBody?: string | null;
   aboutHighlights?: string | null;
+  heroEyebrow?: string | null;
+  heroTitle?: string | null;
+  heroSubtitle?: string | null;
+  heroImageUrl?: string | null;
+  trustBadgeEnabled: boolean;
+  trustBadgeScriptUrl?: string | null;
 }
 
 /** One entry of the customer's address book (GET /api/addresses). Owner-scoped on the server. */

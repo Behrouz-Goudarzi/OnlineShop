@@ -9,7 +9,6 @@ import { StoryViewerProvider } from './components/story/StoryViewerProvider';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { CartProvider } from './state/CartProvider';
 import { CompareProvider } from './state/CompareProvider';
-import { HistoryTrailProvider } from './state/HistoryTrailProvider';
 import { RecentScreensProvider } from './state/RecentScreensProvider';
 import { SiteProvider } from './state/SiteProvider';
 import { ThemeProvider } from './state/ThemeProvider';
@@ -53,15 +52,13 @@ createRoot(container).render(
               <WishlistProvider>
                 <CompareProvider>
                   <RecentScreensProvider>
-                    <HistoryTrailProvider>
-                      <SearchOverlayProvider>
-                        <ToastProvider>
-                          <StoryViewerProvider>
-                            <App />
-                          </StoryViewerProvider>
-                        </ToastProvider>
-                      </SearchOverlayProvider>
-                    </HistoryTrailProvider>
+                    <SearchOverlayProvider>
+                      <ToastProvider>
+                        <StoryViewerProvider>
+                          <App />
+                        </StoryViewerProvider>
+                      </ToastProvider>
+                    </SearchOverlayProvider>
                   </RecentScreensProvider>
                 </CompareProvider>
               </WishlistProvider>

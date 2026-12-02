@@ -12,6 +12,8 @@ import { ImageActions } from '../ui/ImageActions';
 import { Price, formatMoney } from '../ui/Price';
 import { formatQuantity, minimumOrderAmount } from '../../lib/quantity';
 import { mediaUrl } from '../../lib/site';
+import { useProductStories } from '../../hooks/useProductStories';
+import { useStoryViewer } from '../story/StoryViewerProvider';
 import styles from './ProductCard.module.css';
 
 /** Discount percentage derived from the two prices the API returns; null when there is none. */
@@ -35,7 +37,9 @@ function bounceCartBadge() {
 }
 
 export function ProductCard({ product }: { product: Product }) {
-  const { add, busy } = useCart();
+  const { add, busy, cart } = useCart();
+  const stories = useProductStories(product.id);
+  const storyViewer = useStoryViewer();
   const [message, setMessage] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
@@ -48,11 +52,16 @@ export function ProductCard({ product }: { product: Product }) {
     [],
   );
 
-  // The quick add uses the minimum the admin configured: 100 grams for weight, one piece otherwise.
-  const quickAddQuantity = product.quantityPolicy?.byWeight ? product.quantityPolicy.minimumQuantity : 1;
+  // The quick add always uses the minimum/default amount configured by the administrator.
+  const quickAddQuantity = Math.max(1, product.quantityPolicy?.minimumQuantity ?? 1);
+  const inCartQuantity = cart.items.find((line) => line.product.id === product.id)?.quantity ?? 0;
+  const nextTier = product.quantityPolicy?.discountTiers?.find((tier) => tier.minimumQuantity > inCartQuantity + quickAddQuantity);
+  const amountToNextTier = nextTier ? nextTier.minimumQuantity - inCartQuantity - quickAddQuantity : 0;
 
   const stock = typeof product.stockQuantity === 'number' ? product.stockQuantity : null;
   const soldOut = !product.available || (stock !== null && stock <= 0);
+  const maximum = Math.max(0, Math.min(product.quantityPolicy?.maximumQuantity ?? Number.MAX_SAFE_INTEGER, stock ?? Number.MAX_SAFE_INTEGER));
+  const remaining = Math.max(0, maximum - inCartQuantity);
   // D1: the loud number is what the shopper pays for the minimum order, not the unit price.
   const minimumAmount = minimumOrderAmount(product.price, product.quantityPolicy);
   const minimumOriginal =
@@ -118,6 +127,12 @@ export function ProductCard({ product }: { product: Product }) {
           <ImageActions productId={product.id} productName={product.name} />
         </div>
 
+        {stories.length > 0 ? <div className={styles.storyIndicators} aria-label={`استوری‌های مرتبط با ${product.name}`}>
+          {stories.slice(0, 3).map((story) => <button key={story.id} type="button" title={story.title} aria-label={`دیدن استوری ${story.title}`} onClick={() => storyViewer.open(story.slug, { list: stories })}>
+            {story.coverImageUrl ? <img src={mediaUrl(story.coverImageUrl)} alt="" loading="lazy" decoding="async" width={32} height={32} /> : <Icon name="Recipes" size={16} />}
+          </button>)}
+        </div> : null}
+
         {justAdded ? (
           <span className={styles.successMark} aria-hidden="true">
             <Icon name="Success" size={24} />
@@ -131,13 +146,15 @@ export function ProductCard({ product }: { product: Product }) {
         </Link>
 
         <div className={styles.meta}>
-          <span>
-            {product.quantityPolicy?.byWeight
-              ? `حداقل ${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)}`
-              : product.unit}
-          </span>
+          <span>مقدار پیش‌فرض: {formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)}</span>
           {perKilogram ? <span className={styles.perKg}>{perKilogram} در کیلوگرم</span> : null}
         </div>
+
+        {product.quantityPolicy?.discountTiers?.length ? <div className={styles.tiers} aria-label="پله‌های تخفیف واقعی">
+          {product.quantityPolicy.discountTiers.slice(0, 3).map((tier) => <span key={`${tier.minimumQuantity}-${tier.percent}`} className={inCartQuantity >= tier.minimumQuantity ? styles.tierActive : ''}>{formatQuantity(tier.minimumQuantity, product.quantityPolicy, product.unit)} · {tier.percent.toLocaleString('fa-IR')}٪</span>)}
+        </div> : null}
+        {nextTier ? <small className={styles.nextTier}>پس از افزودن مقدار پیش‌فرض، {formatQuantity(amountToNextTier, product.quantityPolicy, product.unit)} تا تخفیف بعدی باقی می‌ماند.</small> : null}
+        {inCartQuantity > 0 ? <small className={styles.inCart}>در سبد: {formatQuantity(inCartQuantity, product.quantityPolicy, product.unit)} · امکان افزودن {formatQuantity(remaining, product.quantityPolicy, product.unit)}</small> : null}
 
         <Price amount={minimumAmount} original={minimumOriginal} currency={product.currency} />
 
@@ -151,13 +168,13 @@ export function ProductCard({ product }: { product: Product }) {
             block
             variant="glass"
             icon={<Icon name={soldOut ? 'Info' : 'Cart'} size={20} />}
-            disabled={soldOut || busy}
+            disabled={soldOut || busy || remaining < quickAddQuantity}
             loading={adding}
             onClick={handleAdd}
           >
             {soldOut
               ? 'اطلاع از موجودی'
-              : `افزودن حداقل ${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)}`}
+              : remaining < quickAddQuantity ? 'سقف موجودی در سبد است' : `افزودن ${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)}`}
           </Button>
         </div>
 

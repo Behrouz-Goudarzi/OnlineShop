@@ -14,7 +14,7 @@ describe('touch gallery and story rails', () => {
   });
 
   it('uses centered snapping and touch-sized indicators, with arrows limited to precise pointers', () => {
-    expect(galleryCss).toMatch(/\.dot\s*\{[^}]*width:\s*44px/s);
+    expect(galleryCss).toMatch(/\.dot\s*\{[^}]*width:\s*48px/s);
     expect(galleryCss).toContain('@media (hover: none), (pointer: coarse)');
     expect(storiesCss).toContain('scroll-snap-type: x mandatory');
     expect(storiesCss).toContain('scroll-snap-align: center');
@@ -22,8 +22,8 @@ describe('touch gallery and story rails', () => {
 });
 
 describe('mobile weight controls', () => {
-  it('keeps the gram/kilogram choice and stepper usable by touch', () => {
-    expect(weightCss).toMatch(/\.unitChoice\s*\{[^}]*min-height:\s*48px/s);
+  it('automatically formats weight and keeps the stepper usable by touch', () => {
+    expect(weightCss).not.toContain('.unitChoice');
     expect(weightCss).toMatch(/\.stepButton\s*\{[^}]*width:\s*48px[^}]*height:\s*48px/s);
   });
 });

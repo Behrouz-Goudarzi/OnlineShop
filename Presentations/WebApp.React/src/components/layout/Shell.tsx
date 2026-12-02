@@ -9,7 +9,6 @@ import { BottomNav } from './BottomNav';
 import { CompareBar } from '../ui/CompareBar';
 import { Footer } from './Footer';
 import { Header } from './Header';
-import { HistoryEdge } from './HistoryEdge';
 
 export function Shell() {
   const { settings } = useSite();
@@ -30,14 +29,13 @@ export function Shell() {
       <div className="shell page-body">
         {cartError ? <p className="inline-error" role="alert">{cartError}</p> : null}
         {wishlistError ? <p className="inline-error" role="alert">{wishlistError}</p> : null}
-        <main id="main-content" tabIndex={-1} data-history-drop>
+        <main id="main-content" tabIndex={-1}>
           <Outlet context={settings} />
         </main>
       </div>
       <Footer settings={settings} />
       <BottomNav />
       <CompareBar />
-      <HistoryEdge />
       <PwaLayer />
     </div>
   );

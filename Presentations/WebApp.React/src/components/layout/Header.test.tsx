@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe('mobile storefront header actions', () => {
-  it('exposes search, saved items, and cart with accessible counts', () => {
+  it('exposes search and cart with accessible counts and an icon-only account action', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
@@ -32,7 +32,9 @@ describe('mobile storefront header actions', () => {
     act(() => root?.render(<MemoryRouter><Header /></MemoryRouter>));
 
     expect(host.querySelector('button[aria-label="جست‌وجو در فروشگاه"]')).not.toBeNull();
-    expect(host.querySelector('a[href="/wishlist"]')?.getAttribute('aria-label')).toContain('2 کالا');
     expect(host.querySelector('a[href="/cart"]')?.getAttribute('aria-label')).toContain('3 کالا');
+    expect(host.querySelector('a[href="/login"]')?.getAttribute('aria-label')).toBe('ورود به حساب کاربری');
+    expect(host.querySelector('a[href="/login"] .account-label')).toBeNull();
+    expect(host.querySelector('a[href="/wishlist"]')).toBeNull();
   });
 });

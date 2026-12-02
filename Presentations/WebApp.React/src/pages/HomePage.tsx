@@ -15,6 +15,7 @@ import { PlacedContent } from '../components/content/PlacedContent';
 import { useAsync } from '../hooks/useAsync';
 import { faqSchema, itemListSchema } from '../lib/schema';
 import { mediaUrl } from '../lib/site';
+import { useSite } from '../state/SiteProvider';
 
 const homeFaq = [
   {
@@ -34,6 +35,7 @@ const homeFaq = [
 ];
 
 export function HomePage() {
+  const { settings } = useSite();
   const categories = useAsync((signal) => listCategories(signal), []);
   const products = useAsync((signal) => listProducts({ pageSize: 8 }, signal), []);
   const stories = useAsync((signal) => listStories(signal), []);
@@ -65,18 +67,15 @@ export function HomePage() {
 
       <section className="hero">
         <div className="hero-copy">
-          <p className="eyebrow">تازه، سالم، خانگی</p>
-          <h1>خوبی‌های هر روز را از ما بگیرید</h1>
+          <p className="eyebrow">{settings?.heroEyebrow || 'تازه، سالم، خانگی'}</p>
+          <h1>{settings?.heroTitle || 'خوبی‌های هر روز را از ما بگیرید'}</h1>
           <p className="answer-summary">
-            حبوبات، خشکبار، ادویه‌جات و خواربار روزانه را گرمی یا کیلویی بخرید؛ قیمت هر کیلوگرم، حداقل سفارش و
-            موجودی هر کالا در صفحهٔ همان محصول آمده است.
+            {settings?.heroSubtitle || 'حبوبات، خشکبار، ادویه‌جات و خواربار روزانه را گرمی یا کیلویی بخرید؛ قیمت هر کیلوگرم، حداقل سفارش و موجودی هر کالا در صفحهٔ همان محصول آمده است.'}
           </p>
-          <div className="hero-actions">
-            <Link className="button button-primary" to="/search">شروع خرید</Link>
-            <Link className="button button-secondary" to="/stories">دستور پخت‌ها</Link>
-          </div>
         </div>
-        <div className="hero-art" aria-hidden="true"><Icon name="Basket" size={24} strokeWidth={1.2} /></div>
+        <div className="hero-art" aria-hidden="true">
+          {settings?.heroImageUrl ? <img src={mediaUrl(settings.heroImageUrl)} alt="" width={640} height={480} fetchPriority="high" decoding="async" /> : <Icon name="Basket" size={24} strokeWidth={1.2} />}
+        </div>
       </section>
 
       <AdBanner placement={1} />

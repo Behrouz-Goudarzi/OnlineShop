@@ -42,7 +42,13 @@ const settings = {
   contactPageTitle: null,
   contactPageContent: null,
   rulesPageTitle: null,
-  rulesPageContent: null
+  rulesPageContent: null,
+  heroEyebrow: 'خرید روزانه',
+  heroTitle: 'تازه و مطمئن',
+  heroSubtitle: 'از فروشگاه محلی شما',
+  heroImageUrl: 'https://cdn.example.test/hero.webp',
+  trustBadgeEnabled: false,
+  trustBadgeScriptUrl: null
 };
 
 describe('SettingsPage', () => {
@@ -62,4 +68,34 @@ describe('SettingsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('دسترسی به این بخش برای حساب شما مجاز نیست.');
     expect(updateSiteSettings).toHaveBeenCalledWith(expect.objectContaining({ siteName: 'هوبوتین' }));
   });
+
+  it('loads, edits, and saves hero and trust fields with the existing settings payload', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getAdminSiteSettings).mockResolvedValue(settings);
+    vi.mocked(updateSiteSettings).mockImplementation(async (payload) => ({ ...settings, ...payload }));
+
+    render(<ToastProvider><SettingsPage /></ToastProvider>);
+
+    const heroTitle = await screen.findByLabelText('عنوان هیرو');
+    expect(heroTitle).toHaveValue('تازه و مطمئن');
+    await user.clear(heroTitle);
+    await user.type(heroTitle, 'محصولات تازهٔ روز');
+    await user.clear(screen.getByLabelText('نشانی تصویر هیرو'));
+    await user.type(screen.getByLabelText('نشانی تصویر هیرو'), 'https://cdn.example.test/new-hero.webp');
+    await user.click(screen.getByLabelText('نمایش نماد اعتماد در فروشگاه'));
+    await user.type(screen.getByLabelText('نشانی اسکریپت نماد اعتماد'), 'https://badge.example.test/widget.js');
+    await user.click(screen.getByRole('button', { name: 'ذخیرهٔ تنظیمات' }));
+
+    expect(updateSiteSettings).toHaveBeenCalledWith(expect.objectContaining({
+      siteName: 'هوبوتین',
+      aboutTitle: null,
+      rulesPageContent: null,
+      heroEyebrow: 'خرید روزانه',
+      heroTitle: 'محصولات تازهٔ روز',
+      heroSubtitle: 'از فروشگاه محلی شما',
+      heroImageUrl: 'https://cdn.example.test/new-hero.webp',
+      trustBadgeEnabled: true,
+      trustBadgeScriptUrl: 'https://badge.example.test/widget.js'
+    }));
+  }, 15000);
 });

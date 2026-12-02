@@ -29,4 +29,10 @@ public sealed record UpdateSiteSettingsRequest(
     string? ContactPageTitle,
     string? ContactPageContent,
     string? RulesPageTitle,
-    string? RulesPageContent);
+    string? RulesPageContent,
+    string? HeroEyebrow,
+    string? HeroTitle,
+    string? HeroSubtitle,
+    string? HeroImageUrl,
+    bool TrustBadgeEnabled,
+    string? TrustBadgeScriptUrl);

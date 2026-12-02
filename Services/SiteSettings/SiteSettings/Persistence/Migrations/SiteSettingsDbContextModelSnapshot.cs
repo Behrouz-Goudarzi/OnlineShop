@@ -91,6 +91,22 @@ namespace OnlineShop.Services.SiteSettings.Persistence.Migrations
                         .HasMaxLength(20000)
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("HeroEyebrow")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("HeroImageUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("HeroSubtitle")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("HeroTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("InstagramUrl")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -146,6 +162,15 @@ namespace OnlineShop.Services.SiteSettings.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<bool>("TrustBadgeEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("TrustBadgeScriptUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("TwitterHandle")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -170,6 +195,7 @@ namespace OnlineShop.Services.SiteSettings.Persistence.Migrations
                             RulesPageTitle = "قوانین و مقررات",
                             SiteDescription = "فروشگاه آنلاین شما",
                             SiteName = "فروشگاه حبوتئین",
+                            TrustBadgeEnabled = false,
                             UpdatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });
                 });

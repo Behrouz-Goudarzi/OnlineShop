@@ -28,6 +28,12 @@ internal sealed class SiteSettingConfiguration : IEntityTypeConfiguration<SiteSe
         builder.Property(x => x.AboutHeroImageUrl).HasMaxLength(2000);
         builder.Property(x => x.AboutBody).HasMaxLength(20000);
         builder.Property(x => x.AboutHighlights).HasMaxLength(4000);
+        builder.Property(x => x.HeroEyebrow).HasMaxLength(200);
+        builder.Property(x => x.HeroTitle).HasMaxLength(200);
+        builder.Property(x => x.HeroSubtitle).HasMaxLength(500);
+        builder.Property(x => x.HeroImageUrl).HasMaxLength(2000);
+        builder.Property(x => x.TrustBadgeEnabled).HasDefaultValue(false);
+        builder.Property(x => x.TrustBadgeScriptUrl).HasMaxLength(2000);
         builder.Property(x => x.ScriptsUpdatedByUserId);
         builder.HasData(new SiteSetting());
     }

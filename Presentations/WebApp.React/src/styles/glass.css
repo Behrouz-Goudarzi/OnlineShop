@@ -178,6 +178,39 @@
     var(--glass-bg);
 }
 
+/* skill: product-detail + glass-neumorphism — gallery frame and purchase panel stay distinct. */
+.product-detail-media {
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-sheen), var(--elevation-1), var(--neo-out-xs);
+}
+
+.product-detail-info.glass {
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  box-shadow: var(--glass-sheen), var(--glass-shadow), var(--neo-out-xs);
+}
+
+.product-detail-info > h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 2rem);
+  line-height: 1.5;
+}
+
+.product-detail-info > .price strong {
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
+}
+
+/* skill: checkout-summary — keep the confirmed total visible while the form scrolls. */
+@media (min-width: 901px) {
+  .checkout-page-layout > .cart-summary {
+    position: sticky;
+    top: 88px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    box-shadow: var(--glass-sheen), var(--glass-shadow), var(--neo-out-xs);
+  }
+}
+
 /* ---------- 4. Neumorphic controls ---------- */
 
 .button {

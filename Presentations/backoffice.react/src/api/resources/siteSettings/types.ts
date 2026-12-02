@@ -30,6 +30,12 @@ export interface SiteSettingsItem {
   contactPageContent?: string | null;
   rulesPageTitle?: string | null;
   rulesPageContent?: string | null;
+  heroEyebrow?: string | null;
+  heroTitle?: string | null;
+  heroSubtitle?: string | null;
+  heroImageUrl?: string | null;
+  trustBadgeEnabled: boolean;
+  trustBadgeScriptUrl?: string | null;
 }
 
 export type SiteSettingsInput = Omit<SiteSettingsItem, 'id'>;

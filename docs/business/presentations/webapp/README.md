@@ -6,7 +6,7 @@ The customer storefront is the React application in `Presentations/WebApp.React`
 `Presentations/WebApp` project has been removed, and the **Deploy Storefront** workflow now
 publishes the React build into the directory the Blazor WebApp used to occupy.
 
-Last updated: 2026-11-27
+Last updated: 2026-12-02
 
 | Document | Purpose |
 | --- | --- |

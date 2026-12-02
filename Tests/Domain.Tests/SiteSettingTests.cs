@@ -89,4 +89,104 @@ public sealed class SiteSettingTests
         Assert.Equal("فروشگاه آنلاین شما", setting.SiteDescription);
         Assert.Equal(DateTimeOffset.UnixEpoch, setting.UpdatedAt);
     }
+
+    [Fact]
+    public void StorefrontHero_trims_values_and_converts_whitespace_to_null()
+    {
+        var setting = new SiteSetting();
+
+        setting.UpdateStorefrontHero("  تازه  ", "  خرید روزانه  ", " توضیح ", " https://example.test/hero.webp ");
+
+        Assert.Equal("تازه", setting.HeroEyebrow);
+        Assert.Equal("خرید روزانه", setting.HeroTitle);
+        Assert.Equal("توضیح", setting.HeroSubtitle);
+        Assert.Equal("https://example.test/hero.webp", setting.HeroImageUrl);
+        setting.UpdateStorefrontHero(" ", "", "\t", null);
+        Assert.Null(setting.HeroEyebrow);
+        Assert.Null(setting.HeroTitle);
+        Assert.Null(setting.HeroSubtitle);
+        Assert.Null(setting.HeroImageUrl);
+    }
+
+    [Theory]
+    [InlineData(201, 0, 0)]
+    [InlineData(0, 201, 0)]
+    [InlineData(0, 0, 501)]
+    public void StorefrontHero_rejects_values_over_maximum_length(int eyebrowLength, int titleLength, int subtitleLength)
+    {
+        var setting = new SiteSetting();
+
+        Assert.Throws<ArgumentException>(() => setting.UpdateStorefrontHero(
+            eyebrowLength == 0 ? null : new string('a', eyebrowLength),
+            titleLength == 0 ? null : new string('b', titleLength),
+            subtitleLength == 0 ? null : new string('c', subtitleLength), null));
+    }
+
+    [Theory]
+    [InlineData("ftp://example.test/hero.png")]
+    [InlineData("https://")]
+    [InlineData("/hero.png")]
+    [InlineData("not a url")]
+    public void StorefrontHero_rejects_non_http_absolute_image_urls(string url)
+    {
+        var setting = new SiteSetting();
+
+        Assert.Throws<ArgumentException>(() => setting.UpdateStorefrontHero(null, null, null, url));
+    }
+
+    [Fact]
+    public void TrustBadge_defaults_to_disabled_and_accepts_https_url_when_enabled()
+    {
+        var setting = new SiteSetting();
+        Assert.False(setting.TrustBadgeEnabled);
+        Assert.Null(setting.TrustBadgeScriptUrl);
+
+        setting.UpdateTrustBadge(true, " https://badge.example.test/widget.js ");
+
+        Assert.True(setting.TrustBadgeEnabled);
+        Assert.Equal("https://badge.example.test/widget.js", setting.TrustBadgeScriptUrl);
+    }
+
+    [Fact]
+    public void TrustBadge_converts_empty_url_to_null_when_disabled()
+    {
+        var setting = new SiteSetting();
+        setting.UpdateTrustBadge(false, "  ");
+        Assert.False(setting.TrustBadgeEnabled);
+        Assert.Null(setting.TrustBadgeScriptUrl);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("http://badge.example.test/widget.js")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("/widget.js")]
+    [InlineData("https://")]
+    public void TrustBadge_rejects_enabling_without_valid_https_url(string? url)
+    {
+        var setting = new SiteSetting();
+
+        Assert.Throws<ArgumentException>(() => setting.UpdateTrustBadge(true, url));
+    }
+
+    [Theory]
+    [InlineData("http://badge.example.test/widget.js")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("/widget.js")]
+    [InlineData("https://")]
+    public void TrustBadge_rejects_invalid_url_even_when_disabled(string url)
+    {
+        var setting = new SiteSetting();
+
+        Assert.Throws<ArgumentException>(() => setting.UpdateTrustBadge(false, url));
+    }
+
+    [Fact]
+    public void TrustBadge_rejects_url_over_maximum_length()
+    {
+        var setting = new SiteSetting();
+
+        Assert.Throws<ArgumentException>(() => setting.UpdateTrustBadge(false, "https://example.test/" + new string('a', 2000)));
+    }
 }

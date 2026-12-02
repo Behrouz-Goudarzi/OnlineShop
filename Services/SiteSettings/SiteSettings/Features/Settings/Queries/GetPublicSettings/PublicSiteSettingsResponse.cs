@@ -29,7 +29,13 @@ public sealed record PublicSiteSettingsResponse(
     string? AboutSubtitle,
     string? AboutHeroImageUrl,
     string? AboutBody,
-    string? AboutHighlights)
+    string? AboutHighlights,
+    string? HeroEyebrow,
+    string? HeroTitle,
+    string? HeroSubtitle,
+    string? HeroImageUrl,
+    bool TrustBadgeEnabled,
+    string? TrustBadgeScriptUrl)
 {
     internal static readonly Expression<Func<SiteSetting, PublicSiteSettingsResponse>> Selector = x => new PublicSiteSettingsResponse(
         x.SiteName,
@@ -57,5 +63,11 @@ public sealed record PublicSiteSettingsResponse(
         x.AboutSubtitle,
         x.AboutHeroImageUrl,
         x.AboutBody,
-        x.AboutHighlights);
+        x.AboutHighlights,
+        x.HeroEyebrow,
+        x.HeroTitle,
+        x.HeroSubtitle,
+        x.HeroImageUrl,
+        x.TrustBadgeEnabled,
+        x.TrustBadgeScriptUrl);
 }

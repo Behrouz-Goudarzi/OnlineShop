@@ -8,8 +8,7 @@ import { Link } from 'react-router-dom';
 import { Icon } from '../../icons/Icon';
 import { formatMoney } from '../ui/Price';
 import { useCart } from '../../state/CartProvider';
-import { formatQuantity } from '../../lib/quantity';
-import { mediaUrl } from '../../lib/site';
+import { CartLineRow } from './CartLineRow';
 import styles from './MiniCartSheet.module.css';
 
 export interface MiniCartSheetProps {
@@ -20,7 +19,7 @@ export interface MiniCartSheetProps {
 const DISMISS_AFTER = 96;
 
 export function MiniCartSheet({ open, onClose }: MiniCartSheetProps) {
-  const { cart, busy, setQuantity, remove } = useCart();
+  const { cart } = useCart();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const startY = useRef<number | null>(null);
   const [dragY, setDragY] = useState(0);
@@ -143,66 +142,7 @@ export function MiniCartSheet({ open, onClose }: MiniCartSheetProps) {
             <p className={styles.empty}>سبد خرید شما خالی است.</p>
           ) : (
             <ul className={styles.lines}>
-              {cart.items.map((line) => {
-                const step = Math.max(1, Math.round(line.product.quantityPolicy?.step ?? 1));
-                return (
-                  <li key={line.id} className={styles.line}>
-                    {line.product.imageUrl ? (
-                      <img
-                        className={styles.thumb}
-                        src={mediaUrl(line.product.imageUrl)}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        width={56}
-                        height={56}
-                      />
-                    ) : (
-                      <span className={styles.thumb} aria-hidden="true" />
-                    )}
-
-                    <div className={styles.lineBody}>
-                      <Link className={styles.lineName} to={`/products/${encodeURIComponent(line.product.id)}`} onClick={onClose}>
-                        {line.product.name}
-                      </Link>
-                      <span className={styles.lineMeta}>
-                        {formatQuantity(line.quantity, line.product.quantityPolicy, line.product.unit)}
-                      </span>
-                      <span className={styles.lineMeta}>{formatMoney(line.lineTotal, cart.currency)}</span>
-                    </div>
-
-                    <div className={styles.lineActions}>
-                      <button
-                        type="button"
-                        className={styles.remove}
-                        disabled={busy}
-                        aria-label={`حذف ${line.product.name} از سبد`}
-                        onClick={() => void remove(line.id)}
-                      >
-                        حذف
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.remove}
-                        disabled={busy || line.quantity <= step}
-                        aria-label={`کاهش ${line.product.name}`}
-                        onClick={() => void setQuantity(line.id, line.quantity - step)}
-                      >
-                        −
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.remove}
-                        disabled={busy}
-                        aria-label={`افزایش ${line.product.name}`}
-                        onClick={() => void setQuantity(line.id, line.quantity + step)}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
+              {cart.items.map((line) => <CartLineRow key={line.id} line={line} compact />)}
             </ul>
           )}
         </div>

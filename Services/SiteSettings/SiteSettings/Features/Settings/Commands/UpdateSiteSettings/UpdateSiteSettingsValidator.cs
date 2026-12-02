@@ -17,5 +17,23 @@ internal sealed class UpdateSiteSettingsValidator : AbstractValidator<UpdateSite
         RuleFor(x => x.ContactPageContent).MaximumLength(20000);
         RuleFor(x => x.RulesPageTitle).MaximumLength(200);
         RuleFor(x => x.RulesPageContent).MaximumLength(20000);
+        RuleFor(x => x.HeroEyebrow).MaximumLength(200);
+        RuleFor(x => x.HeroTitle).MaximumLength(200);
+        RuleFor(x => x.HeroSubtitle).MaximumLength(500);
+        RuleFor(x => x.HeroImageUrl).MaximumLength(2000).Must(BeHttpUrl)
+            .When(x => !string.IsNullOrWhiteSpace(x.HeroImageUrl))
+            .WithMessage("نشانی تصویر هیرو باید یک آدرس کامل http یا https باشد.");
+        RuleFor(x => x.TrustBadgeScriptUrl).MaximumLength(2000).Must(BeHttpsUrl)
+            .When(x => !string.IsNullOrWhiteSpace(x.TrustBadgeScriptUrl))
+            .WithMessage("نشانی اسکریپت نماد اعتماد باید یک آدرس کامل https باشد.");
+        RuleFor(x => x).Must(x => !x.TrustBadgeEnabled || BeHttpsUrl(x.TrustBadgeScriptUrl))
+            .WithName(nameof(UpdateSiteSettingsRequest.TrustBadgeScriptUrl))
+            .WithMessage("برای فعال‌کردن نماد اعتماد، نشانی اسکریپت https الزامی است.");
     }
+
+    private static bool BeHttpUrl(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    private static bool BeHttpsUrl(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host) &&
+        uri.Scheme == Uri.UriSchemeHttps;
 }

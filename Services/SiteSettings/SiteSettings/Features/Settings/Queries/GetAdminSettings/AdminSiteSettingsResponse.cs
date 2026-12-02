@@ -33,7 +33,13 @@ public sealed record AdminSiteSettingsResponse(
     string? ContactPageTitle,
     string? ContactPageContent,
     string? RulesPageTitle,
-    string? RulesPageContent)
+    string? RulesPageContent,
+    string? HeroEyebrow,
+    string? HeroTitle,
+    string? HeroSubtitle,
+    string? HeroImageUrl,
+    bool TrustBadgeEnabled,
+    string? TrustBadgeScriptUrl)
 {
     internal static readonly Expression<Func<SiteSetting, AdminSiteSettingsResponse>> Selector = x => new AdminSiteSettingsResponse(
         x.Id.Value,
@@ -65,7 +71,13 @@ public sealed record AdminSiteSettingsResponse(
         x.ContactPageTitle,
         x.ContactPageContent,
         x.RulesPageTitle,
-        x.RulesPageContent);
+        x.RulesPageContent,
+        x.HeroEyebrow,
+        x.HeroTitle,
+        x.HeroSubtitle,
+        x.HeroImageUrl,
+        x.TrustBadgeEnabled,
+        x.TrustBadgeScriptUrl);
 
     internal static AdminSiteSettingsResponse From(SiteSetting setting) => new(
         setting.Id.Value,
@@ -97,5 +109,11 @@ public sealed record AdminSiteSettingsResponse(
         setting.ContactPageTitle,
         setting.ContactPageContent,
         setting.RulesPageTitle,
-        setting.RulesPageContent);
+        setting.RulesPageContent,
+        setting.HeroEyebrow,
+        setting.HeroTitle,
+        setting.HeroSubtitle,
+        setting.HeroImageUrl,
+        setting.TrustBadgeEnabled,
+        setting.TrustBadgeScriptUrl);
 }

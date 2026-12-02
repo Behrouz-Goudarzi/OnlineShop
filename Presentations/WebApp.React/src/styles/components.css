@@ -18,6 +18,17 @@
   text-align: center;
 }
 
+.hero-art img {
+  display: block;
+  width: min(100%, 560px);
+  max-height: 320px;
+  margin-inline: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  object-fit: cover;
+  box-shadow: var(--glass-sheen), var(--elevation-1);
+}
+
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -993,6 +1004,11 @@
     display: none;
   }
 
+  .hero-art:has(img) {
+    display: grid;
+    width: 100%;
+  }
+
   .cart-line {
     grid-template-columns: 64px 1fr;
   }
@@ -1192,4 +1208,13 @@
   content: "✓";
   margin-inline-end: 6px;
   color: var(--accent);
+}
+
+.checkout-trust-badge,
+.footer-trust-badge {
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+  overflow: hidden;
 }

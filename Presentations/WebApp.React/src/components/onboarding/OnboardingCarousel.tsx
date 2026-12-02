@@ -88,7 +88,7 @@ export function OnboardingCarousel() {
           className="button button-primary full-width"
           onClick={() => (last ? finish() : go(index + 1))}
         >
-          {last ? 'شروع خرید' : 'بعدی'}
+          {last ? 'پایان' : 'بعدی'}
         </button>
         <button type="button" className="button button-ghost full-width" onClick={finish}>
           رد کردن

@@ -23,6 +23,8 @@ internal static class UpdateSiteSettingsHandler
         setting.UpdateStorefrontPages(request.AboutTitle, request.AboutSubtitle, request.AboutHeroImageUrl,
             request.AboutBody, request.AboutHighlights, request.ContactPageTitle, request.ContactPageContent,
             request.RulesPageTitle, request.RulesPageContent);
+        setting.UpdateStorefrontHero(request.HeroEyebrow, request.HeroTitle, request.HeroSubtitle, request.HeroImageUrl);
+        setting.UpdateTrustBadge(request.TrustBadgeEnabled, request.TrustBadgeScriptUrl);
         setting.UpdateScripts(request.HeadScripts, request.BodyStartScripts, request.BodyEndScripts,
             actorId == Guid.Empty ? null : actorId);
         setting.SetMaintenanceMode(request.MaintenanceMode, request.MaintenanceMessage);

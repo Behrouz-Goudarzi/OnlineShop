@@ -10,8 +10,8 @@ import { Roles } from '../../auth/permissions';
 import { isHttpUrl } from '../../lib/validation';
 import styles from './SettingsPage.module.css';
 
-type FieldKey = Exclude<keyof SiteSettingsInput, 'maintenanceMode'>;
-type Draft = Record<FieldKey, string> & { maintenanceMode: boolean };
+type FieldKey = Exclude<keyof SiteSettingsInput, 'maintenanceMode' | 'trustBadgeEnabled'>;
+type Draft = Record<FieldKey, string> & { maintenanceMode: boolean; trustBadgeEnabled: boolean };
 
 function toDraft(settings: SiteSettingsItem): Draft {
   return {
@@ -43,7 +43,13 @@ function toDraft(settings: SiteSettingsItem): Draft {
     contactPageTitle: settings.contactPageTitle ?? '',
     contactPageContent: settings.contactPageContent ?? '',
     rulesPageTitle: settings.rulesPageTitle ?? '',
-    rulesPageContent: settings.rulesPageContent ?? ''
+    rulesPageContent: settings.rulesPageContent ?? '',
+    heroEyebrow: settings.heroEyebrow ?? '',
+    heroTitle: settings.heroTitle ?? '',
+    heroSubtitle: settings.heroSubtitle ?? '',
+    heroImageUrl: settings.heroImageUrl ?? '',
+    trustBadgeEnabled: settings.trustBadgeEnabled,
+    trustBadgeScriptUrl: settings.trustBadgeScriptUrl ?? ''
   };
 }
 
@@ -78,13 +84,28 @@ function toPayload(draft: Draft): SiteSettingsInput {
     contactPageTitle: text(draft.contactPageTitle),
     contactPageContent: text(draft.contactPageContent),
     rulesPageTitle: text(draft.rulesPageTitle),
-    rulesPageContent: text(draft.rulesPageContent)
+    rulesPageContent: text(draft.rulesPageContent),
+    heroEyebrow: text(draft.heroEyebrow),
+    heroTitle: text(draft.heroTitle),
+    heroSubtitle: text(draft.heroSubtitle),
+    heroImageUrl: text(draft.heroImageUrl),
+    trustBadgeEnabled: draft.trustBadgeEnabled,
+    trustBadgeScriptUrl: text(draft.trustBadgeScriptUrl)
   };
+}
+
+function isHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 const urlFields: FieldKey[] = [
   'logoUrl', 'faviconUrl', 'canonicalBaseUrl', 'openGraphImageUrl',
-  'instagramUrl', 'telegramUrl', 'aboutHeroImageUrl'
+  'instagramUrl', 'telegramUrl', 'aboutHeroImageUrl', 'heroImageUrl'
 ];
 
 export function SettingsPage() {
@@ -126,6 +147,9 @@ export function SettingsPage() {
     if (!draft.siteName.trim()) { setFormError('نام سایت الزامی است.'); return; }
     const broken = urlFields.find((key) => draft[key].trim() && !isHttpUrl(draft[key]));
     if (broken) { setFormError('نشانی‌های سایت باید با http یا https شروع شوند.'); return; }
+    const trustUrl = draft.trustBadgeScriptUrl.trim();
+    if (trustUrl && !isHttpsUrl(trustUrl)) { setFormError('نشانی اسکریپت نماد اعتماد باید یک آدرس کامل https باشد.'); return; }
+    if (draft.trustBadgeEnabled && !isHttpsUrl(trustUrl)) { setFormError('برای فعال‌کردن نماد اعتماد، نشانی اسکریپت https معتبر الزامی است.'); return; }
 
     busyRef.current = true;
     setBusy(true);
@@ -248,6 +272,26 @@ export function SettingsPage() {
             فروشگاه در حالت تعمیرات باشد
           </label>
           {field('maintenanceMessage', 'پیام تعمیرات', { rows: 2 })}
+        </section>
+
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>هیرو فروشگاه</h2>
+          <div className={styles.grid}>
+            {field('heroEyebrow', 'متن کوتاه بالای عنوان')}
+            {field('heroTitle', 'عنوان هیرو')}
+            {field('heroImageUrl', 'نشانی تصویر هیرو', { dir: 'ltr', hint: 'اختیاری؛ فقط نشانی کامل http یا https پذیرفته می‌شود.' })}
+          </div>
+          {field('heroSubtitle', 'زیرعنوان هیرو', { rows: 2 })}
+        </section>
+
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>نماد اعتماد</h2>
+          <label className={styles.checkbox}>
+            <input type="checkbox" checked={draft.trustBadgeEnabled}
+              onChange={(event) => patch({ trustBadgeEnabled: event.target.checked })} disabled={disabled} />
+            نمایش نماد اعتماد در فروشگاه
+          </label>
+          {field('trustBadgeScriptUrl', 'نشانی اسکریپت نماد اعتماد', { dir: 'ltr', hint: 'نشانی کامل https؛ منبع باید در CSP سایت مجاز شده باشد.' })}
         </section>
 
         <section className={styles.section}>

@@ -2,23 +2,18 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
-import { Price, formatMoney } from '../components/ui/Price';
+import { formatMoney } from '../components/ui/Price';
 import { Seo } from '../components/ui/Seo';
 import { StepProgress } from '../components/ui/StepProgress';
-import { QuantityPicker } from '../components/ui/QuantityPicker';
+import { CartLineRow } from '../components/shop/CartLineRow';
 import { CouponField } from '../components/shop/CouponField';
 import { FreeShippingProgress } from '../components/shop/sales/FreeShippingProgress';
 import { useAuth } from '../auth/AuthProvider';
 import { useCart } from '../state/CartProvider';
-import { Icon } from '../icons/Icon';
-import { formatNumber, formatQuantity, type QuantityPolicy } from '../lib/quantity';
-import { mediaUrl } from '../lib/site';
 import type { CartQuote } from '../api/types';
 
-const eachPolicy: QuantityPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 999 };
-
 export function CartPage() {
-  const { cart, busy, error, setQuantity, remove, refresh, coupon, setCoupon } = useCart();
+  const { cart, busy, error, refresh, coupon, setCoupon } = useCart();
   const { isAuthenticated } = useAuth();
   // The coupon lives in the cart context; this only keeps the re-priced snapshot it returned.
   const [couponQuote, setCouponQuote] = useState<CartQuote | null>(null);
@@ -49,56 +44,7 @@ export function CartPage() {
       ) : (
         <div className="cart-layout">
           <ul className="cart-lines">
-            {cart.items.map((line) => {
-              const policy = line.product.quantityPolicy ?? eachPolicy;
-              const stockMaximum = typeof line.product.stockQuantity === 'number'
-                ? Math.floor(line.product.stockQuantity)
-                : policy.maximumQuantity;
-              const boundedPolicy: QuantityPolicy = {
-                ...policy,
-                maximumQuantity: Math.max(policy.minimumQuantity, Math.min(policy.maximumQuantity, stockMaximum)),
-              };
-
-              return (
-                <li key={line.id} className="cart-line">
-                  {line.product.imageUrl ? (
-                    <img src={mediaUrl(line.product.imageUrl)} alt={line.product.name} loading="lazy" decoding="async" width={80} height={80} />
-                  ) : (
-                    <span className="product-media-fallback" aria-hidden="true"><Icon name="Wheat" size={20} /></span>
-                  )}
-                  <div className="cart-line-body">
-                    <Link to={`/products/${encodeURIComponent(line.product.id)}`}>{line.product.name}</Link>
-                    <small>{formatQuantity(line.quantity, line.product.quantityPolicy, line.product.unit)}</small>
-                    {line.product.quantityPolicy?.byWeight && line.product.price ? (
-                      <small className="muted">هر کیلوگرم {formatNumber(line.product.price)} {cart.currency === 'TOM' ? 'تومان' : cart.currency}</small>
-                    ) : null}
-                    <Price amount={line.lineTotal} currency={cart.currency} />
-                    {line.discount > 0 ? <small className="discount-note">تخفیف {formatMoney(line.discount, cart.currency)}</small> : null}
-                  </div>
-                  <div className="cart-line-actions">
-                    {/* skill: input-fields - 48px quantity stepper with an automatic gram/kilogram label. */}
-                    <QuantityPicker
-                      value={line.quantity}
-                      onChange={(next) => void setQuantity(line.id, next)}
-                      policy={boundedPolicy}
-                      unitTitle={line.product.unit}
-                      busy={busy}
-                      label={`مقدار ${line.product.name}`}
-                    />
-                    <button
-                      type="button"
-                      className="icon-button neu-btn cart-remove"
-                      aria-label={`حذف ${line.product.name} از سبد خرید`}
-                      title="حذف از سبد خرید"
-                      disabled={busy}
-                      onClick={() => void remove(line.id)}
-                    >
-                      <Icon name="Close" size={20} />
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
+            {cart.items.map((line) => <CartLineRow key={line.id} line={line} />)}
           </ul>
 
           <aside className="cart-summary">

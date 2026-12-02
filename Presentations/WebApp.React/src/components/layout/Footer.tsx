@@ -1,8 +1,10 @@
 ﻿import { Link } from 'react-router-dom';
 import { APP_NAME } from '../../api/config';
+import { useLocation } from 'react-router-dom';
 import type { PublicSiteSettings } from '../../api/types';
 import { Icon } from '../../icons/Icon';
 import { mediaUrl } from '../../lib/site';
+import { TrustBadgeSlot } from '../shop/TrustBadgeSlot';
 
 const year = new Intl.DateTimeFormat('fa-IR', { year: 'numeric' }).format(new Date());
 
@@ -11,6 +13,7 @@ const year = new Intl.DateTimeFormat('fa-IR', { year: 'numeric' }).format(new Da
  * support channels as actions, and one clear next step.
  */
 export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
+  const location = useLocation();
   const siteName = settings?.siteName || APP_NAME;
 
   return (
@@ -56,15 +59,13 @@ export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
           {settings?.address ? <p className="footer-address">{settings.address}</p> : null}
         </div>
 
-        <div className="footer-next">
-          <h2>قدم بعدی</h2>
-          <Link className="button button-primary full-width" to="/search">شروع خرید</Link>
-          <Link className="button button-secondary full-width" to="/stories">دستور پخت امشب</Link>
+        {(settings?.telegramUrl || settings?.instagramUrl) ? <div className="footer-next">
+          <h2>ما را دنبال کنید</h2>
           <div className="footer-social">
             {settings?.telegramUrl ? <a href={settings.telegramUrl} target="_blank" rel="noreferrer">تلگرام</a> : null}
             {settings?.instagramUrl ? <a href={settings.instagramUrl} target="_blank" rel="noreferrer">اینستاگرام</a> : null}
           </div>
-        </div>
+        </div> : null}
       </div>
 
       <div className="footer-base">
@@ -75,6 +76,7 @@ export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
           <Link to="/pages/rules">قوانین خرید</Link>
         </nav>
       </div>
+      {!location.pathname.startsWith('/checkout') ? <TrustBadgeSlot settings={settings} className="footer-trust-badge" /> : null}
     </footer>
   );
 }
