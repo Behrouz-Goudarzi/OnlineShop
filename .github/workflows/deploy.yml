@@ -66,7 +66,9 @@ jobs:
 
   storefront:
     name: Storefront typecheck & build
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2's --with-deps cannot resolve Chromium dependencies on Ubuntu 26.04.
+    # Pin this browser job to the supported 24.04 image instead of the moving ubuntu-latest label.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
