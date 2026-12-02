@@ -4,6 +4,7 @@ import { errorMessage } from '../api/errors';
 import { confirmPayment } from '../api/resources/payments/actions/confirmPayment';
 import { Seo } from '../components/ui/Seo';
 import { Spinner } from '../components/ui/Spinner';
+import { useCart } from '../state/CartProvider';
 
 type Phase = 'checking' | 'paid' | 'failed' | 'error';
 
@@ -12,6 +13,7 @@ type Phase = 'checking' | 'paid' | 'failed' | 'error';
  * API, which verifies the signature and settles the order; the browser never decides the outcome.
  */
 export function PaymentCallbackPage() {
+  const { clearAfterSuccessfulPayment } = useCart();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const status = params.get('status');
@@ -33,15 +35,21 @@ export function PaymentCallbackPage() {
     }
 
     confirmPayment(token, status, signature)
-      .then((result) => {
+      .then(async (result) => {
         setOrderId(result.orderId);
-        setPhase(result.status === 'paid' ? 'paid' : 'failed');
+        if (result.status === 'paid') {
+          setPhase('paid');
+          const cleared = await clearAfterSuccessfulPayment();
+          if (!cleared) setMessage('پرداخت موفق بود، اما همگام‌سازی سبد کامل نشد. صفحه را تازه کنید تا وضعیت سبد بررسی شود.');
+          return;
+        }
+        setPhase('failed');
       })
       .catch((failure) => {
         setPhase('error');
         setMessage(errorMessage(failure));
       });
-  }, [token, status, signature]);
+  }, [token, status, signature, clearAfterSuccessfulPayment]);
 
   if (phase === 'checking') {
     return (
@@ -61,6 +69,7 @@ export function PaymentCallbackPage() {
           <h1>پرداخت با موفقیت انجام شد</h1>
           {orderId ? <p>شماره سفارش: <strong dir="ltr">{orderId}</strong></p> : null}
           <p>سفارش شما ثبت و موجودی آن رزرو شد. وضعیت ارسال را از صفحهٔ سفارش‌ها پیگیری کنید.</p>
+          {message ? <p className="inline-error" role="status">{message}</p> : null}
           <div className="hero-actions">
             <Link className="button button-primary" to="/orders">پیگیری سفارش‌ها</Link>
             <Link className="button button-secondary" to="/search">ادامه خرید</Link>

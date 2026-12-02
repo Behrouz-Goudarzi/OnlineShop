@@ -9,7 +9,7 @@ import { Icon } from '../../icons/Icon';
 import { useCart } from '../../state/CartProvider';
 import { Button } from '../ui/Button';
 import { ImageActions } from '../ui/ImageActions';
-import { Price, formatMoney } from '../ui/Price';
+import { Price } from '../ui/Price';
 import { formatQuantity, minimumOrderAmount } from '../../lib/quantity';
 import { mediaUrl } from '../../lib/site';
 import { useProductStories } from '../../hooks/useProductStories';
@@ -37,26 +37,29 @@ function bounceCartBadge() {
 }
 
 export function ProductCard({ product }: { product: Product }) {
-  const { add, busy, cart } = useCart();
+  const { add, busy, cart, setQuantity, remove } = useCart();
   const stories = useProductStories(product.id);
   const storyViewer = useStoryViewer();
   const [message, setMessage] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const addedTimer = useRef<number | null>(null);
+  const messageTimer = useRef<number | null>(null);
 
   useEffect(
     () => () => {
       if (addedTimer.current !== null) window.clearTimeout(addedTimer.current);
+      if (messageTimer.current !== null) window.clearTimeout(messageTimer.current);
     },
     [],
   );
 
   // The quick add always uses the minimum/default amount configured by the administrator.
   const quickAddQuantity = Math.max(1, product.quantityPolicy?.minimumQuantity ?? 1);
-  const inCartQuantity = cart.items.find((line) => line.product.id === product.id)?.quantity ?? 0;
-  const nextTier = product.quantityPolicy?.discountTiers?.find((tier) => tier.minimumQuantity > inCartQuantity + quickAddQuantity);
-  const amountToNextTier = nextTier ? nextTier.minimumQuantity - inCartQuantity - quickAddQuantity : 0;
+  const cartLine = cart.items.find((line) => line.product.id === product.id);
+  const inCartQuantity = cartLine?.quantity ?? 0;
+  const discountTiers = [...(product.quantityPolicy?.discountTiers ?? [])].sort((a, b) => a.minimumQuantity - b.minimumQuantity);
+  const activeTier = [...discountTiers].reverse().find((tier) => inCartQuantity >= tier.minimumQuantity);
 
   const stock = typeof product.stockQuantity === 'number' ? product.stockQuantity : null;
   const soldOut = !product.available || (stock !== null && stock <= 0);
@@ -68,11 +71,12 @@ export function ProductCard({ product }: { product: Product }) {
     product.originalPrice === null || product.originalPrice === undefined
       ? null
       : minimumOrderAmount(product.originalPrice, product.quantityPolicy);
-  const discount = discountPercent(minimumAmount, minimumOriginal);
-  const perKilogram =
-    typeof product.pricePerKilogram === 'number' && product.pricePerKilogram > 0
-      ? formatMoney(product.pricePerKilogram, product.currency)
-      : null;
+  // Apply the server-configured quantity tier once the cart quantity qualifies.
+  const displayedAmount = activeTier ? Math.round(minimumAmount * (1 - activeTier.percent / 100)) : minimumAmount;
+  const displayedOriginal = activeTier
+    ? Math.max(minimumAmount, minimumOriginal ?? minimumAmount)
+    : minimumOriginal;
+  const discount = discountPercent(displayedAmount, displayedOriginal);
 
   async function handleAdd() {
     setMessage(null);
@@ -80,7 +84,7 @@ export function ProductCard({ product }: { product: Product }) {
     try {
       const result = await add(product, quickAddQuantity);
       if (!result) return;
-      setMessage(result === 'queued'
+      showMessage(result === 'queued'
         ? `${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)} پس از اتصال به سبد افزوده می‌شود.`
         : `${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)} به سبد خرید اضافه شد.`);
       if (result === 'added') {
@@ -92,6 +96,23 @@ export function ProductCard({ product }: { product: Product }) {
     } finally {
       setAdding(false);
     }
+  }
+
+  function showMessage(text: string) {
+    setMessage(text);
+    if (messageTimer.current !== null) window.clearTimeout(messageTimer.current);
+    messageTimer.current = window.setTimeout(() => setMessage(null), 2600);
+  }
+
+  async function changeCartQuantity(delta: -1 | 1) {
+    if (!cartLine || busy) return;
+    const next = inCartQuantity + delta * quickAddQuantity;
+    if (next <= 0) {
+      if (await remove(cartLine.id)) showMessage('کالا از سبد خرید حذف شد.');
+      return;
+    }
+    if (next > maximum) return;
+    if (await setQuantity(cartLine.id, next)) showMessage(`مقدار سبد به ${formatQuantity(next, product.quantityPolicy, product.unit)} تغییر کرد.`);
   }
 
   return (
@@ -120,16 +141,15 @@ export function ProductCard({ product }: { product: Product }) {
           {discount !== null ? (
             <span className={`${styles.badge} ${styles.badgeDiscount}`}>{discount.toLocaleString('fa-IR')}٪ تخفیف</span>
           ) : null}
-          {soldOut ? <span className={`${styles.badge} ${styles.badgeMuted}`}>ناموجود</span> : null}
         </div>
 
         <div className={styles.quickActions}>
           <ImageActions productId={product.id} productName={product.name} />
         </div>
 
-        {stories.length > 0 ? <div className={styles.storyIndicators} aria-label={`استوری‌های مرتبط با ${product.name}`}>
-          {stories.slice(0, 3).map((story) => <button key={story.id} type="button" title={story.title} aria-label={`دیدن استوری ${story.title}`} onClick={() => storyViewer.open(story.slug, { list: stories })}>
-            {story.coverImageUrl ? <img src={mediaUrl(story.coverImageUrl)} alt="" loading="lazy" decoding="async" width={32} height={32} /> : <Icon name="Recipes" size={16} />}
+        {stories.length ? <div className={styles.storyLinks} aria-label="داستان‌های مرتبط با محصول">
+          {stories.slice(0, 3).map((story) => <button key={story.id} className={styles.storyLink} type="button" aria-label={`دیدن استوری ${story.title}`} title={story.title} onClick={() => storyViewer.open(story.slug, { list: stories })}>
+            {story.coverImageUrl ? <img src={mediaUrl(story.coverImageUrl)} alt="" loading="lazy" decoding="async" width={36} height={36} /> : <Icon name="Recipes" size={20} />}
           </button>)}
         </div> : null}
 
@@ -146,24 +166,24 @@ export function ProductCard({ product }: { product: Product }) {
         </Link>
 
         <div className={styles.meta}>
-          <span>مقدار پیش‌فرض: {formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)}</span>
-          {perKilogram ? <span className={styles.perKg}>{perKilogram} در کیلوگرم</span> : null}
+          <span>{product.quantityPolicy?.byWeight ? 'بسته' : 'هر واحد'}: {formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)}</span>
         </div>
 
-        {product.quantityPolicy?.discountTiers?.length ? <div className={styles.tiers} aria-label="پله‌های تخفیف واقعی">
-          {product.quantityPolicy.discountTiers.slice(0, 3).map((tier) => <span key={`${tier.minimumQuantity}-${tier.percent}`} className={inCartQuantity >= tier.minimumQuantity ? styles.tierActive : ''}>{formatQuantity(tier.minimumQuantity, product.quantityPolicy, product.unit)} · {tier.percent.toLocaleString('fa-IR')}٪</span>)}
-        </div> : null}
-        {nextTier ? <small className={styles.nextTier}>پس از افزودن مقدار پیش‌فرض، {formatQuantity(amountToNextTier, product.quantityPolicy, product.unit)} تا تخفیف بعدی باقی می‌ماند.</small> : null}
-        {inCartQuantity > 0 ? <small className={styles.inCart}>در سبد: {formatQuantity(inCartQuantity, product.quantityPolicy, product.unit)} · امکان افزودن {formatQuantity(remaining, product.quantityPolicy, product.unit)}</small> : null}
+        <div className={styles.tiers} aria-label={discountTiers.length ? 'تخفیف پلکانی' : undefined} aria-hidden={discountTiers.length ? undefined : true}>
+          {discountTiers.length ? <>
+            <strong>تخفیف پلکانی</strong>
+            {discountTiers.slice(0, 2).map((tier) => <span key={`${tier.minimumQuantity}-${tier.percent}`} className={inCartQuantity >= tier.minimumQuantity ? styles.tierActive : ''}>{formatQuantity(tier.minimumQuantity, product.quantityPolicy, product.unit)}: {tier.percent.toLocaleString('fa-IR')}٪</span>)}
+          </> : null}
+        </div>
 
-        <Price amount={minimumAmount} original={minimumOriginal} currency={product.currency} />
+        <Price amount={displayedAmount} original={displayedOriginal} currency={product.currency} />
 
         <span className={`${styles.stock} ${soldOut ? styles.stockOut : ''}`.trim()}>
           <span className={styles.stockDot} aria-hidden="true" />
           {soldOut ? 'ناموجود' : 'موجود در انبار'}
         </span>
 
-        <div className={styles.actions}>
+        {!cartLine ? <div className={styles.actions}>
           <Button
             block
             variant="glass"
@@ -174,15 +194,19 @@ export function ProductCard({ product }: { product: Product }) {
           >
             {soldOut
               ? 'اطلاع از موجودی'
-              : remaining < quickAddQuantity ? 'سقف موجودی در سبد است' : `افزودن ${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)}`}
+              : remaining < quickAddQuantity ? 'اتمام موجودی قابل سفارش' : `افزودن ${formatQuantity(quickAddQuantity, product.quantityPolicy, product.unit)}`}
           </Button>
-        </div>
+        </div> : null}
 
-        {message ? (
-          <p className={styles.message} role="status">
-            {message}
-          </p>
-        ) : null}
+        {inCartQuantity > 0 ? <div className={styles.cartControls} aria-label={`مقدار ${product.name} در سبد`}>
+          <span>در سبد: {formatQuantity(inCartQuantity, product.quantityPolicy, product.unit)}</span>
+          <button type="button" aria-label={`کاهش ${product.name} در سبد`} disabled={busy} onClick={() => void changeCartQuantity(-1)}>−</button>
+          <button type="button" aria-label={`افزایش ${product.name} در سبد`} disabled={busy || remaining < quickAddQuantity} onClick={() => void changeCartQuantity(1)}>+</button>
+        </div> : null}
+
+        <p className={`${styles.message} ${message ? '' : styles.messageEmpty}`.trim()} role="status" aria-live="polite" aria-hidden={!message}>
+          {message || '\u00a0'}
+        </p>
       </div>
     </article>
   );

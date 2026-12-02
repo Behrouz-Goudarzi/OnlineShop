@@ -7,28 +7,29 @@ import { RequireRole } from '../auth/RequireRole';
 import { Roles } from '../auth/permissions';
 import { LoginPage } from '../features/auth/LoginPage';
 import { AccountPage } from '../features/auth/AccountPage';
-import { OverviewPage } from '../features/home/OverviewPage';
-import { CatalogPage } from '../features/catalog/CatalogPage';
-import { CategoriesPage } from '../features/catalog/CategoriesPage';
-import { OrdersPage } from '../features/orders/OrdersPage';
-import { CustomersPage } from '../features/customers/CustomersPage';
-import { InventoryPage } from '../features/inventory/InventoryPage';
-import { PosPage } from '../features/pos/PosPage';
-import { AccountingPage } from '../features/accounting/AccountingPage';
-import { PaymentsPage } from '../features/payments/PaymentsPage';
-import { ContentPage } from '../features/content/ContentPage';
-import { EngagementPage } from '../features/engagement/EngagementPage';
-import { AdvertisingPage } from '../features/advertising/AdvertisingPage';
-import { SettingsPage } from '../features/settings/SettingsPage';
-import { ShippingPage } from '../features/shipping/ShippingPage';
-import { StyleGuidePage } from '../features/style-guide/StyleGuidePage';
-import { AuditPage } from '../features/audit/AuditPage';
-import { CouponsPage } from '../features/promotions/CouponsPage';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { PageLoading } from '../components/ui/PageState';
 
 // The RMA screen is only opened by back-office staff, so it is split out of the initial bundle.
 const ReturnsPage = lazy(() => import('../features/returns/ReturnsPage').then((module) => ({ default: module.ReturnsPage })));
+// Feature screens are route-level chunks so initial navigation does not download the whole admin.
+const OverviewPage = lazy(() => import('../features/home/OverviewPage').then((module) => ({ default: module.OverviewPage })));
+const CatalogPage = lazy(() => import('../features/catalog/CatalogPage').then((module) => ({ default: module.CatalogPage })));
+const CategoriesPage = lazy(() => import('../features/catalog/CategoriesPage').then((module) => ({ default: module.CategoriesPage })));
+const OrdersPage = lazy(() => import('../features/orders/OrdersPage').then((module) => ({ default: module.OrdersPage })));
+const CustomersPage = lazy(() => import('../features/customers/CustomersPage').then((module) => ({ default: module.CustomersPage })));
+const InventoryPage = lazy(() => import('../features/inventory/InventoryPage').then((module) => ({ default: module.InventoryPage })));
+const PosPage = lazy(() => import('../features/pos/PosPage').then((module) => ({ default: module.PosPage })));
+const AccountingPage = lazy(() => import('../features/accounting/AccountingPage').then((module) => ({ default: module.AccountingPage })));
+const PaymentsPage = lazy(() => import('../features/payments/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
+const ContentPage = lazy(() => import('../features/content/ContentPage').then((module) => ({ default: module.ContentPage })));
+const EngagementPage = lazy(() => import('../features/engagement/EngagementPage').then((module) => ({ default: module.EngagementPage })));
+const AdvertisingPage = lazy(() => import('../features/advertising/AdvertisingPage').then((module) => ({ default: module.AdvertisingPage })));
+const SettingsPage = lazy(() => import('../features/settings/SettingsPage').then((module) => ({ default: module.SettingsPage })));
+const ShippingPage = lazy(() => import('../features/shipping/ShippingPage').then((module) => ({ default: module.ShippingPage })));
+const StyleGuidePage = lazy(() => import('../features/style-guide/StyleGuidePage').then((module) => ({ default: module.StyleGuidePage })));
+const AuditPage = lazy(() => import('../features/audit/AuditPage').then((module) => ({ default: module.AuditPage })));
+const CouponsPage = lazy(() => import('../features/promotions/CouponsPage').then((module) => ({ default: module.CouponsPage })));
 // The product editor and the reports screen are the two heaviest feature bundles; neither is on
 // the path of a daily order check, so both load on demand.
 const ProductEditorPage = lazy(() =>
@@ -43,6 +44,7 @@ const cashierRoles = [Roles.admin, Roles.backOffice, Roles.cashier, Roles.superv
 export function App() {
   return (
     <ErrorBoundary>
+      <Suspense fallback={<PageLoading />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
 
@@ -165,6 +167,7 @@ export function App() {
 
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      </Suspense>
     </ErrorBoundary>
   );
 }

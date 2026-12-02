@@ -26,6 +26,7 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
   const categories = useAsync((signal) => listCategories(signal), []);
 
   function onHandleDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!(event.target instanceof Element) || !event.target.closest('.sheet-handle, #more-sheet-title')) return;
     handleStart.current = event.clientY;
     dragOffset.current = 0;
     setDragging(true);
@@ -117,14 +118,14 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
         aria-labelledby="more-sheet-title"
         ref={panelRef}
         onClick={(event) => event.stopPropagation()}
+        onPointerDown={onHandleDown}
+        onPointerMove={onHandleMove}
+        onPointerUp={onHandleUp}
+        onPointerCancel={onHandleCancel}
       >
         <div
           className="sheet-handle"
           aria-hidden="true"
-          onPointerDown={onHandleDown}
-          onPointerMove={onHandleMove}
-          onPointerUp={onHandleUp}
-          onPointerCancel={onHandleCancel}
         />
         <h2 id="more-sheet-title">همهٔ فروشگاه</h2>
 

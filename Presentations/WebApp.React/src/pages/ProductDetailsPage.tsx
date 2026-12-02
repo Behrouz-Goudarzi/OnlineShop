@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
 import { addComment } from '../api/resources/comments/actions/addComment';
@@ -37,12 +37,17 @@ const eachPolicy: ProductQuantityPolicy = { byWeight: false, minimumQuantity: 1,
 function productFaq(product: Product): { question: string; answer: string }[] {
   const policy = product.quantityPolicy;
   const currency = currencyTitle(product.currency);
+  const unitPrice = policy?.byWeight ? product.pricePerKilogram ?? product.price : product.pricePerUnit ?? product.price;
   const priceLine = policy?.byWeight
-    ? `قیمت هر کیلوگرم ${formatNumber(product.price)} ${currency} است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.`
-    : `قیمت هر ${product.unit} ${formatNumber(product.price)} ${currency} است.`;
+    ? `قیمت هر کیلوگرم ${formatNumber(unitPrice)} ${currency} است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.`
+    : `قیمت هر ${product.unit} ${formatNumber(unitPrice)} ${currency} است.`;
+  const tierLine = policy?.discountTiers?.length
+    ? `تخفیف به‌صورت خودکار روی مبلغ همان مقدار اعمال می‌شود: ${[...policy.discountTiers].sort((a, b) => a.minimumQuantity - b.minimumQuantity).map((tier) => `از ${formatQuantity(tier.minimumQuantity, policy, product.unit)} ${tier.percent.toLocaleString('fa-IR')}٪`).join('، ')}.`
+    : 'برای این کالا تخفیف پلکانی تعریف نشده است.';
 
   return [
     { question: `قیمت ${product.name} چقدر است؟`, answer: priceLine },
+    { question: 'تخفیف پلکانی چگونه محاسبه می‌شود؟', answer: tierLine },
     {
       question: 'حداقل مقدار سفارش و گام افزایش چقدر است؟',
       answer: policy
@@ -82,15 +87,30 @@ export function ProductDetailsPage() {
   const [adding, setAdding] = useState(false);
   const [savingWishlist, setSavingWishlist] = useState(false);
   const [activeDetailsTab, setActiveDetailsTab] = useState<'description' | 'specs' | 'reviews'>('description');
+  const [mainActionVisible, setMainActionVisible] = useState(true);
+  const feedbackTimer = useRef<number | null>(null);
+  const mainActionRef = useRef<HTMLDivElement | null>(null);
 
   // A weighted product starts at its minimum quantity (for example 250 grams), not at 1.
   useEffect(() => {
     if (product.data) setQuantity(product.data.quantityPolicy?.minimumQuantity ?? 1);
   }, [product.data]);
 
+  useEffect(() => () => {
+    if (feedbackTimer.current !== null) window.clearTimeout(feedbackTimer.current);
+  }, []);
+
   // Local-only memory for the "recently viewed" rail; no request is sent for it.
   useEffect(() => {
     if (product.data) rememberProduct(product.data);
+  }, [product.data]);
+
+  useEffect(() => {
+    const target = mainActionRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setMainActionVisible(Boolean(entry?.isIntersecting)), { threshold: 0.15 });
+    observer.observe(target);
+    return () => observer.disconnect();
   }, [product.data]);
 
   const jsonLd = useMemo(() => {
@@ -124,18 +144,27 @@ export function ProductDetailsPage() {
   if (!product.data) return null;
 
   const data = product.data;
+  const cartLine = cart.cart.items.find((line) => line.product.id === data.id);
+  const inCartQuantity = cartLine?.quantity ?? 0;
+  const availableToAdd = typeof data.stockQuantity === 'number'
+    ? Math.max(0, Math.floor(data.stockQuantity) - inCartQuantity)
+    : Math.max(0, policy.maximumQuantity - inCartQuantity);
   const selectedPolicy: ProductQuantityPolicy = {
     ...policy,
     maximumQuantity: Math.max(
       policy.minimumQuantity,
-      Math.min(policy.maximumQuantity, typeof data.stockQuantity === 'number' ? Math.floor(data.stockQuantity) : policy.maximumQuantity),
+      Math.min(policy.maximumQuantity, availableToAdd),
     ),
   };
-  const stockBelowMinimum = typeof data.stockQuantity === 'number' && data.stockQuantity < policy.minimumQuantity;
+  const stockBelowMinimum = availableToAdd < policy.minimumQuantity;
   const canOrder = data.available && !stockBelowMinimum;
-  const pricePerKilogram = data.pricePerKilogram ?? null;
-  // D1: show the amount for the currently selected quantity; the server confirms the order quote.
-  const selectedAmount = Math.round(policy.byWeight ? (data.price * quantity) / 1000 : data.price * quantity);
+  const unitPrice = policy.byWeight ? data.pricePerKilogram ?? data.price : data.pricePerUnit ?? data.price;
+  const activeTier = [...(policy.discountTiers ?? [])]
+    .sort((a, b) => b.minimumQuantity - a.minimumQuantity)
+    .find((tier) => quantity >= tier.minimumQuantity);
+  // D1: show the selected quantity total, after its eligible product quantity discount.
+  const selectedBaseAmount = policy.byWeight ? (unitPrice * quantity) / 1000 : unitPrice * quantity;
+  const selectedAmount = Math.round(selectedBaseAmount * (1 - (activeTier?.percent ?? 0) / 100));
   const selectedOriginal =
     data.originalPrice === null || data.originalPrice === undefined
       ? null
@@ -150,17 +179,29 @@ export function ProductDetailsPage() {
   ];
 
   async function handleAdd() {
-    if (!canOrder || quantity > selectedPolicy.maximumQuantity) return;
+    if (!canOrder || quantity > availableToAdd) return;
     setMessage(null);
     setAdding(true);
     try {
       const result = await cart.add(data, quantity);
-      if (result) setMessage(result === 'queued'
+      if (result) showFeedback(result === 'queued'
         ? `${formatQuantity(quantity, policy, data.unit)} پس از اتصال به سبد افزوده می‌شود.`
         : `${formatQuantity(quantity, policy, data.unit)} به سبد خرید اضافه شد.`);
     } finally {
       setAdding(false);
     }
+  }
+
+  function showFeedback(text: string) {
+    setMessage(text);
+    if (feedbackTimer.current !== null) window.clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = window.setTimeout(() => setMessage(null), 3000);
+  }
+
+  async function handleRemoveFromCart() {
+    if (!cartLine || cart.busy) return;
+    const removed = await cart.remove(cartLine.id);
+    if (removed) showFeedback('این کالا از سبد خرید حذف شد.');
   }
 
   async function handleWishlist() {
@@ -169,9 +210,9 @@ export function ProductDetailsPage() {
     setSavingWishlist(true);
     try {
       await wishlist.toggle(data.id);
-      setMessage(wasSaved ? `${data.name} از ذخیره‌ها حذف شد.` : `${data.name} ذخیره شد.`);
+      showFeedback(wasSaved ? `${data.name} از ذخیره‌ها حذف شد.` : `${data.name} ذخیره شد.`);
     } catch (failure) {
-      setMessage(errorMessage(failure));
+      showFeedback(errorMessage(failure));
     } finally {
       setSavingWishlist(false);
     }
@@ -186,13 +227,13 @@ export function ProductDetailsPage() {
       }
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
-        setMessage('پیوند محصول کپی شد.');
+        showFeedback('پیوند محصول کپی شد.');
         return;
       }
-      setMessage(`پیوند محصول: ${url}`);
+      showFeedback(`پیوند محصول: ${url}`);
     } catch (failure) {
       if (failure instanceof DOMException && failure.name === 'AbortError') return;
-      setMessage('اشتراک‌گذاری در این مرورگر در دسترس نیست.');
+      showFeedback('اشتراک‌گذاری در این مرورگر در دسترس نیست.');
     }
   }
 
@@ -247,17 +288,28 @@ export function ProductDetailsPage() {
           <h1>{data.name}</h1>
           <p className="answer-summary">{data.description}</p>
           <p className="muted">{data.unit} · {canOrder ? 'موجود' : 'ناموجود'}</p>
-          <Price amount={selectedAmount} original={selectedOriginal} currency={data.currency} />
-          {policy.byWeight && pricePerKilogram ? (
-            <p className="muted">قیمت هر کیلوگرم: {formatNumber(pricePerKilogram)} {data.currency === 'TOM' ? 'تومان' : data.currency}</p>
-          ) : null}
+          <div className="product-unit-price">
+            <span className="muted">قیمت {policy.byWeight ? 'هر کیلوگرم' : `هر ${data.unit || 'عدد'}`}</span>
+            <Price amount={unitPrice} original={data.originalPrice} currency={data.currency} />
+          </div>
+          <div className="product-package-policy">
+            <span>{policy.byWeight ? 'وزن بسته' : 'مقدار هر واحد'}</span>
+            <strong>{formatQuantity(policy.minimumQuantity, policy, data.unit)}</strong>
+            {policy.step !== policy.minimumQuantity ? <small>افزایش هر مرحله: {formatQuantity(policy.step, policy, data.unit)}</small> : null}
+          </div>
+          {policy.discountTiers?.length ? <div className="product-discount-policy" aria-label="شرایط تخفیف پلکانی">
+            <strong>تخفیف پلکانی خودکار</strong>
+            <div>{[...policy.discountTiers].sort((a, b) => a.minimumQuantity - b.minimumQuantity).map((tier) => <span key={`${tier.minimumQuantity}-${tier.percent}`} className={quantity >= tier.minimumQuantity ? 'is-active' : ''}>
+              از {formatQuantity(tier.minimumQuantity, policy, data.unit)} <b>{tier.percent.toLocaleString('fa-IR')}٪</b>
+            </span>)}</div>
+          </div> : null}
 
           {/* skill: input-fields - WeightSelector stores one base quantity; cart.add still receives grams. */}
           <WeightSelector
             value={quantity}
             onChange={setQuantity}
             policy={selectedPolicy}
-            unitPrice={data.price}
+            unitPrice={unitPrice}
             currency={data.currency}
             unitTitle={data.unit}
             busy={cart.busy}
@@ -265,15 +317,18 @@ export function ProductDetailsPage() {
           />
 
           <div className="product-detail-actions">
+            <div className="product-main-action" ref={mainActionRef}>
             <Button
+              block
               variant="glass"
               icon={<Icon name="Cart" size={20} />}
-              disabled={!canOrder || cart.busy || quantity > selectedPolicy.maximumQuantity}
+              disabled={!canOrder || cart.busy || quantity > availableToAdd}
               loading={adding}
               onClick={handleAdd}
             >
-              افزودن {formatQuantity(quantity, policy, data.unit)} به سبد خرید
+              {inCartQuantity > 0 ? 'افزودن بیشتر' : 'افزودن به سبد'}
             </Button>
+            </div>
             <button
               type="button"
               className="icon-button neu-btn"
@@ -306,7 +361,15 @@ export function ProductDetailsPage() {
               <Icon name="Share" size={20} />
             </button>
           </div>
-          {message ? <p className="glass-dense inline-note product-inline-toast" role="status">{message}</p> : null}
+          {inCartQuantity > 0 ? <div className="product-in-cart" role="status">
+            <span className="product-in-cart-label"><Icon name="Cart" size={16} /><span>در سبد خرید شما</span></span>
+            <strong className="product-in-cart-quantity">{formatQuantity(inCartQuantity, policy, data.unit)}</strong>
+            <button type="button" className="product-remove-cart" onClick={() => void handleRemoveFromCart()} disabled={cart.busy} aria-label={`حذف ${data.name} از سبد`}>
+              <Icon name="Remove" size={16} /><span>حذف کالا</span>
+            </button>
+          </div> : null}
+          <p className="product-purchase-help">ارسال و هزینه پس از انتخاب نشانی مشخص می‌شود؛ شرایط بازگشت را در پرسش‌های رایج ببینید.</p>
+          <p className={`glass-dense inline-note product-inline-toast${message ? '' : ' is-empty'}`} role="status" aria-live="polite" aria-hidden={!message}>{message || '\u00a0'}</p>
           {cart.error ? <p className="inline-error" role="alert">{cart.error}</p> : null}
           {!canOrder ? <BackInStockForm productId={data.id} /> : null}
         </div>
@@ -315,23 +378,24 @@ export function ProductDetailsPage() {
       {/* skill: sales-scenario-layouts - one sticky action on a phone, above the floating bar. */}
       {/* D6: the bar follows the bottom nav instead of a hard-coded offset, so no dead band appears. */}
       <div
-        className="glass-dense fixed inset-x-3 z-40 flex items-center gap-3 rounded-card p-3 md:hidden"
-        style={{ bottom: 'calc(var(--bottom-nav-space, 0px) + 12px)' }}
+        className={`product-sticky-purchase glass-dense fixed inset-x-3 z-40 flex items-center gap-3 rounded-card p-3 md:hidden${mainActionVisible ? ' is-hidden' : ''}`}
+        aria-hidden={mainActionVisible}
+        inert={mainActionVisible}
+        style={{ bottom: 'calc(var(--bottom-nav-space, 0px) + 16px)' }}
       >
-        <div className="grid">
-          <span className="text-xs text-muted">قیمت</span>
+        <div className="product-sticky-price">
           <Price amount={selectedAmount} original={selectedOriginal} currency={data.currency} />
+          <span>{canOrder ? formatQuantity(quantity, policy, data.unit) : 'ناموجود'}</span>
         </div>
         <Button
           variant="glass"
-          block
-          className="ms-auto"
-          disabled={!canOrder || cart.busy || quantity > selectedPolicy.maximumQuantity}
+          className="product-sticky-add"
+          icon={<Icon name="Cart" size={20} />}
+          aria-label="افزودن به سبد خرید"
+          disabled={!canOrder || cart.busy || quantity > availableToAdd}
           loading={adding}
           onClick={handleAdd}
-        >
-          {canOrder ? `افزودن ${formatQuantity(quantity, policy, data.unit)}` : 'اطلاع از موجودی'}
-        </Button>
+        />
       </div>
 
       <AdBanner placement={2} productId={data.id} />

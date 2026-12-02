@@ -7,6 +7,7 @@ export interface QuantityPolicy {
   minimumQuantity: number;
   step: number;
   maximumQuantity: number;
+  discountTiers?: { minimumQuantity: number; percent: number }[] | null;
 }
 
 export const gramsPerKilogram = 1000;

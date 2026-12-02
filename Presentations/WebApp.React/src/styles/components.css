@@ -358,12 +358,31 @@
   overflow: hidden;
 }
 
+.product-unit-price {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2xs);
+}
+
+.product-unit-price > .price strong {
+  font-size: var(--text-xl);
+}
+
 .product-inline-toast {
+  height: 2.8em;
+  box-sizing: border-box;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
   padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-control);
   color: var(--success);
 }
+
+.product-inline-toast.is-empty { visibility:hidden; }
 
 .product-details-tabs-section {
   display: grid;
@@ -429,9 +448,57 @@
 }
 
 .product-detail-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 48px);
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.product-main-action {
+  grid-column: auto;
+  min-width: 0;
+  width: 100%;
+}
+
+.product-main-action > button { width: 100%; }
+.product-package-policy,
+.product-discount-policy { display:grid; gap:var(--space-2xs); padding:var(--space-sm) var(--space-md); border:1px solid var(--border); border-radius:var(--radius-control); background:color-mix(in srgb,var(--surface) 78%,var(--primary) 4%); }
+.product-package-policy { grid-template-columns:1fr auto; align-items:center; }
+.product-package-policy > span,
+.product-package-policy small { color:var(--muted); font-size:var(--text-xs); }
+.product-package-policy strong { color:var(--text); font-size:var(--text-sm); }
+.product-package-policy small { grid-column:1 / -1; }
+.product-discount-policy > strong { color:var(--text); font-size:var(--text-sm); }
+.product-discount-policy > div { display:flex; flex-wrap:wrap; gap:var(--space-xs); }
+.product-discount-policy > div > span { display:inline-flex; align-items:center; gap:var(--space-2xs); min-height:32px; padding-inline:var(--space-sm); border:1px solid var(--border-control); border-radius:var(--radius-pill); background:var(--surface); color:var(--muted); font-size:var(--text-xs); }
+.product-discount-policy > div > span b { color:var(--primary); }
+.product-discount-policy > div > span.is-active { border-color:var(--success); background:color-mix(in srgb,var(--success) 12%,var(--surface)); color:var(--text); }
+.product-in-cart { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:var(--space-sm); padding:var(--space-sm) var(--space-md); border:1px solid color-mix(in srgb,var(--success) 45%,var(--border)); border-radius:var(--radius-control); background:color-mix(in srgb,var(--success) 10%,var(--surface)); color:var(--text); }
+.product-in-cart-label { display:inline-flex; align-items:center; gap:var(--space-xs); color:var(--success); font-size:var(--text-sm); font-weight:var(--weight-semibold); }
+.product-in-cart-quantity { padding:var(--space-2xs) var(--space-sm); border-radius:var(--radius-pill); background:color-mix(in srgb,var(--success) 16%,var(--surface)); color:var(--text); white-space:nowrap; }
+.product-remove-cart { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2xs); min-width:48px; min-height:48px; padding-inline:var(--space-sm); border:1px solid color-mix(in srgb,var(--danger) 45%,var(--border)); border-radius:var(--radius-control); background:color-mix(in srgb,var(--danger) 8%,var(--surface)); color:var(--danger); font:inherit; font-size:var(--text-sm); cursor:pointer; }
+.product-remove-cart:hover:not(:disabled) { background:color-mix(in srgb,var(--danger) 15%,var(--surface)); }
+.product-remove-cart:active:not(:disabled) { transform:translateY(1px); }
+.product-remove-cart:focus-visible { outline:none; box-shadow:var(--focus-halo); }
+.product-remove-cart:disabled { opacity:.55; cursor:wait; }
+.product-purchase-help { margin:0; color:var(--muted); font-size:var(--text-sm); line-height:1.7; }
+.product-sticky-purchase { transition:opacity 180ms ease, transform 180ms ease, visibility 180ms ease; border:1px solid var(--glass-border); box-shadow:var(--elevation-2); }
+.product-sticky-purchase.is-hidden { opacity:0; visibility:hidden; pointer-events:none; transform:translateY(12px); }
+.product-sticky-price { display:flex; align-items:center; gap:var(--space-sm); min-width:0; flex:1; white-space:nowrap; }
+.product-sticky-price > span { color:var(--muted); font-size:var(--text-xs); }
+.product-sticky-add { flex:none; width:48px; min-width:48px; height:48px; padding:0; border-radius:var(--radius-circle); }
+
+.product-detail-actions > .icon-button {
+  width: 48px;
+  min-height: 48px;
+}
+
+@media (max-width: 560px) {
+  .product-main-action > button { padding-inline:var(--space-xs); gap:var(--space-2xs); font-size:var(--text-xs); }
+  .product-in-cart { grid-template-columns:1fr auto; }
+  .product-in-cart-label { grid-column:1; }
+  .product-in-cart-quantity { grid-column:2; grid-row:1; }
+  .product-remove-cart { grid-column:1 / -1; width:100%; }
 }
 
 .comment-list {
@@ -671,8 +738,11 @@
   align-items: center;
   min-height: 48px;
   padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   border: 1px solid var(--border-control);
+  background: var(--glass-bg);
+  box-shadow: var(--neo-out-xs);
+  transition: border-color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
   cursor: pointer;
   margin: 0;
   color: var(--text);
@@ -680,8 +750,12 @@
 
 .method-card.selected {
   border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--primary), var(--neo-in-xs);
 }
+
+.method-card:active { transform: scale(.99); }
+.method-card:focus-within { outline: none; box-shadow: var(--focus-halo); }
 
 .method-card input {
   width: auto;
@@ -1018,6 +1092,10 @@
     grid-auto-flow: column;
     justify-content: space-between;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-sticky-purchase, .method-card { transition:none; }
 }
 
 @media (max-width: 640px) {

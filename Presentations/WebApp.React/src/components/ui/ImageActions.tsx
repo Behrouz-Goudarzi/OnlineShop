@@ -39,7 +39,7 @@ export function ImageActions({ productId, productName }: ImageActionsProps) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-row gap-2">
       <button
         type="button"
         aria-pressed={saved}

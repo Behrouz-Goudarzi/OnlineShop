@@ -11,7 +11,6 @@ import styles from './CartLineRow.module.css';
 
 export function CartLineRow({ line, compact = false }: { line: CartLine; compact?: boolean }) {
   const { busy, setQuantity, remove, cart } = useCart();
-  const [progress, setProgress] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
   const policy = line.product.quantityPolicy ?? { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 999 };
@@ -26,20 +25,10 @@ export function CartLineRow({ line, compact = false }: { line: CartLine; compact
   async function change(next: number) {
     if (busy || next < minimum || next > maximum || next === line.quantity) return;
     setFeedback(null);
-    setProgress(0);
-    let frame = 0;
-    const started = performance.now();
-    const tick = (now: number) => {
-      setProgress(Math.min(92, ((now - started) / 420) * 92));
-      frame = window.requestAnimationFrame(tick);
-    };
-    frame = window.requestAnimationFrame(tick);
     const ok = await setQuantity(line.id, next);
-    window.cancelAnimationFrame(frame);
-    setProgress(ok ? 100 : 0);
     setFeedback(ok ? `مقدار به ${formatQuantity(next, policy, line.product.unit)} تغییر کرد.` : 'تغییر مقدار انجام نشد؛ دوباره تلاش کنید.');
     if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => { setFeedback(null); setProgress(0); }, 2400);
+    timer.current = window.setTimeout(() => setFeedback(null), 2400);
   }
 
   async function deleteLine() {
@@ -61,7 +50,6 @@ export function CartLineRow({ line, compact = false }: { line: CartLine; compact
       {line.discount > 0 && !compact ? <small className={styles.meta}>تخفیف {formatMoney(line.discount, cart.currency)}</small> : null}
       {!compact && presets.length ? <div className={styles.presets} aria-label="افزایش سریع مقدار">{presets.map((amount) => <button key={amount} type="button" disabled={busy || line.quantity + amount > maximum} onClick={() => void change(line.quantity + amount)}>+{formatQuantity(amount, policy, line.product.unit)}</button>)}</div> : null}
       {feedback ? <span className={styles.feedback} role="status" aria-live="polite">{feedback}</span> : null}
-      {feedback && progress > 0 ? <span className={styles.progress} role="progressbar" aria-label="ثبت مقدار جدید" aria-valuenow={Math.round(progress)}><span style={{ width: `${progress}%` }} /></span> : null}
     </div>
     <div className={styles.controls}>
       <div className={styles.stepper} role="group" aria-label={`مقدار ${line.product.name}`}>
@@ -69,7 +57,7 @@ export function CartLineRow({ line, compact = false }: { line: CartLine; compact
         <output aria-live="polite">{formatQuantity(line.quantity, policy, line.product.unit)}</output>
         <button type="button" aria-label={`افزایش ${line.product.name}`} disabled={busy || line.quantity + step > maximum} onClick={() => void change(line.quantity + step)}>+</button>
       </div>
-      <button type="button" className={styles.delete} aria-label={`حذف ${line.product.name} از سبد`} disabled={busy} onClick={() => void deleteLine()}><Icon name="Remove" size={20} /><span>حذف</span></button>
+      <button type="button" className={styles.delete} aria-label={`حذف ${line.product.name} از سبد`} title="حذف از سبد" disabled={busy} onClick={() => void deleteLine()}><Icon name="Remove" size={20} /></button>
     </div>
   </li>;
 }

@@ -23,6 +23,7 @@ interface CartContextValue {
   syncNotice: string | null;
   setQuantity: (lineId: string, quantity: number) => Promise<boolean>;
   remove: (lineId: string) => Promise<boolean>;
+  clearAfterSuccessfulPayment: () => Promise<boolean>;
   clearError: () => void;
   /** The coupon the server accepted for this cart, or null. Cleared when the basket changes. */
   coupon: AppliedCoupon | null;
@@ -203,6 +204,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const remove = useCallback((lineId: string) => enqueue(() => run(() => removeItemAction(lineId))), [enqueue, run]);
 
+  const clearAfterSuccessfulPayment = useCallback(() => enqueue(async () => {
+    setBusy(true);
+    setError(null);
+    let latest: CartSnapshot | null = null;
+    try {
+      latest = await getCart();
+      for (const line of latest.items) latest = await removeItemAction(line.id);
+      setCart(latest);
+      loadedRef.current = true;
+      setLoaded(true);
+      return true;
+    } catch (failure) {
+      if (latest) setCart(latest);
+      setError(errorMessage(failure));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }), [enqueue]);
+
   const itemCount = useMemo(() => cart.items.reduce((total, line) => total + (line.product.quantityPolicy?.byWeight ? 1 : line.quantity), 0), [cart]);
 
   const value = useMemo<CartContextValue>(() => ({
@@ -218,10 +239,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     add,
     setQuantity,
     remove,
+    clearAfterSuccessfulPayment,
     clearError: () => setError(null),
     coupon,
     setCoupon
-  }), [cart, busy, error, pendingSyncCount, syncNotice, itemCount, loaded, ensureLoaded, refresh, add, setQuantity, remove, coupon]);
+  }), [cart, busy, error, pendingSyncCount, syncNotice, itemCount, loaded, ensureLoaded, refresh, add, setQuantity, remove, clearAfterSuccessfulPayment, coupon]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

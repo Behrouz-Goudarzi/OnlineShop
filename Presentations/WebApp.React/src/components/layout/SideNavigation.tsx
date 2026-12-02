@@ -32,10 +32,13 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
   const startY = useRef<number | null>(null);
   const dragYRef = useRef(0);
   const drawerCloseStartX = useRef<number | null>(null);
+  const drawerDragRef = useRef(0);
   const rotated = useRef(false);
   const wheelLock = useRef(false);
   const [dragY, setDragY] = useState(0);
   const [deckDragging, setDeckDragging] = useState(false);
+  const [drawerDragX, setDrawerDragX] = useState(0);
+  const [drawerDragging, setDrawerDragging] = useState(false);
 
   useEffect(() => setDeck(recent), [recent]);
 
@@ -133,12 +136,29 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
   function onDrawerPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
     drawerCloseStartX.current = event.clientX >= bounds.right - 24 ? event.clientX : null;
+    drawerDragRef.current = 0;
+    setDrawerDragX(0);
+    setDrawerDragging(drawerCloseStartX.current !== null);
+    if (drawerCloseStartX.current !== null && typeof event.currentTarget.setPointerCapture === 'function') event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onDrawerPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = drawerCloseStartX.current;
+    if (start === null) return;
+    drawerDragRef.current = Math.max(0, Math.min(260, event.clientX - start));
+    setDrawerDragX(drawerDragRef.current);
   }
 
   function onDrawerPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
     const start = drawerCloseStartX.current;
     drawerCloseStartX.current = null;
-    if (start !== null && event.clientX - start >= 56) onClose();
+    const distance = start === null ? 0 : Math.max(drawerDragRef.current, event.clientX - start);
+    drawerDragRef.current = 0;
+    setDrawerDragging(false);
+    if (distance >= 64) {
+      setDrawerDragX(260);
+      window.setTimeout(onClose, 220);
+    } else setDrawerDragX(0);
   }
 
   const top = deck[0];
@@ -146,13 +166,15 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
   return (
     <div className="side-nav-backdrop" onClick={onClose}>
       <div
-        className="side-nav"
+        className={`side-nav${drawerDragging ? ' is-dragging' : ''}`}
+        style={{ '--drawer-drag-x': `${drawerDragX}px` } as CSSProperties}
         role="dialog"
         aria-modal="true"
         aria-labelledby="side-nav-title"
         ref={panelRef}
         onClick={(event) => event.stopPropagation()}
         onPointerDown={onDrawerPointerDown}
+        onPointerMove={onDrawerPointerMove}
         onPointerUp={onDrawerPointerUp}
       >
         <header className="side-nav-head">
@@ -203,11 +225,7 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
           <section className="side-nav-recent" aria-labelledby="side-nav-recent-title">
             <div className="side-nav-recent-head">
               <h2 id="side-nav-recent-title">صفحه‌های اخیر</h2>
-              <div className="side-nav-deck-nav">
-                <button type="button" onClick={() => rotate(-1)} aria-label="صفحهٔ بعدی در پشته" disabled={deck.length < 2}><Icon name="ChevronNext" size={16} /></button>
-                <button type="button" onClick={() => rotate(1)} aria-label="صفحهٔ قبلی در پشته" disabled={deck.length < 2}><Icon name="ChevronPrev" size={16} /></button>
-                <button type="button" onClick={clear} aria-label="پاک کردن تاریخچهٔ صفحه‌ها"><Icon name="Close" size={16} /></button>
-              </div>
+              <button type="button" className="side-nav-clear-history" onClick={clear} aria-label="پاک کردن تاریخچهٔ صفحه‌ها"><Icon name="Close" size={16} /></button>
             </div>
             <div
               className={`side-nav-stack${deckDragging ? ' is-dragging' : ''}`}
@@ -249,7 +267,7 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
               ))}
             </div>
             <p className="side-nav-hint">
-              {top ? `روی «${top.title}» هستید؛ با کشیدن یا دکمه‌های بالا بین صفحه‌ها بگردید.` : null}
+              {top ? `روی «${top.title}» هستید؛ کارت زیرین را انتخاب کنید تا جلو بیاید، یا کارت جلو را باز کنید.` : null}
             </p>
           </section>
         ) : null}

@@ -2,17 +2,14 @@
 // One stored base quantity: grams for weighted goods, pieces otherwise. All arithmetic is
 // integer grams through lib/quantity, so no float ever accumulates. The display unit flips
 // to kilograms past 1000 g by itself; shoppers cannot select a different display unit.
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLongPress } from '../../hooks/useLongPress';
 import {
   formatNumber,
   formatQuantity,
   fromGrams,
   gramsPerKilogram,
-  parseQuantityInput,
   snapQuantity,
-  toGrams,
-  toInputValue,
   type QuantityPolicy,
 } from '../../lib/quantity';
 import { formatMoney } from '../ui/Price';
@@ -49,10 +46,7 @@ export function WeightSelector({
   const step = Math.max(1, Math.round(policy.step));
   const max = Math.max(min, Math.round(policy.maximumQuantity));
 
-  const [draft, setDraft] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
-
-  useEffect(() => setDraft(null), [value]);
 
   const unit = byWeight && value >= gramsPerKilogram ? 'kilogram' : 'gram';
   const unitLabel = byWeight ? (unit === 'kilogram' ? 'کیلوگرم' : 'گرم') : unitTitle?.trim() || 'عدد';
@@ -63,8 +57,13 @@ export function WeightSelector({
     return presetGrams.filter((grams) => grams >= min && grams <= max && (grams - min) % step === 0);
   }, [byWeight, min, max, step]);
 
-  // Weighted prices are per kilogram, so the live total is a ratio of the stored grams.
-  const total = Math.round(byWeight ? (unitPrice * value) / gramsPerKilogram : unitPrice * value);
+  // Weighted prices are per kilogram; apply the highest eligible quantity tier to this live total.
+  const baseTotal = byWeight ? (unitPrice * value) / gramsPerKilogram : unitPrice * value;
+  const activeTier = [...(policy.discountTiers ?? [])]
+    .sort((a, b) => b.minimumQuantity - a.minimumQuantity)
+    .find((tier) => value >= tier.minimumQuantity);
+  const total = Math.round(baseTotal * (1 - (activeTier?.percent ?? 0) / 100));
+  const discountHint = activeTier ? `${activeTier.percent.toLocaleString('fa-IR')}٪ تخفیف پلکانی اعمال شد` : null;
 
   const progress = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 1;
   const announcement = `${formatQuantity(value, policy, unitTitle)}، مبلغ ${formatMoney(total, currency)}`;
@@ -93,24 +92,6 @@ export function WeightSelector({
     disabled: busy || value >= max,
   });
 
-  function commit(raw: string) {
-    setDraft(null);
-    const parsed = parseQuantityInput(raw);
-    if (parsed === null) {
-      setHint('یک عدد معتبر وارد کنید؛ مقدار قبلی حفظ شد.');
-      return;
-    }
-
-    const grams = toGrams(parsed, unit);
-    const snapped = snapQuantity(grams, policy);
-    setHint(
-      snapped === grams
-        ? null
-        : `مقدار به نزدیک‌ترین گام مجاز (${formatQuantity(snapped, policy, unitTitle)}) تنظیم شد.`,
-    );
-    onChange(snapped);
-  }
-
   return (
     <div className={styles.root}>
       <div className={styles.head}>
@@ -130,25 +111,10 @@ export function WeightSelector({
         </button>
 
         <div className={styles.field}>
-          <input
+          <output
             className={styles.input}
-            type="number"
-            inputMode="decimal"
             aria-label={`${label} به ${unitLabel}`}
-            value={draft ?? toInputValue(shown)}
-            min={fromGrams(min, unit)}
-            max={fromGrams(max, unit)}
-            step={fromGrams(step, unit)}
-            disabled={busy}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={(event) => commit(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                commit((event.target as HTMLInputElement).value);
-              }
-            }}
-          />
+          >{formatNumber(shown)}</output>
           <span className={styles.unitSuffix} aria-hidden="true">
             {unitLabel}
           </span>
@@ -206,7 +172,7 @@ export function WeightSelector({
       {hint ? <p className={styles.hint}>{hint}</p> : null}
 
       <div className={styles.total}>
-        <span className={styles.totalLabel}>مبلغ این مقدار</span>
+        <span className={styles.totalLabel}>{discountHint ?? 'مبلغ این مقدار'}</span>
         <strong key={value} className={styles.totalValue}>
           {formatMoney(total, currency)}
         </strong>
