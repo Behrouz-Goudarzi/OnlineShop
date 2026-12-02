@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using OnlineShop.Services.Payments.Domain.Refunds;
 using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
 using OnlineShop.Services.Payments.Domain.Transactions;
@@ -13,10 +14,10 @@ internal sealed record RefundOutcome(bool Succeeded, string? ErrorCode, string? 
 
 /// <summary>
 /// The one place money goes back. It is idempotent by key, it never refunds more than was paid, and a
-/// gateway refusal falls back to the wallet instead of losing the customer's money.
+/// a definite gateway refusal may fall back to a confirmed wallet credit instead of losing the customer's money.
 /// </summary>
 internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gateway, IOrderPaymentReader orders,
-    IWalletService wallets)
+    RefundCompletionService completion, ILogger<RefundService> logger)
 {
     internal const string AlreadyRefunded = "payment.already_refunded";
     internal const string NotPaid = "payment.not_paid";
@@ -30,7 +31,19 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
         // D-15: the same key returns the original result, whatever the body says.
         var existing = await db.Set<Refund>().FirstOrDefaultAsync(refund => refund.IdempotencyKey == key, cancellationToken);
         if (existing is not null)
-            return new RefundOutcome(existing.IsSucceeded, null, null, existing);
+        {
+            if (existing.IsSucceeded || existing.Destination == RefundDestination.Gateway)
+                return new RefundOutcome(existing.IsSucceeded, null, null, existing);
+
+            // Wallet movements are idempotent by this same key. Retrying a pending wallet credit can
+            // recover a response lost after the wallet committed, without creating a second movement.
+            var owner = await orders.GetAsync(existing.OrderId, null, cancellationToken);
+            var replay = await completion.CompleteAsync(existing, owner?.CustomerId, null,
+                DateTimeOffset.UtcNow, cancellationToken);
+            var replaySaveToken = cancellationToken.IsCancellationRequested ? CancellationToken.None : cancellationToken;
+            await db.SaveChangesAsync(replaySaveToken);
+            return new RefundOutcome(replay.Succeeded, replay.ErrorCode, replay.Message, existing);
+        }
 
         if (amount <= 0)
             return new RefundOutcome(false, AmountInvalid, "مبلغ بازگشت باید بزرگ‌تر از صفر باشد.", null);
@@ -55,7 +68,8 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             return new RefundOutcome(false, NotPaid, "برای این سفارش پرداخت موفقی ثبت نشده است.", null);
 
         var alreadyRefunded = await db.Set<Refund>()
-            .Where(refund => refund.OrderId == orderId && refund.Status == RefundStatus.Succeeded)
+            // Requested refunds still represent an unresolved liability and reserve the refundable cap.
+            .Where(refund => refund.OrderId == orderId && refund.Status != RefundStatus.Failed)
             .SumAsync(refund => refund.Amount, cancellationToken);
 
         var currency = paidTransactions[0].Currency;
@@ -72,26 +86,41 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
 
         db.Set<Refund>().Add(refund);
         var now = DateTimeOffset.UtcNow;
+        GatewayRefund? gatewayResult = null;
         if (destination == RefundDestination.Gateway)
         {
-            var result = await gateway.RefundAsync(paidTransactions[0].Token, refund.Amount, cancellationToken);
-            if (result.Succeeded)
-                refund.Complete(result.Reference, now);
-            else
-                // The provider refused; the shop still owes the money, so it moves to the wallet.
-                refund.FallBackToWallet(result.Error ?? "gateway refund refused", now);
-        }
-        else
-        {
-            // §9: the wallet is real now, so the money is credited to the customer's balance with the
-            // same key. A missing owner (a guest order) keeps the reference only.
-            var credit = await CreditWalletAsync(orderId, refund.Amount, key, cancellationToken);
-            refund.Complete(credit, now);
+            try
+            {
+                gatewayResult = await gateway.RefundAsync(paidTransactions[0].Token, refund.Amount, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                gatewayResult = GatewayRefund.Unknown("Gateway refund outcome is unknown.");
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Gateway refund outcome is unknown; refund remains pending.");
+                gatewayResult = GatewayRefund.Unknown("Gateway refund outcome is unknown.");
+            }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
-        if (refundTransaction is not null) await refundTransaction.CommitAsync(cancellationToken);
-        return new RefundOutcome(refund.IsSucceeded, null, null, refund);
+        // After an external refund attempt, complete the reconciliation path even if the HTTP caller
+        // disconnected; gateway cancellation is recorded as unknown above, never as a decline.
+        var settlementToken = cancellationToken.IsCancellationRequested ? CancellationToken.None : cancellationToken;
+        Guid? customerId = null;
+        if (destination == RefundDestination.Wallet || gatewayResult?.Status == GatewayRefundStatus.Declined)
+            customerId = (await orders.GetAsync(orderId, null, settlementToken))?.CustomerId;
+
+        var completionResult = await completion.CompleteAsync(refund, customerId, gatewayResult, now,
+            settlementToken);
+
+        // Once a gateway or wallet operation may have run, persist the unresolved liability even if
+        // the HTTP caller disconnected. The same idempotency key prevents a second money movement.
+        var persistenceToken = cancellationToken.IsCancellationRequested ? CancellationToken.None : cancellationToken;
+        await db.SaveChangesAsync(persistenceToken);
+        if (refundTransaction is not null) await refundTransaction.CommitAsync(persistenceToken);
+        return new RefundOutcome(completionResult.Succeeded, completionResult.ErrorCode,
+            completionResult.Message, refund);
     }
 
     /// <summary>
@@ -113,20 +142,4 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             """, cancellationToken);
     }
 
-    /// <summary>
-    /// Moves the money into the wallet of the order's owner. The wallet key mirrors the refund key, so
-    /// a retried refund credits once. A failure here is reported but never loses the refund row: the
-    /// back office can retry the credit from the wallet ledger.
-    /// </summary>
-    private async Task<string> CreditWalletAsync(Guid orderId, decimal amount, string key,
-        CancellationToken cancellationToken)
-    {
-        var order = await orders.GetAsync(orderId, null, cancellationToken);
-        if (order?.CustomerId is not { } customerId || customerId == Guid.Empty)
-            return $"wallet:{key}";
-
-        var movement = await wallets.CreditAsync(customerId, amount, "بازگشت وجه سفارش", $"refund:{key}",
-            $"refund:{key}", cancellationToken);
-        return movement.Succeeded ? $"wallet:{key}" : $"wallet-pending:{key}";
-    }
 }

@@ -16,7 +16,7 @@ namespace OnlineShop.Services.Payments.Features.Verification;
 /// <summary>
 /// A payment whose callback never arrives must not leave a paid order stuck. This job asks the
 /// provider directly after <see cref="PaymentsOptions.VerifyAfterMinutes"/>, settles what the provider
-/// confirms, hands a double payment back to the wallet, and fails what was abandoned.
+/// confirms, requests a wallet refund for a double payment, and fails what was abandoned.
 /// </summary>
 internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOptions<PaymentsOptions> options,
     ILogger<PaymentVerificationWorker> logger) : BackgroundService

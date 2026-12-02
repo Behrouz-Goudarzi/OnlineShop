@@ -9,8 +9,20 @@ internal sealed record PaymentRedirect(string Token, string RedirectUrl);
 /// <summary>What the provider says about a payment nobody sent a callback for.</summary>
 internal sealed record GatewayVerification(bool Paid, string? Reference, string? Error);
 
-/// <summary>The provider's answer to a refund request.</summary>
-internal sealed record GatewayRefund(bool Succeeded, string? Reference, string? Error);
+/// <summary>The provider's refund result; unknown is never treated as a decline.</summary>
+internal enum GatewayRefundStatus
+{
+    Succeeded,
+    Declined,
+    Unknown
+}
+
+internal sealed record GatewayRefund(GatewayRefundStatus Status, string? Reference, string? Error)
+{
+    public static GatewayRefund Success(string? reference) => new(GatewayRefundStatus.Succeeded, reference, null);
+    public static GatewayRefund Declined(string? error) => new(GatewayRefundStatus.Declined, null, error);
+    public static GatewayRefund Unknown(string? error) => new(GatewayRefundStatus.Unknown, null, error);
+}
 
 /// <summary>A provider could not start a payment because its service is temporarily unavailable.</summary>
 internal sealed class PaymentGatewayUnavailableException(string message, Exception? innerException = null)
@@ -95,8 +107,8 @@ internal sealed class SimulatedPaymentGateway : IPaymentGateway
     public Task<GatewayRefund> RefundAsync(string token, decimal amount,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(string.IsNullOrWhiteSpace(token)
-            ? new GatewayRefund(false, null, "A token is required.")
-            : new GatewayRefund(true, $"refund:{token}", null));
+            ? GatewayRefund.Declined("A token is required.")
+            : GatewayRefund.Success($"refund:{token}"));
 
     private string Sign(string token) =>
         Convert.ToHexString(HMACSHA256.HashData(_secret, Encoding.UTF8.GetBytes(token))).ToLowerInvariant();

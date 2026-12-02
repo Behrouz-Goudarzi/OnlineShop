@@ -29,5 +29,5 @@ internal sealed class UnavailablePaymentGateway : IPaymentGateway
     public Task<GatewayVerification> VerifyAsync(string token, decimal amount, CancellationToken cancellationToken = default) =>
         Task.FromResult(new GatewayVerification(false, null, "Unavailable"));
     public Task<GatewayRefund> RefundAsync(string token, decimal amount, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new GatewayRefund(false, null, "Unavailable"));
+        Task.FromResult(GatewayRefund.Unknown("Unavailable"));
 }

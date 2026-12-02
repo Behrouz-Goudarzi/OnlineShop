@@ -25,6 +25,7 @@ public static class Registration
         services.AddSingleton<IPaymentGateway,SimulatedPaymentGateway>();
         services.AddScoped<IPaymentChannelSnapshotReader,PaymentChannelSnapshotReader>();
         services.AddScoped<ICashOnDeliveryPolicy,CashOnDeliveryPolicy>();
+        services.AddScoped<RefundCompletionService>();
         services.AddScoped<RefundService>();
         services.AddScoped<IPendingPaymentReader,PendingPaymentReader>();
         services.Configure<PaymentsOptions>(configuration.GetSection(PaymentsOptions.SectionName));

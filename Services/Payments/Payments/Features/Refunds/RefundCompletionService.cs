@@ -1,0 +1,69 @@
+using Microsoft.Extensions.Logging;
+using OnlineShop.Services.Payments.Domain.Refunds;
+using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
+using OnlineShop.Services.Payments.Infrastructure;
+using OnlineShop.Shared.Contracts;
+
+namespace OnlineShop.Services.Payments.Features.Refunds;
+
+internal sealed record RefundCompletionResult(bool Succeeded, string? ErrorCode, string? Message);
+
+/// <summary>Completes a wallet refund only after the wallet service confirms the exact credit.</summary>
+internal sealed class RefundCompletionService(IWalletService wallets, ILogger<RefundCompletionService> logger)
+{
+    internal const string Pending = "payment.refund_pending";
+
+    internal async Task<RefundCompletionResult> CompleteAsync(Refund refund, Guid? customerId,
+        GatewayRefund? gatewayResult, DateTimeOffset completedAt, CancellationToken cancellationToken)
+    {
+        if (refund.IsSucceeded) return new(true, null, null);
+        if (refund.Status != RefundStatus.Requested)
+            return new(false, Pending, "بازگشت وجه در وضعیت معلق است و نیاز به پیگیری دارد.");
+
+        if (refund.Destination == RefundDestination.Gateway)
+        {
+            if (gatewayResult?.Status == GatewayRefundStatus.Succeeded)
+            {
+                refund.Complete(gatewayResult.Reference, completedAt);
+                return new(true, null, null);
+            }
+
+            if (gatewayResult?.Status != GatewayRefundStatus.Declined)
+            {
+                refund.MarkPending("نتیجه بازپرداخت درگاه نامشخص است؛ پیش از هر تلاش دوباره تطبیق لازم است.");
+                return new(false, Pending, "نتیجه بازپرداخت درگاه هنوز مشخص نیست.");
+            }
+
+            // A fallback is allowed only for an explicit decline, never for an unknown outcome.
+            refund.RouteToWalletFallback(gatewayResult.Error);
+        }
+
+        if (customerId is not { } ownerId || ownerId == Guid.Empty)
+        {
+            refund.MarkPending("سفارش صاحب کیف پول ندارد؛ بازپرداخت نیازمند پیگیری است.");
+            return new(false, Pending, "برای این سفارش کیف پول مشتری در دسترس نیست.");
+        }
+
+        var key = $"refund:{refund.IdempotencyKey}";
+        WalletMovement movement;
+        try
+        {
+            movement = await wallets.CreditAsync(ownerId, refund.Amount, "بازگشت وجه سفارش", key, key,
+                cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Wallet refund credit outcome is unknown; refund remains pending.");
+            refund.MarkPending("نتیجه اعتبار کیف پول نامشخص است؛ بازپرداخت نیازمند تطبیق است.");
+            return new(false, Pending, "نتیجه اعتبار کیف پول مشخص نیست؛ بازپرداخت در انتظار پیگیری است.");
+        }
+        if (!movement.Succeeded)
+        {
+            refund.MarkPending("اعتبار کیف پول تأیید نشد؛ بازپرداخت نیازمند پیگیری است.");
+            return new(false, Pending, "اعتبار کیف پول تأیید نشد؛ بازپرداخت در انتظار پیگیری است.");
+        }
+
+        refund.CompleteWalletCredit($"wallet:{key}", completedAt);
+        return new(true, null, null);
+    }
+}

@@ -79,7 +79,7 @@ public sealed class ParallelPaymentTests
         var overpaid = await TestData.ConfirmPaymentAsync(customer, second.Token, second.Signature);
         await overpaid.ExpectAsync(HttpStatusCode.OK, "settle the second payment");
 
-        // The duplicate is handed back to the wallet, so the customer is not charged twice (D-08).
+        // A successful Payments refund row alone does not prove wallet credit; assert the Loyalty ledger too.
         var refunds = await Sql.CountAsync(
             "SELECT COUNT(*) FROM [Payments].[Refunds] WHERE [OrderId] = @order AND [Status] = 2",
             ("@order", orderId));
@@ -90,8 +90,22 @@ public sealed class ParallelPaymentTests
         var paid = await Sql.ScalarAsync(
             "SELECT COALESCE(SUM([Amount]), 0) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order AND [Status] = 2",
             ("@order", orderId));
+        var creditedWalletMovements = await Sql.CountAsync(
+            """
+            SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] wallet
+            INNER JOIN [Orders].[Orders] orders ON orders.[CustomerId] = wallet.[UserId]
+            WHERE orders.[Id] = @order
+              AND wallet.[IdempotencyKey] = @walletKey
+              AND wallet.[Amount] = @refundAmount
+            """,
+            ("@order", orderId),
+            ("@walletKey", $"refund:overpay:{second.Token}"),
+            ("@refundAmount", await Sql.ScalarAsync(
+                "SELECT [Amount] FROM [Payments].[Refunds] WHERE [OrderId] = @order AND [Status] = 2",
+                ("@order", orderId))));
         Assert.True(refunded > 0, "the duplicate payment must be refunded");
         Assert.True(paid >= refunded, "the refund may never exceed what was paid");
+        Assert.Equal(1L, creditedWalletMovements);
     }
 
     [Fact]

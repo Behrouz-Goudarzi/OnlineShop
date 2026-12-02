@@ -1,6 +1,10 @@
 using OnlineShop.Services.Payments.Domain.Refunds;
 using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
 using OnlineShop.Services.Payments.Domain.Transactions;
+using OnlineShop.Services.Payments.Features.Refunds;
+using OnlineShop.Services.Payments.Infrastructure;
+using OnlineShop.Shared.Contracts;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace OnlineShop.Domain.Tests;
@@ -54,16 +58,141 @@ public sealed class PaymentRefundTests
     }
 
     [Fact] // T-PAY-002
-    public void A_gateway_refusal_moves_the_refund_to_the_wallet()
+    public void Routing_a_refused_gateway_refund_to_wallet_does_not_complete_it()
     {
         var refund = Request(destination: RefundDestination.Gateway);
 
-        refund.FallBackToWallet("gateway said no", Now.AddMinutes(1));
+        refund.RouteToWalletFallback("gateway said no");
 
-        Assert.Equal(RefundStatus.Succeeded, refund.Status);
+        Assert.Equal(RefundStatus.Requested, refund.Status);
         Assert.Equal(RefundDestination.Wallet, refund.Destination);
-        Assert.Equal("wallet:refund-key-1", refund.Reference);
+        Assert.Null(refund.Reference);
+        Assert.Null(refund.CompletedAt);
         Assert.Equal("gateway said no", refund.FailureReason);
+    }
+
+    [Fact]
+    public async Task Wallet_refund_succeeds_only_after_credit_for_order_owner_and_exact_amount()
+    {
+        var wallet = new RecordingWalletService(WalletMovement.Ok(25_000));
+        var completion = new RefundCompletionService(wallet, NullLogger<RefundCompletionService>.Instance);
+        var refund = Request(amount: 12_345, destination: RefundDestination.Wallet, key: "wallet-credit-key");
+        var customerId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
+        var result = await completion.CompleteAsync(refund, customerId, null, Now, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(RefundStatus.Succeeded, refund.Status);
+        Assert.Equal(Now, refund.CompletedAt);
+        Assert.Equal("wallet:refund:wallet-credit-key", refund.Reference);
+        Assert.Equal(1, wallet.CreditCalls);
+        Assert.Equal(customerId, wallet.CustomerId);
+        Assert.Equal(12_345m, wallet.Amount);
+        Assert.Equal("refund:wallet-credit-key", wallet.IdempotencyKey);
+    }
+
+    [Fact]
+    public async Task Rejected_wallet_credit_keeps_refund_pending_without_completion_time()
+    {
+        var wallet = new RecordingWalletService(WalletMovement.Failed("wallet.unavailable", "unavailable", 0));
+        var refund = Request(destination: RefundDestination.Wallet);
+
+        var result = await new RefundCompletionService(wallet, NullLogger<RefundCompletionService>.Instance).CompleteAsync(refund, Guid.NewGuid(), null, Now,
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefundStatus.Requested, refund.Status);
+        Assert.Null(refund.CompletedAt);
+        Assert.Null(refund.Reference);
+        Assert.Equal(1, wallet.CreditCalls);
+    }
+
+    [Fact]
+    public async Task Guest_wallet_refund_stays_pending_without_creating_a_credit()
+    {
+        var wallet = new RecordingWalletService(WalletMovement.Ok(10_000));
+        var refund = Request(destination: RefundDestination.Wallet);
+
+        var result = await new RefundCompletionService(wallet, NullLogger<RefundCompletionService>.Instance).CompleteAsync(refund, null, null, Now,
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefundStatus.Requested, refund.Status);
+        Assert.Null(refund.CompletedAt);
+        Assert.Equal(0, wallet.CreditCalls);
+    }
+
+    [Fact]
+    public async Task Definitive_gateway_decline_falls_back_only_after_successful_wallet_credit()
+    {
+        var customerId = Guid.NewGuid();
+        var wallet = new RecordingWalletService(WalletMovement.Ok(100_000));
+        var refund = Request(destination: RefundDestination.Gateway, key: "declined-key");
+
+        var result = await new RefundCompletionService(wallet, NullLogger<RefundCompletionService>.Instance).CompleteAsync(refund, customerId,
+            GatewayRefund.Declined("declined"), Now, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(RefundDestination.Wallet, refund.Destination);
+        Assert.Equal(RefundStatus.Succeeded, refund.Status);
+        Assert.Equal(Now, refund.CompletedAt);
+        Assert.Equal("wallet:refund:declined-key", refund.Reference);
+        Assert.Equal(customerId, wallet.CustomerId);
+        Assert.Equal(100_000m, wallet.Amount);
+        Assert.Equal("refund:declined-key", wallet.IdempotencyKey);
+        Assert.Equal(1, wallet.CreditCalls);
+    }
+
+    [Fact]
+    public async Task Unknown_gateway_refund_result_stays_pending_and_never_credits_wallet()
+    {
+        var wallet = new RecordingWalletService(WalletMovement.Ok(100_000));
+        var refund = Request(destination: RefundDestination.Gateway);
+
+        var result = await new RefundCompletionService(wallet, NullLogger<RefundCompletionService>.Instance).CompleteAsync(refund, Guid.NewGuid(),
+            GatewayRefund.Unknown("timeout"), Now, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(RefundDestination.Gateway, refund.Destination);
+        Assert.Equal(RefundStatus.Requested, refund.Status);
+        Assert.Null(refund.CompletedAt);
+        Assert.Null(refund.Reference);
+        Assert.Equal(0, wallet.CreditCalls);
+    }
+
+    [Fact]
+    public async Task Replaying_an_unknown_gateway_result_never_reports_a_completed_refund()
+    {
+        var wallet = new RecordingWalletService(WalletMovement.Ok(100_000));
+        var completion = new RefundCompletionService(wallet, NullLogger<RefundCompletionService>.Instance);
+        var refund = Request(destination: RefundDestination.Gateway);
+
+        var first = await completion.CompleteAsync(refund, Guid.NewGuid(), GatewayRefund.Unknown("timeout"), Now,
+            CancellationToken.None);
+        var replay = await completion.CompleteAsync(refund, Guid.NewGuid(), GatewayRefund.Unknown("timeout"),
+            Now.AddMinutes(1), CancellationToken.None);
+
+        Assert.False(first.Succeeded);
+        Assert.False(replay.Succeeded);
+        Assert.Equal(RefundStatus.Requested, refund.Status);
+        Assert.Null(refund.CompletedAt);
+        Assert.Equal(0, wallet.CreditCalls);
+    }
+
+    [Fact]
+    public async Task Replaying_a_successful_refund_does_not_create_a_second_wallet_movement()
+    {
+        var wallet = new RecordingWalletService(WalletMovement.Ok(100_000));
+        var completion = new RefundCompletionService(wallet, NullLogger<RefundCompletionService>.Instance);
+        var refund = Request(destination: RefundDestination.Wallet);
+
+        await completion.CompleteAsync(refund, Guid.NewGuid(), null, Now, CancellationToken.None);
+        var replay = await completion.CompleteAsync(refund, Guid.NewGuid(), null, Now.AddMinutes(1),
+            CancellationToken.None);
+
+        Assert.True(replay.Succeeded);
+        Assert.Equal(1, wallet.CreditCalls);
+        Assert.Equal(Now, refund.CompletedAt);
     }
 
     [Fact] // T-PAY-003
@@ -104,5 +233,30 @@ public sealed class PaymentRefundTests
         var callback = GatewayCallback.Record("tok-2", "success", null, new string('x', 5000), "settled", Now);
 
         Assert.Equal(4000, callback.RawBody.Length);
+    }
+
+    private sealed class RecordingWalletService(WalletMovement creditResult) : IWalletService
+    {
+        public int CreditCalls { get; private set; }
+        public Guid? CustomerId { get; private set; }
+        public decimal Amount { get; private set; }
+        public string? IdempotencyKey { get; private set; }
+
+        public Task<WalletMovement> CreditAsync(Guid userId, decimal amount, string reason, string reference,
+            string idempotencyKey, CancellationToken cancellationToken = default)
+        {
+            CreditCalls++;
+            CustomerId = userId;
+            Amount = amount;
+            IdempotencyKey = idempotencyKey;
+            return Task.FromResult(creditResult);
+        }
+
+        public Task<WalletMovement> DebitAsync(Guid userId, decimal amount, string reason, string reference,
+            string idempotencyKey, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<decimal> GetBalanceAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(creditResult.Balance);
     }
 }

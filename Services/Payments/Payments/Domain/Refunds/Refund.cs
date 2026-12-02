@@ -72,19 +72,32 @@ internal sealed class Refund : AggregateRoot<RefundId>
         CompletedAt = at;
     }
 
-    /// <summary>
-    /// The gateway refused but the shop still owes the money: the refund moves to the wallet and the
-    /// gateway error is kept for the reconciliation screen.
-    /// </summary>
-    public void FallBackToWallet(string gatewayError, DateTimeOffset at)
+    /// <summary>Routes a definitely declined gateway refund to the wallet without claiming payment.</summary>
+    public void RouteToWalletFallback(string? gatewayError)
     {
         if (Status != RefundStatus.Requested)
             throw new InvalidOperationException("Only a requested refund can fall back to the wallet.");
         Destination = RefundDestination.Wallet;
         FailureReason = string.IsNullOrWhiteSpace(gatewayError) ? null : gatewayError.Trim();
-        Status = RefundStatus.Succeeded;
-        Reference = $"wallet:{IdempotencyKey}";
-        CompletedAt = at;
+    }
+
+    /// <summary>A wallet reference is recorded only after the wallet service confirms the credit.</summary>
+    public void CompleteWalletCredit(string reference, DateTimeOffset at)
+    {
+        if (Destination != RefundDestination.Wallet)
+            throw new InvalidOperationException("A refund must target the wallet before completing a wallet credit.");
+        if (string.IsNullOrWhiteSpace(reference))
+            throw new ArgumentException("A successful wallet credit needs its reference.", nameof(reference));
+        Complete(reference, at);
+    }
+
+    /// <summary>Keeps an unresolved financial obligation open and visible for reconciliation.</summary>
+    public void MarkPending(string reason)
+    {
+        if (Status != RefundStatus.Requested)
+            throw new InvalidOperationException("Only a requested refund can remain pending.");
+        if (string.IsNullOrWhiteSpace(FailureReason) && !string.IsNullOrWhiteSpace(reason))
+            FailureReason = reason.Trim();
     }
 
     public void Fail(string reason, DateTimeOffset at)

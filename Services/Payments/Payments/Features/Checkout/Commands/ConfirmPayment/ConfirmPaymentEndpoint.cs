@@ -98,8 +98,13 @@ internal static class ConfirmPaymentEndpoint
             transaction.Succeed(request.Token, now);
             var overpayment = await refunds.RefundAsync(transaction.OrderId, transaction.Amount, RefundDestination.Wallet,
                 "پرداخت تکراری؛ بازگشت خودکار", $"overpay:{transaction.Token}", ct);
+            var refundOutcome = overpayment.Succeeded
+                ? "overpaid:refunded"
+                : overpayment.Refund?.Status == RefundStatus.Requested
+                    ? "overpaid:refund-pending"
+                    : "overpaid:refund-failed";
             Record(db, request.Token, request, rawBody,
-                overpayment.Succeeded ? "overpaid:refunded" : "overpaid:refund-failed", receivedAt);
+                refundOutcome, receivedAt);
             await db.SaveChangesAsync(ct);
             await settlement.CommitAsync(ct);
             return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid", false, true));
