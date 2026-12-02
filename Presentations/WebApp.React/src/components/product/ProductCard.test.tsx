@@ -21,10 +21,10 @@ describe('ProductCard', () => {
   beforeEach(() => { state.add.mockReset().mockResolvedValue('added'); state.open.mockReset(); state.busy = false; state.cart = { items: [] }; state.stories = [story]; });
   afterEach(cleanup);
 
-  it('adds the configured default weight and shows real discount tiers', async () => {
+  it('adds the configured minimum pack and shows real discount tiers', async () => {
     render(<MemoryRouter><ProductCard product={product} /></MemoryRouter>);
-    expect(screen.getByText(/مقدار پیش‌فرض: ۲۵۰ گرم/)).toBeTruthy();
-    expect(screen.getByText('۱ کیلوگرم · ۵٪')).toBeTruthy();
+    expect(screen.getByText('بسته: ۲۵۰ گرم')).toBeTruthy();
+    expect(screen.getByText('۱ کیلوگرم: ۵٪')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /افزودن ۲۵۰ گرم/ }));
     expect(state.add).toHaveBeenCalledWith(product, 250);
     expect(await screen.findByRole('status')).toBeTruthy();
@@ -36,9 +36,10 @@ describe('ProductCard', () => {
     expect(state.open).toHaveBeenCalledWith('adaas', { list: [story] });
   });
 
-  it('caps further addition by the remaining stock in the basket', () => {
+  it('hides quick add while in cart and disables increments beyond remaining stock', () => {
     state.cart = { items: [{ product: { id: 'beans-1' }, quantity: 4800 }] };
     render(<MemoryRouter><ProductCard product={product} /></MemoryRouter>);
-    expect(screen.getByRole('button', { name: /سقف موجودی در سبد است/ }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: /افزودن/ })).toBeNull();
+    expect((screen.getByRole('button', { name: 'افزایش عدس قرمز در سبد' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

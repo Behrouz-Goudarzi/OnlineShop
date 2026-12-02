@@ -69,12 +69,11 @@ a {
 
 .panel {
   width: min(100%, 40rem);
-  padding: 1.25rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(var(--blur));
+  padding: var(--ds-space-5);
+  background: var(--ds-color-surface);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-raised);
 }
 
 .page {
@@ -105,24 +104,27 @@ a {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 2.75rem;
+  min-height: var(--ds-tap);
   padding: 0.55rem 1rem;
-  color: #fff;
-  background: var(--accent);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 22%, transparent);
+  min-width: var(--ds-tap);
+  color: var(--ds-color-accent-contrast);
+  background: var(--ds-color-accent);
+  border: 1px solid var(--ds-color-accent-strong);
+  border-radius: var(--ds-radius-md);
+  box-shadow: var(--ds-shadow-raised);
   cursor: pointer;
   transition: transform 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--accent-strong);
+  background: var(--ds-color-accent-strong);
+  box-shadow: var(--ds-shadow-raised-hover);
+  transform: translateY(-1px);
 }
 
 .button:active:not(:disabled) {
-  transform: translateY(1px);
-  box-shadow: inset 2px 2px 6px color-mix(in srgb, #000 18%, transparent);
+  transform: translateY(0);
+  box-shadow: var(--ds-shadow-pressed);
 }
 
 .button:disabled {
@@ -131,30 +133,32 @@ a {
 }
 
 .button-secondary {
-  color: var(--text);
-  background: var(--surface-inset);
-  border-color: var(--line);
-  box-shadow: inset 1px 1px 0 var(--neu-light), inset -1px -1px 0 var(--neu-dark);
+  color: var(--ds-color-text);
+  background: var(--ds-neu-bg);
+  border-color: var(--ds-color-border);
+  box-shadow: var(--ds-shadow-flat);
 }
 
 .button-secondary:hover:not(:disabled) {
-  background: var(--surface-strong);
+  background: var(--ds-color-surface-raised);
 }
 
 .button-danger {
-  color: #fff;
-  background: var(--danger);
+  color: var(--ds-color-text-inverse);
+  background: var(--ds-color-danger);
+  border-color: var(--ds-color-danger);
 }
 
 .button-ghost {
-  color: var(--muted);
+  color: var(--ds-color-text-muted);
   background: transparent;
   border-color: transparent;
   box-shadow: none;
 }
 
 .button-icon {
-  width: 2.75rem;
+  width: var(--ds-tap);
+  min-width: var(--ds-tap);
   padding: 0;
 }
 
@@ -172,13 +176,13 @@ a {
 .field select,
 .field textarea {
   width: 100%;
-  min-height: 2.75rem;
-  padding: 0.55rem 0.75rem;
-  color: var(--text);
-  background: var(--surface-inset);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  box-shadow: inset 1px 1px 4px var(--neu-dark), inset -1px -1px 3px var(--neu-light);
+  min-height: var(--ds-tap);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  color: var(--ds-color-text);
+  background: var(--ds-neu-bg);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+  box-shadow: var(--ds-shadow-inset);
 }
 
 .field textarea {
@@ -189,7 +193,9 @@ a {
 .field input:focus,
 .field select:focus,
 .field textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--ds-color-accent);
+  outline: 3px solid color-mix(in oklch, var(--ds-color-focus) 24%, transparent);
+  outline-offset: 1px;
 }
 
 .field .hint {
@@ -210,11 +216,11 @@ a {
   .ds-table__sort,
   .ds-dropdown__item,
   .ds-toast__close {
-    min-block-size: 44px;
+    min-block-size: var(--ds-tap);
   }
 
   .ds-toast__close {
-    min-inline-size: 44px;
+    min-inline-size: var(--ds-tap);
   }
 }
 

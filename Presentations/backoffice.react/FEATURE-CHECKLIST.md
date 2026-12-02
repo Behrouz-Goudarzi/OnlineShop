@@ -16,7 +16,12 @@ Status meanings: `pending`, `in-progress`, `implemented`, `unavailable`, `blocke
 | کاربر جاری | GET `/api/auth/me` | Authenticated | بله | implemented | 0 |
 | ویرایش پروفایل | PUT `/api/auth/me` | Authenticated | بله | implemented | 0 |
 | تغییر رمز | POST `/api/auth/change-password` | Authenticated | بله | implemented | 0 |
-| فهرست کاربران | GET `/api/users` | BackOffice | خیر | implemented | 2 |
+| فهرست کاربران ماسک‌شده | GET `/api/admin/customers` | BackOffice | خیر | implemented | 9 |
+| جزئیات ماسک‌شدهٔ مشتری | GET `/api/admin/customers/{userId}` | BackOffice | خیر | implemented | 9 |
+| آشکارسازی حسابرسی‌شدهٔ اطلاعات | POST `/api/admin/customers/{userId}/reveal` | AdminOnly | خیر | implemented | 9 |
+| خروجی دادهٔ مشتری | GET `/api/admin/customers/{userId}/export` | AdminOnly | خیر | implemented | 9 |
+| ناشناس‌سازی مشتری | POST `/api/admin/customers/{userId}/anonymize` | AdminOnly + Idempotency-Key | خیر | implemented | 9 |
+| نشست مشاهدهٔ فقط‌خواندنی مشتری | POST `/api/admin/impersonate/{userId}` | AdminOnly | خیر | implemented | 9 |
 | محصولات ادمین | GET `/api/admin/catalog/products` | BackOffice | بله | implemented | 1 |
 | یک محصول ادمین | GET `/api/admin/catalog/products/{id}` | BackOffice | بله | implemented | 1 |
 | ساخت محصول | POST `/api/catalog/products` | BackOffice | بله | implemented | 1 |
@@ -109,6 +114,17 @@ Status meanings: `pending`, `in-progress`, `implemented`, `unavailable`, `blocke
 | حذف بازه | DELETE `/api/admin/shipping/slots/{id}` | BackOffice | بله | implemented | 7 |
 | فعال‌سازی بازه | POST `/api/admin/shipping/slots/{id}/activate` | BackOffice | بله | implemented | 7 |
 | غیرفعال‌سازی بازه | POST `/api/admin/shipping/slots/{id}/deactivate` | BackOffice | بله | implemented | 7 |
+| فهرست کارت‌های هدیه | GET `/api/admin/gift-cards` | BackOffice | خیر | implemented | 9 |
+| صدور کارت هدیه | POST `/api/admin/gift-cards` | BackOffice | خیر | implemented | 9 |
+| فعال/غیرفعال‌سازی کارت هدیه | POST `/api/admin/gift-cards/{id}/enable|disable` | BackOffice | خیر | implemented | 9 |
+| مشاهدهٔ کیف پول مشتری | GET `/api/admin/wallets/{userId}` | BackOffice | خیر | implemented | 9 |
+| افزایش/کاهش دستی کیف پول | POST `/api/admin/wallets/{userId}/credit|debit` | BackOffice + Idempotency-Key | خیر | implemented | 9 |
+| مشاهدهٔ امتیاز مشتری | GET `/api/admin/loyalty/{userId}` | BackOffice | خیر | implemented | 9 |
+| اصلاح امتیاز مشتری | POST `/api/admin/loyalty/{userId}/adjust` | BackOffice | خیر | implemented | 9 |
+| گزارش معرفی دوستان | GET `/api/admin/referrals` | BackOffice | خیر | implemented | 9 |
+| فهرست سبدهای رهاشده | GET `/api/admin/abandoned-carts` | BackOffice | خیر | implemented | 9 |
+| گزارش سبدهای رهاشده | GET `/api/admin/abandoned-carts/report` | BackOffice | خیر | implemented | 9 |
+| یادآوری سبد | POST `/api/admin/abandoned-carts/{id}/remind` | BackOffice | خیر | implemented | 9 |
 
 ## یادداشت‌های دستهٔ ۲ (سفارش‌ها و کاربران)
 
@@ -116,7 +132,9 @@ Status meanings: `pending`, `in-progress`, `implemented`, `unavailable`, `blocke
 - `GET /api/payments/channels` در دستهٔ ۲ برای انتخاب کانال پرداخت در فرم سفارش استفاده می‌شود؛ صفحهٔ کامل پرداخت‌ها در دستهٔ ۴ اضافه می‌شود.
 - `POST /api/orders` هدر `Idempotency-Key` را الزامی می‌کند؛ فرم سفارش یک کلید پایدار برای هر تلاش می‌سازد و تا پایان درخواست، ارسال دوباره را مسدود می‌کند.
 - `PUT /api/orders/{id}/status` فقط گذارهای مجاز دامنه را پیشنهاد می‌دهد (`PendingPayment → Cancelled/Canceled`، `Paid → Processing/Cancelled/Canceled/Refunded`، `Processing → Shipped/Cancelled`، `Shipped → Delivered`).
-- `GET /api/users` فقط `id`، `email`، `displayName` و `isActive` برمی‌گرداند؛ تعداد سفارش، مبلغ خرید، بخش‌بندی مشتری و نقش کاربر در API وجود ندارد.
+- فهرست مدیریتی از endpoint حریم خصوصی `/api/admin/customers` استفاده می‌کند؛ ایمیل، تلفن و نشانی‌ها پیش‌فرض ماسک‌اند. اطلاعات کامل، خروجی و ناشناس‌سازی فقط برای Admin فعال است و عملیات حساس در API حسابرسی می‌شود. `GET /api/users` برای سازگاری API قدیمی باقی مانده و صفحهٔ React از آن استفاده نمی‌کند.
+- صفحهٔ وفاداری پنج جریان واقعی API را پوشش می‌دهد: گردش و اصلاح کیف پول، صدور و وضعیت کارت هدیه، امتیاز و سطح مشتری، گزارش معرفی، و گزارش یا یادآوری سبد رهاشده. رابط کاربری دادهٔ نمونه تولید نمی‌کند.
+- مشاهدهٔ نمایشی مشتری از API مخصوص Admin توکن کوتاه‌مدت بدون refresh می‌گیرد. رابط کاربری نشست مدیر را فقط در حافظه نگه می‌دارد، حالت فقط‌خواندنی و راه بازگشت دارد و API همچنان درخواست‌های تغییردهنده را رد می‌کند.
 
 ## یادداشت‌های دستهٔ ۵ تا ۸
 
@@ -134,9 +152,9 @@ Status meanings: `pending`, `in-progress`, `implemented`, `unavailable`, `blocke
 | --- | --- | --- | --- |
 | Dashboard | مشتق از سفارش‌ها و کاتالوگ | implemented | 8 |
 | Reports | مشتق از سفارش‌ها | implemented | 8 |
-| Customers | GET `/api/users` | implemented | 2 |
+| Customers | GET `/api/admin/customers` | implemented | 9 |
 | Components | بدون API واقعی | unavailable | — |
-| جزئیات سفارش | DTO فهرست، بدون endpoint جزئیات | unavailable | — |
+| جزئیات سفارش | GET `/api/orders/{id}` و timeline | implemented | 10 |
 | ویرایش نقش کاربر | بدون endpoint | unavailable | — |
 | ساخت/ویرایش کاربر | بدون endpoint | unavailable | — |
 | حذف استوری | بدون endpoint | unavailable | — |

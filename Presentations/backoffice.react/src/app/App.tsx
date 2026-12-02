@@ -1,5 +1,5 @@
 ﻿import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from './layout/AdminLayout';
 import { NotFoundPage } from './NotFoundPage';
 import { RequireAuth } from '../auth/RequireAuth';
@@ -9,6 +9,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { AccountPage } from '../features/auth/AccountPage';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { PageLoading } from '../components/ui/PageState';
+import { useAuth } from '../auth/AuthProvider';
 
 // The RMA screen is only opened by back-office staff, so it is split out of the initial bundle.
 const ReturnsPage = lazy(() => import('../features/returns/ReturnsPage').then((module) => ({ default: module.ReturnsPage })));
@@ -18,6 +19,7 @@ const CatalogPage = lazy(() => import('../features/catalog/CatalogPage').then((m
 const CategoriesPage = lazy(() => import('../features/catalog/CategoriesPage').then((module) => ({ default: module.CategoriesPage })));
 const OrdersPage = lazy(() => import('../features/orders/OrdersPage').then((module) => ({ default: module.OrdersPage })));
 const CustomersPage = lazy(() => import('../features/customers/CustomersPage').then((module) => ({ default: module.CustomersPage })));
+const ImpersonationPage = lazy(() => import('../features/customers/ImpersonationPage').then((module) => ({ default: module.ImpersonationPage })));
 const InventoryPage = lazy(() => import('../features/inventory/InventoryPage').then((module) => ({ default: module.InventoryPage })));
 const PosPage = lazy(() => import('../features/pos/PosPage').then((module) => ({ default: module.PosPage })));
 const AccountingPage = lazy(() => import('../features/accounting/AccountingPage').then((module) => ({ default: module.AccountingPage })));
@@ -30,6 +32,7 @@ const ShippingPage = lazy(() => import('../features/shipping/ShippingPage').then
 const StyleGuidePage = lazy(() => import('../features/style-guide/StyleGuidePage').then((module) => ({ default: module.StyleGuidePage })));
 const AuditPage = lazy(() => import('../features/audit/AuditPage').then((module) => ({ default: module.AuditPage })));
 const CouponsPage = lazy(() => import('../features/promotions/CouponsPage').then((module) => ({ default: module.CouponsPage })));
+const LoyaltyPage = lazy(() => import('../features/loyalty/LoyaltyPage').then((module) => ({ default: module.LoyaltyPage })));
 // The product editor and the reports screen are the two heaviest feature bundles; neither is on
 // the path of a daily order check, so both load on demand.
 const ProductEditorPage = lazy(() =>
@@ -40,6 +43,11 @@ const ReportsPage = lazy(() =>
 const backOfficeRoles = [Roles.admin, Roles.backOffice];
 const warehouseRoles = [Roles.admin, Roles.backOffice, Roles.warehouse];
 const cashierRoles = [Roles.admin, Roles.backOffice, Roles.cashier, Roles.supervisor];
+
+function AccountRoute() {
+  const { impersonating } = useAuth();
+  return impersonating ? <Navigate to="/impersonation" replace /> : <AccountPage />;
+}
 
 export function App() {
   return (
@@ -54,7 +62,7 @@ export function App() {
               <OverviewPage />
             </RequireRole>
           } />
-          <Route path="account" element={<AccountPage />} />
+          <Route path="account" element={<AccountRoute />} />
           <Route path="catalog" element={
             <RequireRole roles={backOfficeRoles}>
               <CatalogPage />
@@ -89,6 +97,7 @@ export function App() {
               <CustomersPage />
             </RequireRole>
           } />
+          <Route path="impersonation" element={<ImpersonationPage />} />
           <Route path="inventory" element={
             <RequireRole roles={warehouseRoles} message="میز کار انبار برای نقش‌های انبار و مدیریت در دسترس است.">
               <InventoryPage />
@@ -127,6 +136,11 @@ export function App() {
           <Route path="promotions/coupons" element={
             <RequireRole roles={backOfficeRoles}>
               <CouponsPage />
+            </RequireRole>
+          } />
+          <Route path="loyalty" element={
+            <RequireRole roles={backOfficeRoles}>
+              <LoyaltyPage />
             </RequireRole>
           } />
           <Route path="returns" element={

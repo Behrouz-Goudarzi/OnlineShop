@@ -7,6 +7,7 @@ import {
   CreditCard,
   Calculator,
   FileText,
+  Gift,
   House,
   LayoutGrid,
   LogOut,
@@ -21,6 +22,7 @@ import {
   ScrollText,
   Scale,
   Search,
+  ShieldAlert,
   Settings,
   ShoppingCart,
   Sun,
@@ -35,7 +37,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { canUseBackOffice, canUseCashier } from '../../auth/permissions';
 import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/ui/ToastProvider';
-import { CommandPalette, Drawer, IconButton, type CommandItem } from '../../components/ds';
+import { Button, CommandPalette, Drawer, IconButton, type CommandItem } from '../../components/ds';
 import { getDashboardReport } from '../../api/resources/reports/actions/getDashboardReport';
 import type { KpiSnapshot } from '../../api/resources/reports/types';
 import { formatNumber } from '../../lib/format';
@@ -94,6 +96,7 @@ const backOfficeNav: NavGroup[] = [
     label: 'مدیریت',
     items: [
       { to: '/customers', label: 'کاربران', icon: Users },
+      { to: '/loyalty', label: 'وفاداری مشتریان', icon: Gift },
       { to: '/settings', label: 'تنظیمات', icon: Settings },
       { to: '/style-guide', label: 'راهنمای ظاهر', icon: Palette },
       { to: '/audit', label: 'ردپای حسابرسی', icon: ScrollText }
@@ -107,6 +110,9 @@ const warehouseNav: NavGroup[] = [
 const cashierNav: NavGroup[] = [
   { label: 'فروش', items: [{ to: '/pos', label: 'صندوق فروش', icon: Calculator }] }
 ];
+const impersonationNav: NavGroup[] = [
+  { label: 'مشاهدهٔ محدود', items: [{ to: '/impersonation', label: 'حساب مشتری', icon: User }] }
+];
 
 const titles: Record<string, string> = {
   '/': 'نمای کلی',
@@ -114,6 +120,7 @@ const titles: Record<string, string> = {
   '/orders': 'سفارش‌ها',
   '/pos': 'صندوق فروش',
   '/customers': 'کاربران',
+  '/impersonation': 'مشاهدهٔ فقط‌خواندنی',
   '/inventory': 'انبار',
   '/accounting': 'حسابداری',
   '/payments': 'پرداخت‌ها',
@@ -121,6 +128,7 @@ const titles: Record<string, string> = {
   '/engagement': 'نظرات و پیام‌ها',
   '/advertising': 'تبلیغات',
   '/promotions/coupons': 'کدهای تخفیف',
+  '/loyalty': 'وفاداری مشتریان',
   '/returns': 'مرجوعی‌ها',
   '/shipping': 'ارسال و تحویل',
   '/reports': 'گزارش‌ها',
@@ -141,7 +149,7 @@ const actionRows: Array<{ to: string; label: string; hint: string; pick: (kpi: K
 ];
 
 export function AdminLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, impersonating, endImpersonation } = useAuth();
   const { preference, setPreference } = useTheme();
   const { notify } = useToast();
   const location = useLocation();
@@ -161,7 +169,7 @@ export function AdminLayout() {
 
   const backOffice = canUseBackOffice(user);
   const cashier = canUseCashier(user);
-  const nav = backOffice ? backOfficeNav : cashier ? cashierNav : warehouseNav;
+  const nav = impersonating ? impersonationNav : backOffice ? backOfficeNav : cashier ? cashierNav : warehouseNav;
   const flatNav = useMemo(() => nav.flatMap((group) => group.items), [nav]);
   const mobileTabs = useMemo(() => getMobilePrimaryTabs(new Set(flatNav.map((item) => item.to))), [flatNav]);
   const title = titles[location.pathname] ?? 'پنل مدیریت';
@@ -290,15 +298,15 @@ export function AdminLayout() {
           ))}
         </nav>
 
-        <div className={styles.sidebarFoot}>
-          <NavLink to="/account" className={({ isActive }) => `${styles.accountLink} ${isActive ? styles.accountLinkActive : ''}`}>
-            <User aria-hidden="true" />
-            <span>
-              <strong>{user?.displayName || 'حساب من'}</strong>
-              <small>{user?.email}</small>
-            </span>
-          </NavLink>
-        </div>
+        {!impersonating && <div className={styles.sidebarFoot}>
+            <NavLink to="/account" className={({ isActive }) => `${styles.accountLink} ${isActive ? styles.accountLinkActive : ''}`}>
+              <User aria-hidden="true" />
+              <span>
+                <strong>{user?.displayName || 'حساب من'}</strong>
+                <small>{user?.email}</small>
+              </span>
+            </NavLink>
+          </div>}
       </aside>
 
       {navOpen && <button type="button" className={styles.scrim} onClick={() => setNavOpen(false)} aria-label="بستن ناوبری" />}
@@ -321,8 +329,14 @@ export function AdminLayout() {
               <kbd>Ctrl+K</kbd>
             </button>
           </div>
+          {impersonating && (
+            <div className={styles.impersonationBar} role="status">
+              <span><ShieldAlert size={16} aria-hidden="true" /> مشاهدهٔ فقط‌خواندنی فعال</span>
+              <Button size="sm" variant="danger" onClick={() => { void endImpersonation().then(() => navigate('/customers')); }}>بازگشت به مدیر</Button>
+            </div>
+          )}
           <div className={styles.topbarActions}>
-            <button
+            {!impersonating && <button
               type="button"
               className={styles.iconButton}
               onClick={() => setCenterOpen(true)}
@@ -331,7 +345,7 @@ export function AdminLayout() {
             >
               <Bell aria-hidden="true" />
               {pendingTotal > 0 && <span className={styles.badge}>{formatNumber(pendingTotal)}</span>}
-            </button>
+            </button>}
             <button type="button" className={styles.iconButton} onClick={cycleTheme} aria-label="تغییر ظاهر" title={`ظاهر: ${preference === 'system' ? 'سیستم' : preference === 'dark' ? 'تاریک' : 'روشن'}`}>
               <ThemeIcon aria-hidden="true" />
             </button>

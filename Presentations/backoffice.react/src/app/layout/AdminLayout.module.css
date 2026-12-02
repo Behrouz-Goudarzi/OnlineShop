@@ -185,6 +185,25 @@
   gap: 0.5rem;
 }
 
+.impersonationBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-1) var(--ds-space-2);
+  color: var(--ds-color-warning);
+  background: var(--ds-color-warning-soft);
+  border: 1px solid var(--ds-color-warning);
+  border-radius: var(--ds-radius-md);
+  font-size: var(--ds-text-sm);
+}
+
+.impersonationBar span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
 .topbar h1 {
   margin: 0;
   font-size: clamp(1rem, 2.5vw, 1.2rem);
@@ -237,6 +256,11 @@
 }
 
 @media (max-width: 900px) {
+  .impersonationBar {
+    order: 3;
+    width: 100%;
+  }
+
   .frame {
     grid-template-columns: minmax(0, 1fr);
   }

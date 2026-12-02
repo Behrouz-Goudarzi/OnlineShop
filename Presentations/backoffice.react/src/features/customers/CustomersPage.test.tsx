@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { listUsers } from '../../api/resources/users/actions/listUsers';
+import { listPrivacyCustomers } from '../../api/resources/privacy/actions/listPrivacyCustomers';
 import { CustomersPage } from './CustomersPage';
 
-vi.mock('../../api/resources/users/actions/listUsers', () => ({ listUsers: vi.fn() }));
+vi.mock('../../api/resources/privacy/actions/listPrivacyCustomers', () => ({ listPrivacyCustomers: vi.fn() }));
+vi.mock('../../components/ui/ToastProvider', () => ({ useToast: () => ({ notify: vi.fn() }) }));
+vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ user: { roles: ['BackOffice'] }, startImpersonation: vi.fn() }) }));
 
-const listUsersMock = vi.mocked(listUsers);
+const listPrivacyCustomersMock = vi.mocked(listPrivacyCustomers);
 
 describe('CustomersPage', () => {
   it('shows an explicit empty state when the API returns no users', async () => {
-    listUsersMock.mockResolvedValue([]);
+    listPrivacyCustomersMock.mockResolvedValue([]);
 
     render(
       <MemoryRouter>
@@ -18,14 +20,14 @@ describe('CustomersPage', () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText('کاربری ثبت نشده است')).toBeInTheDocument();
-    expect(screen.getByText(/تعداد سفارش، مبلغ خرید/)).toBeInTheDocument();
+    expect(await screen.findByText('مشتری‌ای پیدا نشد')).toBeInTheDocument();
+    expect(screen.getByText(/اطلاعات تماس به‌صورت ماسک‌شده/)).toBeInTheDocument();
   });
 
-  it('renders only the fields the users endpoint returns', async () => {
-    listUsersMock.mockResolvedValue([
-      { id: '1', email: 'staff@example.com', displayName: 'کارشناس فروش', isActive: true },
-      { id: '2', email: 'off@example.com', displayName: 'کاربر غیرفعال', isActive: false }
+  it('renders the masked customer fields returned by the privacy endpoint', async () => {
+    listPrivacyCustomersMock.mockResolvedValue([
+      { id: '1', email: 's****@example.com', displayName: 'کارشناس فروش', isActive: true, addressCount: 1 },
+      { id: '2', email: 'o***@example.com', displayName: 'کاربر غیرفعال', isActive: false, addressCount: 0 }
     ]);
 
     render(
@@ -35,7 +37,7 @@ describe('CustomersPage', () => {
     );
 
     expect(await screen.findByText('کارشناس فروش')).toBeInTheDocument();
-    expect(screen.getByText('staff@example.com')).toBeInTheDocument();
+    expect(screen.getByText('s****@example.com')).toBeInTheDocument();
     const table = screen.getByRole('table');
     expect(within(table).getByText('فعال')).toBeInTheDocument();
     expect(within(table).getByText('غیرفعال')).toBeInTheDocument();

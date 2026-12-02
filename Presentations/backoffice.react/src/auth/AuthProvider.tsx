@@ -18,6 +18,7 @@ import { requestOtp as requestOtpAction } from '../api/resources/auth/actions/re
 import { verifyOtpBackOffice } from '../api/resources/auth/actions/verifyOtpBackOffice';
 import { changePassword as changePasswordAction, type ChangePasswordInput } from '../api/resources/auth/actions/changePassword';
 import { updateProfile as updateProfileAction } from '../api/resources/auth/actions/updateProfile';
+import { startImpersonation as startImpersonationAction } from '../api/resources/auth/actions/startImpersonation';
 import { readSession, writeSession } from './tokenStorage';
 import { clearPrivateBrowserData } from '../lib/privateBrowserData';
 import { canAccessOperationalPanel, canUseBackOffice, canUseWarehouse, hasAnyRole, hasRole } from './permissions';
@@ -31,11 +32,14 @@ interface AuthContextValue {
   user: CurrentUser | null;
   isAuthenticated: boolean;
   authError: string | null;
+  impersonating: boolean;
   hasRole: (role: string) => boolean;
   login: (email: string, password: string) => Promise<CurrentUser>;
   requestOtp: (email: string) => Promise<OtpChallengeResponse>;
   verifyOtp: (email: string, code: string) => Promise<CurrentUser>;
   logout: () => Promise<void>;
+  startImpersonation: (userId: string) => Promise<void>;
+  endImpersonation: () => Promise<void>;
   reloadUser: () => Promise<void>;
   updateProfile: (displayName: string) => Promise<void>;
   changePassword: (input: ChangePasswordInput) => Promise<void>;
@@ -48,16 +52,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [impersonating, setImpersonating] = useState(false);
   const accessToken = useRef<string | null>(null);
   const refreshToken = useRef<string | null>(null);
+  const originalSession = useRef<{ accessToken: string; refreshToken: string; user: CurrentUser } | null>(null);
   const booted = useRef(false);
 
   const clearSession = useCallback((reason?: string) => {
     accessToken.current = null;
     refreshToken.current = null;
+    originalSession.current = null;
     writeSession(null);
     setUser(null);
     setStatus('anonymous');
+    setImpersonating(false);
     void clearPrivateBrowserData().catch(() => undefined);
     if (reason) setAuthError(reason);
   }, []);
@@ -137,7 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applySession, loadUser]);
 
   const logout = useCallback(async () => {
-    const current = refreshToken.current;
+    const current = originalSession.current?.refreshToken ?? refreshToken.current;
     clearSession();
     try {
       await logoutAction(current);
@@ -145,6 +153,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // The local session is already gone; a failed revoke must not block sign out.
     }
   }, [clearSession]);
+
+  const startImpersonation = useCallback(async (userId: string) => {
+    if (!user || !hasRole(user, 'Admin')) throw new Error('فقط مدیر سامانه می‌تواند مشاهدهٔ نمایشی را آغاز کند.');
+    if (originalSession.current) throw new Error('یک نشست مشاهدهٔ نمایشی از قبل فعال است.');
+    if (!accessToken.current || !refreshToken.current) throw new Error('نشست مدیر برای این عملیات معتبر نیست.');
+
+    const temporary = await startImpersonationAction(userId);
+    const previousSession = { accessToken: accessToken.current, refreshToken: refreshToken.current, user };
+    originalSession.current = previousSession;
+    accessToken.current = temporary.accessToken;
+    refreshToken.current = null;
+    try {
+      const impersonatedUser = await getMe();
+      setUser(impersonatedUser);
+      setImpersonating(true);
+      setAuthError(null);
+      setStatus('authenticated');
+    } catch (cause) {
+      accessToken.current = previousSession.accessToken;
+      refreshToken.current = previousSession.refreshToken;
+      originalSession.current = null;
+      throw cause;
+    }
+  }, [user]);
+
+  const endImpersonation = useCallback(async () => {
+    const original = originalSession.current;
+    if (!original) return;
+    originalSession.current = null;
+    accessToken.current = original.accessToken;
+    refreshToken.current = original.refreshToken;
+    setImpersonating(false);
+    try {
+      const tokens = await refreshSession(original.refreshToken);
+      applySession(tokens);
+      await loadUser();
+    } catch {
+      clearSession('نشست مدیر منقضی شده است. دوباره وارد شوید.');
+    }
+  }, [applySession, clearSession, loadUser]);
 
   const reloadUser = useCallback(async () => {
     if (!accessToken.current) return;
@@ -167,11 +215,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user,
     isAuthenticated: status === 'authenticated' && user !== null,
     authError,
+    impersonating,
     hasRole: (role) => hasRole(user, role),
     login,
     requestOtp,
     verifyOtp,
     logout,
+    startImpersonation,
+    endImpersonation,
     reloadUser,
     updateProfile,
     changePassword,
@@ -180,10 +231,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     status,
     user,
     authError,
+    impersonating,
     login,
     requestOtp,
     verifyOtp,
     logout,
+    startImpersonation,
+    endImpersonation,
     reloadUser,
     updateProfile,
     changePassword

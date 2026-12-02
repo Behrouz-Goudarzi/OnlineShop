@@ -78,9 +78,11 @@ internal static class LoyaltyEndpoints
                 LoyaltyTier.Silver.ToString(), rows);
 
         var tiers = club.TierTable().OrderBy(item => item.Threshold).ToList();
-        var next = tiers.FirstOrDefault(item => item.Threshold > account.WindowSpend);
-        return new LoyaltyView(account.Points, account.Tier.ToString(), account.WindowSpend, next.Threshold,
-            next.Tier == default ? null : next.Tier.ToString(), rows);
+        var nextIndex = tiers.FindIndex(item => item.Threshold > account.WindowSpend);
+        var nextThreshold = nextIndex >= 0 ? tiers[nextIndex].Threshold : 0;
+        var nextTier = nextIndex >= 0 ? tiers[nextIndex].Tier.ToString() : null;
+        return new LoyaltyView(account.Points, account.Tier.ToString(), account.WindowSpend, nextThreshold,
+            nextTier, rows);
     }
 
     private static Guid? UserId(ClaimsPrincipal principal) =>

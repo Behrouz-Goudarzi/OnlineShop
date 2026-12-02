@@ -5,7 +5,6 @@ const tables = [
   ['orders', 'src/features/orders/OrdersPage.module.css', 'src/features/orders/OrdersPage.tsx'],
   ['catalog', 'src/features/catalog/CatalogPage.module.css', 'src/features/catalog/CatalogPage.tsx'],
   ['categories', 'src/features/catalog/CategoriesPage.module.css', 'src/features/catalog/CategoriesPage.tsx'],
-  ['customers', 'src/features/customers/CustomersPage.module.css', 'src/features/customers/CustomersPage.tsx'],
   ['inventory', 'src/features/inventory/InventoryPage.module.css', 'src/features/inventory/BalancesPanel.tsx'],
   ['accounting', 'src/features/accounting/AccountingPage.module.css', 'src/features/accounting/AccountsPanel.tsx'],
   ['reports', 'src/features/reports/ReportsPage.module.css', 'src/features/reports/ReportsPage.tsx']
@@ -23,4 +22,12 @@ describe('mobile table reflow', () => {
     expect(mobileStyles).toContain('content: attr(data-label)');
     expect(component).toContain('data-label=');
   });
+});
+
+it('customers use the shared accessible data table with a horizontally scrollable mobile container', () => {
+  const component = readFileSync('src/features/customers/CustomersPage.tsx', 'utf8');
+  const designSystem = readFileSync('../design-system/components.css', 'utf8');
+
+  expect(component).toContain('<DataTable');
+  expect(designSystem).toMatch(/\.ds-table-wrap\s*\{[^}]*overflow:\s*auto;/s);
 });
