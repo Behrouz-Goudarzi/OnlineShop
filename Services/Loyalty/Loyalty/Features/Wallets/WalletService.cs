@@ -20,6 +20,11 @@ internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IW
         await MoveAsync(userId, amount, WalletTransactionKind.Refund, reason, reference, idempotencyKey, true,
             cancellationToken);
 
+    public async Task<WalletMovement> CreditRefundAsync(Guid userId, decimal amount, string reason, string reference,
+        string idempotencyKey, CancellationToken cancellationToken = default) =>
+        await MoveAsync(userId, amount, WalletTransactionKind.Refund, reason, reference, idempotencyKey, true,
+            cancellationToken, requireExactReplay: true);
+
     /// <summary>A credit the shop makes by hand. The ledger says so instead of calling it a refund.</summary>
     public async Task<WalletMovement> CreditManualAsync(Guid userId, decimal amount, string reason, string reference,
         string idempotencyKey, CancellationToken cancellationToken = default) =>
@@ -43,7 +48,8 @@ internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IW
             .FirstOrDefaultAsync(cancellationToken);
 
     private async Task<WalletMovement> MoveAsync(Guid userId, decimal amount, WalletTransactionKind kind,
-        string reason, string reference, string idempotencyKey, bool isCredit, CancellationToken cancellationToken)
+        string reason, string reference, string idempotencyKey, bool isCredit, CancellationToken cancellationToken,
+        bool requireExactReplay = false)
     {
         if (userId == Guid.Empty)
             return WalletMovement.Failed(ErrorCodes.RequestInvalid, "کیف پول به یک مشتری تعلق دارد.", 0);
@@ -54,12 +60,36 @@ internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IW
             return WalletMovement.Failed(ErrorCodes.RequestInvalid, "کلید یکتاسازی الزامی و حداکثر ۱۲۸ کاراکتر است.", 0);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        if (requireExactReplay)
+        {
+            // Refund keys identify one financial instruction across wallets, so a movement under
+            // another owner or with different facts is a conflict, never proof of this refund.
+            var priorRefund = await db.Set<WalletTransaction>().AsNoTracking()
+                .FirstOrDefaultAsync(row => row.IdempotencyKey == key, cancellationToken);
+            if (priorRefund is not null)
+            {
+                var matches = priorRefund.UserId == userId && priorRefund.Amount == amount &&
+                              priorRefund.Kind == kind && priorRefund.Reference == reference &&
+                              priorRefund.IdempotencyKey == key;
+                var priorBalance = await CurrentBalanceAsync(priorRefund.WalletId, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return matches
+                    ? WalletMovement.Ok(priorBalance)
+                    : WalletMovement.Failed("wallet.idempotency_conflict",
+                        "گردش قبلی با مشخصات این بازپرداخت یکسان نیست؛ بازپرداخت نیازمند پیگیری است.",
+                        priorBalance);
+            }
+        }
+
         var wallet = await EnsureWalletAsync(userId, cancellationToken);
 
         // D-15: the same key returns the original result instead of moving the money twice.
-        var alreadyMoved = await db.Set<WalletTransaction>().AsNoTracking()
-            .AnyAsync(row => row.WalletId == wallet.Id && row.IdempotencyKey == key, cancellationToken);
-        if (alreadyMoved)
+        var previousMovement = requireExactReplay
+            ? null
+            : await db.Set<WalletTransaction>().AsNoTracking()
+                .FirstOrDefaultAsync(row => row.WalletId == wallet.Id && row.IdempotencyKey == key, cancellationToken);
+        if (previousMovement is not null)
         {
             await transaction.CommitAsync(cancellationToken);
             return WalletMovement.Ok(await CurrentBalanceAsync(wallet.Id, cancellationToken));

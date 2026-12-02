@@ -252,6 +252,10 @@ public sealed class PaymentRefundTests
             return Task.FromResult(creditResult);
         }
 
+        public Task<WalletMovement> CreditRefundAsync(Guid userId, decimal amount, string reason, string reference,
+            string idempotencyKey, CancellationToken cancellationToken = default) =>
+            CreditAsync(userId, amount, reason, reference, idempotencyKey, cancellationToken);
+
         public Task<WalletMovement> DebitAsync(Guid userId, decimal amount, string reason, string reference,
             string idempotencyKey, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

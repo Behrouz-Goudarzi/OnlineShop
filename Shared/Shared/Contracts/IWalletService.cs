@@ -18,6 +18,13 @@ public interface IWalletService
     Task<WalletMovement> CreditAsync(Guid userId, decimal amount, string reason, string reference,
         string idempotencyKey, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Credits a refund or confirms an existing movement only when its owner, amount, kind,
+    /// reference and idempotency key exactly match this refund.
+    /// </summary>
+    Task<WalletMovement> CreditRefundAsync(Guid userId, decimal amount, string reason, string reference,
+        string idempotencyKey, CancellationToken cancellationToken = default);
+
     Task<WalletMovement> DebitAsync(Guid userId, decimal amount, string reason, string reference,
         string idempotencyKey, CancellationToken cancellationToken = default);
 

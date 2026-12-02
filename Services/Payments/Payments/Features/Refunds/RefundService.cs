@@ -30,20 +30,8 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
 
         // D-15: the same key returns the original result, whatever the body says.
         var existing = await db.Set<Refund>().FirstOrDefaultAsync(refund => refund.IdempotencyKey == key, cancellationToken);
-        if (existing is not null)
-        {
-            if (existing.IsSucceeded || existing.Destination == RefundDestination.Gateway)
-                return new RefundOutcome(existing.IsSucceeded, null, null, existing);
-
-            // Wallet movements are idempotent by this same key. Retrying a pending wallet credit can
-            // recover a response lost after the wallet committed, without creating a second movement.
-            var owner = await orders.GetAsync(existing.OrderId, null, cancellationToken);
-            var replay = await completion.CompleteAsync(existing, owner?.CustomerId, null,
-                DateTimeOffset.UtcNow, cancellationToken);
-            var replaySaveToken = cancellationToken.IsCancellationRequested ? CancellationToken.None : cancellationToken;
-            await db.SaveChangesAsync(replaySaveToken);
-            return new RefundOutcome(replay.Succeeded, replay.ErrorCode, replay.Message, existing);
-        }
+        var replay = await ReplayExistingAsync(existing, cancellationToken);
+        if (replay is not null) return replay;
 
         if (amount <= 0)
             return new RefundOutcome(false, AmountInvalid, "مبلغ بازگشت باید بزرگ‌تر از صفر باشد.", null);
@@ -58,6 +46,13 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
         var refundTransaction = ownsTransaction ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         await using var refundScope = refundTransaction;
         await AcquireOrderLockAsync(orderId, cancellationToken);
+
+        // Another request with this key may have committed while this request waited for the
+        // per-order lock. Replay it before the cap check so same-key requests return the same row.
+        existing = await db.Set<Refund>().FirstOrDefaultAsync(refund => refund.IdempotencyKey == key,
+            cancellationToken);
+        replay = await ReplayExistingAsync(existing, cancellationToken);
+        if (replay is not null) return replay;
 
         var paidTransactions = await db.Set<PaymentTransaction>()
             .Where(transaction => transaction.OrderId == orderId && transaction.Status == PaymentTransactionStatus.Succeeded)
@@ -121,6 +116,23 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
         if (refundTransaction is not null) await refundTransaction.CommitAsync(persistenceToken);
         return new RefundOutcome(completionResult.Succeeded, completionResult.ErrorCode,
             completionResult.Message, refund);
+    }
+
+    private async Task<RefundOutcome?> ReplayExistingAsync(Refund? existing,
+        CancellationToken cancellationToken)
+    {
+        if (existing is null) return null;
+        if (existing.IsSucceeded || existing.Destination == RefundDestination.Gateway)
+            return new RefundOutcome(existing.IsSucceeded, null, null, existing);
+
+        // Wallet movements are idempotent by this same key. Retrying a pending wallet credit can
+        // recover a response lost after the wallet committed, without creating a second movement.
+        var owner = await orders.GetAsync(existing.OrderId, null, cancellationToken);
+        var replay = await completion.CompleteAsync(existing, owner?.CustomerId, null,
+            DateTimeOffset.UtcNow, cancellationToken);
+        var replaySaveToken = cancellationToken.IsCancellationRequested ? CancellationToken.None : cancellationToken;
+        await db.SaveChangesAsync(replaySaveToken);
+        return new RefundOutcome(replay.Succeeded, replay.ErrorCode, replay.Message, existing);
     }
 
     /// <summary>
