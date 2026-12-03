@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -11,6 +12,7 @@ using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
 using OnlineShop.Services.Payments.Domain.Transactions;
 using OnlineShop.Services.Payments.Domain.Transactions.Enumerations;
 using OnlineShop.Services.Payments.Domain.Transactions.StronglyTypeds;
+using OnlineShop.Services.Payments.Features.Refunds;
 using OnlineShop.Services.Payments.Features.Verification;
 using OnlineShop.Services.Payments.Persistence;
 using OnlineShop.Services.Payments.Infrastructure;
@@ -24,6 +26,8 @@ internal sealed class RefundConcurrencyControl
     private TaskCompletionSource _secondRequestArrived = NewSignal();
     private readonly TaskCompletionSource _walletEntered = NewSignal();
     private readonly TaskCompletionSource _releaseWallet = NewSignal();
+    private TaskCompletionSource _walletCommitted = NewSignal();
+    private TaskCompletionSource _releaseAfterWalletCommit = NewSignal();
     private readonly TaskCompletionSource _gatewayEntered = NewSignal();
     private readonly TaskCompletionSource _releaseGateway = NewSignal();
     private readonly TaskCompletionSource _verificationEntered = NewSignal();
@@ -36,6 +40,8 @@ internal sealed class RefundConcurrencyControl
     private int _walletOutcomeUnknown;
     private int _gatewayOutcomeOverride;
     private int _holdVerification;
+    private int _holdAfterWalletCommit;
+    private readonly ConcurrentQueue<RefundResultWriteStatus> _refundResultWrites = new();
 
     public int WalletRefundCalls => Volatile.Read(ref _walletRefundCalls);
     public int GatewayRefundCalls => Volatile.Read(ref _gatewayRefundCalls);
@@ -43,6 +49,7 @@ internal sealed class RefundConcurrencyControl
     public RefundIntentSnapshot? WalletIntentAtEntry => Volatile.Read(ref _walletIntentAtEntry);
     public RefundIntentSnapshot? GatewayIntentAtEntry => Volatile.Read(ref _gatewayIntentAtEntry);
     public Task WalletEntered => _walletEntered.Task;
+    public Task WalletCommitted => Volatile.Read(ref _walletCommitted).Task;
     public Task GatewayEntered => _gatewayEntered.Task;
     public Task VerificationEntered => _verificationEntered.Task;
     public Task SecondRequestArrived => Volatile.Read(ref _secondRequestArrived).Task;
@@ -74,7 +81,23 @@ internal sealed class RefundConcurrencyControl
     public void RecordGatewayRefund(string token, decimal amount) =>
         Volatile.Write(ref _gatewayRefundAtEntry, new GatewayRefundCall(token, amount));
 
+
     public void ReleaseWallet() => _releaseWallet.TrySetResult();
+    public void HoldAfterWalletCommit()
+    {
+        Volatile.Write(ref _walletCommitted, NewSignal());
+        Volatile.Write(ref _releaseAfterWalletCommit, NewSignal());
+        Volatile.Write(ref _holdAfterWalletCommit, 1);
+    }
+    public async Task PauseAfterWalletCommitAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _holdAfterWalletCommit, 0) != 1) return;
+        Volatile.Read(ref _walletCommitted).TrySetResult();
+        await Volatile.Read(ref _releaseAfterWalletCommit).Task.WaitAsync(cancellationToken);
+    }
+    public void ReleaseAfterWalletCommit() => Volatile.Read(ref _releaseAfterWalletCommit).TrySetResult();
+    public void RecordRefundResultWrite(RefundResultWriteStatus status) => _refundResultWrites.Enqueue(status);
+    public IReadOnlyList<RefundResultWriteStatus> RefundResultWrites => _refundResultWrites.ToArray();
     public void ReleaseGateway() => _releaseGateway.TrySetResult();
     public void HoldVerification() => Volatile.Write(ref _holdVerification, 1);
     public void ReleaseVerification() => _releaseVerification.TrySetResult();
@@ -168,6 +191,17 @@ internal sealed class RefundConcurrencyApiFactory(RefundConcurrencyControl contr
                 (IWalletService)CreateRegisteredService(walletRegistration, provider), control,
                 provider.GetRequiredService<IServiceScopeFactory>()));
 
+            var refundWalletRegistration = services.Last(descriptor => descriptor.ServiceType == typeof(IPaymentRefundWallet));
+            services.RemoveAll<IPaymentRefundWallet>();
+            services.AddScoped<IPaymentRefundWallet>(provider => new CoordinatedPaymentRefundWallet(
+                (IPaymentRefundWallet)CreateRegisteredService(refundWalletRegistration, provider), control,
+                provider.GetRequiredService<IServiceScopeFactory>()));
+
+            var resultWriterRegistration = services.Last(descriptor => descriptor.ServiceType == typeof(IRefundResultWriter));
+            services.RemoveAll<IRefundResultWriter>();
+            services.AddScoped<IRefundResultWriter>(provider => new RecordingRefundResultWriter(
+                (IRefundResultWriter)CreateRegisteredService(resultWriterRegistration, provider), control));
+
             var gatewayRegistration = services.Last(descriptor => descriptor.ServiceType == typeof(IPaymentGateway));
             services.RemoveAll<IPaymentGateway>();
             services.AddSingleton<IPaymentGateway>(provider => new CountingPaymentGateway(
@@ -182,6 +216,51 @@ internal sealed class RefundConcurrencyApiFactory(RefundConcurrencyControl contr
             ? ActivatorUtilities.CreateInstance(provider, implementationType)
             : descriptor.ImplementationInstance
               ?? throw new InvalidOperationException($"No implementation registered for {descriptor.ServiceType}."));
+}
+
+internal sealed class CoordinatedPaymentRefundWallet(IPaymentRefundWallet inner, RefundConcurrencyControl control,
+    IServiceScopeFactory scopes) : IPaymentRefundWallet
+{
+    public async Task<WalletMovement> CreditAsync(Guid paymentRefundId, Guid userId, decimal refundAmount,
+        string refundCurrency, string reason, string reference, string idempotencyKey,
+        CancellationToken cancellationToken = default)
+    {
+        var key = idempotencyKey.StartsWith("refund:", StringComparison.Ordinal)
+            ? idempotencyKey["refund:".Length..]
+            : idempotencyKey;
+        await control.CaptureWalletIntentAsync(scopes, key);
+        await control.EnterWalletRefundAsync(cancellationToken);
+        if (control.ConsumeWalletOutcomeUnknown())
+            throw new InvalidOperationException("Test double simulates an unresolved wallet outcome.");
+        var movement = await inner.CreditAsync(paymentRefundId, userId, refundAmount, refundCurrency,
+            reason, reference, idempotencyKey, cancellationToken);
+        await control.PauseAfterWalletCommitAsync(cancellationToken);
+        return movement;
+    }
+
+    public Task<PaymentRefundCreditEvidence?> FindAsync(Guid paymentRefundId,
+        CancellationToken cancellationToken = default) => inner.FindAsync(paymentRefundId, cancellationToken);
+}
+
+internal sealed class RecordingRefundResultWriter(IRefundResultWriter inner, RefundConcurrencyControl control)
+    : IRefundResultWriter
+{
+    public async Task<RefundResultWriteOutcome> RecordInitialWalletResultAsync(Refund committedIntent, Refund result,
+        RefundDestination expectedPersistedDestination, CancellationToken cancellationToken = default)
+    {
+        var outcome = await inner.RecordInitialWalletResultAsync(committedIntent, result,
+            expectedPersistedDestination, cancellationToken);
+        control.RecordRefundResultWrite(outcome.Status);
+        return outcome;
+    }
+
+    public async Task<RefundResultWriteOutcome> RecordWalletEvidenceAsync(Guid refundId, DateTimeOffset detectedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var outcome = await inner.RecordWalletEvidenceAsync(refundId, detectedAt, cancellationToken);
+        control.RecordRefundResultWrite(outcome.Status);
+        return outcome;
+    }
 }
 
 internal sealed class RefundRequestSignalStartupFilter(RefundConcurrencyControl control) : IStartupFilter

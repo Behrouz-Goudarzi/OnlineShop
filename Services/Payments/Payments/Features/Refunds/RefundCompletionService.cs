@@ -9,7 +9,8 @@ namespace OnlineShop.Services.Payments.Features.Refunds;
 internal sealed record RefundCompletionResult(bool Succeeded, string? ErrorCode, string? Message);
 
 /// <summary>Completes a wallet refund only after the wallet service confirms the exact credit.</summary>
-internal sealed class RefundCompletionService(IWalletService wallets, ILogger<RefundCompletionService> logger)
+internal sealed class RefundCompletionService(IPaymentRefundWallet wallets,
+    IPaymentRefundCreditEvidenceReader walletEvidence, ILogger<RefundCompletionService> logger)
 {
     internal const string Pending = "payment.refund_pending";
 
@@ -54,11 +55,19 @@ internal sealed class RefundCompletionService(IWalletService wallets, ILogger<Re
 
         var key = $"refund:{refund.IdempotencyKey}";
         WalletMovement movement;
+        PaymentRefundCreditEvidence? evidence;
         try
         {
-            movement = await wallets.CreditRefundAsync(ownerId, refund.Amount, refund.Currency,
+            movement = await wallets.CreditAsync(refund.Id.Value, ownerId, refund.Amount, refund.Currency,
                 "بازگشت وجه سفارش", key, key,
                 cancellationToken);
+            if (!movement.Succeeded)
+            {
+                refund.MarkPending("اعتبار کیف پول تأیید نشد؛ بازپرداخت نیازمند پیگیری است.");
+                return new(false, Pending, "اعتبار کیف پول تأیید نشد؛ بازپرداخت در انتظار پیگیری است.");
+            }
+
+            evidence = await walletEvidence.FindAsync(refund.Id.Value, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -66,13 +75,16 @@ internal sealed class RefundCompletionService(IWalletService wallets, ILogger<Re
             refund.MarkPending("نتیجه اعتبار کیف پول نامشخص است؛ بازپرداخت نیازمند تطبیق است.");
             return new(false, Pending, "نتیجه اعتبار کیف پول مشخص نیست؛ بازپرداخت در انتظار پیگیری است.");
         }
-        if (!movement.Succeeded)
+        if (evidence is null || RefundWalletEvidenceEvaluator.Compare(refund, evidence).Status
+            != RefundWalletEvidenceStatus.MatchingEvidence)
         {
-            refund.MarkPending("اعتبار کیف پول تأیید نشد؛ بازپرداخت نیازمند پیگیری است.");
-            return new(false, Pending, "اعتبار کیف پول تأیید نشد؛ بازپرداخت در انتظار پیگیری است.");
+            refund.MarkPending("انتساب اعتبار کیف پول به این بازپرداخت تأیید نشد؛ نیاز به تطبیق دارد.");
+            return new(false, Pending, "انتساب اعتبار به این بازپرداخت تأیید نشد؛ بازپرداخت در انتظار تطبیق است.");
         }
 
-        refund.CompleteWalletCredit($"wallet:{key}", completedAt);
+        // This records when Payments observed the committed ledger evidence, not the wallet's commit time.
+        refund.CompleteWalletCredit(RefundResultWriter.WalletMovementReference(evidence.WalletTransactionId),
+            DateTimeOffset.UtcNow);
         return new(true, null, null);
     }
 }

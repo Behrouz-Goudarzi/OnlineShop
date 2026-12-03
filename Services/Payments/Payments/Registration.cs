@@ -26,6 +26,8 @@ public static class Registration
         services.AddScoped<IPaymentChannelSnapshotReader,PaymentChannelSnapshotReader>();
         services.AddScoped<ICashOnDeliveryPolicy,CashOnDeliveryPolicy>();
         services.AddScoped<RefundCompletionService>();
+        services.AddScoped<RefundWalletEvidenceEvaluator>();
+        services.AddScoped<IRefundResultWriter, RefundResultWriter>();
         services.AddScoped<RefundService>();
         services.AddScoped<ReturnRefundsService>();
         services.AddScoped<IReturnRefundRequester>(provider => provider.GetRequiredService<ReturnRefundsService>());

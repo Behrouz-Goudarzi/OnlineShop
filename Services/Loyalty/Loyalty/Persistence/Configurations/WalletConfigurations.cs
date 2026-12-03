@@ -36,8 +36,13 @@ internal sealed class WalletTransactionConfiguration : IEntityTypeConfiguration<
         // Payments accepts up to 128 characters, so this private wallet operation needs 135.
         builder.Property(transaction => transaction.IdempotencyKey).HasMaxLength(135).IsRequired();
         builder.Property(transaction => transaction.CreatedAt).IsRequired();
+        builder.Property(transaction => transaction.Currency).HasMaxLength(8);
+        builder.Property(transaction => transaction.PaymentRefundCurrency).HasMaxLength(8);
+        builder.Property(transaction => transaction.PaymentRefundAmount).HasPrecision(18, 2);
         // One row per key per wallet: a retried refund or credit cannot double the money (D-15).
         builder.HasIndex(transaction => new { transaction.WalletId, transaction.IdempotencyKey }).IsUnique();
+        builder.HasIndex(transaction => transaction.PaymentRefundId).IsUnique()
+            .HasFilter("[PaymentRefundId] IS NOT NULL");
         builder.HasIndex(transaction => new { transaction.UserId, transaction.CreatedAt });
     }
 }

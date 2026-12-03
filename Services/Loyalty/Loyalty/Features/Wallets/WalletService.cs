@@ -12,7 +12,7 @@ namespace OnlineShop.Services.Loyalty.Features.Wallets;
 /// The only place a wallet balance moves. Every movement is a balance update plus an append-only row
 /// inside one database transaction, and a debit can never take the balance below zero (D-36).
 /// </summary>
-internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IWalletService
+internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IWalletService, IPaymentRefundWallet
 {
     public async Task<WalletMovement> CreditAsync(Guid userId, decimal amount, string reason, string reference,
         string idempotencyKey, CancellationToken cancellationToken = default) =>
@@ -23,6 +23,62 @@ internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IW
         string idempotencyKey, CancellationToken cancellationToken = default) =>
         await MoveAsync(userId, amount, WalletTransactionKind.Refund, reason, reference, idempotencyKey, true,
             cancellationToken, requireExactReplay: true, refundCurrency: currency);
+
+    public async Task<WalletMovement> CreditAsync(Guid paymentRefundId, Guid userId, decimal refundAmount,
+        string refundCurrency, string reason, string reference, string idempotencyKey,
+        CancellationToken cancellationToken = default)
+    {
+        if (paymentRefundId == Guid.Empty || userId == Guid.Empty || refundAmount <= 0)
+            return WalletMovement.Failed(ErrorCodes.RequestInvalid, "مشخصات اعتبار بازپرداخت معتبر نیست.", 0);
+        var normalizedSourceCurrency = NormalizeCurrency(refundCurrency);
+        var key = (idempotencyKey ?? string.Empty).Trim();
+        if (normalizedSourceCurrency is null || !key.StartsWith("refund:", StringComparison.Ordinal)
+            || key.Length is <= 7 or > 135)
+            return WalletMovement.Failed("wallet.refund_currency_unverifiable", "مشخصات اعتبار بازپرداخت قابل‌تأیید نیست.", 0);
+
+        try
+        {
+            return await MoveAsync(userId, refundAmount, WalletTransactionKind.Refund, reason, reference, key,
+                true, cancellationToken, requireExactReplay: true, refundCurrency: normalizedSourceCurrency,
+                paymentRefundId: paymentRefundId,
+                paymentRefundAmount: refundAmount, paymentRefundCurrency: normalizedSourceCurrency);
+        }
+        catch (DbUpdateException)
+        {
+            // The global unique index serializes independent Loyalty writers. A matching winner may be
+            // returned as the result of this same command; a conflicting winner is never treated as proof.
+            var existing = await db.Set<WalletTransaction>().AsNoTracking()
+                .Where(row => row.PaymentRefundId == paymentRefundId)
+                .Select(row => new
+                {
+                    row.Id, row.UserId, row.Amount, row.Currency, row.Kind,
+                    row.PaymentRefundAmount, row.PaymentRefundCurrency
+                })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (existing is null || existing.UserId != userId || existing.Kind != WalletTransactionKind.Refund
+                || existing.PaymentRefundAmount != refundAmount
+                || existing.PaymentRefundCurrency != normalizedSourceCurrency
+                || existing.Currency is null
+                || !TryConvertRefundAmount(refundAmount, normalizedSourceCurrency, existing.Currency, out var expectedAmount)
+                || existing.Amount != expectedAmount)
+                return WalletMovement.Failed("wallet.refund_identity_conflict", "شناسهٔ بازپرداخت با اعتبار دیگری تطبیق ندارد.", 0);
+
+            var account = await db.Set<WalletAccount>().AsNoTracking()
+                .SingleOrDefaultAsync(row => row.UserId == userId, cancellationToken);
+            if (account is null || existing.Amount <= 0)
+                return WalletMovement.Failed("wallet.refund_identity_conflict", "شناسهٔ بازپرداخت با اعتبار دیگری تطبیق ندارد.", 0);
+            return WalletMovement.Ok(account.Balance);
+        }
+    }
+
+    public async Task<PaymentRefundCreditEvidence?> FindAsync(Guid paymentRefundId,
+        CancellationToken cancellationToken = default) =>
+        await db.Set<WalletTransaction>().AsNoTracking()
+            .Where(row => row.PaymentRefundId == paymentRefundId)
+            .Select(row => new PaymentRefundCreditEvidence(paymentRefundId, row.Id, row.UserId,
+                row.Amount, row.Currency, row.PaymentRefundAmount, row.PaymentRefundCurrency,
+                row.Kind == WalletTransactionKind.Refund && row.Amount > 0 && row.Currency != null))
+            .SingleOrDefaultAsync(cancellationToken);
 
     /// <summary>A credit the shop makes by hand. The ledger says so instead of calling it a refund.</summary>
     public async Task<WalletMovement> CreditManualAsync(Guid userId, decimal amount, string reason, string reference,
@@ -48,7 +104,8 @@ internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IW
 
     private async Task<WalletMovement> MoveAsync(Guid userId, decimal amount, WalletTransactionKind kind,
         string reason, string reference, string idempotencyKey, bool isCredit, CancellationToken cancellationToken,
-        bool requireExactReplay = false, string? refundCurrency = null)
+        bool requireExactReplay = false, string? refundCurrency = null, Guid? paymentRefundId = null,
+        decimal? paymentRefundAmount = null, string? paymentRefundCurrency = null)
     {
         if (userId == Guid.Empty)
             return WalletMovement.Failed(ErrorCodes.RequestInvalid, "کیف پول به یک مشتری تعلق دارد.", 0);
@@ -64,6 +121,31 @@ internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IW
             return WalletMovement.Failed(ErrorCodes.RequestInvalid, "کلید یکتاسازی الزامی و حداکثر ۱۲۸ کاراکتر است.", 0);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        if (paymentRefundId is { } refundId)
+        {
+            var prior = await db.Set<WalletTransaction>().AsNoTracking()
+                .SingleOrDefaultAsync(row => row.PaymentRefundId == refundId, cancellationToken);
+            if (prior is not null)
+            {
+                var matches = prior.UserId == userId && prior.Kind == WalletTransactionKind.Refund
+                    && prior.PaymentRefundAmount == paymentRefundAmount
+                    && prior.PaymentRefundCurrency == paymentRefundCurrency
+                    && prior.Currency is not null
+                    && TryConvertRefundAmount(paymentRefundAmount!.Value, paymentRefundCurrency!, prior.Currency,
+                        out var expectedAmount)
+                    && prior.Amount == expectedAmount;
+                if (!matches)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return WalletMovement.Failed("wallet.refund_identity_conflict",
+                        "شناسهٔ بازپرداخت با اعتبار دیگری تطبیق ندارد.", 0);
+                }
+                var balance = await CurrentBalanceAsync(prior.WalletId, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return WalletMovement.Ok(balance);
+            }
+        }
 
         if (requireExactReplay)
         {
@@ -123,7 +205,8 @@ internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IW
         }
 
         db.Set<WalletTransaction>().Add(WalletTransaction.Create(wallet.Id, userId,
-            isCredit ? movementAmount : -movementAmount, kind, reason, reference, key, DateTimeOffset.UtcNow));
+            isCredit ? movementAmount : -movementAmount, kind, reason, reference, key, DateTimeOffset.UtcNow,
+            wallet.Currency, paymentRefundId, paymentRefundAmount, paymentRefundCurrency));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return WalletMovement.Ok(await CurrentBalanceAsync(wallet.Id, cancellationToken));

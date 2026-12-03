@@ -316,6 +316,10 @@ namespace OnlineShop.Services.Loyalty.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("Currency")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
                         .HasMaxLength(135)
@@ -323,6 +327,17 @@ namespace OnlineShop.Services.Loyalty.Persistence.Migrations
 
                     b.Property<int>("Kind")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("PaymentRefundAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("PaymentRefundCurrency")
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<Guid?>("PaymentRefundId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -341,6 +356,10 @@ namespace OnlineShop.Services.Loyalty.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PaymentRefundId")
+                        .IsUnique()
+                        .HasFilter("[PaymentRefundId] IS NOT NULL");
 
                     b.HasIndex("UserId", "CreatedAt");
 

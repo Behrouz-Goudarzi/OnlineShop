@@ -30,7 +30,7 @@ internal sealed class RefundRegistration(RefundOutcome outcome, Guid? recipientI
 /// only the registration result for a newly committed row carries authority to start that action.
 /// </summary>
 internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gateway, IOrderPaymentReader orders,
-    RefundCompletionService completion, ILogger<RefundService> logger)
+    RefundCompletionService completion, IRefundResultWriter resultWriter, ILogger<RefundService> logger)
 {
     internal const string AlreadyRefunded = "payment.already_refunded";
     internal const string NotPaid = "payment.not_paid";
@@ -210,6 +210,7 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             || committed.ReturnRequestId != registered.ReturnRequestId)
             return registration.Outcome;
 
+        var expectedPersistedDestination = committed.Destination;
         var refund = await db.Set<Refund>().FirstAsync(item => item.Id == registered.Id, cancellationToken);
         var effectToken = cancellationToken.IsCancellationRequested ? CancellationToken.None : cancellationToken;
         GatewayRefund? gatewayResult = null;
@@ -252,6 +253,21 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
         {
             await completion.CompleteAsync(refund, registration.RecipientId, gatewayResult, DateTimeOffset.UtcNow,
                 effectToken);
+        }
+
+        if (refund.Destination == RefundDestination.Wallet)
+        {
+            var write = await resultWriter.RecordInitialWalletResultAsync(committed, refund, expectedPersistedDestination,
+                cancellationToken.IsCancellationRequested ? CancellationToken.None : cancellationToken);
+            if ((write.Status is RefundResultWriteStatus.Recorded or RefundResultWriteStatus.AlreadyRecorded)
+                && write.PersistedRefund is { } persistedRefund)
+                return persistedRefund.IsSucceeded
+                    ? new RefundOutcome(true, null, null, persistedRefund)
+                    : new RefundOutcome(false, RefundCompletionService.Pending,
+                        "بازپرداخت در وضعیت معلق است و نیاز به پیگیری دارد.", persistedRefund);
+
+            return new RefundOutcome(false, RefundCompletionService.Pending,
+                "نتیجهٔ بازپرداخت با وضعیت ثبت‌شده تطبیق ندارد و نیازمند پیگیری است.", null);
         }
 
         // Persist the result in a separate Payments transaction, after the wallet/gateway has returned.

@@ -28,6 +28,8 @@ public static class Registration
         services.Configure<LoyaltyOptions>(configuration.GetSection(LoyaltyOptions.SectionName));
         services.AddScoped<WalletService>();
         services.AddScoped<IWalletService>(provider => provider.GetRequiredService<WalletService>());
+        services.AddScoped<IPaymentRefundWallet>(provider => provider.GetRequiredService<WalletService>());
+        services.AddScoped<IPaymentRefundCreditEvidenceReader>(provider => provider.GetRequiredService<WalletService>());
         services.AddScoped<GiftCardService>();
         services.AddScoped<IGiftCardReader>(provider => provider.GetRequiredService<GiftCardService>());
         services.AddScoped<LoyaltyService>();

@@ -9,9 +9,9 @@ public sealed record WalletMovement(bool Succeeded, decimal Balance, string? Err
 }
 
 /// <summary>
-/// The wallet as other modules see it. Payments creates a new refund credit through
-/// <see cref="CreditRefundAsync"/>, and checkout spends through <see cref="DebitAsync"/>. Both are
-/// idempotent by key (D-15) and both refuse to move the balance below zero (D-31b).
+/// Generic wallet operations as other modules see them. Payments refund credits use the dedicated
+/// <see cref="IPaymentRefundWallet"/> contract so their ledger rows carry the immutable refund ID.
+/// Operations are idempotent by key (D-15) and debits refuse to move the balance below zero (D-31b).
 /// </summary>
 public interface IWalletService
 {
