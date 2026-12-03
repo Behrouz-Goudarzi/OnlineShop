@@ -1,7 +1,9 @@
 ﻿using OnlineShop.Services.Orders.Domain.Orders;
 using OnlineShop.Services.Orders.Domain.Orders.Enumerations;
 using OnlineShop.Shared.Seedwork.Errors;
+using OnlineShop.Shared.Contracts;
 using Xunit;
+using OnlineShop.Services.Orders.Features.Orders.Fulfilment;
 using OrderCatalogProductId = OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds.CatalogProductId;
 
 namespace OnlineShop.Domain.Tests;
@@ -85,6 +87,38 @@ public sealed class FulfilmentTests
         Assert.Equal(1, first.CanceledQuantity);
         // 1 of 3 units of a 300,000 line → 100,000 back to the customer.
         Assert.Equal(100_000, order.CanceledLinesAmount);
+    }
+
+    [Fact]
+    public void Partial_cancellation_restocks_only_quantities_accepted_in_this_operation()
+    {
+        var order = Order.Create("مشتری آزمایشی");
+        var productA = Guid.NewGuid();
+        var productB = Guid.NewGuid();
+        var productC = Guid.NewGuid();
+        order.AddLine(OrderCatalogProductId.From(productA), "کالای A", 10_000, 5);
+        order.AddLine(OrderCatalogProductId.From(productB), "کالای B", 20_000, 4);
+        order.AddLine(OrderCatalogProductId.From(productC), "کالای C", 30_000, 6);
+        order.BeginPayment(DateTimeOffset.UtcNow.AddMinutes(20));
+        order.MarkPaid("admin-1");
+        var lineA = order.Lines.Single(line => line.ProductId.Value == productA);
+        var lineB = order.Lines.Single(line => line.ProductId.Value == productB);
+        var lineC = order.Lines.Single(line => line.ProductId.Value == productC);
+
+        order.CancelLine(lineA.Id.Value, 2m, "admin-1");
+        order.CancelLine(lineB.Id.Value, 1m, "admin-1");
+        var canceledQuantitiesBefore = order.Lines.ToDictionary(line => line.Id.Value, line => line.CanceledQuantity);
+
+        order.CancelLine(lineA.Id.Value, 1.5m, "admin-1");
+        order.CancelLine(lineC.Id.Value, 2.25m, "admin-1");
+
+        var restockLines = CancelOrderLinesEndpoint.BuildRestockLines(order, canceledQuantitiesBefore);
+
+        Assert.Equal(3.5m, lineA.CanceledQuantity);
+        Assert.Equal(2, restockLines.Length);
+        Assert.Equal(1.5m, Assert.Single(restockLines, line => line.ProductId == productA).Quantity);
+        Assert.Equal(2.25m, Assert.Single(restockLines, line => line.ProductId == productC).Quantity);
+        Assert.DoesNotContain(restockLines, line => line.ProductId == productB);
     }
 
     [Fact] // T-FUL-005

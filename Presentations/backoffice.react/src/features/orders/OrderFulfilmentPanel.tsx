@@ -9,7 +9,7 @@ import { listRefunds } from '../../api/resources/payments/actions/listRefunds';
 import type { RefundItem } from '../../api/resources/payments/types';
 import type { OrderDetail, OrderTimelineEntryItem } from '../../api/resources/orders/types';
 import { useToast } from '../../components/ui/ToastProvider';
-import { formatAmount, formatDateTime, formatNumber } from '../../lib/format';
+import { formatAmount, formatDateTime, formatNumber, toLatinDigits } from '../../lib/format';
 import { orderStatusLabel } from '../../lib/orderStatus';
 import styles from './OrderFulfilmentPanel.module.css';
 
@@ -25,7 +25,11 @@ const timelineLabels: Record<string, string> = {
 };
 
 /** §6 fulfilment desk: ships, cancels, leaves notes and shows order history. */
-export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; onChanged: () => void }) {
+export function OrderFulfilmentPanel(props: { orderId: string; onChanged: () => void }) {
+  return <OrderFulfilmentPanelForOrder key={props.orderId} {...props} />;
+}
+
+function OrderFulfilmentPanelForOrder({ orderId, onChanged }: { orderId: string; onChanged: () => void }) {
   const { notify } = useToast();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [timeline, setTimeline] = useState<OrderTimelineEntryItem[]>([]);
@@ -47,27 +51,33 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'ship' | 'cancel' | 'note' | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [cancelOutcome, setCancelOutcome] = useState<{ orderId: string; message: string; incomplete: boolean } | null>(null);
   const busyRef = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
+    let active = true;
     setLoading(true);
     setError(null);
     Promise.all([getOrderDetail(orderId, controller.signal), getOrderTimeline(orderId, controller.signal)])
       .then(([orderDetail, orderTimeline]) => {
+        if (!active) return;
         setDetail(orderDetail);
         setTimeline(orderTimeline.entries);
         setShipQuantities({});
         setCancelQuantities({});
       })
       .catch((cause) => {
-        if (cause instanceof DOMException && cause.name === 'AbortError') return;
+        if (!active || (cause instanceof DOMException && cause.name === 'AbortError')) return;
         setError(cause instanceof Error && cause.message ? cause.message : 'بارگذاری جزئیات سفارش انجام نشد.');
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (active && !controller.signal.aborted) setLoading(false);
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [orderId, refreshKey]);
 
   useEffect(() => {
@@ -97,10 +107,50 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
   const outstandingOf = (line: { quantity: number; shippedQuantity: number; canceledQuantity: number }) =>
     line.quantity - line.shippedQuantity - line.canceledQuantity;
 
-  const collect = (source: Record<string, string>) =>
-    Object.entries(source)
-      .map(([orderLineId, value]) => ({ orderLineId, quantity: Number(value.replace(/[,\s]/g, '')) }))
-      .filter((line) => Number.isFinite(line.quantity) && line.quantity > 0);
+  const collect = (source: Record<string, string>) => {
+    const lines: Array<{ orderLineId: string; quantity: number }> = [];
+    for (const [orderLineId, rawValue] of Object.entries(source)) {
+      if (!rawValue.trim()) continue;
+
+      const line = detail?.lines.find((candidate) => candidate.id === orderLineId);
+      const productName = line?.productName ?? 'قلم سفارش';
+      const normalized = toLatinDigits(rawValue).trim();
+      const sign = normalized[0] === '-' || normalized[0] === '+' ? normalized[0] : '';
+      const unsigned = sign ? normalized.slice(1) : normalized;
+      const decimalParts = unsigned.split(/[.٫]/);
+      const [integerPart, fractionPart] = decimalParts;
+      const hasCommaGrouping = integerPart?.includes(',') ?? false;
+      const hasArabicGrouping = integerPart?.includes('٬') ?? false;
+      const groupingSeparator = hasCommaGrouping ? ',' : hasArabicGrouping ? '٬' : null;
+      const groups = integerPart && groupingSeparator ? integerPart.split(groupingSeparator) : [integerPart ?? ''];
+      const validInteger = groupingSeparator
+        ? !hasCommaGrouping || !hasArabicGrouping
+          ? /^\d{1,3}$/.test(groups[0]) && groups.slice(1).every((group) => /^\d{3}$/.test(group))
+          : false
+        : /^\d+$/.test(integerPart ?? '');
+      const validDecimal = decimalParts.length <= 2
+        && (decimalParts.length === 1 || Boolean(fractionPart && /^\d+$/.test(fractionPart)));
+      const validFraction = fractionPart === undefined || /^\d+$/.test(fractionPart);
+      const quantity = validInteger && validDecimal && validFraction && integerPart
+        ? Number(`${sign}${groups.join('')}${fractionPart === undefined ? '' : `.${fractionPart}`}`)
+        : Number.NaN;
+
+      if (!Number.isFinite(quantity)) {
+        return { lines, error: `مقدار واردشده برای «${productName}» قابل خواندن نیست؛ قالب عدد را بررسی کنید.` };
+      }
+      if (quantity <= 0) {
+        return { lines, error: `مقدار «${productName}» باید بزرگ‌تر از صفر باشد.` };
+      }
+
+      const outstanding = line ? outstandingOf(line) : 0;
+      if (quantity > outstanding) {
+        return { lines, error: `مقدار «${productName}» از ماندهٔ نمایش‌داده‌شده (${formatNumber(outstanding)}) بیشتر است.` };
+      }
+
+      lines.push({ orderLineId, quantity });
+    }
+    return { lines, error: null };
+  };
 
   const run = async (kind: 'ship' | 'cancel' | 'note', action: () => Promise<string>) => {
     if (busyRef.current) return;
@@ -121,27 +171,32 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
 
   const submitShip = (event: FormEvent) => {
     event.preventDefault();
-    const lines = collect(shipQuantities);
+    const collected = collect(shipQuantities);
+    if (collected.error) { setFormError(collected.error); return; }
+    const lines = collected.lines;
     if (lines.length === 0) { setFormError('مقدار ارسال برای حداقل یک قلم وارد کنید.'); return; }
     void run('ship', async () => {
       const result = await shipOrder(orderId, lines, carrier.trim() || null, tracking.trim() || null);
       setCarrier('');
       setTracking('');
-      return result.partiallyShipped
-        ? `ارسال جزئی ثبت شد؛ ${formatNumber(result.outstandingLines)} واحد هنوز در انبار است.`
-        : 'همهٔ اقلام ارسال شدند.';
+      return result.outstandingLines === 0
+        ? 'ارسال ثبت شد. از این سفارش مقداری برای ارسال باقی نمانده است.'
+        : `ارسال جزئی ثبت شد؛ ${formatNumber(result.outstandingLines)} واحد از سفارش برای ارسال باقی مانده است.`;
     });
   };
 
   const submitCancel = (event: FormEvent) => {
     event.preventDefault();
-    const lines = collect(cancelQuantities);
+    const collected = collect(cancelQuantities);
+    if (collected.error) { setFormError(collected.error); return; }
+    const lines = collected.lines;
     if (lines.length === 0) { setFormError('مقدار لغو برای حداقل یک قلم وارد کنید.'); return; }
     void run('cancel', async () => {
       const result = await cancelOrderLines(orderId, lines);
-      return result.canceledAmount > 0
-        ? `لغو ثبت شد. ${formatAmount(result.canceledAmount, detail?.currency ?? 'TOM')} آمادهٔ بازگشت به مشتری است.`
-        : 'لغو ثبت شد.';
+      const incomplete = result.restockedLines < lines.length;
+      const message = `لغو ثبت شد. مبلغ اقلام لغوشده در این عملیات: ${formatAmount(result.canceledAmount, detail?.currency ?? 'TOM')}. انبار برای ${formatNumber(result.restockedLines)} از ${formatNumber(lines.length)} قلم، گردش جدید گزارش کرد.${incomplete ? ' نتیجهٔ ثبت در انبار کامل نیست و نیازمند بررسی است.' : ''}`;
+      setCancelOutcome({ orderId, message, incomplete });
+      return message;
     });
   };
 
@@ -245,7 +300,12 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
             </button>
           </form>
           <form className={styles.inline} onSubmit={submitCancel}>
-            <p className={styles.hint}>لغو فقط برای اقلامی است که هنوز ارسال نشده‌اند؛ کالا به انبار برمی‌گردد.</p>
+            <p className={styles.hint}>لغو فقط برای اقلامی است که هنوز ارسال نشده‌اند. نتیجهٔ ثبت گردش انبار پس از پاسخ عملیات نمایش داده می‌شود.</p>
+            {cancelOutcome?.orderId === orderId && (
+              <p className={cancelOutcome.incomplete ? styles.error : styles.hint} role={cancelOutcome.incomplete ? 'alert' : 'status'}>
+                {cancelOutcome.message}
+              </p>
+            )}
             <button type="submit" className="button button-secondary" disabled={busy !== null}>
               {busy === 'cancel' ? <LoaderCircle className={styles.spinner} aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
               لغو اقلام انتخاب‌شده

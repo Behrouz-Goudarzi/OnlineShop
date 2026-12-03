@@ -45,17 +45,14 @@ internal static class CancelOrderLinesEndpoint
 
         var actor = FulfilmentActor.Resolve(principal);
         var before = order.CanceledLinesAmount;
+        var canceledQuantitiesBefore = order.Lines.ToDictionary(line => line.Id.Value, line => line.CanceledQuantity);
         foreach (var line in request.Lines)
             order.CancelLine(line.OrderLineId, line.Quantity, actor, request.Reason);
 
         await db.SaveChangesAsync(cancellationToken);
 
         // The goods never left the warehouse, so they go straight back into stock as ledger movements.
-        var restockLines = order.Lines
-            .Where(line => request.Lines.Any(requested => requested.OrderLineId == line.Id.Value))
-            .Select(line => new RestockLine(line.ProductId.Value, line.CanceledQuantity))
-            .Where(line => line.Quantity > 0)
-            .ToArray();
+        var restockLines = BuildRestockLines(order, canceledQuantitiesBefore);
         var restocked = restockLines.Length == 0
             ? 0
             : await restock.RestockAsync(CancellationKey(order), restockLines, "order-partial-cancel", cancellationToken);
@@ -63,6 +60,13 @@ internal static class CancelOrderLinesEndpoint
         return Results.Ok(new CancelOrderLinesResponse(order.Id.Value, order.Status.ToString(),
             OrderStatusMachine.Label(order.Status), order.CanceledLinesAmount - before, order.CanceledLinesAmount, restocked));
     }
+
+    internal static RestockLine[] BuildRestockLines(Order order, IReadOnlyDictionary<Guid, decimal> canceledQuantitiesBefore) =>
+        order.Lines
+            .Select(line => new RestockLine(line.ProductId.Value,
+                line.CanceledQuantity - canceledQuantitiesBefore.GetValueOrDefault(line.Id.Value)))
+            .Where(line => line.Quantity > 0)
+            .ToArray();
 
     /// <summary>
     /// A stable key per cancellation event: the same retried request maps to the same ledger
