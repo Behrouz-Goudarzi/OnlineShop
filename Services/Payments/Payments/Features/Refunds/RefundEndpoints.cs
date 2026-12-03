@@ -38,9 +38,15 @@ internal static class RefundEndpoints
         if (request.OrderId == Guid.Empty)
             return Results.Problem("شناسه سفارش معتبر نیست.", statusCode: StatusCodes.Status400BadRequest);
 
-        var destination = Enum.TryParse<RefundDestination>(request.Destination, true, out var parsed)
-            ? parsed
-            : RefundDestination.Wallet;
+        var destination = RefundDestination.Wallet;
+        if (request.Destination is not null)
+        {
+            if (!Enum.TryParse<RefundDestination>(request.Destination, true, out var parsed)
+                || !Enum.IsDefined(parsed))
+                return Results.Problem("مقصد بازپرداخت معتبر نیست.", statusCode: StatusCodes.Status400BadRequest);
+
+            destination = parsed;
+        }
 
         var outcome = await refunds.RefundAsync(request.OrderId, request.Amount, destination, request.Reason ?? string.Empty,
             request.Currency, key, cancellationToken);

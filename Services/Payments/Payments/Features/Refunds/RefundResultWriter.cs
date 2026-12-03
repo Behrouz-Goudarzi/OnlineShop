@@ -40,6 +40,9 @@ internal sealed class RefundResultWriter(PaymentsDbContext db,
     public async Task<RefundResultWriteOutcome> RecordWalletEvidenceAsync(Guid refundId, DateTimeOffset detectedAt,
         CancellationToken cancellationToken = default)
     {
+        if (db.Database.CurrentTransaction is not null)
+            throw new InvalidOperationException("Refund result registration must own its transaction.");
+
         var refund = await db.Set<Refund>()
             .SingleOrDefaultAsync(item => item.Id == RefundId.From(refundId), cancellationToken);
         if (refund is null)

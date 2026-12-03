@@ -22,6 +22,8 @@ public class TestApiFactory : WebApplicationFactory<Program>
 {
     public const string SigningKey = "integration-tests-only-signing-key-0123456789";
     private int _gatewayStartCalls;
+    private int _gatewayRefundCalls;
+    private int _walletRefundCreditCalls;
     private int _loseNextGatewayStartResponse;
     private int _blockNextGatewayStart;
     private TaskCompletionSource? _gatewayStartEntered;
@@ -31,6 +33,8 @@ public class TestApiFactory : WebApplicationFactory<Program>
     private readonly ConcurrentQueue<PaymentAcceptedStart> _acceptedGatewayStarts = new();
 
     public int GatewayStartCalls => Volatile.Read(ref _gatewayStartCalls);
+    public int GatewayRefundCalls => Volatile.Read(ref _gatewayRefundCalls);
+    public int WalletRefundCreditCalls => Volatile.Read(ref _walletRefundCreditCalls);
     public PaymentStartCall? LastGatewayStart => Volatile.Read(ref _lastGatewayStart);
     public PaymentVerifyCall? LastGatewayVerify => Volatile.Read(ref _lastGatewayVerify);
     public IReadOnlyList<PaymentAcceptedStart> AcceptedGatewayStarts => _acceptedGatewayStarts.ToArray();
@@ -62,6 +66,10 @@ public class TestApiFactory : WebApplicationFactory<Program>
         Volatile.Write(ref _lastGatewayStart, new PaymentStartCall(amount, currency));
         Interlocked.Increment(ref _gatewayStartCalls);
     }
+
+    internal void RecordGatewayRefund() => Interlocked.Increment(ref _gatewayRefundCalls);
+
+    internal void RecordWalletRefundCredit() => Interlocked.Increment(ref _walletRefundCreditCalls);
 
     internal void RecordGatewayVerify(string token, decimal amount) =>
         Volatile.Write(ref _lastGatewayVerify, new PaymentVerifyCall(token, amount));
@@ -127,6 +135,14 @@ public class TestApiFactory : WebApplicationFactory<Program>
         });
         builder.ConfigureTestServices(services =>
         {
+            var walletRegistration = services.Last(descriptor =>
+                descriptor.ServiceType == typeof(OnlineShop.Shared.Contracts.IPaymentRefundWallet));
+            services.RemoveAll<OnlineShop.Shared.Contracts.IPaymentRefundWallet>();
+            services.AddScoped<OnlineShop.Shared.Contracts.IPaymentRefundWallet>(provider =>
+                new CountingPaymentRefundWallet(
+                    (OnlineShop.Shared.Contracts.IPaymentRefundWallet)CreateRegisteredService(walletRegistration, provider),
+                    this));
+
             var gatewayRegistration = services.Last(descriptor => descriptor.ServiceType == typeof(IPaymentGateway));
             services.RemoveAll<IPaymentGateway>();
             services.AddSingleton<IPaymentGateway>(provider => new StartRecordingPaymentGateway(
@@ -208,5 +224,29 @@ internal sealed class StartRecordingPaymentGateway(IPaymentGateway inner, TestAp
         return inner.VerifyAsync(token, amount, cancellationToken);
     }
     public Task<GatewayRefund> RefundAsync(string token, decimal amount, CancellationToken cancellationToken = default) =>
-        inner.RefundAsync(token, amount, cancellationToken);
+        RecordAndRefundAsync(token, amount, cancellationToken);
+
+    private async Task<GatewayRefund> RecordAndRefundAsync(string token, decimal amount,
+        CancellationToken cancellationToken)
+    {
+        owner.RecordGatewayRefund();
+        return await inner.RefundAsync(token, amount, cancellationToken);
+    }
+}
+
+internal sealed class CountingPaymentRefundWallet(
+    OnlineShop.Shared.Contracts.IPaymentRefundWallet inner, TestApiFactory owner)
+    : OnlineShop.Shared.Contracts.IPaymentRefundWallet
+{
+    public async Task<OnlineShop.Shared.Contracts.WalletMovement> CreditAsync(Guid paymentRefundId, Guid userId,
+        decimal refundAmount, string refundCurrency, string reason, string reference, string idempotencyKey,
+        CancellationToken cancellationToken = default)
+    {
+        owner.RecordWalletRefundCredit();
+        return await inner.CreditAsync(paymentRefundId, userId, refundAmount, refundCurrency, reason, reference,
+            idempotencyKey, cancellationToken);
+    }
+
+    public Task<OnlineShop.Shared.Contracts.PaymentRefundCreditEvidence?> FindAsync(Guid paymentRefundId,
+        CancellationToken cancellationToken = default) => inner.FindAsync(paymentRefundId, cancellationToken);
 }

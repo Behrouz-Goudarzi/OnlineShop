@@ -67,6 +67,10 @@ public sealed class WalletRefundKeyMigrationTests
             Assert.Equal(key, persistedMovement.IdempotencyKey);
             Assert.Equal(reference, persistedMovement.Reference);
             Assert.Equal(createdAt, persistedMovement.CreatedAt);
+            Assert.Null(persistedMovement.PaymentRefundId);
+            Assert.Null(persistedMovement.PaymentRefundAmount);
+            Assert.Null(persistedMovement.PaymentRefundCurrency);
+            Assert.Null(persistedMovement.Currency);
             Assert.Equal(amount, persistedWallet.Balance);
 
             var columnLength = await verify.Database.SqlQueryRaw<int>(
@@ -74,10 +78,50 @@ public sealed class WalletRefundKeyMigrationTests
                 .SingleAsync();
             Assert.Equal(270, columnLength); // nvarchar(135), reported in bytes by SQL Server.
 
-            var uniqueIndexCount = await verify.Database.SqlQueryRaw<int>(
+            var walletKeyIndexCount = await verify.Database.SqlQueryRaw<int>(
                 "SELECT COUNT(*) AS [Value] FROM sys.indexes WHERE [object_id] = OBJECT_ID(N'[Loyalty].[WalletTransactions]') AND [name] = N'IX_WalletTransactions_WalletId_IdempotencyKey' AND [is_unique] = 1")
                 .SingleAsync();
-            Assert.Equal(1, uniqueIndexCount);
+            Assert.Equal(1, walletKeyIndexCount);
+
+            var metadataConnection = verify.Database.GetDbConnection();
+            await metadataConnection.OpenAsync();
+            try
+            {
+                await using var command = metadataConnection.CreateCommand();
+                command.CommandText = """
+                    SELECT i.[index_id], i.[is_unique], i.[filter_definition], ic.[key_ordinal], c.[name]
+                    FROM sys.indexes AS i
+                    INNER JOIN sys.index_columns AS ic
+                        ON ic.[object_id] = i.[object_id] AND ic.[index_id] = i.[index_id]
+                    INNER JOIN sys.columns AS c
+                        ON c.[object_id] = ic.[object_id] AND c.[column_id] = ic.[column_id]
+                    WHERE i.[object_id] = OBJECT_ID(N'[Loyalty].[WalletTransactions]')
+                        AND i.[has_filter] = 1 AND ic.[key_ordinal] > 0
+                    ORDER BY i.[index_id], ic.[key_ordinal];
+                    """;
+                var indexRows = new List<(int IndexId, bool IsUnique, string? Filter, int Ordinal, string Column)>();
+                await using (var reader = await command.ExecuteReaderAsync())
+                {
+                    while (await reader.ReadAsync())
+                        indexRows.Add((reader.GetInt32(0), reader.GetBoolean(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+                            Convert.ToInt32(reader.GetValue(3)), reader.GetString(4)));
+                }
+
+                var refundIndex = Assert.Single(indexRows.GroupBy(row => row.IndexId)
+                    .Select(group => new
+                    {
+                        IsUnique = group.First().IsUnique,
+                        Filter = group.First().Filter,
+                        KeyColumns = group.OrderBy(row => row.Ordinal).Select(row => row.Column).ToArray()
+                    }), index => index.KeyColumns.SequenceEqual(new[] { "PaymentRefundId" }, StringComparer.Ordinal));
+                Assert.True(refundIndex.IsUnique);
+                Assert.Equal("PAYMENTREFUNDIDISNOTNULL", new string((refundIndex.Filter ?? string.Empty)
+                    .Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray()));
+            }
+            finally
+            {
+                await metadataConnection.CloseAsync();
+            }
         }
         finally
         {

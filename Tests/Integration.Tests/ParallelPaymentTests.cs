@@ -80,6 +80,116 @@ public sealed class ParallelPaymentTests
     }
 
     [Theory]
+    [InlineData("Walelt")]
+    [InlineData("999")]
+    public async Task An_explicit_unknown_refund_destination_is_rejected_without_financial_calls(string destination)
+    {
+        var (_, _, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var refundCountBefore = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[Refunds] WHERE [OrderId] = @order", ("@order", orderId));
+        var walletCallsBefore = _fixture.Factory.WalletRefundCreditCalls;
+        var gatewayCallsBefore = _fixture.Factory.GatewayRefundCalls;
+
+        using var response = await _fixture.BackOffice.PostJsonAsync("/api/payments/refunds",
+            new { orderId, currency = "IRR", amount = 1m, destination, reason = "invalid destination probe" },
+            $"invalid-destination-{Guid.NewGuid():N}");
+
+        await response.ExpectAsync(HttpStatusCode.BadRequest, "reject an explicitly invalid refund destination");
+        Assert.Equal(refundCountBefore, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[Refunds] WHERE [OrderId] = @order", ("@order", orderId)));
+        Assert.Equal(walletCallsBefore, _fixture.Factory.WalletRefundCreditCalls);
+        Assert.Equal(gatewayCallsBefore, _fixture.Factory.GatewayRefundCalls);
+    }
+
+    [Theory]
+    [InlineData("wAlLeT", "Wallet")]
+    [InlineData("gAtEwAy", "Gateway")]
+    public async Task Valid_refund_destination_names_remain_case_insensitive(string destination,
+        string expectedDestination)
+    {
+        var (_, _, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var walletCallsBefore = _fixture.Factory.WalletRefundCreditCalls;
+        var gatewayCallsBefore = _fixture.Factory.GatewayRefundCalls;
+
+        using var response = await _fixture.BackOffice.PostJsonAsync("/api/payments/refunds",
+            new { orderId, currency = "IRR", amount = 1m, destination, reason = "case-insensitive destination" },
+            $"valid-destination-{Guid.NewGuid():N}");
+
+        await response.ExpectAsync(HttpStatusCode.OK, "preserve valid destination names without case sensitivity");
+        Assert.Equal(expectedDestination, (await response.JsonAsync()).GetProperty("destination").GetString());
+        Assert.Equal(walletCallsBefore + (expectedDestination == "Wallet" ? 1 : 0),
+            _fixture.Factory.WalletRefundCreditCalls);
+        Assert.Equal(gatewayCallsBefore + (expectedDestination == "Gateway" ? 1 : 0),
+            _fixture.Factory.GatewayRefundCalls);
+    }
+
+    [Fact]
+    public async Task Wallet_evidence_writer_rejects_an_existing_transaction_before_tracking_or_mutation()
+    {
+        var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var customerId = await CustomerIdAsync(customer);
+        var currency = await CurrencyForLatestPaidPaymentAsync(orderId);
+        await SetWalletCurrencyAsync(customerId, currency);
+        var amount = 1m;
+        var key = $"wallet-evidence-open-transaction-{Guid.NewGuid():N}";
+        var refundId = await SeedRequestedRefundAsync(orderId, amount, currency, key, customerId);
+
+        await using (var creditScope = _fixture.Factory.Services.CreateAsyncScope())
+        {
+            var wallet = creditScope.ServiceProvider.GetRequiredService<IPaymentRefundWallet>();
+            await wallet.CreditAsync(refundId, customerId, amount, currency, "matching test evidence",
+                $"refund:{key}", $"refund:{key}");
+        }
+
+        await using (var evidenceScope = _fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = evidenceScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var refund = await db.Set<Refund>().AsNoTracking().SingleAsync(item =>
+                item.Id == OnlineShop.Services.Payments.Domain.Refunds.StronglyTypeds.RefundId.From(refundId));
+            var wallet = evidenceScope.ServiceProvider.GetRequiredService<IPaymentRefundWallet>();
+            var evidence = await wallet.FindAsync(refundId);
+            Assert.True(RefundResultWriter.IsExactCompletionEvidence(refund, evidence));
+        }
+
+        RefundStatus beforeStatus;
+        string? beforeReference;
+        DateTimeOffset? beforeCompletedAt;
+        await using (var beforeScope = _fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = beforeScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var refund = await db.Set<Refund>().AsNoTracking().SingleAsync(item =>
+                item.Id == OnlineShop.Services.Payments.Domain.Refunds.StronglyTypeds.RefundId.From(refundId));
+            beforeStatus = refund.Status;
+            beforeReference = refund.Reference;
+            beforeCompletedAt = refund.CompletedAt;
+        }
+        Assert.Equal(RefundStatus.Requested, beforeStatus);
+        Assert.Null(beforeReference);
+        Assert.Null(beforeCompletedAt);
+
+        await using (var writerScope = _fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = writerScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var writer = writerScope.ServiceProvider.GetRequiredService<IRefundResultWriter>();
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                writer.RecordWalletEvidenceAsync(refundId, DateTimeOffset.UtcNow));
+
+            // A caller may save later work in this scope; rejected evidence must not leave a tracked mutation behind.
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        await using var afterScope = _fixture.Factory.Services.CreateAsyncScope();
+        var verify = afterScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var persisted = await verify.Set<Refund>().AsNoTracking().SingleAsync(item =>
+            item.Id == OnlineShop.Services.Payments.Domain.Refunds.StronglyTypeds.RefundId.From(refundId));
+        Assert.Equal(beforeStatus, persisted.Status);
+        Assert.Equal(beforeReference, persisted.Reference);
+        Assert.Equal(beforeCompletedAt, persisted.CompletedAt);
+    }
+
+    [Theory]
     [InlineData("TOM", 12_345, 123_450)]
     [InlineData("IRR", 123_450, 123_450)]
     public async Task Checkout_sends_and_persists_one_exact_rial_pair_then_the_callback_settles(
@@ -3637,7 +3747,8 @@ public sealed class ParallelPaymentTests
         return await db.Set<WalletTransaction>().AsNoTracking().SingleAsync(item => item.IdempotencyKey == key);
     }
 
-    private async Task<Guid> SeedRequestedRefundAsync(Guid orderId, decimal amount, string currency, string key)
+    private async Task<Guid> SeedRequestedRefundAsync(Guid orderId, decimal amount, string currency, string key,
+        Guid? recipientId = null)
     {
         await using var scope = _fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
@@ -3645,7 +3756,7 @@ public sealed class ParallelPaymentTests
             .Where(item => item.OrderId == orderId && item.Status == PaymentTransactionStatus.Succeeded)
             .OrderByDescending(item => item.SettledAt).FirstAsync();
         var refund = Refund.Request(orderId, payment.Id.Value, amount, currency, RefundDestination.Wallet,
-            "Reserved mixed-currency test fixture", key, DateTimeOffset.UtcNow, null, RefundDestination.Wallet);
+            "Reserved mixed-currency test fixture", key, DateTimeOffset.UtcNow, recipientId, RefundDestination.Wallet);
         db.Set<Refund>().Add(refund);
         await db.SaveChangesAsync();
         return refund.Id.Value;
