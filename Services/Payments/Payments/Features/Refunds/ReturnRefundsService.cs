@@ -8,7 +8,7 @@ namespace OnlineShop.Services.Payments.Features.Refunds;
 
 /// <summary>Payments-side adapter for the trusted Returns module contract.</summary>
 internal sealed class ReturnRefundsService(RefundService refunds, PaymentsDbContext db, IOrderPaymentReader orders)
-    : IReturnRefunds
+    : IReturnRefundRequester, IReturnRefundEvidenceReader
 {
     public async Task<ReturnRefundRequestResult> RequestAsync(ReturnRefundRequest request,
         CancellationToken cancellationToken = default)

@@ -26,9 +26,14 @@ public sealed record ReturnRefundEvidence(
 
 public sealed record ReturnRefundRequestResult(string? ErrorCode, ReturnRefundEvidence? Refund);
 
-/// <summary>Returns may request one linked refund and read its persisted outcome without Payments storage access.</summary>
-public interface IReturnRefunds
+/// <summary>Returns may request one linked refund through the explicit financial command.</summary>
+public interface IReturnRefundRequester
 {
     Task<ReturnRefundRequestResult> RequestAsync(ReturnRefundRequest request, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Read-only persisted Payments evidence used when finalizing a return.</summary>
+public interface IReturnRefundEvidenceReader
+{
     Task<ReturnRefundEvidence?> FindAsync(Guid returnRequestId, CancellationToken cancellationToken = default);
 }

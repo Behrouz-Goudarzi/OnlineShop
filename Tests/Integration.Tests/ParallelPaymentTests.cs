@@ -1262,6 +1262,40 @@ public sealed class ParallelPaymentTests
     }
 
     [Fact]
+    public async Task First_return_finalization_without_payments_evidence_is_read_only()
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
+        var control = new RefundConcurrencyControl();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        var refundsBefore = await RefundsForOrderAsync(seeded.OrderId);
+        var walletMovementsBefore = await WalletSnapshotAsync(seeded.CustomerId);
+        var restockBefore = await ReturnRestockCountAsync(seeded.ProductId, seeded.ReturnId);
+        var pointsBefore = await ReturnClawbackSnapshotAsync(seeded.CustomerId, seeded.ReturnId);
+
+        using var response = await SendReturnRefundAsync(backOffice, seeded.ReturnId,
+            $"finalize-without-evidence-{Guid.NewGuid():N}");
+
+        await response.ExpectAsync(HttpStatusCode.Conflict,
+            "the first finalization request without Payments evidence must remain read-only");
+        Assert.Equal("return.financial_confirmation_required", await response.ProblemCodeAsync());
+        var persisted = await ReturnSnapshotAsync(seeded.ReturnId);
+        Assert.Equal("Inspected", persisted.Status.ToString());
+        Assert.Null(persisted.RefundReference);
+        Assert.Null(persisted.RefundedAt);
+        Assert.Equal(refundsBefore.Select(item => item.Id),
+            (await RefundsForOrderAsync(seeded.OrderId)).Select(item => item.Id));
+        Assert.Equal(walletMovementsBefore, await WalletSnapshotAsync(seeded.CustomerId));
+        Assert.Equal(restockBefore, await ReturnRestockCountAsync(seeded.ProductId, seeded.ReturnId));
+        var pointsAfter = await ReturnClawbackSnapshotAsync(seeded.CustomerId, seeded.ReturnId);
+        Assert.Equal(pointsBefore.Balance, pointsAfter.Balance);
+        Assert.Equal(pointsBefore.Movements.Select(item => item.Id), pointsAfter.Movements.Select(item => item.Id));
+        Assert.Equal(0, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+    }
+
+    [Fact]
     public async Task Return_refund_evidence_is_scoped_to_the_return_and_unlinked_manual_refund_is_not_proof()
     {
         var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
@@ -1272,8 +1306,21 @@ public sealed class ParallelPaymentTests
         using var client = factory.CreateClient();
         var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
 
-        using var first = await SendReturnRefundAsync(backOffice, seeded.ReturnId, $"return-first-{Guid.NewGuid():N}");
+        using var requested = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, $"return-first-{Guid.NewGuid():N}");
+        await requested.ExpectAsync(HttpStatusCode.Accepted, "explicitly start the first return refund");
+        var initialFinancialResult = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Succeeded, initialFinancialResult.Status);
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+        var walletMovementsBeforeFinalize = await WalletRefundMovementCountAsync(seeded.CustomerId,
+            $"refund:{initialFinancialResult.IdempotencyKey}");
+        using var first = await SendReturnRefundAsync(backOffice, seeded.ReturnId, $"return-finalize-first-{Guid.NewGuid():N}");
         await first.ExpectAsync(HttpStatusCode.OK, "complete the first return through its linked Payments refund");
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+        Assert.Equal(walletMovementsBeforeFinalize, await WalletRefundMovementCountAsync(seeded.CustomerId,
+            $"refund:{initialFinancialResult.IdempotencyKey}"));
         var firstPersisted = await ReturnSnapshotAsync(seeded.ReturnId);
         Assert.Equal("Refunded", firstPersisted.Status.ToString());
         Assert.StartsWith("payments-refund:", firstPersisted.RefundReference, StringComparison.Ordinal);
@@ -1319,12 +1366,14 @@ public sealed class ParallelPaymentTests
         Assert.Equal((await ReturnSnapshotAsync(seeded.ReturnId)).TotalRefund, secondReturn.TotalRefund);
         await using (var readerScope = factory.Services.CreateAsyncScope())
         {
-            var reader = readerScope.ServiceProvider.GetRequiredService<IReturnRefunds>();
+            var reader = readerScope.ServiceProvider.GetRequiredService<IReturnRefundEvidenceReader>();
             Assert.Null(await reader.FindAsync(secondReturnId));
         }
         control.MakeGatewayOutcomeUnknown();
 
-        using var second = await SendReturnRefundAsync(backOffice, secondReturnId, $"return-second-{Guid.NewGuid():N}");
+        using var secondRequest = await SendReturnRefundRequestAsync(backOffice, secondReturnId, $"return-second-{Guid.NewGuid():N}");
+        await secondRequest.ExpectAsync(HttpStatusCode.Accepted, "explicitly start the second return refund");
+        using var second = await SendReturnRefundAsync(backOffice, secondReturnId, $"return-finalize-second-{Guid.NewGuid():N}");
         await second.ExpectAsync(HttpStatusCode.Conflict,
             "an unrelated same-amount manual refund must not finalize the second return");
         Assert.Equal("return.financial_confirmation_required", await second.ProblemCodeAsync());
@@ -1357,9 +1406,9 @@ public sealed class ParallelPaymentTests
         var secondKey = $"return-race-b-{Guid.NewGuid():N}";
         control.ExpectSecondRequest("second-return-request");
 
-        var firstTask = SendReturnRefundAsync(backOffice, seeded.ReturnId, firstKey);
+        var firstTask = SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, firstKey);
         await control.WalletEntered.WaitAsync(TimeSpan.FromSeconds(30));
-        var secondTask = SendReturnRefundAsync(backOffice, seeded.ReturnId, secondKey, "second-return-request");
+        var secondTask = SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, secondKey, "second-return-request");
         try
         {
             await control.SecondRequestArrived.WaitAsync(TimeSpan.FromSeconds(30));
@@ -1371,8 +1420,8 @@ public sealed class ParallelPaymentTests
 
         using var first = await firstTask;
         using var second = await secondTask;
-        Assert.Contains(first.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
-        Assert.Contains(second.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, second.StatusCode);
 
         var linked = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
             item => item.ReturnRequestId == seeded.ReturnId);
@@ -1380,6 +1429,9 @@ public sealed class ParallelPaymentTests
         Assert.Equal(1, control.WalletRefundCalls);
         Assert.Equal(0, control.GatewayRefundCalls);
         Assert.Equal(1L, await WalletRefundMovementCountAsync(seeded.CustomerId, $"refund:{linked.IdempotencyKey}"));
+        using var finalized = await SendReturnRefundAsync(backOffice, seeded.ReturnId,
+            $"return-race-finalize-{Guid.NewGuid():N}");
+        await finalized.ExpectAsync(HttpStatusCode.OK, "finalize only after linked Payments evidence is durable");
         Assert.Equal("Refunded", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
     }
 
@@ -1394,8 +1446,9 @@ public sealed class ParallelPaymentTests
         using var client = factory.CreateClient();
         var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
 
-        using var initial = await SendReturnRefundAsync(backOffice, seeded.ReturnId, $"return-mismatch-a-{Guid.NewGuid():N}");
-        await initial.ExpectAsync(HttpStatusCode.Conflict, "leave an unknown linked request pending");
+        using var initial = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, $"return-mismatch-a-{Guid.NewGuid():N}");
+        await initial.ExpectAsync(HttpStatusCode.Accepted, "leave an unknown linked request pending");
+        Assert.Equal("Requested", (await initial.JsonAsync()).GetProperty("status").GetString());
         var original = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
             item => item.ReturnRequestId == seeded.ReturnId);
         Assert.Equal(RefundStatus.Requested, original.Status);
@@ -1403,7 +1456,7 @@ public sealed class ParallelPaymentTests
         Assert.Equal(1, await Sql.StatementAsync(
             "UPDATE [ReturnRequests] SET [RefundAmount] = @amount WHERE [Id] = @return",
             ("@amount", 1_001m), ("@return", seeded.ReturnId)));
-        using var changed = await SendReturnRefundAsync(backOffice, seeded.ReturnId,
+        using var changed = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId,
             $"return-mismatch-b-{Guid.NewGuid():N}");
         await changed.ExpectAsync(HttpStatusCode.Conflict,
             "a new idempotency key cannot replace the approved facts linked to the existing refund");
@@ -1428,6 +1481,9 @@ public sealed class ParallelPaymentTests
         using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
         using var client = factory.CreateClient();
         var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        using var requestResponse = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId,
+            $"return-cut-start-{Guid.NewGuid():N}");
+        await requestResponse.ExpectAsync(HttpStatusCode.Accepted, "start the financial request explicitly");
         var trigger = $"RejectReturnFinalization_{Guid.NewGuid():N}";
         await Sql.StatementAsync($"""
             CREATE TRIGGER [dbo].[{trigger}]
@@ -1480,6 +1536,64 @@ public sealed class ParallelPaymentTests
         Assert.Equal(seeded.LoyaltyMovementCount, await ReturnLoyaltyTransactionCountAsync(seeded.CustomerId));
     }
 
+    [Fact]
+    public async Task Finalization_does_not_repeat_wallet_credit_or_upgrade_requested_payments_result()
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        var key = $"return-wallet-commit-gap-{Guid.NewGuid():N}";
+        var trigger = $"RejectReturnRefundCompletion_{Guid.NewGuid():N}";
+        await Sql.StatementAsync($"""
+            CREATE TRIGGER [Payments].[{trigger}]
+            ON [Payments].[Refunds]
+            AFTER UPDATE
+            AS
+            BEGIN
+                IF EXISTS (SELECT 1 FROM inserted WHERE [IdempotencyKey] = N'{key}' AND [Status] = 2)
+                BEGIN
+                    ;THROW 51132, 'Simulated Payments result persistence failure after wallet commit.', 1;
+                END
+            END
+            """);
+
+        try
+        {
+            using var started = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, key);
+            Assert.Equal(HttpStatusCode.InternalServerError, started.StatusCode);
+        }
+        finally
+        {
+            await Sql.StatementAsync($"DROP TRIGGER [Payments].[{trigger}]");
+        }
+
+        var linked = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Requested, linked.Status);
+        Assert.Null(linked.CompletedAt);
+        var walletCount = await WalletRefundMovementCountAsync(seeded.CustomerId, $"refund:{key}");
+        Assert.Equal(1, walletCount);
+        Assert.Equal(1, control.WalletRefundCalls);
+
+        using var finalize = await SendReturnRefundAsync(backOffice, seeded.ReturnId,
+            $"return-finalize-wallet-gap-{Guid.NewGuid():N}");
+        await finalize.ExpectAsync(HttpStatusCode.Conflict,
+            "a committed wallet credit without successful Payments evidence cannot finalize or be repeated");
+        Assert.Equal("return.financial_confirmation_required", await finalize.ProblemCodeAsync());
+
+        var afterFinalize = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(linked.Id, afterFinalize.Id);
+        Assert.Equal(RefundStatus.Requested, afterFinalize.Status);
+        Assert.Equal(walletCount, await WalletRefundMovementCountAsync(seeded.CustomerId, $"refund:{key}"));
+        Assert.Equal("Inspected", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1495,7 +1609,11 @@ public sealed class ParallelPaymentTests
         var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
         if (declined) control.MakeGatewayOutcomeDeclined(); else control.MakeGatewayOutcomeUnknown();
 
-        using var response = await SendReturnRefundAsync(backOffice, seeded.ReturnId, $"return-gateway-{Guid.NewGuid():N}");
+        using var request = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId,
+            $"return-gateway-{Guid.NewGuid():N}");
+        await request.ExpectAsync(HttpStatusCode.Accepted, "record the explicit gateway refund request");
+        using var response = await SendReturnRefundAsync(backOffice, seeded.ReturnId,
+            $"return-gateway-finalize-{Guid.NewGuid():N}");
         await response.ExpectAsync(HttpStatusCode.Conflict, "only persisted success for the approved gateway destination can finalize");
         Assert.Equal("return.financial_confirmation_required", await response.ProblemCodeAsync());
         var linked = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
@@ -1703,6 +1821,10 @@ public sealed class ParallelPaymentTests
                 new { orderId, currency = "IRR", amount, destination = "Wallet", reason = "ثبت تعهد پیش از اعتبار" }, key);
             await control.WalletEntered.WaitAsync(TimeSpan.FromSeconds(30));
 
+            // The test wrapper has entered the call boundary but has not yet delegated to the real
+            // Loyalty service; the intent is durable while the wallet ledger still has no movement.
+            Assert.Equal(0L, await WalletMovementCountAsync($"refund:{key}"));
+
             var visible = Assert.IsType<RefundIntentSnapshot>(control.WalletIntentAtEntry);
             Assert.Equal(orderId, visible.OrderId);
             Assert.Equal(amount, visible.Amount);
@@ -1775,6 +1897,86 @@ public sealed class ParallelPaymentTests
             $"intent-unknown-cap-{Guid.NewGuid():N}");
         await overCap.ExpectAsync(HttpStatusCode.BadRequest, "keep the unresolved refund amount reserved");
         Assert.Equal("payment.already_refunded", await overCap.ProblemCodeAsync());
+    }
+
+    [Fact]
+    public async Task Wallet_credit_can_commit_while_payments_result_remains_requested_and_is_not_uniquely_attributable()
+    {
+        var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var amount = await PaidAmountAsync(orderId);
+        var paymentCurrency = await CurrencyForLatestPaidPaymentAsync(orderId);
+        var customerId = await CustomerIdAsync(customer);
+        await SetWalletCurrencyAsync(customerId, "IRR");
+        var walletAmount = paymentCurrency == "TOM" ? amount * 10m : amount;
+        var unrelatedKey = $"same-amount-{Guid.NewGuid():N}";
+        Assert.True((await CreditWalletAsync(customerId, walletAmount, "unrelated-credit", unrelatedKey)).Succeeded);
+        var beforeWallet = await WalletSnapshotAsync(customerId);
+        var beforeCounts = await FinancialAndAuditCountsAsync();
+
+        var key = $"wallet-commit-gap-{Guid.NewGuid():N}";
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        var trigger = $"RejectRefundCompletion_{Guid.NewGuid():N}";
+        await Sql.StatementAsync($"""
+            CREATE TRIGGER [Payments].[{trigger}]
+            ON [Payments].[Refunds]
+            AFTER UPDATE
+            AS
+            BEGIN
+                IF EXISTS (SELECT 1 FROM inserted WHERE [IdempotencyKey] = N'{key}' AND [Status] = 2)
+                BEGIN
+                    ;THROW 51131, 'Simulated Payments result persistence failure after wallet commit.', 1;
+                END
+            END
+            """);
+
+        try
+        {
+            using var response = await backOffice.PostJsonAsync("/api/payments/refunds",
+                new { orderId, currency = paymentCurrency, amount, destination = "Wallet", reason = "پروب قطع ثبت نتیجه" }, key);
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        }
+        finally
+        {
+            await Sql.StatementAsync($"DROP TRIGGER [Payments].[{trigger}]");
+        }
+
+        // These reads use fresh scopes after the Payments transaction failed. Loyalty committed in its
+        // own transaction, so its ledger and balance must survive independently.
+        var paymentRefund = Assert.Single(await RefundsForOrderAsync(orderId), item => item.IdempotencyKey == key);
+        Assert.Equal(RefundStatus.Requested, paymentRefund.Status);
+        Assert.Null(paymentRefund.CompletedAt);
+
+        IReadOnlyList<WalletTransaction> ledger;
+        await using (var scope = _fixture.Factory.Services.CreateAsyncScope())
+        {
+            var loyalty = scope.ServiceProvider.GetRequiredService<LoyaltyDbContext>();
+            ledger = await loyalty.Set<WalletTransaction>().AsNoTracking()
+                .Where(item => item.UserId == customerId).OrderBy(item => item.CreatedAt).ToListAsync();
+        }
+
+        Assert.Equal(beforeWallet.Count + 1, ledger.Count);
+        var credit = Assert.Single(ledger, item => item.IdempotencyKey == $"refund:{key}");
+        Assert.Equal(customerId, credit.UserId);
+        Assert.Equal(walletAmount, credit.Amount);
+        Assert.Equal(WalletTransactionKind.Refund, credit.Kind);
+        Assert.Equal($"refund:{key}", credit.Reference);
+        Assert.Contains(ledger, item => item.IdempotencyKey == unrelatedKey
+            && item.Amount == credit.Amount && item.Id != credit.Id);
+        Assert.Equal(beforeWallet.Balance + walletAmount, (await WalletSnapshotAsync(customerId)).Balance);
+
+        // A read-only inspection itself must not add another wallet movement or financial call.
+        var inspected = await WalletSnapshotAsync(customerId);
+        var paymentsAfterRead = Assert.Single(await RefundsForOrderAsync(orderId), item => item.IdempotencyKey == key);
+        Assert.Equal(RefundStatus.Requested, paymentsAfterRead.Status);
+        Assert.Equal(inspected, await WalletSnapshotAsync(customerId));
+        Assert.Equal(beforeCounts.Payments, (await FinancialAndAuditCountsAsync()).Payments);
+        Assert.Equal(beforeCounts.Refunds + 1, (await FinancialAndAuditCountsAsync()).Refunds);
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
     }
 
     [Fact]
@@ -2939,6 +3141,19 @@ public sealed class ParallelPaymentTests
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/admin/returns/{returnId}/refund")
         {
             Content = JsonContent.Create(new { note = "ثبت مستقل مسیر مرجوعی" })
+        };
+        request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
+        if (marker is not null) request.Headers.TryAddWithoutValidation("X-Refund-Test-Request", marker);
+        return await backOffice.Client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> SendReturnRefundRequestAsync(Session backOffice, Guid returnId,
+        string key, string? marker = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"/api/admin/returns/{returnId}/request-refund")
+        {
+            Content = JsonContent.Create(new { })
         };
         request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
         if (marker is not null) request.Headers.TryAddWithoutValidation("X-Refund-Test-Request", marker);

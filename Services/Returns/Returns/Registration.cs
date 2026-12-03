@@ -25,5 +25,6 @@ public static class Registration
             .MapCreateReturnEndpoint()
             .MapGetReturnsEndpoints()
             .MapDecideReturnEndpoints()
+            .MapRequestReturnRefundEndpoint()
             .MapRefundReturnEndpoint();
 }

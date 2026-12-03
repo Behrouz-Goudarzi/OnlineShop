@@ -193,7 +193,8 @@ internal sealed class RefundRequestSignalStartupFilter(RefundConcurrencyControl 
             if (HttpMethods.IsPost(context.Request.Method)
                 && (context.Request.Path.Equals("/api/payments/refunds", StringComparison.OrdinalIgnoreCase)
                     || (context.Request.Path.StartsWithSegments("/api/admin/returns")
-                        && context.Request.Path.Value?.EndsWith("/refund", StringComparison.OrdinalIgnoreCase) == true)))
+                        && (context.Request.Path.Value?.EndsWith("/refund", StringComparison.OrdinalIgnoreCase) == true
+                            || context.Request.Path.Value?.EndsWith("/request-refund", StringComparison.OrdinalIgnoreCase) == true))))
                 control.SignalRequest(context.Request.Headers["X-Refund-Test-Request"].FirstOrDefault());
             await nextMiddleware();
         });

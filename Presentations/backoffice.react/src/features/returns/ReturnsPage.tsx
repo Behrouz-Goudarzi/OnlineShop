@@ -3,6 +3,8 @@ import { Check, PackageCheck, RefreshCw, X } from 'lucide-react';
 import { decideReturn, type ReturnDecision } from '../../api/resources/returns/actions/decideReturn';
 import { getReturn } from '../../api/resources/returns/actions/getReturn';
 import { listReturns } from '../../api/resources/returns/actions/listReturns';
+import { requestReturnRefund } from '../../api/resources/returns/actions/requestReturnRefund';
+import { refundReturn } from '../../api/resources/returns/actions/refundReturn';
 import type { ReturnItem } from '../../api/resources/returns/types';
 import { Badge, Button, Card, DataTable, Modal, SelectField, TextAreaField, TextField, type Column } from '../../components/ds';
 import { EmptyState, PageError, PageLoading } from '../../components/ui/PageState';
@@ -55,6 +57,7 @@ export function ReturnsPage() {
   const [approvedAmount, setApprovedAmount] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [refundRequestStatus, setRefundRequestStatus] = useState<string | null>(null);
 
   const reload = useCallback(() => setRefreshKey((key) => key + 1), []);
 
@@ -80,6 +83,7 @@ export function ReturnsPage() {
     setNote(item.decisionNote ?? '');
     setApprovedAmount('');
     setActionError(null);
+    setRefundRequestStatus(null);
     setDetailLoading(true);
     try {
       setSelected(await getReturn(item.id));
@@ -89,6 +93,38 @@ export function ReturnsPage() {
       setDetailLoading(false);
     }
   }, []);
+
+  const runRefundRequest = useCallback(async () => {
+    if (!selected) return;
+    setBusy('request-refund');
+    setActionError(null);
+    setRefundRequestStatus(null);
+    try {
+      const result = await requestReturnRefund(selected.id, `return-${selected.id}-${crypto.randomUUID()}`);
+      setRefundRequestStatus(`درخواست مالی ثبت شد؛ وضعیت ثبت‌شده: ${result.status}.`);
+      reload();
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'ثبت درخواست بازپرداخت ناموفق بود.');
+    } finally {
+      setBusy(null);
+    }
+  }, [reload, selected]);
+
+  const runRefundFinalization = useCallback(async () => {
+    if (!selected) return;
+    setBusy('finalize-refund');
+    setActionError(null);
+    try {
+      const updated = await refundReturn(selected.id, `return-finalize-${selected.id}-${crypto.randomUUID()}`);
+      setSelected(updated);
+      notify('مرجوعی با شاهد مالی ثبت‌شده نهایی شد.', 'success');
+      reload();
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'نهایی‌سازی مرجوعی ناموفق بود.');
+    } finally {
+      setBusy(null);
+    }
+  }, [notify, reload, selected]);
 
   const runDecision = useCallback(
     async (decision: ReturnDecision) => {
@@ -285,6 +321,7 @@ export function ReturnsPage() {
             ) : null}
 
             {actionError ? <PageError message={actionError} /> : null}
+            {refundRequestStatus ? <p className="ds-muted" role="status">{refundRequestStatus}</p> : null}
 
             <TextAreaField
               label="یادداشت بررسی"
@@ -319,9 +356,17 @@ export function ReturnsPage() {
                 </Button>
               ) : null}
               {selected.status === 'Inspected' ? (
-                <p className="ds-muted" role="status">
-                  نهایی‌کردن مرجوعی تا تأیید نتیجهٔ مالی در دسترس نیست.
-                </p>
+                <>
+                  <Button variant="secondary" onClick={() => void runRefundRequest()} loading={busy === 'request-refund'}>
+                    درخواست بازپرداخت
+                  </Button>
+                  <Button onClick={() => void runRefundFinalization()} loading={busy === 'finalize-refund'}>
+                    نهایی‌سازی با شاهد مالی
+                  </Button>
+                  <p className="ds-muted">
+                    نهایی‌سازی فقط نتیجهٔ ثبت‌شده را می‌خواند و در نبود شاهد، بازپرداختی آغاز نمی‌کند.
+                  </p>
+                </>
               ) : null}
               {canCancel ? (
                 <Button variant="ghost" onClick={() => void runDecision('cancel')} loading={busy === 'cancel'}>

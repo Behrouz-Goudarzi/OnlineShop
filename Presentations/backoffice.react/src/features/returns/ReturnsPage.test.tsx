@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { listReturns } from '../../api/resources/returns/actions/listReturns';
 import { getReturn } from '../../api/resources/returns/actions/getReturn';
 import { refundReturn } from '../../api/resources/returns/actions/refundReturn';
+import { requestReturnRefund } from '../../api/resources/returns/actions/requestReturnRefund';
 import type { ReturnItem } from '../../api/resources/returns/types';
 import { ToastProvider } from '../../components/ui/ToastProvider';
 import { ReturnsPage } from './ReturnsPage';
@@ -12,10 +13,12 @@ import { ReturnsPage } from './ReturnsPage';
 vi.mock('../../api/resources/returns/actions/listReturns', () => ({ listReturns: vi.fn() }));
 vi.mock('../../api/resources/returns/actions/getReturn', () => ({ getReturn: vi.fn() }));
 vi.mock('../../api/resources/returns/actions/refundReturn', () => ({ refundReturn: vi.fn() }));
+vi.mock('../../api/resources/returns/actions/requestReturnRefund', () => ({ requestReturnRefund: vi.fn() }));
 
 const listReturnsMock = vi.mocked(listReturns);
 const getReturnMock = vi.mocked(getReturn);
 const refundReturnMock = vi.mocked(refundReturn);
+const requestReturnRefundMock = vi.mocked(requestReturnRefund);
 
 const inspectedReturn: ReturnItem = {
   id: '11111111-1111-1111-1111-111111111111',
@@ -60,17 +63,39 @@ describe('ReturnsPage', () => {
 
   afterEach(() => vi.clearAllMocks());
 
-  it('explains that financial confirmation is required and offers no refund action for inspected returns', async () => {
+  it('keeps explicit refund request and finalization separate for inspected returns', async () => {
     const user = userEvent.setup();
+    refundReturnMock.mockResolvedValue({ ...inspectedReturn, status: 'Refunded', statusTitle: 'بازپرداخت‌شده' });
     renderReturns();
 
     await user.click(await screen.findByRole('button', { name: 'بررسی' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'نهایی‌کردن مرجوعی تا تأیید نتیجهٔ مالی در دسترس نیست.'
-    );
-    expect(screen.queryByRole('button', { name: 'بازپرداخت و برگشت به انبار' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'درخواست بازپرداخت' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'نهایی‌سازی با شاهد مالی' })).toBeInTheDocument();
+    expect(requestReturnRefundMock).not.toHaveBeenCalled();
     expect(refundReturnMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'نهایی‌سازی با شاهد مالی' }));
+    expect(refundReturnMock).toHaveBeenCalledTimes(1);
+    expect(requestReturnRefundMock).not.toHaveBeenCalled();
+  });
+
+  it('starts the financial request only after the explicit request button is clicked', async () => {
+    const user = userEvent.setup();
+    requestReturnRefundMock.mockResolvedValue({
+      refundId: '44444444-4444-4444-4444-444444444444',
+      returnRequestId: inspectedReturn.id,
+      status: 'Requested'
+    });
+    renderReturns();
+
+    await user.click(await screen.findByRole('button', { name: 'بررسی' }));
+    await user.click(await screen.findByRole('button', { name: 'درخواست بازپرداخت' }));
+
+    expect(requestReturnRefundMock).toHaveBeenCalledTimes(1);
+    expect(requestReturnRefundMock).toHaveBeenCalledWith(inspectedReturn.id, expect.stringContaining(inspectedReturn.id));
+    expect(refundReturnMock).not.toHaveBeenCalled();
+    expect(await screen.findByRole('status')).toHaveTextContent('درخواست مالی ثبت شد؛ وضعیت ثبت‌شده: Requested.');
   });
 
   it('labels a historical refunded record as unverified instead of asserting a financial outcome', async () => {
