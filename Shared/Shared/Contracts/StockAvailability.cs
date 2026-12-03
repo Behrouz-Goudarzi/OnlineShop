@@ -19,13 +19,24 @@ public interface IStockAvailabilityReader
 /// </summary>
 public interface IOrderPaymentSettler
 {
-    Task<bool> MarkPaidAsync(Guid orderId, decimal amount, string currency, string reference,
+    Task<OrderPaymentSettlementResult> MarkPaidAsync(Guid orderId, Guid paymentTransactionId,
+        decimal amount, string currency, string reference,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>The durable Orders decision for a gateway-confirmed payment attempt.</summary>
+public enum OrderPaymentSettlementResult
+{
+    SettledByThisPayment,
+    AlreadySettledByThisPayment,
+    AlreadySettledByDifferentPayment,
+    LegacyAttributionUnknown,
+    NotPayable
 }
 
 /// <summary>What Payments needs to know about an order before it opens a transaction.</summary>
 public sealed record OrderPaymentInfo(Guid OrderId, decimal Amount, string Currency, string Status, bool Payable,
-    Guid? CustomerId = null);
+    Guid? CustomerId = null, Guid? SettledPaymentTransactionId = null);
 
 /// <summary>Read side of Orders. A null result means the order does not exist or belongs to someone else.</summary>
 public interface IOrderPaymentReader

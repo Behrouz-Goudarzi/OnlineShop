@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -9,6 +10,8 @@ using OnlineShop.Services.Payments.Domain.Channels;
 using OnlineShop.Services.Payments.Domain.Channels.Enumerations;
 using OnlineShop.Services.Payments.Domain.Channels.StronglyTypeds;
 using OnlineShop.Services.Payments.Domain.Transactions;
+using OnlineShop.Services.Payments.Domain.Transactions.Enumerations;
+using OnlineShop.Services.Payments.Domain.Transactions.StronglyTypeds;
 using OnlineShop.Services.Payments.Infrastructure;
 using OnlineShop.Shared.Contracts;
 using OnlineShop.Shared.Seedwork.ValueObjects;
@@ -76,32 +79,137 @@ internal static class StartPaymentEndpoint
 
         var channel = await db.Query<PaymentChannel>()
             .FirstOrDefaultAsync(item => item.Id == PaymentChannelId.From(request.ChannelId), ct);
-        if (channel is null || !channel.IsActive)
+        if (channel is null)
             return Results.Problem("روش پرداخت انتخاب‌شده فعال نیست.", statusCode: StatusCodes.Status400BadRequest);
         if (channel.Kind != PaymentChannelKind.OnlineGateway)
             return Results.Problem("این روش پرداخت آنلاین نیست و از این مسیر قابل استفاده نیست.",
                 statusCode: StatusCodes.Status400BadRequest);
+
+        var existingAttempt = await FindActiveAttemptAsync(db, order.OrderId, ct);
+        if (existingAttempt is not null)
+            return await ExistingAttemptResultAsync(db, existingAttempt, request.ChannelId, gatewayAmount, ct);
+
+        // Rows written before start attempts existed cannot safely be retried: their PSP start may
+        // have been accepted even though the local result was lost.
+        var legacyPending = await db.Query<PaymentTransaction>().AnyAsync(transaction =>
+            transaction.OrderId == order.OrderId && transaction.Status == PaymentTransactionStatus.Pending, ct);
+        if (legacyPending) return StartUnderReview();
+
+        if (!channel.IsActive)
+            return Results.Problem("روش پرداخت انتخاب‌شده فعال نیست.", statusCode: StatusCodes.Status400BadRequest);
+
+        var attempt = PaymentStartAttempt.Create(Guid.NewGuid(), order.OrderId, channel.Id.Value,
+            gatewayAmount, Currency.IranRial, DateTimeOffset.UtcNow);
+        db.Set<PaymentStartAttempt>().Add(attempt);
+        try
+        {
+            // SaveChanges commits the exclusive order claim before any network call. The filtered
+            // unique index is the cross-instance arbiter; there is no SQL transaction held open below.
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (IsUniqueConstraintViolation(exception))
+        {
+            var winner = await FindActiveAttemptAsync(db, order.OrderId, ct);
+            if (winner is null) throw;
+            return await ExistingAttemptResultAsync(db, winner, request.ChannelId, gatewayAmount, ct);
+        }
 
         PaymentRedirect redirect;
         try
         {
             redirect = gateway.Start(gatewayAmount, Currency.IranRial);
         }
-        catch (PaymentGatewayUnavailableException exception)
+        catch (PaymentGatewayStartRejectedException)
         {
-            logger.LogWarning(exception, "Payment gateway {Gateway} is unavailable for order {OrderId}.",
-                gateway.Name, order.OrderId);
-            return Results.Problem(
-                title: "درگاه پرداخت موقتاً در دسترس نیست.",
-                detail: "سفارش شما همچنان در انتظار پرداخت است. کمی بعد دوباره تلاش کنید.",
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                extensions: new Dictionary<string, object?> { ["code"] = "payment.gateway_unavailable" });
+            attempt.MarkRejected();
+            try
+            {
+                await db.SaveChangesAsync(CancellationToken.None);
+                return Results.Problem(title: "درگاه درخواست شروع پرداخت را نپذیرفت.",
+                    detail: "سفارش شما همچنان در انتظار پرداخت است.",
+                    statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = "payment.gateway_start_rejected" });
+            }
+            catch (Exception)
+            {
+                logger.LogWarning("Could not persist a definitive gateway rejection for order {OrderId}.", order.OrderId);
+                return StartUnderReview();
+            }
         }
-        var transaction = PaymentTransaction.Create(order.OrderId, channel.Id, gatewayAmount, Currency.IranRial,
-            redirect.Token, DateTimeOffset.UtcNow);
-        db.Set<PaymentTransaction>().Add(transaction);
-        await db.SaveChangesAsync(ct);
 
-        return Results.Ok(new StartPaymentResponse(transaction.Id.Value, redirect.RedirectUrl));
+        catch (Exception)
+        {
+            // A transport failure can happen after the PSP accepted the request. Persist the
+            // conservative state best-effort; the already-committed InProgress row blocks retries
+            // even if this second write also fails.
+            attempt.MarkOutcomeUnknown();
+            try
+            {
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+            catch (Exception)
+            {
+                logger.LogWarning("Could not persist the unknown start outcome for order {OrderId}.", order.OrderId);
+            }
+            logger.LogWarning("Payment start outcome is unknown for order {OrderId}.", order.OrderId);
+            return StartUnderReview();
+        }
+
+        try
+        {
+            attempt.MarkStarted(redirect.Token, redirect.RedirectUrl);
+            var transaction = PaymentTransaction.Create(attempt.Id, order.OrderId, channel.Id, gatewayAmount,
+                Currency.IranRial, redirect.Token, DateTimeOffset.UtcNow);
+            db.Set<PaymentTransaction>().Add(transaction);
+            // Store the reusable redirect and callback transaction atomically. If commit outcome is
+            // unclear, a fresh request will either replay Started or remain blocked by InProgress.
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            logger.LogWarning("Could not persist the gateway start result for order {OrderId}.", order.OrderId);
+            return StartUnderReview();
+        }
+
+        return Results.Ok(new StartPaymentResponse(attempt.Id, redirect.RedirectUrl));
     }
+
+    private static async Task<PaymentStartAttempt?> FindActiveAttemptAsync(IPaymentsDbContext db, Guid orderId,
+        CancellationToken ct) => await db.Query<PaymentStartAttempt>().FirstOrDefaultAsync(attempt =>
+        attempt.OrderId == orderId && (attempt.Status == PaymentStartAttemptStatus.InProgress
+            || attempt.Status == PaymentStartAttemptStatus.OutcomeUnknown
+            || attempt.Status == PaymentStartAttemptStatus.Started), ct);
+
+    private static async Task<IResult> ExistingAttemptResultAsync(IPaymentsDbContext db,
+        PaymentStartAttempt attempt, Guid channelId, decimal amount, CancellationToken ct)
+    {
+        if (!attempt.Matches(channelId, amount, Currency.IranRial)) return AttemptConflict();
+        if (attempt.Status != PaymentStartAttemptStatus.Started
+            || string.IsNullOrWhiteSpace(attempt.GatewayToken)
+            || string.IsNullOrWhiteSpace(attempt.RedirectUrl))
+            return StartUnderReview();
+
+        var payment = await db.Query<PaymentTransaction>()
+            .FirstOrDefaultAsync(transaction => transaction.Id == PaymentTransactionId.From(attempt.Id), ct);
+        if (payment is null || payment.Status != PaymentTransactionStatus.Pending
+            || !string.Equals(payment.Token, attempt.GatewayToken, StringComparison.Ordinal))
+            return StartUnderReview();
+
+        return Results.Ok(new StartPaymentResponse(attempt.Id, attempt.RedirectUrl));
+    }
+
+    private static IResult StartUnderReview() => Results.Problem(
+        title: "نتیجهٔ شروع پرداخت در حال بررسی است.",
+        detail: "درخواست پرداخت تازه‌ای ارسال نشده است. برای پیگیری سفارش از صفحهٔ سفارش‌ها استفاده کنید.",
+        statusCode: StatusCodes.Status409Conflict,
+        extensions: new Dictionary<string, object?> { ["code"] = "payment.start_under_review" });
+
+    private static IResult AttemptConflict() => Results.Problem(
+        title: "برای این سفارش تلاش پرداخت دیگری ثبت شده است.",
+        detail: "مشخصات درخواست با تلاش ثبت‌شده تطبیق ندارد.",
+        statusCode: StatusCodes.Status409Conflict,
+        extensions: new Dictionary<string, object?> { ["code"] = "payment.start_attempt_conflict" });
+
+    private static bool IsUniqueConstraintViolation(DbUpdateException exception) =>
+        exception.GetBaseException() is SqlException { Number: 2601 or 2627 };
 }

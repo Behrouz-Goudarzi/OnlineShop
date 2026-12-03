@@ -4,7 +4,7 @@
 // summary stays in view so the amount being confirmed is never off screen.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { errorMessage } from '../api/errors';
+import { errorMessage, isApiError } from '../api/errors';
 import { listAddresses } from '../api/resources/addresses/actions/listAddresses';
 import { createAddress } from '../api/resources/addresses/actions/createAddress';
 import { getCheckoutOptions } from '../api/resources/checkout/actions/getCheckoutOptions';
@@ -69,6 +69,7 @@ export function CheckoutPage() {
   const [couponNotice, setCouponNotice] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentStartUnderReview, setPaymentStartUnderReview] = useState(false);
   const [paymentInFlight, setPaymentInFlight] = useState(false);
   const submitInFlight = useRef(false);
   const addressSaveInFlight = useRef(false);
@@ -229,13 +230,21 @@ export function CheckoutPage() {
     paymentInFlightRef.current = true;
     setPaymentInFlight(true);
     setPaymentError(null);
+    setPaymentStartUnderReview(false);
     try {
       const payment = await startPayment(order.id, channelId);
       window.location.assign(payment.redirectUrl);
     } catch (failure) {
       // The order exists and stays payable: the customer gets a pay-again button instead of a
       // second order (D-15).
-      setPaymentError(errorMessage(failure));
+      const details = isApiError(failure) && typeof failure.details === 'object' && failure.details !== null
+        ? failure.details as Record<string, unknown>
+        : null;
+      const underReview = details?.code === 'payment.start_under_review';
+      setPaymentStartUnderReview(underReview);
+      setPaymentError(underReview
+        ? 'نتیجهٔ شروع پرداخت در حال بررسی است. درخواست پرداخت تازه‌ای ارسال نکنید.'
+        : errorMessage(failure));
     } finally {
       paymentInFlightRef.current = false;
       setPaymentInFlight(false);
@@ -304,7 +313,7 @@ export function CheckoutPage() {
           <p>وضعیت: {receipt.status} · مبلغ: {formatMoney(receipt.total, receipt.currency)}</p>
           {paymentError ? <p className="inline-error" role="alert">{paymentError}</p> : null}
           <div className="hero-actions">
-            {channelId ? (
+            {channelId && !paymentStartUnderReview ? (
               <Button loading={paymentInFlight} onClick={() => pay(receipt)}>{paymentError ? 'تلاش دوباره برای پرداخت' : 'پرداخت سفارش'}</Button>
             ) : null}
             {isAuthenticated ? <Link className="button button-secondary" to="/orders">پیگیری سفارش‌ها</Link> : null}

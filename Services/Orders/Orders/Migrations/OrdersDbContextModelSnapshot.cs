@@ -214,6 +214,9 @@ namespace OnlineShop.Services.Orders.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<Guid?>("SettledPaymentTransactionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("ShippingFee")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -239,6 +242,10 @@ namespace OnlineShop.Services.Orders.Migrations
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
                         .HasFilter("[IdempotencyKey] IS NOT NULL");
+
+                    b.HasIndex("SettledPaymentTransactionId")
+                        .IsUnique()
+                        .HasFilter("[SettledPaymentTransactionId] IS NOT NULL");
 
                     b.HasIndex("CustomerId", "CreatedAt");
 

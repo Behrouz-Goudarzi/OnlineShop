@@ -95,6 +95,9 @@ namespace OnlineShop.Services.Payments.Migrations
                     b.Property<Guid?>("PaymentTransactionId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ReturnRequestId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -119,6 +122,10 @@ namespace OnlineShop.Services.Payments.Migrations
                         .IsUnique();
 
                     b.HasIndex("OrderId", "Status");
+
+                    b.HasIndex("ReturnRequestId")
+                        .IsUnique()
+                        .HasFilter("[ReturnRequestId] IS NOT NULL");
 
                     b.ToTable("Refunds", "Payments");
                 });
@@ -159,6 +166,49 @@ namespace OnlineShop.Services.Payments.Migrations
                     b.HasIndex("Token", "ReceivedAt");
 
                     b.ToTable("GatewayCallbacks", "Payments");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Payments.Domain.Transactions.PaymentStartAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("GatewayToken")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RedirectUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasFilter("[Status] IN (1, 2, 3)");
+
+                    b.ToTable("PaymentStartAttempts", "Payments");
                 });
 
             modelBuilder.Entity("OnlineShop.Services.Payments.Domain.Transactions.PaymentTransaction", b =>

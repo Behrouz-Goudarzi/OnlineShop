@@ -19,6 +19,7 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         // and the reconciliation screen, so it must be a real column.
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.PaymentTransactionId);
+        builder.Property(x => x.ReturnRequestId);
         builder.Property(x => x.RecipientId);
         builder.Property(x => x.Amount).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.Currency).HasMaxLength(3).IsRequired();
@@ -32,6 +33,9 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         // D-15: one refund per key, so a retried click can never pay twice.
         builder.HasIndex(x => x.IdempotencyKey).IsUnique();
         builder.HasIndex(x => new { x.OrderId, x.Status });
+        builder.HasIndex(x => x.ReturnRequestId)
+            .IsUnique()
+            .HasFilter("[ReturnRequestId] IS NOT NULL");
     }
 }
 

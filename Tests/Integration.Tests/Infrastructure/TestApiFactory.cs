@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using OnlineShop.Services.Payments.Infrastructure;
+using System.Collections.Concurrent;
 
 namespace OnlineShop.Integration.Tests.Infrastructure;
 
@@ -21,12 +22,40 @@ public class TestApiFactory : WebApplicationFactory<Program>
 {
     public const string SigningKey = "integration-tests-only-signing-key-0123456789";
     private int _gatewayStartCalls;
+    private int _loseNextGatewayStartResponse;
+    private int _blockNextGatewayStart;
+    private TaskCompletionSource? _gatewayStartEntered;
+    private TaskCompletionSource? _gatewayStartRelease;
     private PaymentStartCall? _lastGatewayStart;
     private PaymentVerifyCall? _lastGatewayVerify;
+    private readonly ConcurrentQueue<PaymentAcceptedStart> _acceptedGatewayStarts = new();
 
     public int GatewayStartCalls => Volatile.Read(ref _gatewayStartCalls);
     public PaymentStartCall? LastGatewayStart => Volatile.Read(ref _lastGatewayStart);
     public PaymentVerifyCall? LastGatewayVerify => Volatile.Read(ref _lastGatewayVerify);
+    public IReadOnlyList<PaymentAcceptedStart> AcceptedGatewayStarts => _acceptedGatewayStarts.ToArray();
+
+    internal void LoseNextGatewayStartResponse() => Volatile.Write(ref _loseNextGatewayStartResponse, 1);
+
+    internal bool ShouldLoseNextGatewayStartResponse() => Interlocked.Exchange(ref _loseNextGatewayStartResponse, 0) == 1;
+
+    internal Task BlockNextGatewayStart()
+    {
+        _gatewayStartEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gatewayStartRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Volatile.Write(ref _blockNextGatewayStart, 1);
+        return _gatewayStartEntered.Task;
+    }
+
+    internal void ReleaseBlockedGatewayStart() => _gatewayStartRelease?.TrySetResult();
+
+    internal void WaitAtGatewayStartBarrier()
+    {
+        if (Interlocked.Exchange(ref _blockNextGatewayStart, 0) != 1) return;
+        _gatewayStartEntered?.TrySetResult();
+        if (_gatewayStartRelease?.Task.Wait(TimeSpan.FromSeconds(30)) != true)
+            throw new TimeoutException("The test did not release the gateway start barrier.");
+    }
 
     internal void RecordGatewayStart(decimal amount, string currency)
     {
@@ -36,6 +65,9 @@ public class TestApiFactory : WebApplicationFactory<Program>
 
     internal void RecordGatewayVerify(string token, decimal amount) =>
         Volatile.Write(ref _lastGatewayVerify, new PaymentVerifyCall(token, amount));
+
+    internal void RecordAcceptedGatewayStart(decimal amount, string currency, string token) =>
+        _acceptedGatewayStarts.Enqueue(new PaymentAcceptedStart(amount, currency, token));
 
     private static readonly string DatabaseName =
         Environment.GetEnvironmentVariable("ONLINESHOP_TEST_DB") ?? $"OnlineShopTests_{Guid.NewGuid():N}";
@@ -152,6 +184,7 @@ public class TestApiFactory : WebApplicationFactory<Program>
 }
 
 public sealed record PaymentStartCall(decimal Amount, string Currency);
+public sealed record PaymentAcceptedStart(decimal Amount, string Currency, string Token);
 public sealed record PaymentVerifyCall(string Token, decimal Amount);
 
 internal sealed class StartRecordingPaymentGateway(IPaymentGateway inner, TestApiFactory owner) : IPaymentGateway
@@ -160,7 +193,12 @@ internal sealed class StartRecordingPaymentGateway(IPaymentGateway inner, TestAp
     public PaymentRedirect Start(decimal amount, string currency)
     {
         owner.RecordGatewayStart(amount, currency);
-        return inner.Start(amount, currency);
+        owner.WaitAtGatewayStartBarrier();
+        var accepted = inner.Start(amount, currency);
+        owner.RecordAcceptedGatewayStart(amount, currency, accepted.Token);
+        if (owner.ShouldLoseNextGatewayStartResponse())
+            throw new InvalidOperationException("Simulated response loss after gateway acceptance.");
+        return accepted;
     }
     public bool IsSuccessfulCallback(string? status) => inner.IsSuccessfulCallback(status);
     public bool VerifySignature(string token, string? signature) => inner.VerifySignature(token, signature);

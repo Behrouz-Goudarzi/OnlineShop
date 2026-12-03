@@ -26,12 +26,16 @@ internal sealed class RefundConcurrencyControl
     private readonly TaskCompletionSource _releaseWallet = NewSignal();
     private readonly TaskCompletionSource _gatewayEntered = NewSignal();
     private readonly TaskCompletionSource _releaseGateway = NewSignal();
+    private readonly TaskCompletionSource _verificationEntered = NewSignal();
+    private readonly TaskCompletionSource _releaseVerification = NewSignal();
     private int _walletRefundCalls;
     private int _gatewayRefundCalls;
     private GatewayRefundCall? _gatewayRefundAtEntry;
     private RefundIntentSnapshot? _walletIntentAtEntry;
     private RefundIntentSnapshot? _gatewayIntentAtEntry;
     private int _walletOutcomeUnknown;
+    private int _gatewayOutcomeOverride;
+    private int _holdVerification;
 
     public int WalletRefundCalls => Volatile.Read(ref _walletRefundCalls);
     public int GatewayRefundCalls => Volatile.Read(ref _gatewayRefundCalls);
@@ -40,6 +44,7 @@ internal sealed class RefundConcurrencyControl
     public RefundIntentSnapshot? GatewayIntentAtEntry => Volatile.Read(ref _gatewayIntentAtEntry);
     public Task WalletEntered => _walletEntered.Task;
     public Task GatewayEntered => _gatewayEntered.Task;
+    public Task VerificationEntered => _verificationEntered.Task;
     public Task SecondRequestArrived => Volatile.Read(ref _secondRequestArrived).Task;
 
     public void ExpectSecondRequest(string marker)
@@ -71,8 +76,25 @@ internal sealed class RefundConcurrencyControl
 
     public void ReleaseWallet() => _releaseWallet.TrySetResult();
     public void ReleaseGateway() => _releaseGateway.TrySetResult();
+    public void HoldVerification() => Volatile.Write(ref _holdVerification, 1);
+    public void ReleaseVerification() => _releaseVerification.TrySetResult();
     public void MakeWalletOutcomeUnknown() => Volatile.Write(ref _walletOutcomeUnknown, 1);
     public bool ConsumeWalletOutcomeUnknown() => Interlocked.Exchange(ref _walletOutcomeUnknown, 0) == 1;
+    public void MakeGatewayOutcomeUnknown() => Volatile.Write(ref _gatewayOutcomeOverride, 2);
+    public void MakeGatewayOutcomeDeclined() => Volatile.Write(ref _gatewayOutcomeOverride, 1);
+    public GatewayRefund? ConsumeGatewayOutcomeOverride() => Interlocked.Exchange(ref _gatewayOutcomeOverride, 0) switch
+    {
+        1 => GatewayRefund.Declined("Test gateway conclusively declined the refund."),
+        2 => GatewayRefund.Unknown("Test gateway outcome is unknown."),
+        _ => null
+    };
+
+    public async Task WaitAtVerificationAsync(CancellationToken cancellationToken)
+    {
+        if (Volatile.Read(ref _holdVerification) == 0) return;
+        _verificationEntered.TrySetResult();
+        await _releaseVerification.Task.WaitAsync(cancellationToken);
+    }
 
     public async Task CaptureWalletIntentAsync(IServiceScopeFactory scopes, string key)
     {
@@ -169,7 +191,9 @@ internal sealed class RefundRequestSignalStartupFilter(RefundConcurrencyControl 
         app.Use(async (context, nextMiddleware) =>
         {
             if (HttpMethods.IsPost(context.Request.Method)
-                && context.Request.Path.Equals("/api/payments/refunds", StringComparison.OrdinalIgnoreCase))
+                && (context.Request.Path.Equals("/api/payments/refunds", StringComparison.OrdinalIgnoreCase)
+                    || (context.Request.Path.StartsWithSegments("/api/admin/returns")
+                        && context.Request.Path.Value?.EndsWith("/refund", StringComparison.OrdinalIgnoreCase) == true)))
                 control.SignalRequest(context.Request.Headers["X-Refund-Test-Request"].FirstOrDefault());
             await nextMiddleware();
         });
@@ -212,8 +236,12 @@ internal sealed class CountingPaymentGateway(IPaymentGateway inner, RefundConcur
     public PaymentRedirect Start(decimal amount, string currency) => inner.Start(amount, currency);
     public bool IsSuccessfulCallback(string? status) => inner.IsSuccessfulCallback(status);
     public bool VerifySignature(string token, string? signature) => inner.VerifySignature(token, signature);
-    public Task<GatewayVerification> VerifyAsync(string token, decimal amount,
-        CancellationToken cancellationToken = default) => inner.VerifyAsync(token, amount, cancellationToken);
+    public async Task<GatewayVerification> VerifyAsync(string token, decimal amount,
+        CancellationToken cancellationToken = default)
+    {
+        await control.WaitAtVerificationAsync(cancellationToken);
+        return await inner.VerifyAsync(token, amount, cancellationToken);
+    }
 
     public async Task<GatewayRefund> RefundAsync(string token, decimal amount,
         CancellationToken cancellationToken = default)
@@ -221,6 +249,8 @@ internal sealed class CountingPaymentGateway(IPaymentGateway inner, RefundConcur
         control.RecordGatewayRefund(token, amount);
         await control.CaptureGatewayIntentAsync(scopes, token);
         await control.EnterGatewayRefundAsync(cancellationToken);
+        if (control.ConsumeGatewayOutcomeOverride() is { } configured)
+            return configured;
         return await inner.RefundAsync(token, amount, cancellationToken);
     }
 }

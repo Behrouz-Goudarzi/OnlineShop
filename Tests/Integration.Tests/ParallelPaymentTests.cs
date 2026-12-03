@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ using OnlineShop.Services.Payments.Domain.Refunds;
 using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
 using OnlineShop.Services.Payments.Domain.Transactions;
 using OnlineShop.Services.Payments.Domain.Transactions.Enumerations;
+using OnlineShop.Services.Payments.Domain.Transactions.StronglyTypeds;
 using OnlineShop.Services.Payments.Domain.Channels.StronglyTypeds;
 using OnlineShop.Services.Payments;
 using OnlineShop.Services.Payments.Features.Verification;
@@ -22,6 +24,7 @@ using OnlineShop.Services.Payments.Persistence;
 using OnlineShop.Services.Returns.Domain.ReturnRequests;
 using OnlineShop.Services.Returns.Persistence;
 using OnlineShop.Integration.Tests.Infrastructure;
+using OnlineShop.Shared.Contracts;
 using Xunit;
 
 namespace OnlineShop.Integration.Tests;
@@ -104,6 +107,217 @@ public sealed class ParallelPaymentTests
     }
 
     [Fact]
+    public async Task A_lost_gateway_start_response_leaves_the_attempt_blocking_retries()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        var acceptedBefore = _fixture.Factory.AcceptedGatewayStarts.Count;
+        _fixture.Factory.LoseNextGatewayStartResponse();
+
+        using var firstResponse = await customer.PostJsonAsync("/api/payments/checkout",
+            new { orderId, channelId = channel });
+        await firstResponse.ExpectAsync(HttpStatusCode.Conflict,
+            "the gateway accepted the first start, but its response was lost");
+        Assert.Equal("payment.start_under_review", await firstResponse.ProblemCodeAsync());
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order", ("@order", orderId)));
+
+        using var secondResponse = await customer.PostJsonAsync("/api/payments/checkout",
+            new { orderId, channelId = channel });
+        await secondResponse.ExpectAsync(HttpStatusCode.Conflict, "refuse a new start while the previous result is unknown");
+        Assert.Equal("payment.start_under_review", await secondResponse.ProblemCodeAsync());
+
+        Assert.Equal(gatewayCallsBefore + 1, _fixture.Factory.GatewayStartCalls);
+        var accepted = _fixture.Factory.AcceptedGatewayStarts.Skip(acceptedBefore).ToArray();
+        Assert.Single(accepted);
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order", ("@order", orderId)));
+        await using var independentScope = _fixture.Factory.Services.CreateAsyncScope();
+        var payments = independentScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var attempt = await payments.Set<PaymentStartAttempt>().AsNoTracking().SingleAsync(item => item.OrderId == orderId);
+        Assert.Equal(PaymentStartAttemptStatus.OutcomeUnknown, attempt.Status);
+        Assert.Equal(channel, attempt.ChannelId);
+        Assert.Null(attempt.GatewayToken);
+    }
+
+    [Fact]
+    public async Task A_gateway_response_followed_by_result_write_failure_keeps_the_attempt_blocking()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var trigger = $"RejectStartResult_{Guid.NewGuid():N}";
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        var acceptedBefore = _fixture.Factory.AcceptedGatewayStarts.Count;
+        await Sql.StatementAsync($"""
+            CREATE TRIGGER [Payments].[{trigger}]
+            ON [Payments].[PaymentStartAttempts]
+            AFTER UPDATE
+            AS
+            BEGIN
+                IF EXISTS (SELECT 1 FROM inserted WHERE [OrderId] = '{orderId:D}' AND [Status] = 3)
+                BEGIN
+                    ;THROW 51094, 'Simulated local payment start-result persistence failure.', 1;
+                END
+            END
+            """);
+
+        try
+        {
+            using var firstResponse = await customer.PostJsonAsync("/api/payments/checkout",
+                new { orderId, channelId = channel });
+            await firstResponse.ExpectAsync(HttpStatusCode.Conflict,
+                "the gateway response arrived, but SQL rejected the result update");
+            Assert.Equal("payment.start_under_review", await firstResponse.ProblemCodeAsync());
+        }
+        finally
+        {
+            await Sql.StatementAsync($"DROP TRIGGER [Payments].[{trigger}]");
+        }
+
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order", ("@order", orderId)));
+        using var secondResponse = await customer.PostJsonAsync("/api/payments/checkout",
+            new { orderId, channelId = channel });
+        await secondResponse.ExpectAsync(HttpStatusCode.Conflict, "block a second start after result persistence failed");
+        Assert.Equal("payment.start_under_review", await secondResponse.ProblemCodeAsync());
+
+        Assert.Equal(gatewayCallsBefore + 1, _fixture.Factory.GatewayStartCalls);
+        var accepted = _fixture.Factory.AcceptedGatewayStarts.Skip(acceptedBefore).ToArray();
+        Assert.Single(accepted);
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order", ("@order", orderId)));
+        await using var independentScope = _fixture.Factory.Services.CreateAsyncScope();
+        var payments = independentScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var attempt = await payments.Set<PaymentStartAttempt>().AsNoTracking().SingleAsync(item => item.OrderId == orderId);
+        Assert.Equal(PaymentStartAttemptStatus.InProgress, attempt.Status);
+        Assert.Equal(channel, attempt.ChannelId);
+        Assert.Null(attempt.GatewayToken);
+    }
+
+    [Fact]
+    public async Task A_failed_initial_attempt_insert_never_calls_the_gateway()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var trigger = $"RejectStartClaim_{Guid.NewGuid():N}";
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        var acceptedBefore = _fixture.Factory.AcceptedGatewayStarts.Count;
+        await Sql.StatementAsync($"""
+            CREATE TRIGGER [Payments].[{trigger}]
+            ON [Payments].[PaymentStartAttempts]
+            INSTEAD OF INSERT
+            AS
+            BEGIN
+                ;THROW 51095, 'Simulated initial attempt registration failure.', 1;
+            END
+            """);
+
+        try
+        {
+            using var response = await customer.PostJsonAsync("/api/payments/checkout",
+                new { orderId, channelId = channel });
+            Assert.False(response.IsSuccessStatusCode);
+        }
+        finally
+        {
+            await Sql.StatementAsync($"DROP TRIGGER [Payments].[{trigger}]");
+        }
+
+        Assert.Equal(gatewayCallsBefore, _fixture.Factory.GatewayStartCalls);
+        Assert.Equal(acceptedBefore, _fixture.Factory.AcceptedGatewayStarts.Count);
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentStartAttempts] WHERE [OrderId] = @order", ("@order", orderId)));
+    }
+
+    [Fact]
+    public async Task A_lost_browser_response_replays_the_stored_start_without_a_second_gateway_call()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        var acceptedBefore = _fixture.Factory.AcceptedGatewayStarts.Count;
+        using var browserClient = new HttpClient(new DropFirstStartPaymentResponseHandler(
+            _fixture.Factory.Server.CreateHandler()))
+        {
+            BaseAddress = new Uri("http://localhost")
+        };
+        browserClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", customer.AccessToken);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => browserClient.PostAsJsonAsync(
+            "/api/payments/checkout", new { orderId, channelId = channel }));
+
+        await using (var independentScope = _fixture.Factory.Services.CreateAsyncScope())
+        {
+            var payments = independentScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var attempt = await payments.Set<PaymentStartAttempt>().AsNoTracking().SingleAsync(item => item.OrderId == orderId);
+            Assert.Equal(PaymentStartAttemptStatus.Started, attempt.Status);
+            Assert.NotNull(attempt.GatewayToken);
+            Assert.NotNull(attempt.RedirectUrl);
+            var transaction = await payments.Set<PaymentTransaction>().AsNoTracking()
+                .SingleAsync(item => item.Id == PaymentTransactionId.From(attempt.Id));
+            Assert.Equal(attempt.GatewayToken, transaction.Token);
+        }
+
+        using var retry = await customer.PostJsonAsync("/api/payments/checkout", new { orderId, channelId = channel });
+        await retry.ExpectAsync(HttpStatusCode.OK, "replay the stored redirect after the browser lost its response");
+        var replay = await retry.JsonAsync();
+
+        Assert.Equal(gatewayCallsBefore + 1, _fixture.Factory.GatewayStartCalls);
+        var accepted = _fixture.Factory.AcceptedGatewayStarts.Skip(acceptedBefore).ToArray();
+        Assert.Single(accepted);
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order", ("@order", orderId)));
+        await using var replayScope = _fixture.Factory.Services.CreateAsyncScope();
+        var replayDb = replayScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var storedAttempt = await replayDb.Set<PaymentStartAttempt>().AsNoTracking().SingleAsync(item => item.OrderId == orderId);
+        Assert.Equal(storedAttempt.Id, replay.GetProperty("paymentId").GetGuid());
+        Assert.Equal(storedAttempt.RedirectUrl, replay.GetProperty("redirectUrl").GetString());
+    }
+
+    [Fact]
+    public async Task Concurrent_start_and_channel_change_cannot_replace_an_unknown_attempt_or_call_gateway_twice()
+    {
+        var (_, customer, orderId, firstChannel) = await PendingBasketAsync(quantity: 1);
+        var secondChannel = await TestData.CreatePaymentChannelAsync(_fixture.BackOffice);
+        var entered = _fixture.Factory.BlockNextGatewayStart();
+        _fixture.Factory.LoseNextGatewayStartResponse();
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        var acceptedBefore = _fixture.Factory.AcceptedGatewayStarts.Count;
+        var firstIdempotencyKey = $"start-first-{Guid.NewGuid():N}";
+        var competingIdempotencyKey = $"start-competing-{Guid.NewGuid():N}";
+        Assert.NotEqual(firstIdempotencyKey, competingIdempotencyKey);
+        var firstTask = StartPaymentWithKeyAsync(customer, orderId, firstChannel, firstIdempotencyKey);
+
+        try
+        {
+            await entered.WaitAsync(TimeSpan.FromSeconds(30));
+            using var competing = await StartPaymentWithKeyAsync(customer, orderId, secondChannel,
+                competingIdempotencyKey);
+            await competing.ExpectAsync(HttpStatusCode.Conflict, "reject a different channel while the start is in progress");
+            Assert.Equal("payment.start_attempt_conflict", await competing.ProblemCodeAsync());
+        }
+        finally
+        {
+            _fixture.Factory.ReleaseBlockedGatewayStart();
+        }
+
+        using var firstResponse = await firstTask;
+        await firstResponse.ExpectAsync(HttpStatusCode.Conflict, "keep the first accepted start under review");
+        Assert.Equal("payment.start_under_review", await firstResponse.ProblemCodeAsync());
+        using var changedRetry = await customer.PostJsonAsync("/api/payments/checkout",
+            new { orderId, channelId = secondChannel });
+        await changedRetry.ExpectAsync(HttpStatusCode.Conflict, "keep a channel-mismatched unknown attempt blocked");
+        Assert.Equal("payment.start_attempt_conflict", await changedRetry.ProblemCodeAsync());
+
+        Assert.Equal(gatewayCallsBefore + 1, _fixture.Factory.GatewayStartCalls);
+        Assert.Single(_fixture.Factory.AcceptedGatewayStarts.Skip(acceptedBefore));
+        await using var independentScope = _fixture.Factory.Services.CreateAsyncScope();
+        var payments = independentScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var attempt = await payments.Set<PaymentStartAttempt>().AsNoTracking().SingleAsync(item => item.OrderId == orderId);
+        Assert.Equal(firstChannel, attempt.ChannelId);
+        Assert.Equal(PaymentStartAttemptStatus.OutcomeUnknown, attempt.Status);
+        Assert.Equal(0L, await payments.Set<PaymentTransaction>().AsNoTracking()
+            .LongCountAsync(item => item.OrderId == orderId));
+    }
+
+    [Fact]
     public async Task A_toman_amount_outside_payment_storage_capacity_is_rejected_before_gateway_start()
     {
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
@@ -124,7 +338,7 @@ public sealed class ParallelPaymentTests
     {
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
         var first = await TestData.StartPaymentAsync(customer, orderId, channel);
-        var second = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var second = await CreateAdditionalAcceptedPaymentAsync(orderId, channel, first.Token);
         await (await TestData.ConfirmPaymentAsync(customer, first.Token, first.Signature))
             .ExpectAsync(HttpStatusCode.OK, "settle the first payment for mixed-currency fixture");
         Assert.Equal(1, await Sql.StatementAsync(
@@ -482,6 +696,7 @@ public sealed class ParallelPaymentTests
 
         var afterCut = await ReadSettlementCutAsync(orderId, paymentId, token);
         Assert.Equal("Paid", afterCut.OrderStatus);
+        Assert.Equal(paymentId, afterCut.SettledPaymentTransactionId);
         Assert.Equal(PaymentTransactionStatus.Pending, afterCut.PaymentStatus);
         Assert.Equal(1L, afterCut.PaymentTimelineRows);
         Assert.Equal(1L, afterCut.ExactTokenActorRows);
@@ -500,7 +715,8 @@ public sealed class ParallelPaymentTests
             claimsOverpayment = (await replay.JsonAsync()).GetProperty("overpaid").GetBoolean();
         var afterReplay = await ReadSettlementCutAsync(orderId, paymentId, token);
         var safe = !claimsOverpayment
-            && afterReplay.PaymentStatus == PaymentTransactionStatus.Pending
+            && afterReplay.PaymentStatus == PaymentTransactionStatus.Succeeded
+            && afterReplay.SettledPaymentTransactionId == paymentId
             && afterReplay.RefundRows == 0
             && control.WalletRefundCalls == 0
             && control.GatewayRefundCalls == 0;
@@ -509,6 +725,98 @@ public sealed class ParallelPaymentTests
             $"Expected an unresolved same-attempt replay with no refund. Observed callbackOverpaid={claimsOverpayment}, " +
             $"paymentStatus={afterReplay.PaymentStatus}, refundRows={afterReplay.RefundRows}, " +
             $"walletCalls={control.WalletRefundCalls}, gatewayCalls={control.GatewayRefundCalls}.");
+    }
+
+    [Fact]
+    public async Task Callback_and_verification_worker_racing_the_same_payment_keep_one_orders_attribution()
+    {
+        var (productId, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var (token, signature) = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var (paymentId, _, _) = await PaymentDetailsAsync(token);
+        Assert.Equal(1, await Sql.StatementAsync(
+            "UPDATE [Payments].[PaymentTransactions] SET [CreatedAt] = @createdAt WHERE [Token] = @token",
+            ("@createdAt", DateTimeOffset.UtcNow.AddDays(-10)), ("@token", token)));
+
+        var control = new RefundConcurrencyControl();
+        control.HoldVerification();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var callbackSession = new Session(client, customer.AccessToken);
+        await using var workerScope = factory.Services.CreateAsyncScope();
+        var workerServices = workerScope.ServiceProvider;
+        var verification = PaymentVerificationWorker.VerifyPendingAsync(workerServices,
+            workerServices.GetRequiredService<IOptions<PaymentsOptions>>().Value, CancellationToken.None);
+        try
+        {
+            // The worker has read the pending candidate but is paused before gateway verification.
+            // Let the callback commit first, then release the stale worker to re-read under its lock.
+            await control.VerificationEntered.WaitAsync(TimeSpan.FromSeconds(30));
+            using var callbackResponse = await TestData.ConfirmPaymentAsync(callbackSession, token, signature);
+            await callbackResponse.ExpectAsync(HttpStatusCode.OK, "settle the same verified attempt through callback");
+            control.ReleaseVerification();
+            Assert.Equal(0, await verification);
+        }
+        finally
+        {
+            control.ReleaseVerification();
+        }
+
+        var snapshot = await ReadSettlementCutAsync(orderId, paymentId, token);
+        Assert.Equal("Paid", snapshot.OrderStatus);
+        Assert.Equal(paymentId, snapshot.SettledPaymentTransactionId);
+        Assert.Equal(PaymentTransactionStatus.Succeeded, snapshot.PaymentStatus);
+        Assert.Equal(1L, snapshot.PaymentTimelineRows);
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Accounting].[Invoices] WHERE [OrderId] = @order", ("@order", orderId)));
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Inventory].[StockLedgerEntries] WHERE [ProductId] = @product AND [Reference] = @reference",
+            ("@product", productId), ("@reference", $"Order {orderId:N}")));
+        Assert.Equal(0L, snapshot.RefundRows);
+        Assert.Equal(0, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+    }
+
+    [Fact]
+    public async Task Concurrent_distinct_payment_ids_cannot_both_win_orders_settlement_attribution()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var first = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var second = await CreateAdditionalAcceptedPaymentAsync(orderId, channel, first.Token);
+        var (firstId, firstAmount, firstCurrency) = await PaymentDetailsAsync(first.Token);
+        var (secondId, secondAmount, secondCurrency) = await PaymentDetailsAsync(second.Token);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task<(Guid PaymentId, OrderPaymentSettlementResult Result)> AttemptAsync(
+            Guid paymentId, decimal amount, string currency, string token)
+        {
+            await start.Task;
+            await using var scope = _fixture.Factory.Services.CreateAsyncScope();
+            var settler = scope.ServiceProvider.GetRequiredService<IOrderPaymentSettler>();
+            var result = await settler.MarkPaidAsync(orderId, paymentId, amount, currency, token, CancellationToken.None);
+            return (paymentId, result);
+        }
+
+        var firstAttempt = AttemptAsync(firstId, firstAmount, firstCurrency, first.Token);
+        var secondAttempt = AttemptAsync(secondId, secondAmount, secondCurrency, second.Token);
+        start.TrySetResult();
+        var results = await Task.WhenAll(firstAttempt, secondAttempt);
+
+        var winner = Assert.Single(results,
+            result => result.Result == OrderPaymentSettlementResult.SettledByThisPayment);
+        Assert.Single(results, result => result.Result == OrderPaymentSettlementResult.AlreadySettledByDifferentPayment);
+        await using var readScope = _fixture.Factory.Services.CreateAsyncScope();
+        var reader = readScope.ServiceProvider.GetRequiredService<IOrderPaymentReader>();
+        var order = await reader.GetAsync(orderId, null);
+        Assert.NotNull(order?.SettledPaymentTransactionId);
+        Assert.Equal(winner.PaymentId, order!.SettledPaymentTransactionId);
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Orders].[Orders] WHERE [Id] = @order AND [SettledPaymentTransactionId] IS NOT NULL",
+            ("@order", orderId)));
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Accounting].[Invoices] WHERE [OrderId] = @order", ("@order", orderId)));
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Inventory].[StockLedgerEntries] WHERE [Reference] = @reference",
+            ("@reference", $"Order {orderId:N}")));
     }
 
     [Fact]
@@ -540,6 +848,7 @@ public sealed class ParallelPaymentTests
 
         var afterCut = await ReadSettlementCutAsync(orderId, paymentId, token);
         Assert.Equal("Paid", afterCut.OrderStatus);
+        Assert.Equal(paymentId, afterCut.SettledPaymentTransactionId);
         Assert.Equal(PaymentTransactionStatus.Pending, afterCut.PaymentStatus);
         Assert.Equal(1L, afterCut.PaymentTimelineRows);
         Assert.Equal(1L, afterCut.ExactTokenActorRows);
@@ -559,7 +868,8 @@ public sealed class ParallelPaymentTests
         await retryTask;
 
         var afterRetry = await ReadSettlementCutAsync(orderId, paymentId, token);
-        var safe = afterRetry.PaymentStatus == PaymentTransactionStatus.Pending
+        var safe = afterRetry.PaymentStatus == PaymentTransactionStatus.Succeeded
+            && afterRetry.SettledPaymentTransactionId == paymentId
             && afterRetry.RefundRows == 0
             && control.WalletRefundCalls == 0
             && control.GatewayRefundCalls == 0;
@@ -578,6 +888,7 @@ public sealed class ParallelPaymentTests
         await SeedPaidOrderWithoutPaymentAttributionAsync(orderId);
         var before = await ReadSettlementCutAsync(orderId, paymentId, token);
         Assert.Equal("Paid", before.OrderStatus);
+        Assert.Null(before.SettledPaymentTransactionId);
         Assert.Equal(PaymentTransactionStatus.Pending, before.PaymentStatus);
         Assert.Equal(1L, before.PaymentTimelineRows);
         Assert.Equal(0L, before.ExactTokenActorRows);
@@ -593,18 +904,32 @@ public sealed class ParallelPaymentTests
         if (attemptOrWallet == control.WalletEntered)
             control.ReleaseWallet();
         using var response = await attempt;
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal("review", (await response.JsonAsync()).GetProperty("status").GetString());
         var claimsOverpayment = response.IsSuccessStatusCode
             && (await response.JsonAsync()).GetProperty("overpaid").GetBoolean();
         var after = await ReadSettlementCutAsync(orderId, paymentId, token);
         var safe = !claimsOverpayment
-            && after.PaymentStatus == PaymentTransactionStatus.Pending
+            && after.PaymentStatus == PaymentTransactionStatus.Succeeded
+            && after.SettledPaymentTransactionId is null
+            && await Sql.CountAsync("SELECT COUNT(*) FROM [Payments].[GatewayCallbacks] WHERE [Token] = @token AND [Outcome] = N'settlement:attribution-unresolved'", ("@token", token)) == 1
             && after.RefundRows == 0
             && control.WalletRefundCalls == 0
             && control.GatewayRefundCalls == 0;
         Assert.True(safe,
-            $"Expected an unattributed legacy payment to remain unresolved. Observed callbackOverpaid={claimsOverpayment}, " +
+            $"Expected an unattributed legacy payment to remain review-only. Observed callbackOverpaid={claimsOverpayment}, " +
             $"paymentStatus={after.PaymentStatus}, refundRows={after.RefundRows}, " +
             $"walletCalls={control.WalletRefundCalls}, gatewayCalls={control.GatewayRefundCalls}.");
+
+        using var replay = await TestData.ConfirmPaymentAsync(callbackSession, token, signature);
+        Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
+        Assert.Equal("review", (await replay.JsonAsync()).GetProperty("status").GetString());
+        var afterReplay = await ReadSettlementCutAsync(orderId, paymentId, token);
+        Assert.Null(afterReplay.SettledPaymentTransactionId);
+        Assert.Equal(PaymentTransactionStatus.Succeeded, afterReplay.PaymentStatus);
+        Assert.Equal(0L, afterReplay.RefundRows);
+        Assert.Equal(0, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
     }
 
     [Fact]
@@ -619,6 +944,7 @@ public sealed class ParallelPaymentTests
         await SeedPaidOrderWithoutPaymentAttributionAsync(orderId);
         var before = await ReadSettlementCutAsync(orderId, paymentId, token);
         Assert.Equal("Paid", before.OrderStatus);
+        Assert.Null(before.SettledPaymentTransactionId);
         Assert.Equal(PaymentTransactionStatus.Pending, before.PaymentStatus);
         Assert.Equal(1L, before.PaymentTimelineRows);
         Assert.Equal(0L, before.ExactTokenActorRows);
@@ -639,14 +965,29 @@ public sealed class ParallelPaymentTests
         await verification;
 
         var after = await ReadSettlementCutAsync(orderId, paymentId, token);
-        var safe = after.PaymentStatus == PaymentTransactionStatus.Pending
+        var reviewOutcomes = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[GatewayCallbacks] WHERE [Token] = @token AND [Outcome] = N'settlement:attribution-unresolved'",
+            ("@token", token));
+        var safe = after.PaymentStatus == PaymentTransactionStatus.Succeeded
+            && after.SettledPaymentTransactionId is null
+            && reviewOutcomes == 1
             && after.RefundRows == 0
             && control.WalletRefundCalls == 0
             && control.GatewayRefundCalls == 0;
         Assert.True(safe,
-            $"Expected an unattributed legacy verification to remain unresolved. Observed " +
+            $"Expected an unattributed legacy verification to remain review-only. Observed " +
             $"paymentStatus={after.PaymentStatus}, refundRows={after.RefundRows}, " +
             $"walletCalls={control.WalletRefundCalls}, gatewayCalls={control.GatewayRefundCalls}.");
+
+        await using var replayScope = factory.Services.CreateAsyncScope();
+        var replayServices = replayScope.ServiceProvider;
+        var replayCount = await PaymentVerificationWorker.VerifyPendingAsync(replayServices,
+            replayServices.GetRequiredService<IOptions<PaymentsOptions>>().Value, CancellationToken.None);
+        Assert.Equal(0, replayCount);
+        Assert.Equal(PaymentTransactionStatus.Succeeded,
+            (await ReadSettlementCutAsync(orderId, paymentId, token)).PaymentStatus);
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[Refunds] WHERE [OrderId] = @order", ("@order", orderId)));
     }
 
     [Fact]
@@ -655,7 +996,7 @@ public sealed class ParallelPaymentTests
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
         await SetPendingOrderMoneyAsync(orderId, 12_345m, "TOM");
         var first = await TestData.StartPaymentAsync(customer, orderId, channel);
-        var second = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var second = await CreateAdditionalAcceptedPaymentAsync(orderId, channel, first.Token);
         await (await TestData.ConfirmPaymentAsync(customer, first.Token, first.Signature))
             .ExpectAsync(HttpStatusCode.OK, "settle first payment before worker verification");
         Assert.Equal(1, await Sql.StatementAsync(
@@ -716,7 +1057,7 @@ public sealed class ParallelPaymentTests
     {
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
         var first = await TestData.StartPaymentAsync(customer, orderId, channel);
-        var second = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var second = await CreateAdditionalAcceptedPaymentAsync(orderId, channel, first.Token);
         await (await TestData.ConfirmPaymentAsync(customer, first.Token, first.Signature))
             .ExpectAsync(HttpStatusCode.OK, "settle the first payment before the duplicate callback");
         var (secondPaymentId, secondAmount, secondCurrency) = await PaymentDetailsAsync(second.Token);
@@ -761,7 +1102,7 @@ public sealed class ParallelPaymentTests
     {
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
         var first = await TestData.StartPaymentAsync(customer, orderId, channel);
-        var second = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var second = await CreateAdditionalAcceptedPaymentAsync(orderId, channel, first.Token);
         await (await TestData.ConfirmPaymentAsync(customer, first.Token, first.Signature))
             .ExpectAsync(HttpStatusCode.OK, "settle the first payment before worker verification");
         Assert.Equal(1, await Sql.StatementAsync(
@@ -808,7 +1149,7 @@ public sealed class ParallelPaymentTests
     {
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
         var first = await TestData.StartPaymentAsync(customer, orderId, channel);
-        var second = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var second = await CreateAdditionalAcceptedPaymentAsync(orderId, channel, first.Token);
         await (await TestData.ConfirmPaymentAsync(customer, first.Token, first.Signature))
             .ExpectAsync(HttpStatusCode.OK, "settle the first payment before the coordinated race");
         var (secondPaymentId, secondAmount, secondCurrency) = await PaymentDetailsAsync(second.Token);
@@ -882,12 +1223,10 @@ public sealed class ParallelPaymentTests
         Assert.True(await db.Set<Refund>().AsNoTracking().AnyAsync(item => item.IdempotencyKey == key));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Inspected_return_refund_is_blocked_for_initial_replay_and_new_key(bool hasRejectedPaymentMarker)
+    [Fact]
+    public async Task Rejected_payment_registration_marker_keeps_a_new_return_refund_blocked()
     {
-        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker);
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: true);
         Assert.True(seeded.PointsBalance > 0, "The fixture retains a real customer points balance.");
         Assert.Equal(0, await ReturnRestockCountAsync(seeded.ProductId, seeded.ReturnId));
         var control = new RefundConcurrencyControl();
@@ -920,6 +1259,253 @@ public sealed class ParallelPaymentTests
             Assert.Equal(0, control.WalletRefundCalls);
             Assert.Equal(0, control.GatewayRefundCalls);
         }
+    }
+
+    [Fact]
+    public async Task Return_refund_evidence_is_scoped_to_the_return_and_unlinked_manual_refund_is_not_proof()
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        control.ReleaseGateway();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+
+        using var first = await SendReturnRefundAsync(backOffice, seeded.ReturnId, $"return-first-{Guid.NewGuid():N}");
+        await first.ExpectAsync(HttpStatusCode.OK, "complete the first return through its linked Payments refund");
+        var firstPersisted = await ReturnSnapshotAsync(seeded.ReturnId);
+        Assert.Equal("Refunded", firstPersisted.Status.ToString());
+        Assert.StartsWith("payments-refund:", firstPersisted.RefundReference, StringComparison.Ordinal);
+
+        var manualKey = $"manual-same-amount-{Guid.NewGuid():N}";
+        using var manual = await backOffice.PostJsonAsync("/api/payments/refunds",
+            new { orderId = seeded.OrderId, amount = 1_000m, currency = "IRR", destination = "Gateway", reason = "manual" },
+            manualKey);
+        await manual.ExpectAsync(HttpStatusCode.OK, "create an unrelated manual refund with the same amount");
+
+        Guid overpaymentId;
+        var overpaymentKey = $"overpay-test-{Guid.NewGuid():N}";
+        await using (var paymentScope = factory.Services.CreateAsyncScope())
+        {
+            var paymentContext = paymentScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var firstPayment = await paymentContext.Set<PaymentTransaction>().AsNoTracking()
+                .Where(item => item.OrderId == seeded.OrderId && item.Status == PaymentTransactionStatus.Succeeded)
+                .SingleAsync();
+            var syntheticOverpayment = PaymentTransaction.Create(seeded.OrderId, firstPayment.ChannelId,
+                1_000m, "IRR", $"overpayment-{Guid.NewGuid():N}", DateTimeOffset.UtcNow);
+            syntheticOverpayment.Succeed("test-overpayment", DateTimeOffset.UtcNow);
+            var seededOverpaymentRefund = Refund.Request(seeded.OrderId, syntheticOverpayment.Id.Value, 1_000m,
+                "IRR", RefundDestination.Wallet, "تسویهٔ بازپرداخت اضافه‌پرداخت آزمایشی",
+                overpaymentKey, DateTimeOffset.UtcNow, seeded.CustomerId,
+                RefundDestination.Wallet);
+            seededOverpaymentRefund.CompleteWalletCredit("test-overpayment-wallet", DateTimeOffset.UtcNow);
+            paymentContext.Set<PaymentTransaction>().Add(syntheticOverpayment);
+            paymentContext.Set<Refund>().Add(seededOverpaymentRefund);
+            await paymentContext.SaveChangesAsync();
+            overpaymentId = syntheticOverpayment.Id.Value;
+        }
+        var overpaymentRefund = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.PaymentTransactionId == overpaymentId);
+        Assert.Equal(RefundStatus.Succeeded, overpaymentRefund.Status);
+        Assert.Equal(1_000m, overpaymentRefund.Amount);
+        Assert.Null(overpaymentRefund.ReturnRequestId);
+
+        var secondReturnId = await SeedInspectedReturnForOrderAsync(seeded.OrderId, seeded.CustomerId,
+            seeded.ProductId, seeded.PaidLineTotal, destination: OnlineShop.Services.Returns.Domain.ReturnRequests.Enumerations.RefundDestination.OriginalGateway,
+            approvedAmount: 1_000m);
+        var secondReturn = await ReturnSnapshotAsync(secondReturnId);
+        Assert.Equal(seeded.OrderId, secondReturn.OrderId);
+        Assert.Equal((await ReturnSnapshotAsync(seeded.ReturnId)).TotalRefund, secondReturn.TotalRefund);
+        await using (var readerScope = factory.Services.CreateAsyncScope())
+        {
+            var reader = readerScope.ServiceProvider.GetRequiredService<IReturnRefunds>();
+            Assert.Null(await reader.FindAsync(secondReturnId));
+        }
+        control.MakeGatewayOutcomeUnknown();
+
+        using var second = await SendReturnRefundAsync(backOffice, secondReturnId, $"return-second-{Guid.NewGuid():N}");
+        await second.ExpectAsync(HttpStatusCode.Conflict,
+            "an unrelated same-amount manual refund must not finalize the second return");
+        Assert.Equal("return.financial_confirmation_required", await second.ProblemCodeAsync());
+
+        var payments = await RefundsForOrderAsync(seeded.OrderId);
+        var linkedFirst = Assert.Single(payments, item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Succeeded, linkedFirst.Status);
+        var linkedSecond = Assert.Single(payments, item => item.ReturnRequestId == secondReturnId);
+        Assert.Equal(RefundStatus.Requested, linkedSecond.Status);
+        var unlinkedManual = Assert.Single(payments, item => item.IdempotencyKey == manualKey);
+        Assert.Null(unlinkedManual.ReturnRequestId);
+        var unlinkedOverpayment = Assert.Single(payments, item => item.IdempotencyKey == overpaymentKey);
+        Assert.Equal(overpaymentId, unlinkedOverpayment.PaymentTransactionId);
+        Assert.Equal(1_000m, unlinkedOverpayment.Amount);
+        Assert.Null(unlinkedOverpayment.ReturnRequestId);
+        Assert.Equal("Inspected", (await ReturnSnapshotAsync(secondReturnId)).Status.ToString());
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(2, control.GatewayRefundCalls);
+    }
+
+    [Fact]
+    public async Task Concurrent_return_requests_with_different_keys_create_one_linked_refund_and_one_wallet_effect()
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
+        var control = new RefundConcurrencyControl();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        var firstKey = $"return-race-a-{Guid.NewGuid():N}";
+        var secondKey = $"return-race-b-{Guid.NewGuid():N}";
+        control.ExpectSecondRequest("second-return-request");
+
+        var firstTask = SendReturnRefundAsync(backOffice, seeded.ReturnId, firstKey);
+        await control.WalletEntered.WaitAsync(TimeSpan.FromSeconds(30));
+        var secondTask = SendReturnRefundAsync(backOffice, seeded.ReturnId, secondKey, "second-return-request");
+        try
+        {
+            await control.SecondRequestArrived.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            control.ReleaseWallet();
+        }
+
+        using var first = await firstTask;
+        using var second = await secondTask;
+        Assert.Contains(first.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
+        Assert.Contains(second.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
+
+        var linked = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Succeeded, linked.Status);
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+        Assert.Equal(1L, await WalletRefundMovementCountAsync(seeded.CustomerId, $"refund:{linked.IdempotencyKey}"));
+        Assert.Equal("Refunded", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
+    }
+
+    [Fact]
+    public async Task Changed_approved_return_facts_conflict_with_existing_link_without_another_financial_call()
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        control.MakeWalletOutcomeUnknown();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+
+        using var initial = await SendReturnRefundAsync(backOffice, seeded.ReturnId, $"return-mismatch-a-{Guid.NewGuid():N}");
+        await initial.ExpectAsync(HttpStatusCode.Conflict, "leave an unknown linked request pending");
+        var original = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Requested, original.Status);
+
+        Assert.Equal(1, await Sql.StatementAsync(
+            "UPDATE [ReturnRequests] SET [RefundAmount] = @amount WHERE [Id] = @return",
+            ("@amount", 1_001m), ("@return", seeded.ReturnId)));
+        using var changed = await SendReturnRefundAsync(backOffice, seeded.ReturnId,
+            $"return-mismatch-b-{Guid.NewGuid():N}");
+        await changed.ExpectAsync(HttpStatusCode.Conflict,
+            "a new idempotency key cannot replace the approved facts linked to the existing refund");
+        Assert.Equal("idempotency.key_reused", await changed.ProblemCodeAsync());
+
+        var stillOriginal = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(original.Id, stillOriginal.Id);
+        Assert.Equal(1_000m, stillOriginal.Amount);
+        Assert.Equal(RefundStatus.Requested, stillOriginal.Status);
+        Assert.Equal("Inspected", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+    }
+
+    [Fact]
+    public async Task Return_retry_after_payments_commit_recovers_persisted_success_without_a_second_financial_call()
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        var trigger = $"RejectReturnFinalization_{Guid.NewGuid():N}";
+        await Sql.StatementAsync($"""
+            CREATE TRIGGER [dbo].[{trigger}]
+            ON [ReturnRequests]
+            AFTER UPDATE
+            AS
+            BEGIN
+                IF EXISTS (SELECT 1 FROM inserted WHERE [Id] = '{seeded.ReturnId:D}' AND [Status] = 5)
+                BEGIN
+                    ;THROW 51130, 'Simulated Returns finalization commit failure.', 1;
+                END
+            END
+            """);
+
+        try
+        {
+            using var failedFinalize = await SendReturnRefundAsync(backOffice, seeded.ReturnId,
+                $"return-cut-{Guid.NewGuid():N}");
+            Assert.Equal(HttpStatusCode.InternalServerError, failedFinalize.StatusCode);
+        }
+        finally
+        {
+            await Sql.StatementAsync($"DROP TRIGGER [dbo].[{trigger}]");
+        }
+
+        var paymentResult = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Succeeded, paymentResult.Status);
+        Assert.Equal("Inspected", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+        var walletCountBeforeReplay = await WalletRefundMovementCountAsync(seeded.CustomerId,
+            $"refund:{paymentResult.IdempotencyKey}");
+
+        using var replay = await SendReturnRefundAsync(backOffice, seeded.ReturnId,
+            $"return-recovery-{Guid.NewGuid():N}");
+        await replay.ExpectAsync(HttpStatusCode.OK, "finalize from the already-persisted Payments result");
+
+        var recovered = await ReturnSnapshotAsync(seeded.ReturnId);
+        Assert.Equal("Refunded", recovered.Status.ToString());
+        Assert.Equal($"payments-refund:{paymentResult.Id.Value:N}", recovered.RefundReference);
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+        Assert.Equal(walletCountBeforeReplay, await WalletRefundMovementCountAsync(seeded.CustomerId,
+            $"refund:{paymentResult.IdempotencyKey}"));
+        Assert.Equal(0, await ReturnRestockCountAsync(seeded.ProductId, seeded.ReturnId));
+        var points = await ReturnClawbackSnapshotAsync(seeded.CustomerId, seeded.ReturnId);
+        Assert.Equal(seeded.PointsBalance, points.Balance);
+        Assert.Empty(points.Movements);
+        Assert.Equal(seeded.LoyaltyMovementCount, await ReturnLoyaltyTransactionCountAsync(seeded.CustomerId));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Gateway_decline_or_unknown_does_not_fallback_to_wallet_or_finalize_return(bool declined)
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false,
+            destination: OnlineShop.Services.Returns.Domain.ReturnRequests.Enumerations.RefundDestination.OriginalGateway,
+            approvedAmount: 1_000m);
+        var control = new RefundConcurrencyControl();
+        control.ReleaseGateway();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        if (declined) control.MakeGatewayOutcomeDeclined(); else control.MakeGatewayOutcomeUnknown();
+
+        using var response = await SendReturnRefundAsync(backOffice, seeded.ReturnId, $"return-gateway-{Guid.NewGuid():N}");
+        await response.ExpectAsync(HttpStatusCode.Conflict, "only persisted success for the approved gateway destination can finalize");
+        Assert.Equal("return.financial_confirmation_required", await response.ProblemCodeAsync());
+        var linked = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Requested, linked.Status);
+        Assert.Equal(OnlineShop.Services.Payments.Domain.Refunds.Enumerations.RefundDestination.Gateway,
+            linked.Destination);
+        Assert.Equal(0, control.WalletRefundCalls);
+        Assert.Equal(1, control.GatewayRefundCalls);
+        Assert.Equal("Inspected", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
     }
 
     [Fact]
@@ -1045,7 +1631,7 @@ public sealed class ParallelPaymentTests
 
         var first = await TestData.StartPaymentAsync(customer, orderId, channel);
         // The buyer double-clicks: the storefront opens a second payment before the first callback lands.
-        var second = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var second = await CreateAdditionalAcceptedPaymentAsync(orderId, channel, first.Token);
 
         await (await TestData.ConfirmPaymentAsync(customer, first.Token, first.Signature))
             .ExpectAsync(HttpStatusCode.OK, "settle the first payment");
@@ -1232,7 +1818,7 @@ public sealed class ParallelPaymentTests
     {
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
         var first = await TestData.StartPaymentAsync(customer, orderId, channel);
-        var second = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var second = await CreateAdditionalAcceptedPaymentAsync(orderId, channel, first.Token);
         await (await TestData.ConfirmPaymentAsync(customer, first.Token, first.Signature))
             .ExpectAsync(HttpStatusCode.OK, "settle the first payment");
 
@@ -1315,7 +1901,7 @@ public sealed class ParallelPaymentTests
     {
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
         var first = await TestData.StartPaymentAsync(customer, orderId, channel);
-        var second = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var second = await CreateAdditionalAcceptedPaymentAsync(orderId, channel, first.Token);
         await (await TestData.ConfirmPaymentAsync(customer, first.Token, first.Signature))
             .ExpectAsync(HttpStatusCode.OK, "settle the first payment");
         var firstBefore = await PaymentSnapshotAsync(first.Token);
@@ -2178,10 +2764,12 @@ public sealed class ParallelPaymentTests
         var exactTokenActorRows = await Sql.CountAsync(
             "SELECT COUNT(*) FROM [Orders].[OrderTimeline] WHERE [OrderId] = @order AND [Kind] = 2 AND [ToStatus] = 7 AND [Actor] = @actor",
             ("@order", orderId), ("@actor", $"payment:{token}"));
-        return new SettlementCutSnapshot(order?.Status, payment.Status, timelineRows, exactTokenActorRows, refundRows);
+        return new SettlementCutSnapshot(order?.Status, order?.SettledPaymentTransactionId,
+            payment.Status, timelineRows, exactTokenActorRows, refundRows);
     }
 
-    private sealed record SettlementCutSnapshot(string? OrderStatus, PaymentTransactionStatus PaymentStatus,
+    private sealed record SettlementCutSnapshot(string? OrderStatus, Guid? SettledPaymentTransactionId,
+        PaymentTransactionStatus PaymentStatus,
         long PaymentTimelineRows, long ExactTokenActorRows, long RefundRows);
 
     private async Task<(Guid Id, decimal Amount, string Currency)> PaymentDetailsAsync(string token)
@@ -2190,6 +2778,27 @@ public sealed class ParallelPaymentTests
         var payments = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
         var payment = await payments.Set<PaymentTransaction>().AsNoTracking().SingleAsync(item => item.Token == token);
         return (payment.Id.Value, payment.Amount, payment.Currency);
+    }
+
+    private async Task<(string Token, string Signature)> CreateAdditionalAcceptedPaymentAsync(Guid orderId,
+        Guid channelId, string amountSourceToken)
+    {
+        await using var scope = _fixture.Factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var payments = services.GetRequiredService<PaymentsDbContext>();
+        var source = await payments.Set<PaymentTransaction>().AsNoTracking()
+            .SingleAsync(item => item.Token == amountSourceToken);
+        var redirect = services.GetRequiredService<IPaymentGateway>().Start(source.Amount, source.Currency);
+        var query = new Uri(redirect.RedirectUrl).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split('=', 2))
+            .ToDictionary(part => part[0], part => Uri.UnescapeDataString(part[1]));
+
+        // Model a second gateway-accepted attempt that predates the new per-order start guard.
+        // The production checkout endpoint is deliberately not used to create this fixture.
+        payments.Set<PaymentTransaction>().Add(PaymentTransaction.Create(orderId,
+            new PaymentChannelId(channelId), source.Amount, source.Currency, redirect.Token, DateTimeOffset.UtcNow));
+        await payments.SaveChangesAsync();
+        return (redirect.Token, query["sig"]);
     }
 
     private async Task AssertRejectedOverpaymentAsync(Guid orderId, string token, Guid paymentId, decimal amount,
@@ -2238,9 +2847,16 @@ public sealed class ParallelPaymentTests
     }
 
     private async Task<(Guid ProductId, Guid CustomerId, Guid OrderId, Guid ReturnId, int PointsBalance,
-        long LoyaltyMovementCount)> SeedInspectedReturnAsync(bool hasRejectedPaymentMarker)
+        long LoyaltyMovementCount, decimal PaidLineTotal)> SeedInspectedReturnAsync(bool hasRejectedPaymentMarker,
+        OnlineShop.Services.Returns.Domain.ReturnRequests.Enumerations.RefundDestination destination =
+            OnlineShop.Services.Returns.Domain.ReturnRequests.Enumerations.RefundDestination.Wallet,
+        decimal? approvedAmount = null)
     {
-        var (productId, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var (productId, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        await SetPendingOrderMoneyAsync(orderId, 1_500_000m, "IRR");
+        var (paymentToken, paymentSignature) = await TestData.StartPaymentAsync(customer, orderId, channel);
+        using (var paid = await TestData.ConfirmPaymentAsync(customer, paymentToken, paymentSignature))
+            await paid.ExpectAsync(HttpStatusCode.OK, "pay the return test order in its persisted IRR currency");
         var customerId = await CustomerIdAsync(customer);
         decimal paidLineTotal;
         decimal boughtQuantity;
@@ -2280,28 +2896,68 @@ public sealed class ParallelPaymentTests
             var returns = scope.ServiceProvider.GetRequiredService<ReturnsDbContext>();
             var request = ReturnRequest.Create(orderId, customerId,
                 OnlineShop.Services.Returns.Domain.ReturnRequests.Enumerations.ReturnReason.Other,
-                "تست مسیر مستقل مرجوعی", OnlineShop.Services.Returns.Domain.ReturnRequests.Enumerations.RefundDestination.Wallet,
-                "IRR");
+                "تست مسیر مستقل مرجوعی", destination, "IRR");
             request.AddLine(productId, productName, boughtQuantity, boughtQuantity, paidLineTotal);
             request.Approve("تأیید تست مرجوعی");
-            request.Inspect("آماده برای بررسی مسیر مرجوعی");
+            request.Inspect("آماده برای بررسی مسیر مرجوعی", approvedAmount);
             returns.Set<ReturnRequest>().Add(request);
             await returns.SaveChangesAsync();
             returnId = request.Id.Value;
         }
 
         return (productId, customerId, orderId, returnId, pointsBalance,
-            await ReturnLoyaltyTransactionCountAsync(customerId));
+            await ReturnLoyaltyTransactionCountAsync(customerId), paidLineTotal);
     }
 
-    private static async Task<HttpResponseMessage> SendReturnRefundAsync(Session backOffice, Guid returnId, string key)
+    private async Task<Guid> SeedInspectedReturnForOrderAsync(Guid orderId, Guid customerId, Guid productId,
+        decimal paidLineTotal,
+        OnlineShop.Services.Returns.Domain.ReturnRequests.Enumerations.RefundDestination destination,
+        decimal approvedAmount)
+    {
+        await using var scope = _fixture.Factory.Services.CreateAsyncScope();
+        var orderReader = scope.ServiceProvider.GetRequiredService<IOrderReturnReader>();
+        var order = await orderReader.GetAsync(orderId, customerId);
+        Assert.NotNull(order);
+        var line = Assert.Single(order.Lines);
+        Assert.Equal(productId, line.ProductId);
+        Assert.Equal(paidLineTotal, line.PaidLineTotal);
+        var request = ReturnRequest.Create(orderId, customerId,
+            OnlineShop.Services.Returns.Domain.ReturnRequests.Enumerations.ReturnReason.Other,
+            "تست دومین تعهد مرجوعی", destination, order.CurrencyCode);
+        request.AddLine(productId, line.ProductName, line.Quantity, line.Quantity, line.PaidLineTotal);
+        request.Approve("تأیید مستقل مرجوعی");
+        request.Inspect("مبلغ مصوب مستقل", approvedAmount);
+        var returns = scope.ServiceProvider.GetRequiredService<ReturnsDbContext>();
+        returns.Set<ReturnRequest>().Add(request);
+        await returns.SaveChangesAsync();
+        return request.Id.Value;
+    }
+
+    private static async Task<HttpResponseMessage> SendReturnRefundAsync(Session backOffice, Guid returnId, string key,
+        string? marker = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/admin/returns/{returnId}/refund")
         {
             Content = JsonContent.Create(new { note = "ثبت مستقل مسیر مرجوعی" })
         };
         request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
+        if (marker is not null) request.Headers.TryAddWithoutValidation("X-Refund-Test-Request", marker);
         return await backOffice.Client.SendAsync(request);
+    }
+
+    private async Task<IReadOnlyList<Refund>> RefundsForOrderAsync(Guid orderId)
+    {
+        await using var scope = _fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        return await db.Set<Refund>().AsNoTracking().Where(item => item.OrderId == orderId).ToListAsync();
+    }
+
+    private async Task<long> WalletRefundMovementCountAsync(Guid customerId, string key)
+    {
+        await using var scope = _fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LoyaltyDbContext>();
+        return await db.Set<WalletTransaction>().AsNoTracking()
+            .LongCountAsync(item => item.UserId == customerId && item.IdempotencyKey == key);
     }
 
     private async Task<OnlineShop.Services.Returns.Domain.ReturnRequests.ReturnRequest> ReturnSnapshotAsync(Guid returnId)
@@ -2506,6 +3162,18 @@ public sealed class ParallelPaymentTests
         return await session.Client.SendAsync(request);
     }
 
+    private static Task<HttpResponseMessage> StartPaymentWithKeyAsync(Session session, Guid orderId, Guid channelId,
+        string key)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/payments/checkout")
+        {
+            Content = JsonContent.Create(new { orderId, channelId },
+                options: new JsonSerializerOptions(JsonSerializerDefaults.Web))
+        };
+        request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
+        return session.Client.SendAsync(request);
+    }
+
     private sealed record WalletSnapshot(decimal? Balance, int Count, decimal LedgerTotal, string TransactionIds);
     private sealed record PaymentSnapshot(decimal Amount, string Currency, PaymentTransactionStatus Status,
         string? Reference, DateTimeOffset? SettledAt);
@@ -2513,8 +3181,29 @@ public sealed class ParallelPaymentTests
         WalletTransactionKind Kind, string Reason, string Reference, string IdempotencyKey,
         DateTimeOffset CreatedAt);
 
+    private sealed class DropFirstStartPaymentResponseHandler(HttpMessageHandler innerHandler)
+        : DelegatingHandler(innerHandler)
+    {
+        private int _dropped;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken);
+            if (request.Method == HttpMethod.Post
+                && request.RequestUri?.AbsolutePath == "/api/payments/checkout"
+                && Interlocked.Exchange(ref _dropped, 1) == 0)
+            {
+                response.Dispose();
+                throw new HttpRequestException("Simulated browser response loss after server completion.");
+            }
+
+            return response;
+        }
+    }
+
     [Fact]
-    public async Task An_unavailable_gateway_keeps_the_order_payable_without_creating_a_transaction()
+    public async Task An_ambiguous_gateway_failure_keeps_the_start_attempt_for_review()
     {
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
         Assert.Equal(2m, await Sql.ScalarAsync(
@@ -2525,14 +3214,93 @@ public sealed class ParallelPaymentTests
 
         var response = await unavailableCustomer.PostJsonAsync("/api/payments/checkout", new { orderId, channelId = channel });
 
-        Assert.True(response.StatusCode == HttpStatusCode.ServiceUnavailable,
-            $"Expected 503, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        Assert.True(response.StatusCode == HttpStatusCode.Conflict,
+            $"Expected 409, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
         var problem = await response.JsonAsync();
-        Assert.Equal("payment.gateway_unavailable", problem.GetProperty("code").GetString());
+        Assert.Equal("payment.start_under_review", problem.GetProperty("code").GetString());
         Assert.Equal(0L, await Sql.CountAsync(
             "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order", ("@order", orderId)));
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentStartAttempts] WHERE [OrderId] = @order AND [Status] = 2",
+            ("@order", orderId)));
         Assert.Equal(2m, await Sql.ScalarAsync(
             "SELECT [Status] FROM [Orders].[Orders] WHERE [Id] = @order", ("@order", orderId)));
+    }
+
+    [Fact]
+    public async Task A_legacy_pending_payment_without_a_start_attempt_blocks_same_channel_start()
+    {
+        var legacy = await CreateLegacyPendingPaymentAsync();
+        await AssertLegacyPendingPaymentBlocksStartAsync(legacy, legacy.ChannelId);
+    }
+
+    [Fact]
+    public async Task A_legacy_pending_payment_without_a_start_attempt_blocks_changed_channel_start()
+    {
+        var legacy = await CreateLegacyPendingPaymentAsync();
+        var changedChannel = await TestData.CreatePaymentChannelAsync(_fixture.BackOffice);
+        Assert.NotEqual(legacy.ChannelId, changedChannel);
+        await AssertLegacyPendingPaymentBlocksStartAsync(legacy, changedChannel);
+    }
+
+    private async Task AssertLegacyPendingPaymentBlocksStartAsync(
+        (Session Customer, Guid OrderId, Guid ChannelId, Guid PaymentId, string Token) legacy, Guid requestedChannel)
+    {
+        await using (var beforeScope = _fixture.Factory.Services.CreateAsyncScope())
+        {
+            var payments = beforeScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var transaction = await payments.Set<PaymentTransaction>().AsNoTracking()
+                .SingleAsync(item => item.Id == PaymentTransactionId.From(legacy.PaymentId));
+            Assert.Equal(legacy.OrderId, transaction.OrderId);
+            Assert.Equal(legacy.Token, transaction.Token);
+            Assert.Equal(PaymentTransactionStatus.Pending, transaction.Status);
+            Assert.False(await payments.Set<PaymentStartAttempt>().AsNoTracking()
+                .AnyAsync(item => item.OrderId == legacy.OrderId));
+        }
+
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        var acceptedStartsBefore = _fixture.Factory.AcceptedGatewayStarts.Count;
+        using var response = await legacy.Customer.PostJsonAsync("/api/payments/checkout",
+            new { orderId = legacy.OrderId, channelId = requestedChannel });
+
+        await response.ExpectAsync(HttpStatusCode.Conflict,
+            "a legacy pending transaction without a start-attempt record must remain review-only");
+        Assert.Equal("payment.start_under_review", await response.ProblemCodeAsync());
+        Assert.Equal(gatewayCallsBefore, _fixture.Factory.GatewayStartCalls);
+        Assert.Equal(acceptedStartsBefore, _fixture.Factory.AcceptedGatewayStarts.Count);
+
+        await using var afterScope = _fixture.Factory.Services.CreateAsyncScope();
+        var afterPayments = afterScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var persisted = await afterPayments.Set<PaymentTransaction>().AsNoTracking()
+            .SingleAsync(item => item.Id == PaymentTransactionId.From(legacy.PaymentId));
+        Assert.Equal(PaymentTransactionStatus.Pending, persisted.Status);
+        Assert.Equal(legacy.Token, persisted.Token);
+        Assert.False(await afterPayments.Set<PaymentStartAttempt>().AsNoTracking()
+            .AnyAsync(item => item.OrderId == legacy.OrderId));
+    }
+
+    private async Task<(Session Customer, Guid OrderId, Guid ChannelId, Guid PaymentId, string Token)>
+        CreateLegacyPendingPaymentAsync()
+    {
+        var (_, customer, orderId, channelId) = await PendingBasketAsync(quantity: 1);
+        await using var scope = _fixture.Factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var orderReader = services.GetRequiredService<IOrderPaymentReader>();
+        var order = await orderReader.GetAsync(orderId, null);
+        Assert.NotNull(order);
+        var gatewayAmount = order!.Currency switch
+        {
+            "TOM" => order.Amount * 10m,
+            "IRR" => order.Amount,
+            _ => throw new InvalidOperationException("The legacy-payment fixture needs a supported currency.")
+        };
+        var redirect = services.GetRequiredService<IPaymentGateway>().Start(gatewayAmount, "IRR");
+        var payment = PaymentTransaction.Create(orderId, new PaymentChannelId(channelId), gatewayAmount, "IRR",
+            redirect.Token, DateTimeOffset.UtcNow.AddMinutes(-5));
+        var payments = services.GetRequiredService<PaymentsDbContext>();
+        payments.Set<PaymentTransaction>().Add(payment);
+        await payments.SaveChangesAsync();
+        return (customer, orderId, channelId, payment.Id.Value, redirect.Token);
     }
 
     [Fact]

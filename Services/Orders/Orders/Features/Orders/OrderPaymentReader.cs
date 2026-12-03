@@ -12,7 +12,7 @@ internal sealed class OrderPaymentReader(IOrdersDbContext db) : IOrderPaymentRea
     public async Task<OrderPaymentInfo?> GetAsync(Guid orderId, Guid? customerId, CancellationToken cancellationToken = default)
     {
         // Total is computed from the lines, so the lines must be loaded; a projection would send 0.
-        var order = await db.Query<Order>()
+        var order = await db.Set<Order>().AsNoTracking()
             .Include(item => item.Lines)
             .FirstOrDefaultAsync(item => item.Id == OrderId.From(orderId), cancellationToken);
 
@@ -24,6 +24,6 @@ internal sealed class OrderPaymentReader(IOrdersDbContext db) : IOrderPaymentRea
         // payment boundary so an unsupported code can never authorize a financial action as IRR.
         var currencyCode = await db.GetStoredCurrencyCodeAsync(orderId, cancellationToken) ?? string.Empty;
         return new OrderPaymentInfo(order.Id.Value, order.Total, currencyCode, order.Status.ToString(),
-            order.Status == OrderStatus.PendingPayment, order.CustomerId);
+            order.Status == OrderStatus.PendingPayment, order.CustomerId, order.SettledPaymentTransactionId);
     }
 }

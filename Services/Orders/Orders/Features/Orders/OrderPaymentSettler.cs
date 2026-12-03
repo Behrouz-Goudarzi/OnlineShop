@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using OnlineShop.Services.Orders.Domain.Orders;
 using OnlineShop.Services.Orders.Domain.Orders.Enumerations;
@@ -10,39 +10,81 @@ using OnlineShop.Shared.Seedwork.ValueObjects;
 namespace OnlineShop.Services.Orders.Features.Orders;
 
 /// <summary>
-/// Called by Payments once a gateway confirms. Orders stays the owner of its own state machine:
-/// Payments never writes order rows, it only reports a settled amount. The sales invoice is issued
-/// here, in the single place an order becomes paid, so a retried callback cannot skip or duplicate it.
+/// Orders owns the immutable link between an order and the payment attempt that first settled it.
+/// The link and Paid transition commit together; downstream module effects run only after that commit.
 /// </summary>
-internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReservationService reservations,
+internal sealed class OrderPaymentSettler(OrdersDbContext db, IInventoryReservationService reservations,
     ICouponService coupons, ISalesInvoiceService invoices, ILoyaltyService loyalty,
     ILogger<OrderPaymentSettler> logger) : IOrderPaymentSettler
 {
-    public async Task<bool> MarkPaidAsync(Guid orderId, decimal amount, string currency, string reference,
-        CancellationToken cancellationToken = default)
+    public async Task<OrderPaymentSettlementResult> MarkPaidAsync(Guid orderId, Guid paymentTransactionId,
+        decimal amount, string currency, string reference, CancellationToken cancellationToken = default)
     {
-        // Total is computed from the lines, so they must be loaded before the amount is compared.
-        var order = await db.Set<Order>()
-            .Include(item => item.Lines)
-            .Include(item => item.Timeline)
-            .FirstOrDefaultAsync(item => item.Id == OrderId.From(orderId), cancellationToken);
-        if (order is null) return false;
+        Order? order;
+        OrderPaymentSettlementResult result;
 
-        // A repeated callback for the same order is a success, not an error.
-        if (order.Status == OrderStatus.Paid)
+        // The Orders-local transaction-scoped lock is the cross-process writer serialization point.
+        // Payments has its own lock, but it cannot make this Orders write atomic or write-once.
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            await TryIssueInvoiceAsync(order, cancellationToken);
-            return true;
+            await AcquireOrderLockAsync(db, orderId, cancellationToken);
+            order = await db.Orders
+                .Include(item => item.Lines)
+                .Include(item => item.Timeline)
+                .FirstOrDefaultAsync(item => item.Id == OrderId.From(orderId), cancellationToken);
+
+            if (order is null || paymentTransactionId == Guid.Empty
+                || !await MatchesStoredPaymentAsync(order, amount, currency, cancellationToken))
+            {
+                result = OrderPaymentSettlementResult.NotPayable;
+            }
+            else if (order.SettledPaymentTransactionId == paymentTransactionId)
+            {
+                // A Payments commit may have failed after Orders committed. This exact id is proof
+                // that this attempt already won; do not repeat inventory, invoice, coupon or points.
+                result = OrderPaymentSettlementResult.AlreadySettledByThisPayment;
+            }
+            else if (IsPreviouslyPaid(order.Status))
+            {
+                result = order.SettledPaymentTransactionId is null
+                    ? OrderPaymentSettlementResult.LegacyAttributionUnknown
+                    : OrderPaymentSettlementResult.AlreadySettledByDifferentPayment;
+            }
+            else if (order.Status != OrderStatus.PendingPayment || order.SettledPaymentTransactionId is not null)
+            {
+                result = OrderPaymentSettlementResult.NotPayable;
+            }
+            else
+            {
+                order.MarkPaid(paymentTransactionId, $"payment:{reference}");
+                await db.SaveChangesAsync(cancellationToken);
+                // The status and transaction id are now one durable Orders fact.
+                await transaction.CommitAsync(cancellationToken);
+                result = OrderPaymentSettlementResult.SettledByThisPayment;
+            }
+
+            if (result != OrderPaymentSettlementResult.SettledByThisPayment)
+                await transaction.CommitAsync(cancellationToken);
         }
-        if (order.Status != OrderStatus.PendingPayment) return false;
 
-        // Read the raw persisted code: the Order value converter intentionally has a display-safe
-        // IRR fallback for unknown legacy values, which is unsafe for settlement decisions.
-        var orderCurrency = await db.GetStoredCurrencyCodeAsync(orderId, cancellationToken);
+        if (result != OrderPaymentSettlementResult.SettledByThisPayment)
+            return result;
 
-        // Compare in the transaction's explicitly recorded unit. TOM/TOM is retained for existing
-        // transactions; an IRR payment for a TOM order is compared after the defined 10:1 conversion.
-        // Do not let Currency.FromCode turn an unknown transaction code into IRR here.
+        // These module-owned effects intentionally happen after Orders' settlement commit. A replay
+        // of the same payment only finalizes its Payments record and never replays these operations.
+        await reservations.ConsumeAsync(orderId, cancellationToken);
+        await coupons.ConsumeAsync(orderId, cancellationToken);
+        await TryIssueInvoiceAsync(order!, cancellationToken);
+        await TryAwardLoyaltyAsync(order!, cancellationToken);
+        return result;
+    }
+
+    private async Task<bool> MatchesStoredPaymentAsync(Order order, decimal amount, string currency,
+        CancellationToken cancellationToken)
+    {
+        // Read the raw persisted code: Currency.FromCode has a display-safe IRR fallback that is
+        // unsafe for settlement decisions.
+        var orderCurrency = await db.GetStoredCurrencyCodeAsync(order.Id.Value, cancellationToken);
         var paymentCurrency = string.IsNullOrWhiteSpace(currency) ? string.Empty : currency.Trim().ToUpperInvariant();
         var expectedAmount = paymentCurrency switch
         {
@@ -52,26 +94,34 @@ internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReserva
             Currency.IranToman when orderCurrency == Currency.IranToman => order.Total,
             _ => (decimal?)null
         };
-        // Keep the existing two-decimal comparison; this change adds no new rounding rule.
-        if (expectedAmount is null || decimal.Round(expectedAmount.Value, 2) != decimal.Round(amount, 2))
-            return false;
+        // Keep the established two-decimal comparison; no new rounding rule is introduced.
+        return expectedAmount is not null
+            && decimal.Round(expectedAmount.Value, 2) == decimal.Round(amount, 2);
+    }
 
-        order.MarkPaid($"payment:{reference}");
-        await db.SaveChangesAsync(cancellationToken);
-        await reservations.ConsumeAsync(orderId, cancellationToken);
-        // D-10: the coupon use is counted only now, with a conditional update that respects the
-        // global limit. If the limit was reached meanwhile the redemption is released instead.
-        await coupons.ConsumeAsync(orderId, cancellationToken);
-        // §7: the invoice and its journal entry are issued the moment the money is confirmed.
-        await TryIssueInvoiceAsync(order, cancellationToken);
-        // §9: the club earns on the paid amount and a pending referral pays out on this first order.
-        await TryAwardLoyaltyAsync(order, cancellationToken);
-        return true;
+    private static bool IsPreviouslyPaid(OrderStatus status) => status is
+        OrderStatus.Paid or OrderStatus.Processing or OrderStatus.PartiallyShipped or
+        OrderStatus.Shipped or OrderStatus.Delivered or OrderStatus.DeliveryFailed or OrderStatus.Refunded;
+
+    private static async Task AcquireOrderLockAsync(OrdersDbContext db, Guid orderId,
+        CancellationToken cancellationToken)
+    {
+        var resource = $"orders.payment-settle.{orderId:N}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+            EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @result < 0
+            BEGIN
+                DECLARE @message nvarchar(400) = CONCAT(N'Could not take the Orders settlement lock (code ', @result, N').');
+                THROW 51000, @message, 1;
+            END
+            """, cancellationToken);
     }
 
     /// <summary>
     /// The money is already captured, so a club failure must never turn a paid order into a failed
-    /// callback. The points are earned by a keyed movement, so a retried callback cannot double them.
+    /// callback. The points are earned by a keyed movement, so a later independent path cannot double them.
     /// </summary>
     private async Task TryAwardLoyaltyAsync(Order order, CancellationToken cancellationToken)
     {
@@ -88,9 +138,7 @@ internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReserva
     }
 
     /// <summary>
-    /// The money is already captured when this runs, so an accounting problem must never turn a
-    /// successful payment into a failed callback. A refused issue (for example a closed fiscal
-    /// period) is written on the order timeline for the back office and logged; the payment stands.
+    /// A closed accounting period must never turn a successful payment into a failed callback.
     /// </summary>
     private async Task TryIssueInvoiceAsync(Order order, CancellationToken cancellationToken)
     {

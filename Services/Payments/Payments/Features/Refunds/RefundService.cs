@@ -60,14 +60,22 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
     /// </summary>
     internal async Task<RefundRegistration> RegisterAsync(Guid orderId, decimal amount,
         RefundDestination requestedDestination, string? requestedCurrency, string reason, string idempotencyKey, Guid? recipientId,
-        Guid? sourcePaymentTransactionId, CancellationToken cancellationToken)
+        Guid? sourcePaymentTransactionId, CancellationToken cancellationToken, Guid? returnRequestId = null)
     {
         var key = idempotencyKey.Trim();
         var existing = await db.Set<Refund>().FirstOrDefaultAsync(refund => refund.IdempotencyKey == key,
             cancellationToken);
         var replay = ReplayExisting(existing, orderId, amount, requestedDestination, requestedCurrency, recipientId,
-            sourcePaymentTransactionId);
+            sourcePaymentTransactionId, returnRequestId);
         if (replay is not null) return new RefundRegistration(replay, existing?.RecipientId, false);
+        if (returnRequestId is { } initialReturnId)
+        {
+            var linked = await db.Set<Refund>().FirstOrDefaultAsync(refund => refund.ReturnRequestId == initialReturnId,
+                cancellationToken);
+            var linkedReplay = ReplayLinkedReturn(linked, orderId, amount, requestedDestination, requestedCurrency,
+                recipientId);
+            if (linkedReplay is not null) return new RefundRegistration(linkedReplay, linked?.RecipientId, false);
+        }
 
         if (amount <= 0)
             return Invalid(AmountInvalid, "مبلغ بازگشت باید بزرگ‌تر از صفر باشد.");
@@ -80,13 +88,23 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             : null;
 
         await AcquireOrderLockAsync(orderId, cancellationToken);
+        if (returnRequestId is { } lockedReturnId)
+            await AcquireReturnRequestLockAsync(lockedReturnId, cancellationToken);
         await AcquireIdempotencyKeyLockAsync(key, cancellationToken);
 
         existing = await db.Set<Refund>().FirstOrDefaultAsync(refund => refund.IdempotencyKey == key,
             cancellationToken);
         replay = ReplayExisting(existing, orderId, amount, requestedDestination, requestedCurrency, recipientId,
-            sourcePaymentTransactionId);
+            sourcePaymentTransactionId, returnRequestId);
         if (replay is not null) return new RefundRegistration(replay, existing?.RecipientId, false);
+        if (returnRequestId is { } returnId)
+        {
+            var linked = await db.Set<Refund>().FirstOrDefaultAsync(refund => refund.ReturnRequestId == returnId,
+                cancellationToken);
+            var linkedReplay = ReplayLinkedReturn(linked, orderId, amount, requestedDestination, requestedCurrency,
+                recipientId);
+            if (linkedReplay is not null) return new RefundRegistration(linkedReplay, linked?.RecipientId, false);
+        }
 
         // A callback/verification transaction can commit a successful second payment together with this exact
         // token-linked rejection marker. Treat every such marker as unresolved: this repository has no durable
@@ -144,7 +162,7 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             return Invalid(CurrencyMismatch, "واحد انتخاب‌شده با واحد پرداخت مبنا سازگار نیست.");
 
         var refund = Refund.Request(orderId, sourcePayment.Id.Value, amount, sourcePayment.Currency,
-            requestedDestination, reason, key, DateTimeOffset.UtcNow, recipientId, requestedDestination);
+            requestedDestination, reason, key, DateTimeOffset.UtcNow, recipientId, requestedDestination, returnRequestId);
         try
         {
             refund.EnsureWithinPaid(paid, alreadyRefunded);
@@ -188,7 +206,8 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             || committed.Amount != registered.Amount || committed.Currency != registered.Currency
             || committed.PaymentTransactionId != registered.PaymentTransactionId
             || committed.RecipientId != registration.RecipientId
-            || committed.RequestedDestination != registered.RequestedDestination)
+            || committed.RequestedDestination != registered.RequestedDestination
+            || committed.ReturnRequestId != registered.ReturnRequestId)
             return registration.Outcome;
 
         var refund = await db.Set<Refund>().FirstAsync(item => item.Id == registered.Id, cancellationToken);
@@ -253,7 +272,7 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
 
     private static RefundOutcome? ReplayExisting(Refund? existing, Guid requestedOrderId, decimal requestedAmount,
         RefundDestination requestedDestination, string? requestedCurrency, Guid? requestedRecipientId,
-        Guid? sourcePaymentTransactionId)
+        Guid? sourcePaymentTransactionId, Guid? returnRequestId)
     {
         if (existing is null) return null;
         var normalizedAmount = decimal.Round(requestedAmount, 2, MidpointRounding.AwayFromZero);
@@ -263,9 +282,26 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
                 && !string.Equals(existing.Currency.Trim(), requestedCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
             || (existing.RecipientId is { } recipient && recipient != requestedRecipientId)
             || (sourcePaymentTransactionId is { } sourceId && existing.PaymentTransactionId is { } existingSourceId
-                && sourceId != existingSourceId))
+                && sourceId != existingSourceId)
+            || existing.ReturnRequestId != returnRequestId)
             return new RefundOutcome(false, IdempotencyKeyReused,
                 "این کلید قبلاً برای درخواست بازپرداخت دیگری استفاده شده است.", null);
+
+        return new RefundOutcome(existing.IsSucceeded, null, null, existing);
+    }
+
+    private static RefundOutcome? ReplayLinkedReturn(Refund? existing, Guid requestedOrderId, decimal requestedAmount,
+        RefundDestination requestedDestination, string? requestedCurrency, Guid? requestedRecipientId)
+    {
+        if (existing is null) return null;
+        var normalizedAmount = decimal.Round(requestedAmount, 2, MidpointRounding.AwayFromZero);
+        if (existing.OrderId != requestedOrderId || existing.Amount != normalizedAmount
+            || existing.RequestedDestination != requestedDestination
+            || string.IsNullOrWhiteSpace(requestedCurrency)
+            || !string.Equals(existing.Currency.Trim(), requestedCurrency.Trim(), StringComparison.OrdinalIgnoreCase)
+            || existing.RecipientId != requestedRecipientId)
+            return Invalid(IdempotencyKeyReused,
+                "این مرجوعی پیش‌تر با مشخصات مالی دیگری ثبت شده است.").Outcome;
 
         return new RefundOutcome(existing.IsSucceeded, null, null, existing);
     }
@@ -300,6 +336,21 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             SELECT [Id]
             FROM [Payments].[Refunds] WITH (UPDLOCK, HOLDLOCK, INDEX([IX_Refunds_IdempotencyKey]))
             WHERE [IdempotencyKey] = {key};
+            """, cancellationToken);
+    }
+
+    private async Task AcquireReturnRequestLockAsync(Guid returnRequestId, CancellationToken cancellationToken)
+    {
+        var resource = $"payments.refund.return.{returnRequestId:N}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+            EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @result < 0
+            BEGIN
+                DECLARE @message nvarchar(400) = CONCAT(N'Could not take the return-refund lock (code ', @result, N').');
+                THROW 51000, @message, 1;
+            END
             """, cancellationToken);
     }
 }

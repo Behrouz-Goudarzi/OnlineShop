@@ -11,7 +11,7 @@ namespace OnlineShop.Services.Payments.Domain.Refunds;
 /// </summary>
 internal sealed class Refund : AggregateRoot<RefundId>
 {
-    private Refund(RefundId id, Guid orderId, Guid? paymentTransactionId, decimal amount, string currency,
+    private Refund(RefundId id, Guid orderId, Guid? paymentTransactionId, Guid? returnRequestId, decimal amount, string currency,
         RefundDestination destination, string reason, string idempotencyKey, DateTimeOffset createdAt,
         Guid? recipientId, RefundDestination? requestedDestination) : base(id)
     {
@@ -22,6 +22,7 @@ internal sealed class Refund : AggregateRoot<RefundId>
 
         OrderId = orderId;
         PaymentTransactionId = paymentTransactionId;
+        ReturnRequestId = returnRequestId;
         RecipientId = recipientId;
         Amount = decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
         Currency = string.IsNullOrWhiteSpace(currency) ? "IRR" : currency.Trim();
@@ -37,6 +38,8 @@ internal sealed class Refund : AggregateRoot<RefundId>
 
     public Guid OrderId { get; }
     public Guid? PaymentTransactionId { get; }
+    /// <summary>Immutable link for a Returns-owned logical refund; null for manual and historical refunds.</summary>
+    public Guid? ReturnRequestId { get; }
     /// <summary>The recipient resolved when this refund intent was registered; null on historical rows.</summary>
     public Guid? RecipientId { get; private set; }
     public decimal Amount { get; private set; }
@@ -56,8 +59,8 @@ internal sealed class Refund : AggregateRoot<RefundId>
 
     public static Refund Request(Guid orderId, Guid? paymentTransactionId, decimal amount, string currency,
         RefundDestination destination, string reason, string idempotencyKey, DateTimeOffset createdAt,
-        Guid? recipientId = null, RefundDestination? requestedDestination = null) =>
-        new(RefundId.New(), orderId, paymentTransactionId, amount, currency, destination, reason, idempotencyKey,
+        Guid? recipientId = null, RefundDestination? requestedDestination = null, Guid? returnRequestId = null) =>
+        new(RefundId.New(), orderId, paymentTransactionId, returnRequestId, amount, currency, destination, reason, idempotencyKey,
             createdAt, recipientId, requestedDestination);
 
     /// <summary>D-07 and §5: a refund can never take back more than the customer paid.</summary>

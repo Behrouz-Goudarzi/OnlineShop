@@ -64,6 +64,7 @@ internal static class ConfirmPaymentEndpoint
         if (!gateway.IsSuccessfulCallback(request.Status))
         {
             transaction.Fail(request.Status, now);
+            await CompleteStartAttemptAsync(db, transaction.Id.Value, ct);
             Record(db, request.Token, request, rawBody, "failed:gateway-status", receivedAt);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "failed", false));
@@ -77,29 +78,36 @@ internal static class ConfirmPaymentEndpoint
         await using var settlement = await db.Database.BeginTransactionAsync(ct);
         await AcquireOrderLockAsync(db, transaction.OrderId, ct);
 
-        var current = await db.Query<PaymentTransaction>()
+        var current = await db.Set<PaymentTransaction>().AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == transaction.Id, ct);
         if (current is null || current.Status != PaymentTransactionStatus.Pending)
         {
-            Record(db, request.Token, request, rawBody, "duplicate:already-settled", receivedAt);
+            var unresolved = await db.Set<GatewayCallback>().AsNoTracking().AnyAsync(callback =>
+                callback.Token == request.Token && callback.Outcome == "settlement:attribution-unresolved", ct);
+            Record(db, request.Token, request, rawBody,
+                unresolved ? "duplicate:settlement-attribution-unresolved" : "duplicate:already-settled", receivedAt);
             await db.SaveChangesAsync(ct);
             await settlement.CommitAsync(ct);
+            if (unresolved)
+                return Results.Accepted(value: new ConfirmPaymentResponse(transaction.OrderId, "review", true));
             return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId,
                 current?.Status == PaymentTransactionStatus.Succeeded ? "paid" : "failed", true));
         }
 
-        // The order may already be paid by an earlier transaction: this callback is a double payment.
-        // The second payment and its refund obligation must commit together. Financial execution is
-        // deliberately deferred until after that commit succeeds.
-        var order = await orderReader.GetAsync(transaction.OrderId, null, ct);
-        if (order is { Status: "Paid" })
+        var decision = await orders.MarkPaidAsync(transaction.OrderId, current.Id.Value, transaction.Amount,
+            transaction.Currency, transaction.Token, ct);
+        if (decision == OrderPaymentSettlementResult.AlreadySettledByDifferentPayment)
         {
+            // A different, explicitly attributed successful payment is a real overpayment. Preserve
+            // the existing request/commit/execute sequence for that distinct transaction.
+            var order = await orderReader.GetAsync(transaction.OrderId, null, ct);
             transaction.Succeed(request.Token, now);
+            await CompleteStartAttemptAsync(db, transaction.Id.Value, ct);
             // Make the second successful payment visible to the cap query inside this same transaction.
             await db.SaveChangesAsync(ct);
             var registration = await refunds.RegisterAsync(transaction.OrderId, transaction.Amount,
                 RefundDestination.Wallet, transaction.Currency, "پرداخت تکراری؛ بازگشت خودکار", $"overpay:{transaction.Token}",
-                order.CustomerId, transaction.Id.Value, ct);
+                order?.CustomerId, transaction.Id.Value, ct);
             Record(db, request.Token, request, rawBody,
                 registration.Outcome.Refund is null ? "overpaid:refund-not-registered" : "overpaid:refund-requested",
                 receivedAt);
@@ -112,9 +120,20 @@ internal static class ConfirmPaymentEndpoint
             return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid", false, true));
         }
 
-        var settled = await orders.MarkPaidAsync(transaction.OrderId, transaction.Amount, transaction.Currency,
-            transaction.Token, ct);
-        if (!settled)
+        if (decision == OrderPaymentSettlementResult.LegacyAttributionUnknown)
+        {
+            // Gateway confirmation is durable, but an unattributed legacy Paid order is review-only.
+            // Completing this gateway attempt prevents the verification sweep from treating the
+            // same unresolved payment as a new overpayment on a later pass.
+            transaction.Succeed(request.Token, now);
+            await CompleteStartAttemptAsync(db, transaction.Id.Value, ct);
+            Record(db, request.Token, request, rawBody, "settlement:attribution-unresolved", receivedAt);
+            await db.SaveChangesAsync(ct);
+            await settlement.CommitAsync(ct);
+            return Results.Accepted(value: new ConfirmPaymentResponse(transaction.OrderId, "review", false));
+        }
+
+        if (decision == OrderPaymentSettlementResult.NotPayable)
         {
             Record(db, request.Token, request, rawBody, "rejected:order-not-payable", receivedAt);
             await db.SaveChangesAsync(ct);
@@ -125,10 +144,15 @@ internal static class ConfirmPaymentEndpoint
         }
 
         transaction.Succeed(request.Token, now);
-        Record(db, request.Token, request, rawBody, "settled", receivedAt);
+        await CompleteStartAttemptAsync(db, transaction.Id.Value, ct);
+        Record(db, request.Token, request, rawBody,
+            decision == OrderPaymentSettlementResult.SettledByThisPayment
+                ? "settled"
+                : "settled:recovered-same-payment", receivedAt);
         await db.SaveChangesAsync(ct);
         await settlement.CommitAsync(ct);
-        return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid", false));
+        return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid",
+            decision == OrderPaymentSettlementResult.AlreadySettledByThisPayment));
     }
 
     /// <summary>
@@ -156,5 +180,13 @@ internal static class ConfirmPaymentEndpoint
         string outcome, DateTimeOffset receivedAt) =>
         db.Set<GatewayCallback>().Add(GatewayCallback.Record(token, request.Status, request.Signature, rawBody, outcome,
             receivedAt));
+
+    private static async Task CompleteStartAttemptAsync(IPaymentsDbContext db, Guid paymentId,
+        CancellationToken cancellationToken)
+    {
+        var attempt = await db.Set<PaymentStartAttempt>()
+            .FirstOrDefaultAsync(item => item.Id == paymentId, cancellationToken);
+        attempt?.MarkCompleted();
+    }
 
 }

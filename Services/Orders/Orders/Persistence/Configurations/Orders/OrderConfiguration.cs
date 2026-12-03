@@ -21,6 +21,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.IdempotencyKey).HasMaxLength(128);
         builder.Property(x => x.RequestFingerprint).HasMaxLength(64);
         builder.Property(x => x.PaymentChannelId).HasConversion(x => x!.Value.Value, x => new PaymentChannelId(x));
+        builder.Property(x => x.SettledPaymentTransactionId);
         builder.Property(x => x.ShippingMethodId);
         builder.Property(x => x.ShippingZoneId);
         builder.Property(x => x.DeliverySlotId);
@@ -45,5 +46,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(x => new { x.Status, x.StatusChangedAt });
         builder.HasIndex(x => new { x.CustomerId, x.CreatedAt });
         builder.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
+        builder.HasIndex(x => x.SettledPaymentTransactionId).IsUnique()
+            .HasFilter("[SettledPaymentTransactionId] IS NOT NULL");
     }
 }

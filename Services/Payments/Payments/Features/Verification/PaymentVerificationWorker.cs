@@ -63,7 +63,7 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
         var verifyBefore = now.AddMinutes(-settings.VerifyAfterMinutes);
         var abandonBefore = now.AddMinutes(-settings.AbandonAfterMinutes);
 
-        var pending = await db.Set<PaymentTransaction>()
+        var pending = await db.Set<PaymentTransaction>().AsNoTracking()
             .Where(transaction => transaction.Status == PaymentTransactionStatus.Pending
                 && transaction.CreatedAt <= verifyBefore)
             .OrderBy(transaction => transaction.CreatedAt)
@@ -74,43 +74,45 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
         foreach (var transaction in pending)
         {
             var verification = await gateway.VerifyAsync(transaction.Token, transaction.Amount, cancellationToken);
-            if (!verification.Paid)
+            // Callback and worker use the same Payments lock and re-read. The worker's initial
+            // pending list is only a candidate list and may already be stale by the time it runs.
+            await using var settlement = await db.Database.BeginTransactionAsync(cancellationToken);
+            await AcquireOrderLockAsync(db, transaction.OrderId, cancellationToken);
+            var current = await db.Set<PaymentTransaction>()
+                .FirstOrDefaultAsync(item => item.Id == transaction.Id, cancellationToken);
+            if (current is null || current.Status != PaymentTransactionStatus.Pending)
             {
-                if (transaction.CreatedAt <= abandonBefore)
-                {
-                    transaction.Fail(verification.Error ?? "abandoned", now);
-                    touched++;
-                }
+                await settlement.RollbackAsync(cancellationToken);
                 continue;
             }
 
-            var order = await reader.GetAsync(transaction.OrderId, null, cancellationToken);
-            if (order is { Status: "Paid" })
+            if (!verification.Paid)
             {
-                // The second successful payment and its Requested refund obligation must commit
-                // together. The wallet is called only after that caller-owned transaction commits.
-                await using var settlement = await db.Database.BeginTransactionAsync(cancellationToken);
-                await AcquireOrderLockAsync(db, transaction.OrderId, cancellationToken);
-                var current = await db.Set<PaymentTransaction>()
-                    .FirstOrDefaultAsync(item => item.Id == transaction.Id, cancellationToken);
-                if (current is null || current.Status != PaymentTransactionStatus.Pending)
+                if (current.CreatedAt <= abandonBefore)
                 {
-                    await settlement.RollbackAsync(cancellationToken);
-                    continue;
+                    current.Fail(verification.Error ?? "abandoned", now);
+                    await db.SaveChangesAsync(cancellationToken);
+                    await settlement.CommitAsync(cancellationToken);
+                    touched++;
                 }
+                else
+                    await settlement.RollbackAsync(cancellationToken);
+                continue;
+            }
 
+            var decision = await settler.MarkPaidAsync(current.OrderId, current.Id.Value, current.Amount,
+                current.Currency, current.Token, cancellationToken);
+            if (decision == OrderPaymentSettlementResult.AlreadySettledByDifferentPayment)
+            {
+                // Only a different, durable Orders attribution is an overpayment. The payment and
+                // refund intent commit together; the external wallet call follows that commit.
                 var currentOrder = await reader.GetAsync(current.OrderId, null, cancellationToken);
-                if (currentOrder is not { Status: "Paid" })
-                {
-                    await settlement.RollbackAsync(cancellationToken);
-                    continue;
-                }
-
                 current.Succeed(verification.Reference, now);
+                await CompleteStartAttemptAsync(db, current.Id.Value, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 var registration = await refunds.RegisterAsync(current.OrderId, current.Amount,
                     RefundDestination.Wallet, current.Currency, "پرداخت تکراری؛ بازگشت خودکار",
-                    $"overpay:{current.Token}", currentOrder.CustomerId, current.Id.Value, cancellationToken);
+                    $"overpay:{current.Token}", currentOrder?.CustomerId, current.Id.Value, cancellationToken);
                 var auditOutcome = registration.Outcome.Refund is null
                     ? "verified:overpaid:refund-not-registered"
                     : registration.IsNew
@@ -120,22 +122,47 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
                     "{\"source\":\"payment-verification-worker\"}", auditOutcome, now));
                 await db.SaveChangesAsync(cancellationToken);
                 await settlement.CommitAsync(cancellationToken);
-
                 if (registration.IsNew)
                     await refunds.ExecuteInitialAfterCommitAsync(registration, cancellationToken);
                 touched++;
                 continue;
             }
 
-            if (await settler.MarkPaidAsync(transaction.OrderId, transaction.Amount, transaction.Currency,
-                    transaction.Token, cancellationToken))
+            if (decision == OrderPaymentSettlementResult.LegacyAttributionUnknown)
             {
-                transaction.Succeed(verification.Reference, now);
+                // Keep the gateway fact, while durably separating it from unknown order settlement.
+                // Succeeded removes this attempt from future sweeps; the outcome remains review-only.
+                current.Succeed(verification.Reference, now);
+                await CompleteStartAttemptAsync(db, current.Id.Value, cancellationToken);
+                db.Set<GatewayCallback>().Add(GatewayCallback.Record(current.Token, "verified", null,
+                    "{\"source\":\"payment-verification-worker\"}",
+                    "settlement:attribution-unresolved", now));
+                await db.SaveChangesAsync(cancellationToken);
+                await settlement.CommitAsync(cancellationToken);
                 touched++;
+                continue;
             }
+
+            if (decision is OrderPaymentSettlementResult.SettledByThisPayment
+                or OrderPaymentSettlementResult.AlreadySettledByThisPayment)
+            {
+                current.Succeed(verification.Reference, now);
+                await CompleteStartAttemptAsync(db, current.Id.Value, cancellationToken);
+                db.Set<GatewayCallback>().Add(GatewayCallback.Record(current.Token, "verified", null,
+                    "{\"source\":\"payment-verification-worker\"}",
+                    decision == OrderPaymentSettlementResult.SettledByThisPayment
+                        ? "settled"
+                        : "settled:recovered-same-payment", now));
+                await db.SaveChangesAsync(cancellationToken);
+                await settlement.CommitAsync(cancellationToken);
+                touched++;
+                continue;
+            }
+
+            // Invalid amount/currency or a non-payable order is not converted into an overpayment.
+            await settlement.RollbackAsync(cancellationToken);
         }
 
-        if (touched > 0) await db.SaveChangesAsync(cancellationToken);
         return touched;
     }
 
@@ -153,5 +180,13 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
                 THROW 51000, @message, 1;
             END
             """, cancellationToken);
+    }
+
+    private static async Task CompleteStartAttemptAsync(PaymentsDbContext db, Guid paymentId,
+        CancellationToken cancellationToken)
+    {
+        var attempt = await db.Set<PaymentStartAttempt>()
+            .FirstOrDefaultAsync(item => item.Id == paymentId, cancellationToken);
+        attempt?.MarkCompleted();
     }
 }

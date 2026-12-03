@@ -34,6 +34,14 @@ internal sealed class RefundCompletionService(IWalletService wallets, ILogger<Re
                 return new(false, Pending, "نتیجه بازپرداخت درگاه هنوز مشخص نیست.");
             }
 
+            if (refund.ReturnRequestId is not null)
+            {
+                // A Returns-approved gateway destination is immutable. A decline is not permission to
+                // send money to a different instrument or to treat the logical return as complete.
+                refund.MarkPending("درگاه بازپرداخت را نپذیرفت؛ مقصد مصوب تغییر نمی‌کند و تطبیق لازم است.");
+                return new(false, Pending, "درگاه بازپرداخت را نپذیرفت؛ مرجوعی تا تطبیق مسدود می‌ماند.");
+            }
+
             // A fallback is allowed only for an explicit decline, never for an unknown outcome.
             refund.RouteToWalletFallback(gatewayResult.Error);
         }

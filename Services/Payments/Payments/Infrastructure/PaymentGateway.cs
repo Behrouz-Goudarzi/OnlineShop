@@ -28,6 +28,13 @@ internal sealed record GatewayRefund(GatewayRefundStatus Status, string? Referen
 internal sealed class PaymentGatewayUnavailableException(string message, Exception? innerException = null)
     : Exception(message, innerException);
 
+/// <summary>
+/// A provider may throw this only when it has documented, conclusive evidence that no start was
+/// accepted. Timeouts and transport failures must not use this exception.
+/// </summary>
+internal sealed class PaymentGatewayStartRejectedException(string message, Exception? innerException = null)
+    : Exception(message, innerException);
+
 internal interface IPaymentGateway
 {
     string Name { get; }

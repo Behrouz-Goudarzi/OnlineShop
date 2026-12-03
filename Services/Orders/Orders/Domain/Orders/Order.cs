@@ -35,6 +35,8 @@ internal sealed class Order : AggregateRoot<OrderId>
     public Currency Currency { get; private set; } = Currency.IRR;
     public OrderStatus Status { get; private set; } = OrderStatus.Draft;
     public PaymentChannelId? PaymentChannelId { get; private set; }
+    /// <summary>The immutable payment attempt that first settled this order; null on legacy or non-gateway settlements.</summary>
+    public Guid? SettledPaymentTransactionId { get; private set; }
     public Guid? ShippingMethodId { get; private set; }
     public Guid? ShippingZoneId { get; private set; }
     public Guid? DeliverySlotId { get; private set; }
@@ -122,6 +124,16 @@ internal sealed class Order : AggregateRoot<OrderId>
     public void MarkPaid(string actor)
     {
         OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Paid);
+        Step(OrderStatus.Paid, actor, null);
+    }
+    public void MarkPaid(Guid paymentTransactionId, string actor)
+    {
+        if (paymentTransactionId == Guid.Empty)
+            throw new ArgumentException("A payment transaction id is required.", nameof(paymentTransactionId));
+        if (SettledPaymentTransactionId is not null)
+            throw new InvalidOperationException("The order already has a settled payment transaction.");
+        OrderStatusMachine.EnsureCanTransition(Status, OrderStatus.Paid);
+        SettledPaymentTransactionId = paymentTransactionId;
         Step(OrderStatus.Paid, actor, null);
     }
     public void Expire(DateTimeOffset now)

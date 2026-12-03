@@ -43,6 +43,10 @@ internal sealed class PaymentTransaction : AggregateRoot<PaymentTransactionId>
         string token, DateTimeOffset createdAt) =>
         new(PaymentTransactionId.New(), orderId, channelId, amount, currency, token, createdAt);
 
+    public static PaymentTransaction Create(Guid id, Guid orderId, PaymentChannelId channelId, decimal amount,
+        string currency, string token, DateTimeOffset createdAt) =>
+        new(PaymentTransactionId.From(id), orderId, channelId, amount, currency, token, createdAt);
+
     public void Succeed(string? reference, DateTimeOffset at)
     {
         if (Status == PaymentTransactionStatus.Succeeded) return;
