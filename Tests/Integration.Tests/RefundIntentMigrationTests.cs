@@ -8,22 +8,17 @@ using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
 using OnlineShop.Services.Payments.Domain.Refunds.StronglyTypeds;
 using OnlineShop.Services.Payments.Persistence;
 using Xunit;
-using Xunit.Sdk;
 
 namespace OnlineShop.Integration.Tests;
 
 public sealed class RefundIntentMigrationTests
 {
-    [Fact]
+    [LocalDbMigrationFact]
     public async Task Intent_snapshot_migration_preserves_legacy_refund_without_inventing_snapshots()
     {
-        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_SQL"))
-            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_DB")))
-            throw SkipException.ForSkip("This migration probe requires the factory's unconfigured, fresh LocalDB path.");
-
         var connection = new SqlConnectionStringBuilder(TestApiFactory.ConnectionString);
         if (!connection.DataSource.Contains("(localdb)\\MSSQLLocalDB", StringComparison.OrdinalIgnoreCase))
-            throw SkipException.ForSkip("This migration probe is LocalDB-only.");
+            throw new InvalidOperationException("Refusing to run the migration probe outside its disposable LocalDB target.");
         connection.InitialCatalog = $"OnlineShopRefundUpgrade_{Guid.NewGuid():N}";
         var options = new DbContextOptionsBuilder<PaymentsDbContext>().UseSqlServer(connection.ConnectionString).Options;
         var id = Guid.NewGuid();

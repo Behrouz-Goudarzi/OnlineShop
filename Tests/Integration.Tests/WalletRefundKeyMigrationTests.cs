@@ -7,22 +7,17 @@ using OnlineShop.Services.Loyalty.Domain.Wallets;
 using OnlineShop.Services.Loyalty.Domain.Wallets.Enumerations;
 using OnlineShop.Services.Loyalty.Persistence;
 using Xunit;
-using Xunit.Sdk;
 
 namespace OnlineShop.Integration.Tests;
 
 public sealed class WalletRefundKeyMigrationTests
 {
-    [Fact]
+    [LocalDbMigrationFact]
     public async Task Loyalty_key_length_migration_preserves_an_existing_wallet_movement()
     {
-        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_SQL")) ||
-            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_DB")))
-            throw SkipException.ForSkip("This migration probe requires the factory's unconfigured, fresh LocalDB path.");
-
         var connection = new SqlConnectionStringBuilder(TestApiFactory.ConnectionString);
         if (!connection.DataSource.Contains("(localdb)\\MSSQLLocalDB", StringComparison.OrdinalIgnoreCase))
-            throw SkipException.ForSkip("This migration probe is LocalDB-only.");
+            throw new InvalidOperationException("Refusing to run the migration probe outside its disposable LocalDB target.");
 
         connection.InitialCatalog = $"OnlineShopLoyaltyUpgrade_{Guid.NewGuid():N}";
         var options = new DbContextOptionsBuilder<LoyaltyDbContext>()
