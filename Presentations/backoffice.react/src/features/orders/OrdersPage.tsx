@@ -376,14 +376,25 @@ export function OrdersPage() {
         <PageLoading label="در حال بارگذاری سفارش‌ها…" />
       ) : error ? (
         <PageError message={error} onRetry={() => setRefreshKey((key) => key + 1)} />
-      ) : items.length === 0 ? (
+      ) : total === 0 ? (
         <EmptyState title="سفارشی ثبت نشده است">
           نخستین سفارش را از دکمهٔ «سفارش تازه» ثبت کنید.
         </EmptyState>
       ) : visibleItems.length === 0 ? (
-        <EmptyState title="سفارشی با این فیلتر پیدا نشد">
-          جست‌وجو یا فیلتر وضعیت را تغییر دهید.
-        </EmptyState>
+        <>
+          <EmptyState title="در این صفحه سفارشی مطابق فیلتر نیست">
+            فیلتر روی همین صفحه اعمال شده است؛ برای ادامه، صفحه‌های بعدی را بدون پاک‌کردن فیلتر بررسی کنید.
+          </EmptyState>
+          <nav className={styles.pagination} aria-label="صفحه‌بندی سفارش‌ها">
+            <button type="button" className="button button-secondary" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1}>
+              قبلی
+            </button>
+            <span>صفحهٔ {formatNumber(page)} از {formatNumber(pageCount)}</span>
+            <button type="button" className="button button-secondary" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={page >= pageCount}>
+              بعدی
+            </button>
+          </nav>
+        </>
       ) : (
         <>
           <div className={styles.tableWrap}>

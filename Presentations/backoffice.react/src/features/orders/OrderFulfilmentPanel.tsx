@@ -5,7 +5,8 @@ import { getOrderTimeline } from '../../api/resources/orders/actions/getOrderTim
 import { shipOrder } from '../../api/resources/orders/actions/shipOrder';
 import { cancelOrderLines } from '../../api/resources/orders/actions/cancelOrderLines';
 import { addOrderNote } from '../../api/resources/orders/actions/addOrderNote';
-import { createRefund } from '../../api/resources/payments/actions/createRefund';
+import { listRefunds } from '../../api/resources/payments/actions/listRefunds';
+import type { RefundItem } from '../../api/resources/payments/types';
 import type { OrderDetail, OrderTimelineEntryItem } from '../../api/resources/orders/types';
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatAmount, formatDateTime, formatNumber } from '../../lib/format';
@@ -23,15 +24,7 @@ const timelineLabels: Record<string, string> = {
   PaymentSettled: 'تسویه پرداخت'
 };
 
-const refundKey = () =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `order-refund-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-
-/**
- * §6 fulfilment desk: ships part of an order, cancels what has not shipped, refunds the cancelled
- * money, leaves notes and shows the timeline. Every command is disabled while it is in flight.
- */
+/** §6 fulfilment desk: ships, cancels, leaves notes and shows order history. */
 export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; onChanged: () => void }) {
   const { notify } = useToast();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
@@ -39,13 +32,20 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [refundRefreshKey, setRefundRefreshKey] = useState(0);
+  const [refundHistory, setRefundHistory] = useState<
+    | { orderId: string; status: 'loading' }
+    | { orderId: string; status: 'error'; message: string }
+    | { orderId: string; status: 'loaded'; items: RefundItem[] }
+    | null
+  >(null);
 
   const [shipQuantities, setShipQuantities] = useState<Record<string, string>>({});
   const [cancelQuantities, setCancelQuantities] = useState<Record<string, string>>({});
   const [carrier, setCarrier] = useState('');
   const [tracking, setTracking] = useState('');
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState<'ship' | 'cancel' | 'note' | 'refund' | null>(null);
+  const [busy, setBusy] = useState<'ship' | 'cancel' | 'note' | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const busyRef = useRef(false);
 
@@ -70,7 +70,29 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
     return () => controller.abort();
   }, [orderId, refreshKey]);
 
-  const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setRefundHistory({ orderId, status: 'loading' });
+    void listRefunds(orderId, controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setRefundHistory({ orderId, status: 'loaded', items });
+      })
+      .catch((cause) => {
+        if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+        setRefundHistory({
+          orderId,
+          status: 'error',
+          message: cause instanceof Error && cause.message ? cause.message : 'خواندن سوابق بازپرداخت انجام نشد.'
+        });
+      });
+    return () => controller.abort();
+  }, [orderId, refundRefreshKey]);
+
+  const refresh = useCallback(() => {
+    setRefreshKey((key) => key + 1);
+    setRefundRefreshKey((key) => key + 1);
+  }, []);
+  const refreshRefundHistory = useCallback(() => setRefundRefreshKey((key) => key + 1), []);
 
   const outstandingOf = (line: { quantity: number; shippedQuantity: number; canceledQuantity: number }) =>
     line.quantity - line.shippedQuantity - line.canceledQuantity;
@@ -133,32 +155,6 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
     });
   };
 
-  const refundCanceled = async () => {
-    if (!detail || busyRef.current) return;
-    const canceled = detail.lines.reduce((sum, line) => sum + line.canceledQuantity, 0);
-    if (canceled <= 0) return;
-    const amount = Math.round(detail.lines.reduce((sum, line) => {
-      const unit = line.quantity === 0 ? 0 : line.total / line.quantity;
-      return sum + unit * line.canceledQuantity;
-    }, 0));
-    if (amount <= 0) return;
-    if (!window.confirm(`مبلغ ${formatAmount(amount, detail.currency)} به کیف پول مشتری بازگردد؟`)) return;
-
-    busyRef.current = true;
-    setBusy('refund');
-    setFormError(null);
-    try {
-      await createRefund({ orderId, amount, currency: detail.currency, destination: 'Wallet', reason: 'لغو جزئی سفارش' }, refundKey());
-      notify(`بازگشت ${formatAmount(amount, detail.currency)} ثبت شد.`, 'success');
-      refresh();
-    } catch (cause) {
-      setFormError(cause instanceof Error && cause.message ? cause.message : 'بازگشت وجه انجام نشد.');
-    } finally {
-      busyRef.current = false;
-      setBusy(null);
-    }
-  };
-
   if (loading) {
     return <p className={styles.state} role="status"><LoaderCircle className={styles.spinner} aria-hidden="true" /> در حال بارگذاری اقلام…</p>;
   }
@@ -174,8 +170,8 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
 
   const canFulfil = shippableStatuses.has(detail.status);
   const hasOutstanding = detail.lines.some((line) => outstandingOf(line) > 0);
-  const canceledQuantity = detail.lines.reduce((sum, line) => sum + line.canceledQuantity, 0);
   const notes = timeline.filter((entry) => entry.kind === 'Note');
+  const currentRefundHistory = refundHistory?.orderId === orderId ? refundHistory : null;
 
   return (
     <section className={styles.panel} aria-label="انجام سفارش">
@@ -258,13 +254,6 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
         </div>
       )}
 
-      {canceledQuantity > 0 && (
-        <button type="button" className="button button-secondary" onClick={() => void refundCanceled()} disabled={busy !== null}>
-          {busy === 'refund' ? <LoaderCircle className={styles.spinner} aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
-          بازگشت وجه اقلام لغوشده
-        </button>
-      )}
-
       <h3 className={styles.title}>یادداشت</h3>
       <form className={styles.inline} onSubmit={submitNote}>
         <div className="field">
@@ -302,6 +291,35 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
         ))}
       </ol>
       {notes.length > 0 && <p className={styles.hint}>{formatNumber(notes.length)} یادداشت ثبت شده است.</p>}
+
+      <section aria-labelledby="order-refund-history-title">
+        <h3 id="order-refund-history-title" className={styles.title}>سوابق بازپرداخت سفارش</h3>
+        <p className={styles.hint}>این موارد سوابق مالی کل سفارش هستند و به‌تنهایی بازپرداخت یک قلم خاص را ثابت نمی‌کنند.</p>
+        {!currentRefundHistory || currentRefundHistory.status === 'loading' ? (
+          <p role="status">در حال خواندن سوابق بازپرداخت…</p>
+        ) : currentRefundHistory.status === 'error' ? (
+          <p className={styles.error} role="alert">
+            {currentRefundHistory.message}
+            <button type="button" className="button button-secondary" onClick={refreshRefundHistory}>تلاش دوباره</button>
+          </p>
+        ) : currentRefundHistory.items.length === 0 ? (
+          <p className={styles.hint}>برای این سفارش سابقهٔ بازپرداختی ثبت نشده است. خالی بودن فهرست مجوز ثبت بازپرداخت نیست.</p>
+        ) : (
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead><tr><th>مبلغ</th><th>وضعیت</th></tr></thead>
+              <tbody>
+                {currentRefundHistory.items.map((refund) => (
+                  <tr key={refund.id}>
+                    <td data-label="مبلغ">{formatAmount(refund.amount, refund.currency)}</td>
+                    <td data-label="وضعیت">{{ Requested: 'در انتظار', Succeeded: 'انجام‌شده', Failed: 'ناموفق' }[refund.status] ?? refund.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </section>
   );
 }

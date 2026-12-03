@@ -283,6 +283,10 @@
     transform: translateX(0);
   }
 
+  :global([dir='rtl']) .sidebar.sidebarOpen {
+    transform: translateX(0);
+  }
+
   .closeNav {
     display: grid;
   }

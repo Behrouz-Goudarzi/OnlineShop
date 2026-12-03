@@ -10,6 +10,7 @@ import { getOrderTimeline } from '../../api/resources/orders/actions/getOrderTim
 import { createOrder } from '../../api/resources/orders/actions/createOrder';
 import { changeOrderStatus } from '../../api/resources/orders/actions/changeOrderStatus';
 import { listPaymentChannels } from '../../api/resources/payments/actions/listPaymentChannels';
+import { listRefunds } from '../../api/resources/payments/actions/listRefunds';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import type { OrderListItem } from '../../api/resources/orders/types';
 import type { CatalogProductListItem } from '../../api/resources/catalog/types';
@@ -22,6 +23,7 @@ vi.mock('../../api/resources/orders/actions/getOrderTimeline', () => ({ getOrder
 vi.mock('../../api/resources/orders/actions/createOrder', () => ({ createOrder: vi.fn() }));
 vi.mock('../../api/resources/orders/actions/changeOrderStatus', () => ({ changeOrderStatus: vi.fn() }));
 vi.mock('../../api/resources/payments/actions/listPaymentChannels', () => ({ listPaymentChannels: vi.fn() }));
+vi.mock('../../api/resources/payments/actions/listRefunds', () => ({ listRefunds: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/listProducts', () => ({ listProducts: vi.fn() }));
 
 const listOrdersMock = vi.mocked(listOrders);
@@ -31,6 +33,7 @@ const getOrderTimelineMock = vi.mocked(getOrderTimeline);
 const createOrderMock = vi.mocked(createOrder);
 const changeOrderStatusMock = vi.mocked(changeOrderStatus);
 const listPaymentChannelsMock = vi.mocked(listPaymentChannels);
+const listRefundsMock = vi.mocked(listRefunds);
 const listProductsMock = vi.mocked(listProducts);
 
 const order: OrderListItem = {
@@ -68,9 +71,9 @@ const product: CatalogProductListItem = {
   stockQuantity: 5000
 };
 
-function renderOrders() {
+function renderOrders(initialEntry = '/') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ToastProvider>
         <OrdersPage />
       </ToastProvider>
@@ -83,6 +86,7 @@ describe('OrdersPage', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     listOrdersMock.mockResolvedValue({ items: [order], page: 1, pageSize: 20, totalCount: 1 });
     listSlaQueueMock.mockResolvedValue({ slaHours: 48, count: 0, items: [] });
+    listRefundsMock.mockResolvedValue([]);
     getOrderDetailMock.mockResolvedValue({
       id: order.id,
       status: order.status,
@@ -130,6 +134,28 @@ describe('OrdersPage', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('گذار وضعیت در دامنه مجاز نیست.');
     expect(changeOrderStatusMock).toHaveBeenCalledWith(order.id, 'Paid');
     expect(within(dialog).getAllByText('در انتظار پرداخت').length).toBeGreaterThan(0);
+  });
+
+  it('keeps pagination available when a page has no rows matching the active URL filter', async () => {
+    const user = userEvent.setup();
+    listOrdersMock.mockImplementation(async ({ page }) => ({
+      items: page === 1
+        ? [{ ...order, status: 'PendingPayment' }]
+        : [{ ...order, id: '55555555-5555-5555-5555-555555555555', customerName: 'خریدار پرداخت‌شده', status: 'Paid' }],
+      page,
+      pageSize: 20,
+      totalCount: 21
+    }));
+
+    renderOrders('/orders?status=Paid');
+
+    expect(await screen.findByText('در این صفحه سفارشی مطابق فیلتر نیست')).toBeInTheDocument();
+    expect(screen.getByLabelText('فیلتر وضعیت سفارش')).toHaveValue('Paid');
+    await user.click(screen.getByRole('button', { name: 'بعدی' }));
+
+    expect(await screen.findByText('خریدار پرداخت‌شده')).toBeInTheDocument();
+    expect(screen.getByLabelText('فیلتر وضعیت سفارش')).toHaveValue('Paid');
+    expect(listOrdersMock).toHaveBeenLastCalledWith({ page: 2, pageSize: 20 }, expect.any(AbortSignal));
   });
 
   it('submits a new order only once while the request is in flight', async () => {

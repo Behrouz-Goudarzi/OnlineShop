@@ -5,6 +5,7 @@ import { ApiError } from '../../api/errors';
 import { createRefund } from '../../api/resources/payments/actions/createRefund';
 import { listRefunds } from '../../api/resources/payments/actions/listRefunds';
 import { listRejectedRefundRegistrations } from '../../api/resources/payments/actions/listRejectedRefundRegistrations';
+import { verifyPendingPayments } from '../../api/resources/payments/actions/verifyPending';
 import { ToastProvider } from '../../components/ui/ToastProvider';
 import { RefundsPanel } from './RefundsPanel';
 
@@ -79,5 +80,43 @@ describe('RefundsPanel currency and idempotent retry', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'صفحه بعد' }));
     await waitFor(() => expect(listRejectedRefundRegistrations).toHaveBeenLastCalledWith(2, 20, expect.any(AbortSignal)));
+  });
+
+  it('keeps a successful empty refund list visible when the rejected-registration read fails', async () => {
+    vi.mocked(listRefunds).mockResolvedValue([]);
+    vi.mocked(listRejectedRefundRegistrations).mockRejectedValue(new Error('خطای فهرست ثبت‌های ردشده'));
+
+    render(<ToastProvider><RefundsPanel /></ToastProvider>);
+
+    expect(await screen.findByRole('heading', { name: 'بازگشت وجهی ثبت نشده است' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('خطای فهرست ثبت‌های ردشده');
+    expect(screen.queryByText('موردی برای نمایش ثبت نشده است.')).not.toBeInTheDocument();
+  });
+
+  it('keeps a successful empty rejected-registration list visible when the refund read fails', async () => {
+    vi.mocked(listRefunds).mockRejectedValue(new Error('خطای فهرست بازپرداخت‌ها'));
+    vi.mocked(listRejectedRefundRegistrations).mockResolvedValue({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 1 });
+
+    render(<ToastProvider><RefundsPanel /></ToastProvider>);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('خطای فهرست بازپرداخت‌ها');
+    expect(await screen.findByText('موردی برای نمایش ثبت نشده است.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'بازگشت وجهی ثبت نشده است' })).not.toBeInTheDocument();
+  });
+
+  it('retries only the failed read-only list request', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listRefunds).mockResolvedValue([]);
+    vi.mocked(listRejectedRefundRegistrations)
+      .mockRejectedValueOnce(new Error('خواندن ناموفق'))
+      .mockResolvedValueOnce({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 1 });
+
+    render(<ToastProvider><RefundsPanel /></ToastProvider>);
+    await user.click(await screen.findByRole('button', { name: 'تلاش دوباره برای خواندن این فهرست' }));
+
+    await waitFor(() => expect(listRejectedRefundRegistrations).toHaveBeenCalledTimes(2));
+    expect(listRefunds).toHaveBeenCalledTimes(1);
+    expect(createRefund).not.toHaveBeenCalled();
+    expect(verifyPendingPayments).not.toHaveBeenCalled();
   });
 });

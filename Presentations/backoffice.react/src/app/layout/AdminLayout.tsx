@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -155,10 +155,19 @@ export function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [navOpen, setNavOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px)').matches
+  );
+  const navTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const closeNavRef = useRef<HTMLButtonElement | null>(null);
+  const navWasOpenRef = useRef(false);
   const [signingOut, setSigningOut] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [centerOpen, setCenterOpen] = useState(false);
   const [kpi, setKpi] = useState<KpiSnapshot | null>(null);
+  const [kpiState, setKpiState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [kpiError, setKpiError] = useState<string | null>(null);
+  const [kpiRetry, setKpiRetry] = useState(0);
   const [compact, setCompact] = useState(() => {
     try {
       return window.localStorage.getItem(compactKey) === '1';
@@ -168,6 +177,7 @@ export function AdminLayout() {
   });
 
   const backOffice = canUseBackOffice(user);
+  const canReadActionCenter = backOffice && !impersonating;
   const cashier = canUseCashier(user);
   const nav = impersonating ? impersonationNav : backOffice ? backOfficeNav : cashier ? cashierNav : warehouseNav;
   const flatNav = useMemo(() => nav.flatMap((group) => group.items), [nav]);
@@ -180,6 +190,32 @@ export function AdminLayout() {
   }, [location.pathname]);
 
   useEffect(() => {
+    const query = window.matchMedia('(max-width: 900px)');
+    const updateViewport = () => setIsMobileViewport(query.matches);
+    updateViewport();
+    query.addEventListener('change', updateViewport);
+    return () => query.removeEventListener('change', updateViewport);
+  }, []);
+
+  useEffect(() => {
+    if (navOpen) closeNavRef.current?.focus();
+    else if (navWasOpenRef.current) navTriggerRef.current?.focus();
+    navWasOpenRef.current = navOpen;
+  }, [navOpen]);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setNavOpen(false);
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [navOpen]);
+
+  useEffect(() => {
     try {
       window.localStorage.setItem(compactKey, compact ? '1' : '0');
     } catch {
@@ -188,13 +224,31 @@ export function AdminLayout() {
   }, [compact]);
 
   useEffect(() => {
-    if (!backOffice) return;
+    if (!canReadActionCenter) {
+      setKpi(null);
+      setKpiState('idle');
+      setKpiError(null);
+      setCenterOpen(false);
+      return;
+    }
     const controller = new AbortController();
+    setKpi(null);
+    setKpiState('loading');
+    setKpiError(null);
     getDashboardReport({}, controller.signal)
-      .then((report) => setKpi(report.current))
-      .catch(() => undefined);
+      .then((report) => {
+        if (controller.signal.aborted) return;
+        setKpi(report.current);
+        setKpiState('success');
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return;
+        setKpi(null);
+        setKpiState('error');
+        setKpiError(cause instanceof Error && cause.message ? cause.message : 'خواندن گزارش مرکز اقدام‌ها انجام نشد.');
+      });
     return () => controller.abort();
-  }, [backOffice, location.pathname]);
+  }, [canReadActionCenter, location.pathname, kpiRetry]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -235,7 +289,11 @@ export function AdminLayout() {
       ...(backOffice
         ? [
             { id: 'new-product', label: 'افزودن محصول', group: 'کارها', keywords: ['catalog', 'new'], run: () => navigate('/catalog/new') },
-            { id: 'new-coupon', label: 'کد تخفیف تازه', group: 'کارها', keywords: ['coupon'], run: () => navigate('/promotions/coupons') },
+            { id: 'new-coupon', label: 'کد تخفیف تازه', group: 'کارها', keywords: ['coupon'], run: () => navigate('/promotions/coupons') }
+          ]
+        : []),
+      ...(canReadActionCenter
+        ? [
             { id: 'sales-report', label: 'گزارش فروش', group: 'کارها', hint: 'Ctrl+K', keywords: ['report'], run: () => navigate('/reports') },
             { id: 'open-center', label: 'مرکز اقدام‌ها', group: 'کارها', run: () => setCenterOpen(true) }
           ]
@@ -243,7 +301,7 @@ export function AdminLayout() {
       { id: 'theme', label: 'تغییر پوسته', group: 'کارها', run: cycleTheme },
       { id: 'logout', label: 'خروج از حساب', group: 'کارها', run: () => { void signOut(); } }
     ],
-    [backOffice, cycleTheme, flatNav, navigate, signOut]
+    [backOffice, canReadActionCenter, cycleTheme, flatNav, navigate, signOut]
   );
 
   const pendingTotal = kpi ? kpi.pendingPayment + kpi.awaitingShipment : 0;
@@ -252,7 +310,12 @@ export function AdminLayout() {
     <div className={`${styles.frame} ${compact ? styles.compact : ''}`}>
       <a className="visually-hidden" href="#main-content">رفتن به محتوای اصلی</a>
 
-      <aside className={`${styles.sidebar} ${navOpen ? styles.sidebarOpen : ''}`} aria-label="ناوبری پنل">
+      <aside
+        className={`${styles.sidebar} ${navOpen ? styles.sidebarOpen : ''}`}
+        aria-label="ناوبری پنل"
+        aria-hidden={isMobileViewport && !navOpen}
+        inert={isMobileViewport && !navOpen}
+      >
         <div className={styles.sidebarHead}>
           <div className={styles.brand}>
             <span className={styles.brandMark} aria-hidden="true">ف</span>
@@ -270,7 +333,7 @@ export function AdminLayout() {
           >
             {compact ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
           </button>
-          <button type="button" className={`${styles.iconButton} ${styles.closeNav}`} onClick={() => setNavOpen(false)} aria-label="بستن ناوبری">
+          <button ref={closeNavRef} type="button" className={`${styles.iconButton} ${styles.closeNav}`} onClick={() => setNavOpen(false)} aria-label="بستن ناوبری">
             <X aria-hidden="true" />
           </button>
         </div>
@@ -314,7 +377,7 @@ export function AdminLayout() {
       <div className={styles.content}>
         <header className={styles.topbar}>
           <div className={styles.topbarStart}>
-            <button type="button" className={styles.iconButton} onClick={() => setNavOpen(true)} aria-label="باز کردن ناوبری">
+            <button type="button" className={styles.iconButton} onClick={(event) => { navTriggerRef.current = event.currentTarget; setNavOpen(true); }} aria-label="باز کردن ناوبری" aria-expanded={navOpen}>
               <Menu aria-hidden="true" />
             </button>
             <h1>{title}</h1>
@@ -336,7 +399,7 @@ export function AdminLayout() {
             </div>
           )}
           <div className={styles.topbarActions}>
-            {!impersonating && <button
+            {canReadActionCenter && <button
               type="button"
               className={styles.iconButton}
               onClick={() => setCenterOpen(true)}
@@ -370,7 +433,7 @@ export function AdminLayout() {
             </NavLink>
           );
         })}
-        <button type="button" onClick={() => setNavOpen(true)} aria-label="بیشتر" aria-expanded={navOpen}>
+        <button type="button" onClick={(event) => { navTriggerRef.current = event.currentTarget; setNavOpen(true); }} aria-label="بیشتر" aria-expanded={navOpen}>
           <MoreHorizontal aria-hidden="true" />
           <span>بیشتر</span>
         </button>
@@ -379,12 +442,19 @@ export function AdminLayout() {
       <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
 
       <Drawer
-        open={centerOpen}
+        open={centerOpen && canReadActionCenter}
         title="مرکز اقدام‌ها"
         onClose={() => setCenterOpen(false)}
         footer={<IconButton label="بستن" icon={<X size={18} aria-hidden="true" />} onClick={() => setCenterOpen(false)} />}
       >
-        {kpi ? (
+        {kpiState === 'loading' ? (
+          <p className={styles.muted} role="status">در حال بارگذاری کارهای در انتظار…</p>
+        ) : kpiState === 'error' ? (
+          <div role="alert">
+            <p className={styles.muted}>{kpiError}</p>
+            <Button size="sm" variant="secondary" onClick={() => setKpiRetry((retry) => retry + 1)}>تلاش دوباره</Button>
+          </div>
+        ) : kpiState === 'success' && kpi ? (
           <ul className={styles.actions}>
             {actionRows.map((row) => (
               <li key={row.to}>
@@ -398,9 +468,7 @@ export function AdminLayout() {
               </li>
             ))}
           </ul>
-        ) : (
-          <p className={styles.muted}>در حال بارگذاری کارهای در انتظار…</p>
-        )}
+        ) : null}
       </Drawer>
     </div>
   );

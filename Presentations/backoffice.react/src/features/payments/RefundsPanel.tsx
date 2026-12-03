@@ -26,6 +26,11 @@ const statusLabels: Record<string, string> = {
 const formatTime = (value: string) =>
   new Date(value).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' });
 
+type ReadState<T> =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'success'; data: T };
+
 /** A fresh key per attempt: a retried click must return the first refund, not pay twice (D-15). */
 const newKey = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -34,13 +39,12 @@ const newKey = () =>
 
 export function RefundsPanel() {
   const { notify } = useToast();
-  const [refunds, setRefunds] = useState<RefundItem[]>([]);
-  const [rejectedRegistrations, setRejectedRegistrations] = useState<RejectedRefundRegistrationItem[]>([]);
+  const [refundState, setRefundState] = useState<ReadState<RefundItem[]>>({ status: 'loading' });
+  const [rejectedState, setRejectedState] = useState<ReadState<RejectedRefundRegistrationItem[]>>({ status: 'loading' });
   const [rejectionPage, setRejectionPage] = useState(1);
   const [rejectionTotalPages, setRejectionTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [refundReloadKey, setRefundReloadKey] = useState(0);
+  const [rejectedReloadKey, setRejectedReloadKey] = useState(0);
 
   const [orderId, setOrderId] = useState('');
   const [amount, setAmount] = useState('');
@@ -54,37 +58,42 @@ export function RefundsPanel() {
   const busyRef = useRef(false);
   const pendingRequestRef = useRef<{ key: string; body: CreateRefundBody } | null>(null);
 
-  const load = useCallback(
-    (signal?: AbortSignal) => {
-      setLoading(true);
-      setError(null);
-      return Promise.all([
-        listRefunds(undefined, signal),
-        listRejectedRefundRegistrations(rejectionPage, 20, signal)
-      ])
-        .then(([refundRows, rejectionResult]) => {
-          setRefunds(refundRows);
-          setRejectedRegistrations(rejectionResult.items);
-          setRejectionTotalPages(rejectionResult.totalPages);
-        })
-        .catch((cause) => {
-          if (cause instanceof DOMException && cause.name === 'AbortError') return;
-          setError(cause instanceof Error && cause.message ? cause.message : 'بارگذاری بازگشت‌ها انجام نشد.');
-        })
-        .finally(() => {
-          if (!signal?.aborted) setLoading(false);
-        });
-    },
-    [rejectionPage]
-  );
+  useEffect(() => {
+    const controller = new AbortController();
+    setRefundState({ status: 'loading' });
+    void listRefunds(undefined, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setRefundState({ status: 'success', data });
+      })
+      .catch((cause) => {
+        if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+        setRefundState({ status: 'error', message: cause instanceof Error && cause.message ? cause.message : 'خواندن فهرست بازپرداخت‌ها انجام نشد.' });
+      });
+    return () => controller.abort();
+  }, [refundReloadKey]);
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal);
+    setRejectedState({ status: 'loading' });
+    void listRejectedRefundRegistrations(rejectionPage, 20, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setRejectedState({ status: 'success', data: result.items });
+        setRejectionTotalPages(result.totalPages);
+      })
+      .catch((cause) => {
+        if (controller.signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+        setRejectedState({ status: 'error', message: cause instanceof Error && cause.message ? cause.message : 'خواندن فهرست ثبت‌های ردشده انجام نشد.' });
+      });
     return () => controller.abort();
-  }, [load, refreshKey]);
+  }, [rejectionPage, rejectedReloadKey]);
 
-  const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
+  const refreshRefunds = useCallback(() => setRefundReloadKey((key) => key + 1), []);
+  const refreshRejected = useCallback(() => setRejectedReloadKey((key) => key + 1), []);
+  const refresh = useCallback(() => {
+    refreshRefunds();
+    refreshRejected();
+  }, [refreshRefunds, refreshRejected]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -217,52 +226,60 @@ export function RefundsPanel() {
         </button>
       </div>
 
-      {loading ? (
-        <PageLoading label="در حال بارگذاری بازگشت‌ها…" />
-      ) : error ? (
-        <PageError message={error} onRetry={refresh} />
-      ) : refunds.length === 0 ? (
-        <EmptyState title="بازگشت وجهی ثبت نشده است">
-          وقتی سفارشی لغو یا مرجوع شود، بازگشت‌ها اینجا با مقصد و وضعیت نمایش داده می‌شوند.
-        </EmptyState>
-      ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>تاریخ</th>
-                <th>سفارش</th>
-                <th>مبلغ</th>
-                <th>مقصد</th>
-                <th>وضعیت</th>
-                <th>علت</th>
-              </tr>
-            </thead>
-            <tbody>
-              {refunds.map((refund) => (
-                <tr key={refund.id}>
-                  <td data-label="تاریخ">{formatTime(refund.createdAt)}</td>
-                  <td data-label="سفارش" dir="ltr" title={refund.orderId}>{refund.orderId.slice(0, 8)}</td>
-                  <td data-label="مبلغ">{formatMoney(refund.amount, refund.currency)}</td>
-                  <td data-label="مقصد">{destinationLabels[refund.destination] ?? refund.destination}</td>
-                  <td data-label="وضعیت">
-                    {statusLabels[refund.status] ?? refund.status}
-                    {refund.failureReason ? ` — ${refund.failureReason}` : ''}
-                  </td>
-                  <td data-label="علت">{refund.reason || '—'}</td>
+      <section aria-labelledby="refund-history-title">
+        <h2 id="refund-history-title" className={styles.cardTitle}>سوابق بازپرداخت</h2>
+        {refundState.status === 'loading' ? (
+          <PageLoading label="در حال بارگذاری بازپرداخت‌ها…" />
+        ) : refundState.status === 'error' ? (
+          <PageError message={refundState.message} onRetry={refreshRefunds} />
+        ) : refundState.data.length === 0 ? (
+          <EmptyState title="بازگشت وجهی ثبت نشده است">
+            وقتی بازپرداختی ثبت شود، مبلغ، مقصد و وضعیت آن اینجا نمایش داده می‌شود.
+          </EmptyState>
+        ) : (
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>تاریخ</th>
+                  <th>سفارش</th>
+                  <th>مبلغ</th>
+                  <th>مقصد</th>
+                  <th>وضعیت</th>
+                  <th>علت</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {refundState.data.map((refund) => (
+                  <tr key={refund.id}>
+                    <td data-label="تاریخ">{formatTime(refund.createdAt)}</td>
+                    <td data-label="سفارش" dir="ltr" title={refund.orderId}>{refund.orderId.slice(0, 8)}</td>
+                    <td data-label="مبلغ">{formatMoney(refund.amount, refund.currency)}</td>
+                    <td data-label="مقصد">{destinationLabels[refund.destination] ?? refund.destination}</td>
+                    <td data-label="وضعیت">
+                      {statusLabels[refund.status] ?? refund.status}
+                      {refund.failureReason ? ` — ${refund.failureReason}` : ''}
+                    </td>
+                    <td data-label="علت">{refund.reason || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className={styles.card} aria-labelledby="rejected-refund-title">
         <h2 id="rejected-refund-title" className={styles.cardTitle}>ثبت بازپرداخت رد شده</h2>
         <p className={styles.hint}>برای پیگیری، پرداخت را با شناسهٔ تراکنش و شواهد مالی تطبیق دهید.</p>
-        {loading ? (
+        {rejectedState.status === 'loading' ? (
           <p role="status">در حال بارگذاری موارد…</p>
-        ) : rejectedRegistrations.length === 0 ? (
+        ) : rejectedState.status === 'error' ? (
+          <div role="alert">
+            <p className={styles.error}>{rejectedState.message}</p>
+            <button type="button" className="button button-secondary" onClick={refreshRejected}>تلاش دوباره برای خواندن این فهرست</button>
+          </div>
+        ) : rejectedState.data.length === 0 ? (
           <p className={styles.hint}>موردی برای نمایش ثبت نشده است.</p>
         ) : (
           <div className={styles.tableWrap}>
@@ -271,7 +288,7 @@ export function RefundsPanel() {
                 <tr><th>زمان</th><th>سفارش</th><th>شناسه پرداخت</th><th>مبلغ</th><th>دلیل ثبت‌شده</th></tr>
               </thead>
               <tbody>
-                {rejectedRegistrations.map((item) => (
+                {rejectedState.data.map((item) => (
                   <tr key={item.paymentTransactionId}>
                     <td data-label="زمان">{formatTime(item.occurredAt)}</td>
                     <td data-label="سفارش" dir="ltr" title={item.orderId}>{item.orderId}</td>
@@ -285,11 +302,11 @@ export function RefundsPanel() {
           </div>
         )}
         <div className={styles.formActions}>
-          <button type="button" className="button button-secondary" onClick={() => setRejectionPage((page) => Math.max(1, page - 1))} disabled={loading || rejectionPage <= 1}>
+          <button type="button" className="button button-secondary" onClick={() => setRejectionPage((page) => Math.max(1, page - 1))} disabled={rejectedState.status === 'loading' || rejectionPage <= 1}>
             صفحه قبل
           </button>
           <span aria-live="polite">صفحه {rejectionPage.toLocaleString('fa-IR')} از {rejectionTotalPages.toLocaleString('fa-IR')}</span>
-          <button type="button" className="button button-secondary" onClick={() => setRejectionPage((page) => Math.min(rejectionTotalPages, page + 1))} disabled={loading || rejectionPage >= rejectionTotalPages}>
+          <button type="button" className="button button-secondary" onClick={() => setRejectionPage((page) => Math.min(rejectionTotalPages, page + 1))} disabled={rejectedState.status === 'loading' || rejectionPage >= rejectionTotalPages}>
             صفحه بعد
           </button>
         </div>
