@@ -1,7 +1,11 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using OnlineShop.Services.Payments.Infrastructure;
 
 namespace OnlineShop.Integration.Tests.Infrastructure;
 
@@ -16,6 +20,22 @@ namespace OnlineShop.Integration.Tests.Infrastructure;
 public class TestApiFactory : WebApplicationFactory<Program>
 {
     public const string SigningKey = "integration-tests-only-signing-key-0123456789";
+    private int _gatewayStartCalls;
+    private PaymentStartCall? _lastGatewayStart;
+    private PaymentVerifyCall? _lastGatewayVerify;
+
+    public int GatewayStartCalls => Volatile.Read(ref _gatewayStartCalls);
+    public PaymentStartCall? LastGatewayStart => Volatile.Read(ref _lastGatewayStart);
+    public PaymentVerifyCall? LastGatewayVerify => Volatile.Read(ref _lastGatewayVerify);
+
+    internal void RecordGatewayStart(decimal amount, string currency)
+    {
+        Volatile.Write(ref _lastGatewayStart, new PaymentStartCall(amount, currency));
+        Interlocked.Increment(ref _gatewayStartCalls);
+    }
+
+    internal void RecordGatewayVerify(string token, decimal amount) =>
+        Volatile.Write(ref _lastGatewayVerify, new PaymentVerifyCall(token, amount));
 
     private static readonly string DatabaseName =
         Environment.GetEnvironmentVariable("ONLINESHOP_TEST_DB") ?? $"OnlineShopTests_{Guid.NewGuid():N}";
@@ -73,6 +93,13 @@ public class TestApiFactory : WebApplicationFactory<Program>
         {
             configuration.AddInMemoryCollection(Settings.ToDictionary(pair => pair.Key, pair => (string?)pair.Value));
         });
+        builder.ConfigureTestServices(services =>
+        {
+            var gatewayRegistration = services.Last(descriptor => descriptor.ServiceType == typeof(IPaymentGateway));
+            services.RemoveAll<IPaymentGateway>();
+            services.AddSingleton<IPaymentGateway>(provider => new StartRecordingPaymentGateway(
+                (IPaymentGateway)CreateRegisteredService(gatewayRegistration, provider), this));
+        });
     }
 
     private static Dictionary<string, string> BuildSettings()
@@ -115,4 +142,33 @@ public class TestApiFactory : WebApplicationFactory<Program>
             settings[$"ConnectionStrings:{module}"] = ConnectionString;
         return settings;
     }
+
+    private static object CreateRegisteredService(ServiceDescriptor descriptor, IServiceProvider provider) =>
+        descriptor.ImplementationFactory?.Invoke(provider)
+        ?? (descriptor.ImplementationType is { } implementationType
+            ? ActivatorUtilities.CreateInstance(provider, implementationType)
+            : descriptor.ImplementationInstance
+              ?? throw new InvalidOperationException($"No implementation registered for {descriptor.ServiceType}."));
+}
+
+public sealed record PaymentStartCall(decimal Amount, string Currency);
+public sealed record PaymentVerifyCall(string Token, decimal Amount);
+
+internal sealed class StartRecordingPaymentGateway(IPaymentGateway inner, TestApiFactory owner) : IPaymentGateway
+{
+    public string Name => inner.Name;
+    public PaymentRedirect Start(decimal amount, string currency)
+    {
+        owner.RecordGatewayStart(amount, currency);
+        return inner.Start(amount, currency);
+    }
+    public bool IsSuccessfulCallback(string? status) => inner.IsSuccessfulCallback(status);
+    public bool VerifySignature(string token, string? signature) => inner.VerifySignature(token, signature);
+    public Task<GatewayVerification> VerifyAsync(string token, decimal amount, CancellationToken cancellationToken = default)
+    {
+        owner.RecordGatewayVerify(token, amount);
+        return inner.VerifyAsync(token, amount, cancellationToken);
+    }
+    public Task<GatewayRefund> RefundAsync(string token, decimal amount, CancellationToken cancellationToken = default) =>
+        inner.RefundAsync(token, amount, cancellationToken);
 }

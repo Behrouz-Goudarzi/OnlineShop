@@ -5,6 +5,7 @@ using OnlineShop.Services.Orders.Domain.Orders.Enumerations;
 using OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds;
 using OnlineShop.Services.Orders.Persistence;
 using OnlineShop.Shared.Contracts;
+using OnlineShop.Shared.Seedwork.ValueObjects;
 
 namespace OnlineShop.Services.Orders.Features.Orders;
 
@@ -17,7 +18,7 @@ internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReserva
     ICouponService coupons, ISalesInvoiceService invoices, ILoyaltyService loyalty,
     ILogger<OrderPaymentSettler> logger) : IOrderPaymentSettler
 {
-    public async Task<bool> MarkPaidAsync(Guid orderId, decimal amount, string reference,
+    public async Task<bool> MarkPaidAsync(Guid orderId, decimal amount, string currency, string reference,
         CancellationToken cancellationToken = default)
     {
         // Total is computed from the lines, so they must be loaded before the amount is compared.
@@ -35,8 +36,25 @@ internal sealed class OrderPaymentSettler(IOrdersDbContext db, IInventoryReserva
         }
         if (order.Status != OrderStatus.PendingPayment) return false;
 
-        // The gateway amount must match what the order is worth; a mismatch is a tampered callback.
-        if (decimal.Round(order.Total, 2) != decimal.Round(amount, 2)) return false;
+        // Read the raw persisted code: the Order value converter intentionally has a display-safe
+        // IRR fallback for unknown legacy values, which is unsafe for settlement decisions.
+        var orderCurrency = await db.GetStoredCurrencyCodeAsync(orderId, cancellationToken);
+
+        // Compare in the transaction's explicitly recorded unit. TOM/TOM is retained for existing
+        // transactions; an IRR payment for a TOM order is compared after the defined 10:1 conversion.
+        // Do not let Currency.FromCode turn an unknown transaction code into IRR here.
+        var paymentCurrency = string.IsNullOrWhiteSpace(currency) ? string.Empty : currency.Trim().ToUpperInvariant();
+        var expectedAmount = paymentCurrency switch
+        {
+            Currency.IranRial when orderCurrency == Currency.IranToman =>
+                Money.FromToman(order.Total).ToRial().Amount,
+            Currency.IranRial when orderCurrency == Currency.IranRial => order.Total,
+            Currency.IranToman when orderCurrency == Currency.IranToman => order.Total,
+            _ => (decimal?)null
+        };
+        // Keep the existing two-decimal comparison; this change adds no new rounding rule.
+        if (expectedAmount is null || decimal.Round(expectedAmount.Value, 2) != decimal.Round(amount, 2))
+            return false;
 
         order.MarkPaid($"payment:{reference}");
         await db.SaveChangesAsync(cancellationToken);

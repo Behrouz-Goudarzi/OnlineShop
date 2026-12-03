@@ -69,6 +69,10 @@ export function CheckoutPage() {
   const [couponNotice, setCouponNotice] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentInFlight, setPaymentInFlight] = useState(false);
+  const submitInFlight = useRef(false);
+  const addressSaveInFlight = useRef(false);
+  const paymentInFlightRef = useRef(false);
   // One key per checkout attempt: a retry after a network failure cannot create a second order.
   const idempotencyKey = useRef(crypto.randomUUID());
 
@@ -189,11 +193,13 @@ export function CheckoutPage() {
   const effectiveQuote = couponQuote ?? quote.data;
 
   async function saveAddress(): Promise<string | null> {
+    if (addressSaveInFlight.current) return null;
     const missing = Object.entries(draft).find(([, value]) => !value.trim());
     if (missing) {
       setAddressError('همهٔ فیلدهای آدرس را کامل کنید.');
       return null;
     }
+    addressSaveInFlight.current = true;
     setSavingAddress(true);
     setAddressError(null);
     try {
@@ -207,6 +213,7 @@ export function CheckoutPage() {
       setAddressError(errorMessage(failure));
       return null;
     } finally {
+      addressSaveInFlight.current = false;
       setSavingAddress(false);
     }
   }
@@ -218,7 +225,9 @@ export function CheckoutPage() {
   }
 
   async function pay(order: OrderReceipt) {
-    if (!channelId) return;
+    if (!channelId || paymentInFlightRef.current) return;
+    paymentInFlightRef.current = true;
+    setPaymentInFlight(true);
     setPaymentError(null);
     try {
       const payment = await startPayment(order.id, channelId);
@@ -227,25 +236,29 @@ export function CheckoutPage() {
       // The order exists and stays payable: the customer gets a pay-again button instead of a
       // second order (D-15).
       setPaymentError(errorMessage(failure));
+    } finally {
+      paymentInFlightRef.current = false;
+      setPaymentInFlight(false);
     }
   }
 
   async function submit() {
-    if (!delivery || !methodId || cart.items.length === 0) return;
+    if (!delivery || !methodId || cart.items.length === 0 || submitInFlight.current) return;
+    submitInFlight.current = true;
+    setPlacing(true);
     setError(null);
 
-    let chosenAddressId = addressId;
-    if (isAuthenticated) {
-      if (!chosenAddressId) {
-        chosenAddressId = (await saveAddress()) ?? '';
-        if (!chosenAddressId) return;
-      }
-    } else if (!validateGuest()) {
-      return;
-    }
-
-    setPlacing(true);
     try {
+      let chosenAddressId = addressId;
+      if (isAuthenticated) {
+        if (!chosenAddressId) {
+          chosenAddressId = (await saveAddress()) ?? '';
+          if (!chosenAddressId) return;
+        }
+      } else if (!validateGuest()) {
+        return;
+      }
+
       const items = cart.items.map((line) => ({ productId: line.product.id, quantity: line.quantity }));
       const created = isAuthenticated
         ? await placeCheckoutOrder({
@@ -276,6 +289,7 @@ export function CheckoutPage() {
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
+      submitInFlight.current = false;
       setPlacing(false);
     }
   }
@@ -291,7 +305,7 @@ export function CheckoutPage() {
           {paymentError ? <p className="inline-error" role="alert">{paymentError}</p> : null}
           <div className="hero-actions">
             {channelId ? (
-              <Button onClick={() => pay(receipt)}>{paymentError ? 'تلاش دوباره برای پرداخت' : 'پرداخت سفارش'}</Button>
+              <Button loading={paymentInFlight} onClick={() => pay(receipt)}>{paymentError ? 'تلاش دوباره برای پرداخت' : 'پرداخت سفارش'}</Button>
             ) : null}
             {isAuthenticated ? <Link className="button button-secondary" to="/orders">پیگیری سفارش‌ها</Link> : null}
             <Link className="button button-secondary" to="/search">ادامه خرید</Link>

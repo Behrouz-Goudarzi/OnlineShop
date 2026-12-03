@@ -148,7 +148,7 @@ export function OrderFulfilmentPanel({ orderId, onChanged }: { orderId: string; 
     setBusy('refund');
     setFormError(null);
     try {
-      await createRefund({ orderId, amount, destination: 'Wallet', reason: 'لغو جزئی سفارش' }, refundKey());
+      await createRefund({ orderId, amount, currency: detail.currency, destination: 'Wallet', reason: 'لغو جزئی سفارش' }, refundKey());
       notify(`بازگشت ${formatAmount(amount, detail.currency)} ثبت شد.`, 'success');
       refresh();
     } catch (cause) {

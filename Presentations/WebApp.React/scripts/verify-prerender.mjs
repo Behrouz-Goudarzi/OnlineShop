@@ -28,6 +28,10 @@ for (const agent of expectedCrawlers) {
 
 const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, value]) => value);
 if (urls.length === 0 || urls.length > 50000) throw new Error(`Unexpected sitemap URL count: ${urls.length}.`);
+if (process.env.PRERENDER_REQUIRE_CATALOG === 'true' &&
+    !urls.some((value) => /^\/(products|categories|stories)\//.test(new URL(value).pathname))) {
+  throw new Error('Release verification requires at least one prerendered product, category, or story route.');
+}
 const seenTitles = new Set();
 const seenDescriptions = new Set();
 for (const value of urls) {

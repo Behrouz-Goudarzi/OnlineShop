@@ -20,24 +20,35 @@ export interface RequestOptions {
 
 interface SessionBridge {
   getAccessToken: () => string | null;
-  refresh: () => Promise<string | null>;
+  getGeneration: () => number;
+  refresh: (generation: number) => Promise<string | null>;
 }
 
-let session: SessionBridge = { getAccessToken: () => null, refresh: async () => null };
+let session: SessionBridge = { getAccessToken: () => null, getGeneration: () => 0, refresh: async () => null };
 
 /** Wires the HTTP layer to the auth provider without importing it (avoids a cycle). */
 export function configureApiSession(next: SessionBridge): void {
   session = next;
 }
 
-let refreshInFlight: Promise<string | null> | null = null;
+let refreshInFlight: { generation: number; promise: Promise<string | null> } | null = null;
 
 /** One refresh at a time: parallel 401s must not rotate the refresh token twice. */
-function refreshOnce(): Promise<string | null> {
-  refreshInFlight ??= session.refresh().finally(() => {
-    refreshInFlight = null;
+function refreshOnce(generation: number): Promise<string | null> {
+  if (session.getGeneration() !== generation) return Promise.resolve(null);
+  if (refreshInFlight?.generation === generation) return refreshInFlight.promise;
+
+  const promise = session.refresh(generation).finally(() => {
+    // A prior generation may finish after a newer refresh has replaced this flight.
+    if (refreshInFlight?.promise === promise) refreshInFlight = null;
   });
-  return refreshInFlight;
+  refreshInFlight = { generation, promise };
+  return promise;
+}
+
+/** Starts or joins the generation-scoped refresh used by authenticated requests. */
+export function refreshApiSession(generation: number): Promise<string | null> {
+  return refreshOnce(generation);
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>): string {
@@ -77,7 +88,9 @@ async function readProblem(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, details);
 }
 
-async function send(path: string, options: RequestOptions, retried: boolean): Promise<Response> {
+async function send(path: string, options: RequestOptions, retried: boolean,
+  requestGeneration?: number): Promise<Response> {
+  const generation = options.auth ? requestGeneration ?? session.getGeneration() : undefined;
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.auth) {
@@ -96,9 +109,11 @@ async function send(path: string, options: RequestOptions, retried: boolean): Pr
     signal: options.signal
   });
 
-  if (response.status === 401 && options.auth && !retried) {
-    const renewed = await refreshOnce();
-    if (renewed) return send(path, options, true);
+  if (response.status === 401 && options.auth && !retried && generation !== undefined
+    && session.getGeneration() === generation) {
+    const renewed = await refreshOnce(generation);
+    if (renewed && session.getGeneration() === generation)
+      return send(path, options, true, generation);
   }
   return response;
 }

@@ -19,7 +19,8 @@ public interface IStockAvailabilityReader
 /// </summary>
 public interface IOrderPaymentSettler
 {
-    Task<bool> MarkPaidAsync(Guid orderId, decimal amount, string reference, CancellationToken cancellationToken = default);
+    Task<bool> MarkPaidAsync(Guid orderId, decimal amount, string currency, string reference,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>What Payments needs to know about an order before it opens a transaction.</summary>

@@ -1,9 +1,8 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, PackageCheck, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { Check, PackageCheck, RefreshCw, X } from 'lucide-react';
 import { decideReturn, type ReturnDecision } from '../../api/resources/returns/actions/decideReturn';
 import { getReturn } from '../../api/resources/returns/actions/getReturn';
 import { listReturns } from '../../api/resources/returns/actions/listReturns';
-import { refundReturn } from '../../api/resources/returns/actions/refundReturn';
 import type { ReturnItem } from '../../api/resources/returns/types';
 import { Badge, Button, Card, DataTable, Modal, SelectField, TextAreaField, TextField, type Column } from '../../components/ds';
 import { EmptyState, PageError, PageLoading } from '../../components/ui/PageState';
@@ -26,15 +25,13 @@ const statusOptions = [
   { value: 'Requested', label: 'ثبت‌شده' },
   { value: 'Approved', label: 'تأییدشده' },
   { value: 'Inspected', label: 'بازرسی‌شده' },
-  { value: 'Refunded', label: 'بازپرداخت‌شده' },
+  { value: 'Refunded', label: 'ثبت‌شده در سابقه' },
   { value: 'Rejected', label: 'ردشده' },
   { value: 'Canceled', label: 'لغوشده' }
 ];
 
-/** A new key per refund click, so a retried request cannot restock twice (D-15). */
-function newIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
-  return `ret-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+function statusLabel(item: ReturnItem): string {
+  return item.status === 'Refunded' ? 'ثبت‌شده در سابقه؛ نتیجهٔ مالی تطبیق‌نشده' : item.statusTitle;
 }
 
 /**
@@ -116,22 +113,6 @@ export function ReturnsPage() {
     [approvedAmount, note, notify, reload, selected]
   );
 
-  const runRefund = useCallback(async () => {
-    if (!selected) return;
-    setBusy('refund');
-    setActionError(null);
-    try {
-      const updated = await refundReturn(selected.id, newIdempotencyKey(), note.trim() || null);
-      setSelected(updated);
-      notify('بازپرداخت ثبت و کالا به انبار برگشت.', 'success');
-      reload();
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'بازپرداخت ناموفق بود.');
-    } finally {
-      setBusy(null);
-    }
-  }, [note, notify, reload, selected]);
-
   const columns = useMemo<Column<ReturnItem>[]>(
     () => [
       {
@@ -145,7 +126,7 @@ export function ReturnsPage() {
         key: 'status',
         header: 'وضعیت',
         sortValue: (row) => row.status,
-        render: (row) => <Badge tone={statusTones[row.status] ?? 'neutral'}>{row.statusTitle}</Badge>
+        render: (row) => <Badge tone={statusTones[row.status] ?? 'neutral'}>{statusLabel(row)}</Badge>
       },
       {
         key: 'age',
@@ -181,7 +162,6 @@ export function ReturnsPage() {
 
   const canApprove = selected?.status === 'Requested';
   const canInspect = selected?.status === 'Approved';
-  const canRefund = selected?.status === 'Inspected';
   const canCancel = selected?.status === 'Requested' || selected?.status === 'Approved';
 
   return (
@@ -252,7 +232,7 @@ export function ReturnsPage() {
             {detailLoading ? <PageLoading /> : null}
             <div className="ds-kv">
               <span>وضعیت</span>
-              <strong>{selected.statusTitle}</strong>
+              <strong>{statusLabel(selected)}</strong>
               <span>دلیل</span>
               <strong>{selected.reasonTitle}</strong>
               <span>مقصد بازپرداخت</span>
@@ -266,6 +246,11 @@ export function ReturnsPage() {
             </div>
 
             {selected.reasonNote ? <p className="ds-muted">یادداشت مشتری: {selected.reasonNote}</p> : null}
+            {selected.status === 'Refunded' ? (
+              <p className="ds-muted" role="status">
+                این وضعیت از سابقهٔ مرجوعی است؛ نتیجهٔ مالی به این درخواست قابل انتساب نیست.
+              </p>
+            ) : null}
 
             <table className="ds-table">
               <caption className="ds-visually-hidden">اقلام مرجوعی</caption>
@@ -333,10 +318,10 @@ export function ReturnsPage() {
                   <PackageCheck size={16} aria-hidden /> ثبت بازرسی
                 </Button>
               ) : null}
-              {canRefund ? (
-                <Button onClick={() => void runRefund()} loading={busy === 'refund'}>
-                  <RotateCcw size={16} aria-hidden /> بازپرداخت و برگشت به انبار
-                </Button>
+              {selected.status === 'Inspected' ? (
+                <p className="ds-muted" role="status">
+                  نهایی‌کردن مرجوعی تا تأیید نتیجهٔ مالی در دسترس نیست.
+                </p>
               ) : null}
               {canCancel ? (
                 <Button variant="ghost" onClick={() => void runDecision('cancel')} loading={busy === 'cancel'}>

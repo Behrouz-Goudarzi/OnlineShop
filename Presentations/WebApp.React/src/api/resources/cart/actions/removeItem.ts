@@ -4,6 +4,6 @@ import { getCartId } from '../../../cartId';
 import type { CartSnapshot } from '../../../types';
 
 /** DELETE /api/cart/items/{lineId} — removes one basket line. */
-export function removeItem(lineId: string): Promise<CartSnapshot> {
-  return del<CartSnapshot>(`${endpoints.cart}/items/${encodeURIComponent(lineId)}`, { cartId: getCartId() });
+export function removeItem(lineId: string, cartId = getCartId()): Promise<CartSnapshot> {
+  return del<CartSnapshot>(`${endpoints.cart}/items/${encodeURIComponent(lineId)}`, { cartId });
 }

@@ -16,6 +16,7 @@ jobs:
     env:
       VITE_SITE_URL: ${{ vars.WEBAPP_URL || 'https://hobootein.ir' }}
       VITE_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.hobootein.ir' }}
+      PRERENDER_CATALOG: "true"
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +33,12 @@ jobs:
       - name: Build storefront
         working-directory: Presentations/WebApp.React
         run: npm run build
+
+      - name: Verify prerendered SEO output
+        working-directory: Presentations/WebApp.React
+        env:
+          PRERENDER_REQUIRE_CATALOG: "true"
+        run: npm run verify:prerender
 
       # The mirror below deletes anything the build did not produce, so an incomplete
       # dist/ would take the live site down. Refuse to publish one.

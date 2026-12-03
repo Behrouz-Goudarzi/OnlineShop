@@ -9,5 +9,8 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
     internal DbSet<OrderLine> OrderLines => Set<OrderLine>();
     internal DbSet<OrderTimelineEntry> OrderTimeline => Set<OrderTimelineEntry>();
     internal DbSet<OrderNote> OrderNotes => Set<OrderNote>();
+    public Task<string?> GetStoredCurrencyCodeAsync(Guid orderId, CancellationToken cancellationToken) =>
+        Database.SqlQuery<string>($"SELECT [Currency] AS [Value] FROM [Orders].[Orders] WHERE [Id] = {orderId}")
+            .SingleOrDefaultAsync(cancellationToken);
     protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyConfigurationsFromAssembly(typeof(OrdersDbContext).Assembly);
 }

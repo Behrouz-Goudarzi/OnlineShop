@@ -66,6 +66,7 @@ public sealed class PaymentRefundTests
 
         Assert.Equal(RefundStatus.Requested, refund.Status);
         Assert.Equal(RefundDestination.Wallet, refund.Destination);
+        Assert.Equal(RefundDestination.Gateway, refund.RequestedDestination);
         Assert.Null(refund.Reference);
         Assert.Null(refund.CompletedAt);
         Assert.Equal("gateway said no", refund.FailureReason);
@@ -83,11 +84,13 @@ public sealed class PaymentRefundTests
 
         Assert.True(result.Succeeded);
         Assert.Equal(RefundStatus.Succeeded, refund.Status);
+        Assert.Equal(RefundDestination.Wallet, refund.Destination);
         Assert.Equal(Now, refund.CompletedAt);
         Assert.Equal("wallet:refund:wallet-credit-key", refund.Reference);
         Assert.Equal(1, wallet.CreditCalls);
         Assert.Equal(customerId, wallet.CustomerId);
         Assert.Equal(12_345m, wallet.Amount);
+        Assert.Equal("IRR", wallet.Currency);
         Assert.Equal("refund:wallet-credit-key", wallet.IdempotencyKey);
     }
 
@@ -134,11 +137,13 @@ public sealed class PaymentRefundTests
 
         Assert.True(result.Succeeded);
         Assert.Equal(RefundDestination.Wallet, refund.Destination);
+        Assert.Equal(RefundDestination.Gateway, refund.RequestedDestination);
         Assert.Equal(RefundStatus.Succeeded, refund.Status);
         Assert.Equal(Now, refund.CompletedAt);
         Assert.Equal("wallet:refund:declined-key", refund.Reference);
         Assert.Equal(customerId, wallet.CustomerId);
         Assert.Equal(100_000m, wallet.Amount);
+        Assert.Equal("IRR", wallet.Currency);
         Assert.Equal("refund:declined-key", wallet.IdempotencyKey);
         Assert.Equal(1, wallet.CreditCalls);
     }
@@ -240,6 +245,7 @@ public sealed class PaymentRefundTests
         public int CreditCalls { get; private set; }
         public Guid? CustomerId { get; private set; }
         public decimal Amount { get; private set; }
+        public string? Currency { get; private set; }
         public string? IdempotencyKey { get; private set; }
 
         public Task<WalletMovement> CreditAsync(Guid userId, decimal amount, string reason, string reference,
@@ -252,9 +258,12 @@ public sealed class PaymentRefundTests
             return Task.FromResult(creditResult);
         }
 
-        public Task<WalletMovement> CreditRefundAsync(Guid userId, decimal amount, string reason, string reference,
-            string idempotencyKey, CancellationToken cancellationToken = default) =>
-            CreditAsync(userId, amount, reason, reference, idempotencyKey, cancellationToken);
+        public Task<WalletMovement> CreditRefundAsync(Guid userId, decimal amount, string currency, string reason, string reference,
+            string idempotencyKey, CancellationToken cancellationToken = default)
+        {
+            Currency = currency;
+            return CreditAsync(userId, amount, reason, reference, idempotencyKey, cancellationToken);
+        }
 
         public Task<WalletMovement> DebitAsync(Guid userId, decimal amount, string reason, string reference,
             string idempotencyKey, CancellationToken cancellationToken = default) =>

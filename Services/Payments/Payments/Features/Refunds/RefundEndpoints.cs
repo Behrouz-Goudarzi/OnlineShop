@@ -8,7 +8,7 @@ using OnlineShop.Services.Payments.Persistence;
 
 namespace OnlineShop.Services.Payments.Features.Refunds;
 
-internal sealed record CreateRefundRequest(Guid OrderId, decimal Amount, string? Destination, string? Reason);
+internal sealed record CreateRefundRequest(Guid OrderId, decimal Amount, string? Currency, string? Destination, string? Reason);
 
 internal sealed record RefundResponse(Guid Id, Guid OrderId, decimal Amount, string Currency, string Destination,
     string Status, string? Reference, string? FailureReason, string Reason, DateTimeOffset CreatedAt,
@@ -43,13 +43,18 @@ internal static class RefundEndpoints
             : RefundDestination.Wallet;
 
         var outcome = await refunds.RefundAsync(request.OrderId, request.Amount, destination, request.Reason ?? string.Empty,
-            key, cancellationToken);
+            request.Currency, key, cancellationToken);
         if (outcome.Refund is null)
+        {
+            var isKeyConflict = outcome.ErrorCode == RefundService.IdempotencyKeyReused;
             return Results.Problem(title: "بازگشت وجه انجام نشد", detail: outcome.Message,
-                statusCode: outcome.ErrorCode == RefundService.NotPaid
+                statusCode: isKeyConflict || outcome.ErrorCode == RefundService.NotPaid
+                    || outcome.ErrorCode == RefundService.CurrencyMismatch
+                    || outcome.ErrorCode == RefundService.ReconciliationRequired
                     ? StatusCodes.Status409Conflict
                     : StatusCodes.Status400BadRequest,
                 extensions: new Dictionary<string, object?> { ["code"] = outcome.ErrorCode });
+        }
 
         return Results.Ok(ToResponse(outcome.Refund));
     }

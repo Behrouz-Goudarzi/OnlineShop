@@ -20,7 +20,10 @@ internal sealed class OrderPaymentReader(IOrdersDbContext db) : IOrderPaymentRea
         // A customer may only pay their own order; the back office may settle any of them.
         if (customerId.HasValue && order.CustomerId != customerId) return null;
 
-        return new OrderPaymentInfo(order.Id.Value, order.Total, order.Currency.Code, order.Status.ToString(),
+        // The value converter maps unknown stored codes to IRR. Preserve the database value at the
+        // payment boundary so an unsupported code can never authorize a financial action as IRR.
+        var currencyCode = await db.GetStoredCurrencyCodeAsync(orderId, cancellationToken) ?? string.Empty;
+        return new OrderPaymentInfo(order.Id.Value, order.Total, currencyCode, order.Status.ToString(),
             order.Status == OrderStatus.PendingPayment, order.CustomerId);
     }
 }

@@ -31,3 +31,20 @@ export interface GatewayCallbackItem {
   receivedAt: string;
   rawBody: string;
 }
+
+export interface RejectedRefundRegistrationItem {
+  orderId: string;
+  paymentTransactionId: string;
+  amount: number;
+  currency: string;
+  occurredAt: string;
+  recordedReason: string;
+}
+
+export interface RejectedRefundRegistrationPage {
+  items: RejectedRefundRegistrationItem[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}

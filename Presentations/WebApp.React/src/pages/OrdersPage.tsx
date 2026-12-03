@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
 import { downloadInvoicePdf } from '../api/resources/orders/actions/downloadInvoicePdf';
@@ -29,6 +29,7 @@ export function OrdersPage() {
   const [page, setPage] = useState(1);
   const orders = useAsync((signal) => listOrders(page, PAGE_SIZE, signal), [page]);
   const [paying, setPaying] = useState<string | null>(null);
+  const paymentInFlight = useRef<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<CustomerInvoiceRow[]>([]);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -66,6 +67,8 @@ export function OrdersPage() {
   }
 
   async function pay(orderId: string) {
+    if (paymentInFlight.current !== null) return;
+    paymentInFlight.current = orderId;
     setPayError(null);
     setPaying(orderId);
     try {
@@ -80,6 +83,7 @@ export function OrdersPage() {
     } catch (failure) {
       setPayError(errorMessage(failure));
     } finally {
+      paymentInFlight.current = null;
       setPaying(null);
     }
   }

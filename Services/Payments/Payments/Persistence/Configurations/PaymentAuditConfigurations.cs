@@ -19,9 +19,11 @@ internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
         // and the reconciliation screen, so it must be a real column.
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.PaymentTransactionId);
+        builder.Property(x => x.RecipientId);
         builder.Property(x => x.Amount).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.Currency).HasMaxLength(3).IsRequired();
         builder.Property(x => x.Destination).HasConversion<int>().IsRequired();
+        builder.Property(x => x.RequestedDestination).HasConversion<int?>();
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
         builder.Property(x => x.Reason).HasMaxLength(500).IsRequired();
         builder.Property(x => x.IdempotencyKey).HasMaxLength(128).IsRequired();

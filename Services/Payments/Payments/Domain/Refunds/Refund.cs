@@ -12,7 +12,8 @@ namespace OnlineShop.Services.Payments.Domain.Refunds;
 internal sealed class Refund : AggregateRoot<RefundId>
 {
     private Refund(RefundId id, Guid orderId, Guid? paymentTransactionId, decimal amount, string currency,
-        RefundDestination destination, string reason, string idempotencyKey, DateTimeOffset createdAt) : base(id)
+        RefundDestination destination, string reason, string idempotencyKey, DateTimeOffset createdAt,
+        Guid? recipientId, RefundDestination? requestedDestination) : base(id)
     {
         if (orderId == Guid.Empty) throw new ArgumentException("A refund needs an order.", nameof(orderId));
         if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount), "A refund must be positive.");
@@ -21,9 +22,11 @@ internal sealed class Refund : AggregateRoot<RefundId>
 
         OrderId = orderId;
         PaymentTransactionId = paymentTransactionId;
+        RecipientId = recipientId;
         Amount = decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
         Currency = string.IsNullOrWhiteSpace(currency) ? "IRR" : currency.Trim();
         Destination = destination;
+        RequestedDestination = requestedDestination ?? destination;
         Reason = reason?.Trim() ?? string.Empty;
         IdempotencyKey = idempotencyKey.Trim();
         CreatedAt = createdAt;
@@ -34,9 +37,13 @@ internal sealed class Refund : AggregateRoot<RefundId>
 
     public Guid OrderId { get; }
     public Guid? PaymentTransactionId { get; }
+    /// <summary>The recipient resolved when this refund intent was registered; null on historical rows.</summary>
+    public Guid? RecipientId { get; private set; }
     public decimal Amount { get; private set; }
     public string Currency { get; }
     public RefundDestination Destination { get; private set; }
+    /// <summary>The original requested destination; null only for rows created before this snapshot existed.</summary>
+    public RefundDestination? RequestedDestination { get; private set; }
     public string Reason { get; }
     public string IdempotencyKey { get; }
     public DateTimeOffset CreatedAt { get; }
@@ -48,9 +55,10 @@ internal sealed class Refund : AggregateRoot<RefundId>
     public bool IsSucceeded => Status == RefundStatus.Succeeded;
 
     public static Refund Request(Guid orderId, Guid? paymentTransactionId, decimal amount, string currency,
-        RefundDestination destination, string reason, string idempotencyKey, DateTimeOffset createdAt) =>
+        RefundDestination destination, string reason, string idempotencyKey, DateTimeOffset createdAt,
+        Guid? recipientId = null, RefundDestination? requestedDestination = null) =>
         new(RefundId.New(), orderId, paymentTransactionId, amount, currency, destination, reason, idempotencyKey,
-            createdAt);
+            createdAt, recipientId, requestedDestination);
 
     /// <summary>D-07 and §5: a refund can never take back more than the customer paid.</summary>
     public void EnsureWithinPaid(decimal paid, decimal alreadyRefunded)

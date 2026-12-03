@@ -62,6 +62,7 @@ public static class ErrorCodes
     public const string ReturnNotReturnable = "return.not_returnable";
     public const string ReturnAlreadyRefunded = "return.already_refunded";
     public const string ReturnInvalidTransition = "return.invalid_transition";
+    public const string ReturnFinancialConfirmationRequired = "return.financial_confirmation_required";
     public const string ReturnLineInvalid = "return.line_invalid";
     public const string ReturnEvidenceRequired = "return.evidence_required";
     public const string RefundExceedsPaid = "refund.exceeds_paid";

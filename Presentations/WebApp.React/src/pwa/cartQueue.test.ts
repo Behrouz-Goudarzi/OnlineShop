@@ -29,4 +29,16 @@ describe('offline cart queue storage', () => {
     await removeQueuedCartAdd(operation.id);
     expect(await countQueuedCartAdds()).toBe(0);
   });
+
+  it('counts pending writes only for the requested cart when presenting a cart-specific status', async () => {
+    await enqueueCartAdd({ id: 'operation-X', cartId: 'cart-X', productId: 'product-X', quantity: 1 });
+    await enqueueCartAdd({ id: 'operation-Y', cartId: 'cart-Y', productId: 'product-Y', quantity: 2 });
+    await markQueuedCartAddRejected('operation-X');
+
+    expect(await countQueuedCartAdds('cart-X')).toBe(1);
+    expect(await countQueuedCartAdds('cart-Y')).toBe(1);
+    expect(await countQueuedCartAdds('cart-Z')).toBe(0);
+    expect(await countQueuedCartAdds()).toBe(2);
+    expect((await listQueuedCartAdds()).map((item) => item.id)).toEqual(['operation-X', 'operation-Y']);
+  });
 });

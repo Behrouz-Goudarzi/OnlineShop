@@ -89,28 +89,31 @@ internal static class ConfirmPaymentEndpoint
         }
 
         // The order may already be paid by an earlier transaction: this callback is a double payment.
-        // The money is accepted and handed straight back to the wallet, so the customer is never
-        // charged twice (D-08). The refund joins the settlement transaction below, so the payment row,
-        // the refund and the wallet credit commit as one unit.
+        // The second payment and its refund obligation must commit together. Financial execution is
+        // deliberately deferred until after that commit succeeds.
         var order = await orderReader.GetAsync(transaction.OrderId, null, ct);
         if (order is { Status: "Paid" })
         {
             transaction.Succeed(request.Token, now);
-            var overpayment = await refunds.RefundAsync(transaction.OrderId, transaction.Amount, RefundDestination.Wallet,
-                "پرداخت تکراری؛ بازگشت خودکار", $"overpay:{transaction.Token}", ct);
-            var refundOutcome = overpayment.Succeeded
-                ? "overpaid:refunded"
-                : overpayment.Refund?.Status == RefundStatus.Requested
-                    ? "overpaid:refund-pending"
-                    : "overpaid:refund-failed";
+            // Make the second successful payment visible to the cap query inside this same transaction.
+            await db.SaveChangesAsync(ct);
+            var registration = await refunds.RegisterAsync(transaction.OrderId, transaction.Amount,
+                RefundDestination.Wallet, transaction.Currency, "پرداخت تکراری؛ بازگشت خودکار", $"overpay:{transaction.Token}",
+                order.CustomerId, transaction.Id.Value, ct);
             Record(db, request.Token, request, rawBody,
-                refundOutcome, receivedAt);
+                registration.Outcome.Refund is null ? "overpaid:refund-not-registered" : "overpaid:refund-requested",
+                receivedAt);
             await db.SaveChangesAsync(ct);
             await settlement.CommitAsync(ct);
+
+            // The one-use execution claim exists only on a newly inserted row. Replays and conflicts are read-only.
+            if (registration.IsNew)
+                await refunds.ExecuteInitialAfterCommitAsync(registration, ct);
             return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid", false, true));
         }
 
-        var settled = await orders.MarkPaidAsync(transaction.OrderId, transaction.Amount, transaction.Token, ct);
+        var settled = await orders.MarkPaidAsync(transaction.OrderId, transaction.Amount, transaction.Currency,
+            transaction.Token, ct);
         if (!settled)
         {
             Record(db, request.Token, request, rawBody, "rejected:order-not-payable", receivedAt);

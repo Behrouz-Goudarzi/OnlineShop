@@ -57,11 +57,13 @@ async function syncQueuedCartAdds() {
   const database = await openCartQueue();
   let remaining = 0;
   let rejected = 0;
+  const syncedCartIds = new Set();
+  const rejectedCartIds = new Set();
   try {
     const queue = await readCartQueue(database);
     remaining = queue.length;
     for (const item of queue) {
-      if (item.failure) { rejected++; continue; }
+      if (item.failure) { rejected++; rejectedCartIds.add(item.cartId); continue; }
       const response = await fetch(new URL('/api/cart/items', item.apiBaseUrl), {
         method: 'POST',
         headers: {
@@ -77,17 +79,22 @@ async function syncQueuedCartAdds() {
       if (response.ok) {
         await changeCartQueue(database, (store) => store.delete(item.id));
         remaining--;
+        syncedCartIds.add(item.cartId);
       }
       else if (response.status >= 400 && response.status < 500 && ![408, 409, 429].includes(response.status)) {
         await changeCartQueue(database, (store) => store.put({ ...item, failure: 'rejected' }));
         rejected++;
+        rejectedCartIds.add(item.cartId);
       } else throw new Error(`Cart sync temporarily failed (${response.status}).`);
     }
     remaining = (await readCartQueue(database)).length;
   } finally {
     database.close();
     const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const client of clients) client.postMessage({ type: 'CART_SYNC_UPDATED', remaining, rejected });
+    for (const client of clients) client.postMessage({
+      type: 'CART_SYNC_UPDATED', remaining, rejected,
+      syncedCartIds: [...syncedCartIds], rejectedCartIds: [...rejectedCartIds]
+    });
   }
 }
 

@@ -9,9 +9,9 @@ public sealed record WalletMovement(bool Succeeded, decimal Balance, string? Err
 }
 
 /// <summary>
-/// The wallet as other modules see it. Payments hands a refund back through <see cref="CreditAsync"/>,
-/// and checkout spends through <see cref="DebitAsync"/>. Both are idempotent by key (D-15) and both
-/// refuse to move the balance below zero (D-31b).
+/// The wallet as other modules see it. Payments creates a new refund credit through
+/// <see cref="CreditRefundAsync"/>, and checkout spends through <see cref="DebitAsync"/>. Both are
+/// idempotent by key (D-15) and both refuse to move the balance below zero (D-31b).
 /// </summary>
 public interface IWalletService
 {
@@ -19,10 +19,10 @@ public interface IWalletService
         string idempotencyKey, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Credits a refund or confirms an existing movement only when its owner, amount, kind,
-    /// reference and idempotency key exactly match this refund.
+    /// Creates a refund credit only when no prior movement has the refund key. An existing movement
+    /// cannot prove this refund obligation until Loyalty stores a durable Payments obligation identity.
     /// </summary>
-    Task<WalletMovement> CreditRefundAsync(Guid userId, decimal amount, string reason, string reference,
+    Task<WalletMovement> CreditRefundAsync(Guid userId, decimal amount, string currency, string reason, string reference,
         string idempotencyKey, CancellationToken cancellationToken = default);
 
     Task<WalletMovement> DebitAsync(Guid userId, decimal amount, string reason, string reference,

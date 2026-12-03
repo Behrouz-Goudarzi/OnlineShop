@@ -2,7 +2,7 @@
 
 Scope: documentation for the shared module.
 
-Last updated: 2026-11-17
+Last updated: 2026-12-02
 
 | Feature | Index | Documents |
 | --- | --- | --- |
@@ -20,3 +20,5 @@ Last updated: 2026-11-17
 | overview | [overview](overview/README.md) | [analysis-coverage.md](overview/analysis-coverage.md), [assumptions.md](overview/assumptions.md), [overview.md](overview/overview.md), [scope.md](overview/scope.md), [sources.md](overview/sources.md) |
 | roadmap | [roadmap](roadmap/README.md) | [roadmap.md](roadmap/roadmap.md) |
 | traceability | [traceability](traceability/README.md) | [traceability.md](traceability/traceability.md) |
+
+The [contracts index](contracts/README.md) records the current distinction between persisted refund replay and unverified historical wallet movements.

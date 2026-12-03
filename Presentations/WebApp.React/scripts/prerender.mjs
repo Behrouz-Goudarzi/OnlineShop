@@ -187,18 +187,15 @@ for (const route of staticRoutes) {
   sitemapEntries.push(route);
 }
 
-try {
-  const [productResult, categoryResult, storyResult] = await Promise.allSettled([
+if (process.env.PRERENDER_CATALOG === 'true') {
+  // API access at build time is opt-in. Runtime API configuration remains independent.
+  // Production builds fail closed when a catalogue source is unavailable instead of silently
+  // publishing static fallback pages as if they represented the live catalogue.
+  const [products, categories, stories] = await Promise.all([
     fetchAllProducts(),
     fetchJson('/api/catalog/categories'),
     fetchJson('/api/stories')
   ]);
-  const products = productResult.status === 'fulfilled' ? productResult.value : [];
-  const categories = categoryResult.status === 'fulfilled' ? categoryResult.value : [];
-  const stories = storyResult.status === 'fulfilled' ? storyResult.value : [];
-  for (const [name, result] of [['products', productResult], ['categories', categoryResult], ['stories', storyResult]]) {
-    if (result.status === 'rejected') console.log(`prerender: ${name} unavailable (${result.reason?.message ?? result.reason})`);
-  }
   for (const product of products) {
     const path = `/products/${encodeURIComponent(product.id)}`;
     const moneyValue = money(product.price, product.currency);
@@ -337,8 +334,8 @@ try {
     sitemapEntries.push({ path, priority: '0.6', changefreq: 'monthly' });
   }
   console.log(`prerender: ${products.length} products, ${(categories ?? []).length} categories, ${(stories ?? []).length} stories`);
-} catch (error) {
-  console.log(`prerender: catalogue unavailable (${error.message}); static routes only`);
+} else {
+  console.log('prerender: catalogue fetch disabled; static routes only (set PRERENDER_CATALOG=true for release builds)');
 }
 
 for (const route of routes) writeRoute(template, route);

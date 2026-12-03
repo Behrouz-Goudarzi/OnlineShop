@@ -48,7 +48,8 @@ internal sealed class RefundCompletionService(IWalletService wallets, ILogger<Re
         WalletMovement movement;
         try
         {
-            movement = await wallets.CreditRefundAsync(ownerId, refund.Amount, "بازگشت وجه سفارش", key, key,
+            movement = await wallets.CreditRefundAsync(ownerId, refund.Amount, refund.Currency,
+                "بازگشت وجه سفارش", key, key,
                 cancellationToken);
         }
         catch (Exception exception)

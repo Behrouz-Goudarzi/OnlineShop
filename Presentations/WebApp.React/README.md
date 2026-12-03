@@ -24,10 +24,16 @@ npm run build      # tsc --noEmit && vite build && prerender  →  dist/
 npm run preview
 ```
 
-`npm run build` بعد از ساخت باندل، اسکریپت `scripts/prerender.mjs` را اجرا می‌کند: برای هر محصول،
+`npm run build` بعد از ساخت باندل، اسکریپت `scripts/prerender.mjs` را اجرا می‌کند. به‌صورت پیش‌فرض
+این مرحله آفلاین است و فقط مسیرهای ثابت را می‌سازد؛ برای prerender کاتالوگ واقعی، فقط در build
+انتشار `PRERENDER_CATALOG=true` را صریح تنظیم کنید. این مجوز build با `VITE_API_BASE_URL` که
+آدرس API زمان اجرای فروشگاه را تعیین می‌کند مستقل است. workflow انتشار علاوه بر آن verifier را
+با `PRERENDER_REQUIRE_CATALOG=true` اجرا می‌کند تا خروجی fallback برای انتشار پذیرفته نشود.
+
+در حالت انتشار، اسکریپت برای هر محصول،
 دسته و استوری یک `index.html` واقعی با عنوان، توضیح، canonical و JSON-LD می‌سازد و
 `dist/sitemap.xml` و `dist/robots.txt` را از همان کاتالوگ می‌نویسد. اگر API در زمان build در دسترس
-نباشد، مسیرهای ثابت ساخته می‌شوند و build شکست نمی‌خورد.
+نباشد، build انتشار شکست می‌خورد تا خروجی مسیرهای ثابت به‌جای کاتالوگ واقعی منتشر نشود.
 
 ## ساختار
 

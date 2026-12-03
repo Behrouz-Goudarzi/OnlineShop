@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
-import { addComment } from '../api/resources/comments/actions/addComment';
 import { listComments } from '../api/resources/comments/actions/listComments';
 import { getProduct } from '../api/resources/catalog/actions/getProduct';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
@@ -9,6 +8,7 @@ import { listStoriesByProduct } from '../api/resources/stories/actions/listStori
 import type { Product, ProductQuantityPolicy } from '../api/types';
 import { Button } from '../components/ui/Button';
 import { BackInStockForm } from '../components/catalog/BackInStockForm';
+import { ProductCommentForm } from '../components/catalog/ProductCommentForm';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { AdBanner } from '../components/ui/AdBanner';
 import { ErrorState } from '../components/ui/ErrorState';
@@ -81,9 +81,6 @@ export function ProductDetailsPage() {
   const policy = product.data?.quantityPolicy ?? eachPolicy;
   const [quantity, setQuantity] = useState(policy.minimumQuantity);
   const [message, setMessage] = useState<string | null>(null);
-  const [commentText, setCommentText] = useState('');
-  const [commentError, setCommentError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [savingWishlist, setSavingWishlist] = useState(false);
   const [activeDetailsTab, setActiveDetailsTab] = useState<'description' | 'specs' | 'reviews'>('description');
@@ -251,21 +248,6 @@ export function ProductDetailsPage() {
     event.currentTarget.querySelector<HTMLButtonElement>(`[data-product-tab="${tab}"]`)?.focus();
   }
 
-  async function handleComment() {
-    if (!commentText.trim()) return;
-    setSubmitting(true);
-    setCommentError(null);
-    try {
-      await addComment(data.id, commentText.trim());
-      setCommentText('');
-      comments.reload();
-    } catch (failure) {
-      setCommentError(errorMessage(failure));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   return (
     <>
       <Seo
@@ -371,7 +353,7 @@ export function ProductDetailsPage() {
           <p className="product-purchase-help">ارسال و هزینه پس از انتخاب نشانی مشخص می‌شود؛ شرایط بازگشت را در پرسش‌های رایج ببینید.</p>
           <p className={`glass-dense inline-note product-inline-toast${message ? '' : ' is-empty'}`} role="status" aria-live="polite" aria-hidden={!message}>{message || '\u00a0'}</p>
           {cart.error ? <p className="inline-error" role="alert">{cart.error}</p> : null}
-          {!canOrder ? <BackInStockForm productId={data.id} /> : null}
+          {!canOrder ? <BackInStockForm key={data.id} productId={data.id} /> : null}
         </div>
       </div>
 
@@ -460,14 +442,7 @@ export function ProductDetailsPage() {
             ))}
           </ul>
           {isAuthenticated ? (
-            <div className="comment-form">
-              <label htmlFor="comment">نظر شما</label>
-              <textarea id="comment" rows={3} value={commentText} onChange={(event) => setCommentText(event.target.value)} />
-              {commentError ? <p className="inline-error" role="alert">{commentError}</p> : null}
-              <Button loading={submitting} disabled={!commentText.trim()} onClick={handleComment}>
-                {submitting ? 'در حال ارسال…' : 'ثبت نظر'}
-              </Button>
-            </div>
+            <ProductCommentForm key={data.id} productId={data.id} onSubmitted={comments.reload} />
           ) : (
             <p className="muted">برای ثبت نظر <Link className="text-link" to="/login">وارد حساب خود شوید</Link>.</p>
           )}

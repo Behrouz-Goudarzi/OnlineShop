@@ -318,8 +318,8 @@ namespace OnlineShop.Services.Loyalty.Persistence.Migrations
 
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
+                        .HasMaxLength(135)
+                        .HasColumnType("nvarchar(135)");
 
                     b.Property<int>("Kind")
                         .HasColumnType("int");

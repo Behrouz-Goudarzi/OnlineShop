@@ -2,11 +2,14 @@
 import { LoaderCircle, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import { listRefunds } from '../../api/resources/payments/actions/listRefunds';
 import { createRefund } from '../../api/resources/payments/actions/createRefund';
-import { listCallbacks } from '../../api/resources/payments/actions/listCallbacks';
+import { listRejectedRefundRegistrations } from '../../api/resources/payments/actions/listRejectedRefundRegistrations';
 import { verifyPendingPayments } from '../../api/resources/payments/actions/verifyPending';
-import type { GatewayCallbackItem, RefundItem } from '../../api/resources/payments/types';
+import type { RefundItem, RejectedRefundRegistrationItem } from '../../api/resources/payments/types';
+import type { CreateRefundBody } from '../../api/resources/payments/actions/createRefund';
+import { ApiError } from '../../api/errors';
 import { EmptyState, PageError, PageLoading } from '../../components/ui/PageState';
 import { useToast } from '../../components/ui/ToastProvider';
+import { formatAmount as formatMoney, formatNumber } from '../../lib/format';
 import styles from './PaymentsPage.module.css';
 
 const destinationLabels: Record<string, string> = {
@@ -20,8 +23,6 @@ const statusLabels: Record<string, string> = {
   Failed: 'ناموفق'
 };
 
-const formatAmount = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
-
 const formatTime = (value: string) =>
   new Date(value).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -34,28 +35,37 @@ const newKey = () =>
 export function RefundsPanel() {
   const { notify } = useToast();
   const [refunds, setRefunds] = useState<RefundItem[]>([]);
-  const [callbacks, setCallbacks] = useState<GatewayCallbackItem[]>([]);
+  const [rejectedRegistrations, setRejectedRegistrations] = useState<RejectedRefundRegistrationItem[]>([]);
+  const [rejectionPage, setRejectionPage] = useState(1);
+  const [rejectionTotalPages, setRejectionTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [orderId, setOrderId] = useState('');
   const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState<'' | 'IRR' | 'TOM'>('');
   const [destination, setDestination] = useState<'Wallet' | 'Gateway'>('Wallet');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [outcomeUnknown, setOutcomeUnknown] = useState(false);
   const busyRef = useRef(false);
+  const pendingRequestRef = useRef<{ key: string; body: CreateRefundBody } | null>(null);
 
   const load = useCallback(
     (signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
-      return Promise.all([listRefunds(undefined, signal), listCallbacks(undefined, signal)])
-        .then(([refundRows, callbackRows]) => {
+      return Promise.all([
+        listRefunds(undefined, signal),
+        listRejectedRefundRegistrations(rejectionPage, 20, signal)
+      ])
+        .then(([refundRows, rejectionResult]) => {
           setRefunds(refundRows);
-          setCallbacks(callbackRows);
+          setRejectedRegistrations(rejectionResult.items);
+          setRejectionTotalPages(rejectionResult.totalPages);
         })
         .catch((cause) => {
           if (cause instanceof DOMException && cause.name === 'AbortError') return;
@@ -65,7 +75,7 @@ export function RefundsPanel() {
           if (!signal?.aborted) setLoading(false);
         });
     },
-    []
+    [rejectionPage]
   );
 
   useEffect(() => {
@@ -87,24 +97,31 @@ export function RefundsPanel() {
       setFormError('مبلغ بازگشت باید عددی بزرگ‌تر از صفر باشد.');
       return;
     }
+    if (!currency) { setFormError('واحد مبلغ را مطابق پرداخت سفارش انتخاب کنید.'); return; }
 
     busyRef.current = true;
     setBusy(true);
     try {
-      const refund = await createRefund(
-        { orderId: orderId.trim(), amount: parsedAmount, destination, reason: reason.trim() || null },
-        newKey()
-      );
-      notify(
-        refund.status === 'Succeeded'
-          ? `بازگشت ${formatAmount(refund.amount)} تومان ثبت شد.`
-          : `درخواست بازگشت ثبت شد اما انجام نشد: ${refund.failureReason ?? 'نامشخص'}`,
-        refund.status === 'Succeeded' ? 'success' : 'error'
-      );
+      const pending = pendingRequestRef.current ?? {
+        key: newKey(),
+        body: { orderId: orderId.trim(), amount: parsedAmount, currency, destination, reason: reason.trim() || null }
+      };
+      pendingRequestRef.current = pending;
+      const refund = await createRefund(pending.body, pending.key);
+      pendingRequestRef.current = null;
+      setOutcomeUnknown(false);
+      const unit = formatMoney(refund.amount, refund.currency);
+      if (refund.status === 'Succeeded') notify(`${unit} به ${destinationLabels[refund.destination] ?? refund.destination} بازگشت شد.`, 'success');
+      else if (refund.status === 'Requested') notify(`درخواست ${unit} ثبت شد و در انتظار تطبیق است.`, 'info');
+      else notify(`بازپرداخت ${unit} ناموفق بود: ${refund.failureReason ?? 'نیازمند بررسی'}`, 'error');
       setAmount('');
       setReason('');
       refresh();
     } catch (cause) {
+      // A network failure or server error may arrive after the financial action. Keep the exact
+      // body and key so the operator's next attempt is an idempotent replay.
+      if (!(cause instanceof ApiError) || cause.status === 0 || cause.status >= 500) setOutcomeUnknown(true);
+      else pendingRequestRef.current = null;
       setFormError(cause instanceof Error && cause.message ? cause.message : 'ثبت بازگشت وجه انجام نشد.');
     } finally {
       busyRef.current = false;
@@ -119,7 +136,7 @@ export function RefundsPanel() {
       const result = await verifyPendingPayments();
       notify(
         result.settled > 0
-          ? `${formatAmount(result.settled)} پرداخت از درگاه تأیید شد.`
+          ? `${formatNumber(result.settled)} پرداخت از درگاه تأیید شد.`
           : 'پرداخت در انتظاری پیدا نشد.',
         'success'
       );
@@ -141,18 +158,27 @@ export function RefundsPanel() {
         <div className={styles.formGrid}>
           <div className="field">
             <label htmlFor="refund-order">شناسه سفارش</label>
-            <input id="refund-order" value={orderId} onChange={(event) => setOrderId(event.target.value)} disabled={busy} dir="ltr" />
+            <input id="refund-order" value={orderId} onChange={(event) => setOrderId(event.target.value)} disabled={busy || outcomeUnknown} dir="ltr" />
           </div>
           <div className="field">
-            <label htmlFor="refund-amount">مبلغ (تومان)</label>
+            <label htmlFor="refund-amount">مبلغ {currency === 'IRR' ? '(ریال)' : currency === 'TOM' ? '(تومان)' : ''}</label>
             <input
               id="refund-amount"
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               inputMode="numeric"
-              disabled={busy}
+              disabled={busy || outcomeUnknown}
               dir="ltr"
             />
+          </div>
+          <div className="field">
+            <label htmlFor="refund-currency">واحد پرداخت سفارش</label>
+            <select id="refund-currency" value={currency} onChange={(event) => setCurrency(event.target.value as '' | 'IRR' | 'TOM')} disabled={busy || outcomeUnknown}>
+              <option value="">انتخاب واحد</option>
+              <option value="IRR">ریال</option>
+              <option value="TOM">تومان</option>
+            </select>
+            <small>این انتخاب فقط با واحد پرداخت ثبت‌شدهٔ سفارش تطبیق داده می‌شود.</small>
           </div>
           <div className="field">
             <label htmlFor="refund-destination">مقصد</label>
@@ -160,7 +186,7 @@ export function RefundsPanel() {
               id="refund-destination"
               value={destination}
               onChange={(event) => setDestination(event.target.value as 'Wallet' | 'Gateway')}
-              disabled={busy}
+              disabled={busy || outcomeUnknown}
             >
               <option value="Wallet">کیف پول</option>
               <option value="Gateway">بازگشت به درگاه</option>
@@ -168,14 +194,14 @@ export function RefundsPanel() {
           </div>
           <div className="field">
             <label htmlFor="refund-reason">علت</label>
-            <input id="refund-reason" value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy} />
+            <input id="refund-reason" value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy || outcomeUnknown} />
           </div>
         </div>
         {formError && <p className={styles.error} role="alert">{formError}</p>}
         <div className={styles.formActions}>
           <button type="submit" className="button" disabled={busy}>
             {busy ? <LoaderCircle className={styles.spinner} aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
-            ثبت بازگشت
+            {outcomeUnknown ? 'پیگیری همان درخواست' : 'ثبت بازگشت'}
           </button>
         </div>
       </form>
@@ -217,7 +243,7 @@ export function RefundsPanel() {
                 <tr key={refund.id}>
                   <td data-label="تاریخ">{formatTime(refund.createdAt)}</td>
                   <td data-label="سفارش" dir="ltr" title={refund.orderId}>{refund.orderId.slice(0, 8)}</td>
-                  <td data-label="مبلغ">{formatAmount(refund.amount)}</td>
+                  <td data-label="مبلغ">{formatMoney(refund.amount, refund.currency)}</td>
                   <td data-label="مقصد">{destinationLabels[refund.destination] ?? refund.destination}</td>
                   <td data-label="وضعیت">
                     {statusLabels[refund.status] ?? refund.status}
@@ -231,20 +257,43 @@ export function RefundsPanel() {
         </div>
       )}
 
-      {callbacks.length > 0 && (
-        <details className={styles.card}>
-          <summary className={styles.cardTitle}>ردپای پاسخ درگاه پرداخت ({callbacks.length.toLocaleString('fa-IR')})</summary>
-          <ul className={styles.callbackList}>
-            {callbacks.slice(0, 20).map((callback) => (
-              <li key={callback.id}>
-                <span dir="ltr">{callback.token}</span>
-                <span>{formatTime(callback.receivedAt)}</span>
-                <span dir="ltr">{callback.outcome}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <section className={styles.card} aria-labelledby="rejected-refund-title">
+        <h2 id="rejected-refund-title" className={styles.cardTitle}>ثبت بازپرداخت رد شده</h2>
+        <p className={styles.hint}>برای پیگیری، پرداخت را با شناسهٔ تراکنش و شواهد مالی تطبیق دهید.</p>
+        {loading ? (
+          <p role="status">در حال بارگذاری موارد…</p>
+        ) : rejectedRegistrations.length === 0 ? (
+          <p className={styles.hint}>موردی برای نمایش ثبت نشده است.</p>
+        ) : (
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr><th>زمان</th><th>سفارش</th><th>شناسه پرداخت</th><th>مبلغ</th><th>دلیل ثبت‌شده</th></tr>
+              </thead>
+              <tbody>
+                {rejectedRegistrations.map((item) => (
+                  <tr key={item.paymentTransactionId}>
+                    <td data-label="زمان">{formatTime(item.occurredAt)}</td>
+                    <td data-label="سفارش" dir="ltr" title={item.orderId}>{item.orderId}</td>
+                    <td data-label="شناسه پرداخت" dir="ltr">{item.paymentTransactionId}</td>
+                    <td data-label="مبلغ">{formatMoney(item.amount, item.currency)}</td>
+                    <td data-label="دلیل ثبت‌شده" dir="ltr">{item.recordedReason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className={styles.formActions}>
+          <button type="button" className="button button-secondary" onClick={() => setRejectionPage((page) => Math.max(1, page - 1))} disabled={loading || rejectionPage <= 1}>
+            صفحه قبل
+          </button>
+          <span aria-live="polite">صفحه {rejectionPage.toLocaleString('fa-IR')} از {rejectionTotalPages.toLocaleString('fa-IR')}</span>
+          <button type="button" className="button button-secondary" onClick={() => setRejectionPage((page) => Math.min(rejectionTotalPages, page + 1))} disabled={loading || rejectionPage >= rejectionTotalPages}>
+            صفحه بعد
+          </button>
+        </div>
+      </section>
     </>
   );
 }

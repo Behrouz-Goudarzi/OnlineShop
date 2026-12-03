@@ -23,7 +23,7 @@ interface CartContextValue {
   syncNotice: string | null;
   setQuantity: (lineId: string, quantity: number) => Promise<boolean>;
   remove: (lineId: string) => Promise<boolean>;
-  clearAfterSuccessfulPayment: () => Promise<boolean>;
+  refreshAfterSuccessfulPayment: () => Promise<boolean>;
   clearError: () => void;
   /** The coupon the server accepted for this cart, or null. Cleared when the basket changes. */
   coupon: AppliedCoupon | null;
@@ -40,7 +40,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
-  const loadedRef = useRef(false);
+  const activeCartIdRef = useRef(getCartId());
+  const loadedCartIdRef = useRef<string | null>(null);
+  const busyCartIdRef = useRef<string | null>(null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   // A coupon belongs to the exact basket it was validated against, so any change to the lines
@@ -57,112 +59,167 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
-  const run = useCallback(async (operation: () => Promise<CartSnapshot>, onlyIfNeeded = false): Promise<boolean> => {
-    if (onlyIfNeeded && loadedRef.current) return true;
-    setBusy(true);
+  const isCurrentCart = useCallback((cartId: string) =>
+    activeCartIdRef.current === cartId && getCartId() === cartId, []);
+
+  const activateCart = useCallback((cartId: string) => {
+    if (activeCartIdRef.current === cartId) return;
+    activeCartIdRef.current = cartId;
+    loadedCartIdRef.current = null;
+    busyCartIdRef.current = null;
+    setCart(emptyCart);
+    setCoupon(null);
+    setBusy(false);
     setError(null);
+    setLoaded(false);
+    setSyncNotice(null);
+    setPendingSyncCount(0);
+    void countQueuedCartAdds(cartId).then((count) => {
+      if (activeCartIdRef.current === cartId && getCartId() === cartId) setPendingSyncCount(count);
+    }).catch(() => { /* Offline storage may be unavailable. */ });
+  }, []);
+
+  const run = useCallback(async (cartId: string, operation: (cartId: string) => Promise<CartSnapshot>, onlyIfNeeded = false): Promise<boolean> => {
+    if (onlyIfNeeded && loadedCartIdRef.current === cartId) return true;
+    if (isCurrentCart(cartId)) {
+      busyCartIdRef.current = cartId;
+      setBusy(true);
+      setError(null);
+    }
     try {
       let snapshot: CartSnapshot;
       try {
-        snapshot = await operation();
+        snapshot = await operation(cartId);
       } catch (failure) {
         if (!isApiError(failure) || !failure.isConflict) throw failure;
         // A stale basket version: re-read the server copy once, then retry the mutation.
-        setCart(await getCart());
-        snapshot = await operation();
+        const latest = await getCart(undefined, cartId);
+        if (isCurrentCart(cartId)) {
+          setCart(latest);
+          loadedCartIdRef.current = cartId;
+          setLoaded(true);
+        }
+        snapshot = await operation(cartId);
       }
-      setCart(snapshot);
-      loadedRef.current = true;
-      setLoaded(true);
+      if (isCurrentCart(cartId)) {
+        setCart(snapshot);
+        loadedCartIdRef.current = cartId;
+        setLoaded(true);
+      }
       return true;
     } catch (failure) {
-      setError(errorMessage(failure));
+      if (isCurrentCart(cartId)) setError(errorMessage(failure));
       return false;
     } finally {
-      setBusy(false);
+      if (busyCartIdRef.current === cartId && isCurrentCart(cartId)) {
+        busyCartIdRef.current = null;
+        setBusy(false);
+      }
     }
-  }, [loaded]);
+  }, [isCurrentCart]);
 
   const ensureLoaded = useCallback(async () => {
-    await enqueue(() => run(() => getCart(), true));
-  }, [enqueue, run]);
+    const cartId = getCartId();
+    activateCart(cartId);
+    await enqueue(() => run(cartId, (targetCartId) => getCart(undefined, targetCartId), true));
+  }, [activateCart, enqueue, run]);
 
   const refresh = useCallback(async () => {
-    await enqueue(() => run(() => getCart()));
-  }, [enqueue, run]);
+    const cartId = getCartId();
+    activateCart(cartId);
+    await enqueue(() => run(cartId, (targetCartId) => getCart(undefined, targetCartId)));
+  }, [activateCart, enqueue, run]);
 
-  const refreshPendingCount = useCallback(async () => {
-    try { setPendingSyncCount(await countQueuedCartAdds()); } catch { /* Offline storage may be unavailable. */ }
-  }, []);
+  const refreshPendingCount = useCallback(async (cartId: string) => {
+    try {
+      const count = await countQueuedCartAdds(cartId);
+      if (isCurrentCart(cartId)) setPendingSyncCount(count);
+    } catch { /* Offline storage may be unavailable. */ }
+  }, [isCurrentCart]);
 
-  const queueAdd = useCallback(async (productId: string, quantity: number, idempotencyKey: string) => {
-    await enqueueCartAdd({ id: idempotencyKey, cartId: getCartId(), productId, quantity });
-    await refreshPendingCount();
-    setSyncNotice('Ø§ÙØ²ÙˆØ¯Ù† Ø¨Ù‡ Ø³Ø¨Ø¯ Ù¾Ø³ Ø§Ø² Ø§ØªØµØ§Ù„ Ø§Ù†Ø¬Ø§Ù… Ù…ÛŒâ€ŒØ´ÙˆØ¯.');
+  const queueAdd = useCallback(async (productId: string, quantity: number, idempotencyKey: string, cartId: string) => {
+    await enqueueCartAdd({ id: idempotencyKey, cartId, productId, quantity });
+    await refreshPendingCount(cartId);
+    if (isCurrentCart(cartId)) setSyncNotice('افزودن به سبد پس از اتصال انجام می‌شود.');
     const delegated = await requestCartQueueSync();
     if (!delegated && navigator.onLine) {
       try {
-        const snapshot = await addItem(productId, quantity, idempotencyKey, getCartId());
+        const snapshot = await addItem(productId, quantity, idempotencyKey, cartId);
         await removeQueuedCartAdd(idempotencyKey);
-        setCart(snapshot);
-        await refreshPendingCount();
-        setSyncNotice(null);
+        if (isCurrentCart(cartId)) {
+          setCart(snapshot);
+          loadedCartIdRef.current = cartId;
+          setLoaded(true);
+        }
+        await refreshPendingCount(cartId);
+        if (isCurrentCart(cartId)) setSyncNotice(null);
         return 'added' as const;
       } catch (failure) {
         if (isApiError(failure) && failure.status >= 400 && failure.status < 500 && ![408, 409, 429].includes(failure.status)) {
           await markQueuedCartAddRejected(idempotencyKey);
-          setSyncNotice('Ø§ÙÙ‡Ø§ÙÙ‡ Ø³Ø¨Ø¯ Ø±Ø¯ Ø´Ø¯ Ùˆ Ù†ÛŒØ§Ø² Ø¨Ù‡ Ø¨Ø±Ø±Ø³ÛŒ Ø¯Ø§Ø±Ø¯.');
+          if (isCurrentCart(cartId)) setSyncNotice('افزودن به سبد رد شد و نیاز به بررسی دارد.');
         }
       }
     }
-    await refreshPendingCount();
+    await refreshPendingCount(cartId);
     return 'queued' as const;
-  }, [refreshPendingCount]);
+  }, [isCurrentCart, refreshPendingCount]);
 
   useEffect(() => {
     void ensureLoaded();
   }, [ensureLoaded]);
 
-  useEffect(() => { void refreshPendingCount(); }, [refreshPendingCount]);
+  useEffect(() => { void refreshPendingCount(getCartId()); }, [refreshPendingCount]);
 
   const flushPendingAdds = useCallback(async () => {
     const items = await listQueuedCartAdds();
-    let rejected = 0;
+    const syncedCartIds = new Set<string>();
+    const rejectedCartIds = new Set<string>();
     for (const item of items) {
-      if (item.failure) { rejected++; continue; }
+      if (item.failure) { rejectedCartIds.add(item.cartId); continue; }
       try {
         await addItem(item.productId, item.quantity, item.id, item.cartId);
         await removeQueuedCartAdd(item.id);
+        syncedCartIds.add(item.cartId);
       } catch (failure) {
         if (isApiError(failure) && failure.status >= 400 && failure.status < 500 && ![408, 409, 429].includes(failure.status)) {
           await markQueuedCartAddRejected(item.id);
-          rejected++;
+          rejectedCartIds.add(item.cartId);
           continue;
         }
         break;
       }
     }
-    const remaining = await countQueuedCartAdds();
-    setPendingSyncCount(remaining);
-    setSyncNotice(rejected > 0
-      ? 'Ø¨Ø±Ø®ÛŒ Ø§ÙÙ‡Ø§ÙØ§Øª Ø³Ø¨Ø¯ Ù†ÛŒØ§Ø² Ø¨Ù‡ Ø¨Ø±Ø±Ø³ÛŒ Ø¯Ø§Ø±Ù†Ø¯.'
-      : remaining === 0 ? 'ØªØºÛŒÛŒØ±Ø§Øª Ø³Ø¨Ø¯ Ø³Ù†Ú¯Ø§Ù… Ø´Ø¯.' : 'Ø§Ù…Ø§Ù‡â€ŒÙ‡Ø§ÛŒ Ø³Ø¨Ø¯ Ù‡Ù†ÙˆØ² Ø¯Ø± ØµÙ Ø§Ù†ØØ§Ø± Ù‡Ø³ØªÙ†Ø¯.');
-    if (remaining < items.length) await enqueue(() => run(() => getCart()));
-  }, [enqueue, run]);
+    const activeCartId = getCartId();
+    activateCart(activeCartId);
+    const remaining = await countQueuedCartAdds(activeCartId);
+    if (isCurrentCart(activeCartId)) setPendingSyncCount(remaining);
+    if (rejectedCartIds.has(activeCartId)) setSyncNotice('برخی افزوده‌های سبد نیاز به بررسی دارند.');
+    else if (syncedCartIds.has(activeCartId)) {
+      setSyncNotice(remaining === 0 ? 'تغییرات سبد همگام شد.' : 'افزوده‌های این سبد همگام شد؛ موارد دیگری در انتظارند.');
+    }
+    if (syncedCartIds.has(activeCartId)) await enqueue(() => run(activeCartId, (targetCartId) => getCart(undefined, targetCartId)));
+  }, [activateCart, enqueue, isCurrentCart, run]);
 
   useEffect(() => {
     const onOnline = async () => {
       const registered = await requestCartQueueSync();
       if (!registered) await flushPendingAdds();
     };
-    const onWorkerMessage = (event: MessageEvent<{ type?: string; remaining?: number; rejected?: number }>) => {
+    const onWorkerMessage = (event: MessageEvent<{ type?: string; remaining?: number; rejected?: number; syncedCartIds?: string[]; rejectedCartIds?: string[] }>) => {
       if (event.data?.type !== 'CART_SYNC_UPDATED') return;
       const remaining = event.data.remaining ?? 0;
-      setPendingSyncCount(remaining);
-      setSyncNotice(event.data.rejected
-        ? 'Ø¨Ø±Ø®ÛŒ Ø§ÙÙ‡Ø§ÙØ§Øª Ø³Ø¨Ø¯ Ù†ÛŒØ§Ø² Ø¨Ù‡ Ø¨Ø±Ø±Ø³ÛŒ Ø¯Ø§Ø±Ù†Ø¯.'
-        : remaining === 0 ? null : 'Ø§Ù…Ø§Ù‡â€ŒÙ‡Ø§ÛŒ Ø³Ø¨Ø¯ Ù‡Ù†ÙˆØ² Ø¯Ø± ØµÙ Ø§Ù†ØØ§Ø± Ù‡Ø³ØªÙ†Ø¯.');
-      if (remaining === 0) void refresh();
+      const syncedCartIds = event.data.syncedCartIds ?? [];
+      const rejectedCartIds = event.data.rejectedCartIds ?? [];
+      const activeCartId = getCartId();
+      activateCart(activeCartId);
+      void countQueuedCartAdds(activeCartId).then((activeRemaining) => {
+        if (!isCurrentCart(activeCartId)) return;
+        setPendingSyncCount(activeRemaining);
+        if (rejectedCartIds.includes(activeCartId)) setSyncNotice('برخی افزوده‌های سبد نیاز به بررسی دارند.');
+        else if (syncedCartIds.includes(activeCartId)) setSyncNotice(activeRemaining === 0 ? 'تغییرات سبد همگام شد.' : 'افزوده‌های این سبد همگام شد؛ موارد دیگری در انتظارند.');
+      }).catch(() => { /* Keep the current count if offline storage is unavailable. */ });
+      if (syncedCartIds.includes(activeCartId) || (syncedCartIds.length === 0 && remaining === 0)) void refresh();
     };
     window.addEventListener('online', onOnline);
     navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
@@ -170,59 +227,85 @@ export function CartProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('online', onOnline);
       navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
     };
-  }, [flushPendingAdds, refresh]);
+  }, [activateCart, flushPendingAdds, isCurrentCart, refresh]);
 
   const add = useCallback((product: Product, quantity?: number): Promise<'added' | 'queued' | false> => {
     const policy = product.quantityPolicy;
     const amount = quantity ?? (policy?.byWeight ? policy.minimumQuantity : 1);
+    const cartId = getCartId();
+    activateCart(cartId);
+    const idempotencyKey = crypto.randomUUID();
     const operation = async (): Promise<'added' | 'queued' | false> => {
-      const idempotencyKey = crypto.randomUUID();
-      if (!navigator.onLine) return queueAdd(product.id, amount, idempotencyKey);
-      setBusy(true);
-      setError(null);
+      if (!navigator.onLine) return queueAdd(product.id, amount, idempotencyKey, cartId);
+      if (isCurrentCart(cartId)) {
+        busyCartIdRef.current = cartId;
+        setBusy(true);
+        setError(null);
+      }
       try {
-        const snapshot = await addItem(product.id, amount, idempotencyKey);
-        setCart(snapshot);
-        loadedRef.current = true;
-        setLoaded(true);
+        const snapshot = await addItem(product.id, amount, idempotencyKey, cartId);
+        if (isCurrentCart(cartId)) {
+          setCart(snapshot);
+          loadedCartIdRef.current = cartId;
+          setLoaded(true);
+        }
         return 'added';
       } catch (failure) {
-        if (failure instanceof TypeError) return queueAdd(product.id, amount, idempotencyKey);
-        setError(errorMessage(failure));
+        if (failure instanceof TypeError) return queueAdd(product.id, amount, idempotencyKey, cartId);
+        if (isCurrentCart(cartId)) setError(errorMessage(failure));
         return false;
       } finally {
-        setBusy(false);
+        if (busyCartIdRef.current === cartId && isCurrentCart(cartId)) {
+          busyCartIdRef.current = null;
+          setBusy(false);
+        }
       }
     };
     return enqueue(operation);
-  }, [enqueue, queueAdd]);
+  }, [activateCart, enqueue, isCurrentCart, queueAdd]);
 
   const setQuantity = useCallback((lineId: string, quantity: number) => {
-    if (quantity < 1) return enqueue(() => run(() => removeItemAction(lineId)));
-    return enqueue(() => run(() => setQuantityAction(lineId, quantity)));
-  }, [enqueue, run]);
+    const cartId = getCartId();
+    activateCart(cartId);
+    if (quantity < 1) return enqueue(() => run(cartId, (targetCartId) => removeItemAction(lineId, targetCartId)));
+    return enqueue(() => run(cartId, (targetCartId) => setQuantityAction(lineId, quantity, targetCartId)));
+  }, [activateCart, enqueue, run]);
 
-  const remove = useCallback((lineId: string) => enqueue(() => run(() => removeItemAction(lineId))), [enqueue, run]);
+  const remove = useCallback((lineId: string) => {
+    const cartId = getCartId();
+    activateCart(cartId);
+    return enqueue(() => run(cartId, (targetCartId) => removeItemAction(lineId, targetCartId)));
+  }, [activateCart, enqueue, run]);
 
-  const clearAfterSuccessfulPayment = useCallback(() => enqueue(async () => {
-    setBusy(true);
-    setError(null);
-    let latest: CartSnapshot | null = null;
-    try {
-      latest = await getCart();
-      for (const line of latest.items) latest = await removeItemAction(line.id);
-      setCart(latest);
-      loadedRef.current = true;
-      setLoaded(true);
-      return true;
-    } catch (failure) {
-      if (latest) setCart(latest);
-      setError(errorMessage(failure));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }), [enqueue]);
+  const refreshAfterSuccessfulPayment = useCallback(() => {
+    const cartId = getCartId();
+    activateCart(cartId);
+    return enqueue(async () => {
+      if (!isCurrentCart(cartId)) return false;
+      busyCartIdRef.current = cartId;
+      setBusy(true);
+      setError(null);
+      let latest: CartSnapshot | null = null;
+      try {
+        latest = await getCart(undefined, cartId);
+        if (isCurrentCart(cartId)) {
+          setCart(latest);
+          loadedCartIdRef.current = cartId;
+          setLoaded(true);
+        }
+        return true;
+      } catch (failure) {
+        if (latest && isCurrentCart(cartId)) setCart(latest);
+        if (isCurrentCart(cartId)) setError(errorMessage(failure));
+        return false;
+      } finally {
+        if (busyCartIdRef.current === cartId && isCurrentCart(cartId)) {
+          busyCartIdRef.current = null;
+          setBusy(false);
+        }
+      }
+    });
+  }, [activateCart, enqueue, isCurrentCart]);
 
   const itemCount = useMemo(() => cart.items.reduce((total, line) => total + (line.product.quantityPolicy?.byWeight ? 1 : line.quantity), 0), [cart]);
 
@@ -239,11 +322,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     add,
     setQuantity,
     remove,
-    clearAfterSuccessfulPayment,
+    refreshAfterSuccessfulPayment,
     clearError: () => setError(null),
     coupon,
     setCoupon
-  }), [cart, busy, error, pendingSyncCount, syncNotice, itemCount, loaded, ensureLoaded, refresh, add, setQuantity, remove, clearAfterSuccessfulPayment, coupon]);
+  }), [cart, busy, error, pendingSyncCount, syncNotice, itemCount, loaded, ensureLoaded, refresh, add, setQuantity, remove, refreshAfterSuccessfulPayment, coupon]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

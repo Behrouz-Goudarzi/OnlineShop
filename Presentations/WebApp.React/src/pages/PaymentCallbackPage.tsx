@@ -13,7 +13,7 @@ type Phase = 'checking' | 'paid' | 'failed' | 'error';
  * API, which verifies the signature and settles the order; the browser never decides the outcome.
  */
 export function PaymentCallbackPage() {
-  const { clearAfterSuccessfulPayment } = useCart();
+  const { refreshAfterSuccessfulPayment } = useCart();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const status = params.get('status');
@@ -39,8 +39,8 @@ export function PaymentCallbackPage() {
         setOrderId(result.orderId);
         if (result.status === 'paid') {
           setPhase('paid');
-          const cleared = await clearAfterSuccessfulPayment();
-          if (!cleared) setMessage('پرداخت موفق بود، اما همگام‌سازی سبد کامل نشد. صفحه را تازه کنید تا وضعیت سبد بررسی شود.');
+          const refreshed = await refreshAfterSuccessfulPayment();
+          if (!refreshed) setMessage('پرداخت موفق بود، اما سبد تازه نشد. ممکن است اقلام سفارش قبلی همچنان در سبد باشند؛ سبد را بررسی کنید.');
           return;
         }
         setPhase('failed');
@@ -49,7 +49,7 @@ export function PaymentCallbackPage() {
         setPhase('error');
         setMessage(errorMessage(failure));
       });
-  }, [token, status, signature, clearAfterSuccessfulPayment]);
+  }, [token, status, signature, refreshAfterSuccessfulPayment]);
 
   if (phase === 'checking') {
     return (

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { configureApiSession } from '../api/client';
+import { configureApiSession, refreshApiSession } from '../api/client';
 import type { CurrentUser, TokenResponse } from '../api/types';
 import { getMe } from '../api/resources/auth/actions/getMe';
 import { login as loginAction } from '../api/resources/auth/actions/login';
@@ -34,48 +34,72 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const accessToken = useRef<string | null>(null);
   const refreshToken = useRef<string | null>(null);
   const booted = useRef(false);
+  const sessionGeneration = useRef(0);
 
-  const clearSession = useCallback(() => {
+  const isCurrentGeneration = useCallback((generation: number) =>
+    sessionGeneration.current === generation, []);
+
+  const clearSession = useCallback((generation: number) => {
+    if (!isCurrentGeneration(generation)) return false;
     accessToken.current = null;
     refreshToken.current = null;
     writeSession(null);
     setUser(null);
     setStatus('anonymous');
-  }, []);
+    return true;
+  }, [isCurrentGeneration]);
 
-  const applySession = useCallback((tokens: TokenResponse) => {
+  const beginSessionReplacement = useCallback(() => {
+    const generation = ++sessionGeneration.current;
+    clearSession(generation);
+    return generation;
+  }, [clearSession]);
+
+  const applySession = useCallback((tokens: TokenResponse, generation: number) => {
+    if (!isCurrentGeneration(generation)) return false;
     accessToken.current = tokens.accessToken;
     refreshToken.current = tokens.refreshToken;
     writeSession({ refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt });
-  }, []);
+    return true;
+  }, [isCurrentGeneration]);
 
-  const loadUser = useCallback(async () => {
+  const loadUser = useCallback(async (generation: number) => {
+    if (!isCurrentGeneration(generation)) return null;
     const me = await getMe();
+    if (!isCurrentGeneration(generation)) return null;
     setUser(me);
     setStatus('authenticated');
     return me;
-  }, []);
+  }, [isCurrentGeneration]);
 
-  const renew = useCallback(async (): Promise<string | null> => {
-    if (!refreshToken.current) return null;
+  const renew = useCallback(async (generation: number): Promise<string | null> => {
+    if (!isCurrentGeneration(generation)) return null;
+    const currentRefreshToken = refreshToken.current;
+    if (!currentRefreshToken) return null;
     try {
-      const tokens = await refreshSession(refreshToken.current);
-      applySession(tokens);
+      const tokens = await refreshSession(currentRefreshToken);
+      if (!isCurrentGeneration(generation)) return null;
+      applySession(tokens, generation);
       return tokens.accessToken;
     } catch {
-      clearSession();
+      clearSession(generation);
       return null;
     }
-  }, [applySession, clearSession]);
+  }, [applySession, clearSession, isCurrentGeneration]);
 
   // The HTTP layer asks this provider for a token and for a single refresh attempt.
   useEffect(() => {
-    configureApiSession({ getAccessToken: () => accessToken.current, refresh: renew });
+    configureApiSession({
+      getAccessToken: () => accessToken.current,
+      getGeneration: () => sessionGeneration.current,
+      refresh: renew
+    });
   }, [renew]);
 
   useEffect(() => {
     if (booted.current) return;
     booted.current = true;
+    const generation = sessionGeneration.current;
     const persisted = readSession();
     if (!persisted) {
       setStatus('anonymous');
@@ -83,38 +107,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     refreshToken.current = persisted.refreshToken;
     void (async () => {
-      const token = await renew();
+      const token = await refreshApiSession(generation);
       if (!token) return;
       try {
-        await loadUser();
+        await loadUser(generation);
       } catch {
-        clearSession();
+        clearSession(generation);
       }
     })();
   }, [clearSession, loadUser, renew]);
 
   const login = useCallback(async (email: string, password: string) => {
+    const generation = beginSessionReplacement();
     const tokens = await loginAction({ email, password });
-    applySession(tokens);
-    await loadUser();
-  }, [applySession, loadUser]);
+    if (!applySession(tokens, generation)) return;
+    await loadUser(generation);
+  }, [applySession, beginSessionReplacement, loadUser]);
 
   const registerAndLogin = useCallback(async (input: RegisterInput) => {
+    const generation = beginSessionReplacement();
     await registerAction(input);
-    await login(input.email, input.password);
-  }, [login]);
+    if (!isCurrentGeneration(generation)) return;
+    const tokens = await loginAction({ email: input.email, password: input.password });
+    if (!applySession(tokens, generation)) return;
+    await loadUser(generation);
+  }, [applySession, beginSessionReplacement, isCurrentGeneration, loadUser]);
 
   const requestOtp = useCallback((email: string) => requestOtpAction(email), []);
 
   const verifyOtp = useCallback(async (email: string, code: string) => {
+    const generation = beginSessionReplacement();
     const tokens = await verifyOtpAction(email, code);
-    applySession(tokens);
-    await loadUser();
-  }, [applySession, loadUser]);
+    if (!applySession(tokens, generation)) return;
+    await loadUser(generation);
+  }, [applySession, beginSessionReplacement, loadUser]);
 
   const logout = useCallback(async () => {
     const current = refreshToken.current;
-    clearSession();
+    const generation = ++sessionGeneration.current;
+    clearSession(generation);
     try {
       await logoutAction(current);
     } catch {
@@ -124,7 +155,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const reloadUser = useCallback(async () => {
     if (!accessToken.current) return;
-    await loadUser();
+    const generation = sessionGeneration.current;
+    await loadUser(generation);
   }, [loadUser]);
 
   const value = useMemo<AuthContextValue>(() => ({

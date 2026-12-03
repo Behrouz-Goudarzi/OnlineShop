@@ -56,12 +56,15 @@ export async function listQueuedCartAdds(): Promise<QueuedCartAdd[]> {
   }
 }
 
-export async function countQueuedCartAdds(): Promise<number> {
+export async function countQueuedCartAdds(cartId?: string): Promise<number> {
   const database = await openDatabase();
   try {
     return await new Promise<number>((resolve, reject) => {
-      const request = database.transaction(STORE, 'readonly').objectStore(STORE).count();
-      request.onsuccess = () => resolve(request.result);
+      const store = database.transaction(STORE, 'readonly').objectStore(STORE);
+      const request = cartId ? store.getAll() : store.count();
+      request.onsuccess = () => resolve(cartId
+        ? (request.result as QueuedCartAdd[]).filter((item) => item.cartId === cartId).length
+        : request.result as number);
       request.onerror = () => reject(request.error ?? new Error('Could not count queued cart updates.'));
     });
   } finally {

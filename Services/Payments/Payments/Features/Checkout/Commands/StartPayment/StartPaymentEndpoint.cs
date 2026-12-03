@@ -11,6 +11,7 @@ using OnlineShop.Services.Payments.Domain.Channels.StronglyTypeds;
 using OnlineShop.Services.Payments.Domain.Transactions;
 using OnlineShop.Services.Payments.Infrastructure;
 using OnlineShop.Shared.Contracts;
+using OnlineShop.Shared.Seedwork.ValueObjects;
 
 namespace OnlineShop.Services.Payments.Features.Checkout.Commands.StartPayment;
 
@@ -44,6 +45,34 @@ internal static class StartPaymentEndpoint
         if (!isBackOffice && customerId is null && order.CustomerId is not null) return Results.NotFound();
         if (!order.Payable)
             return Results.Problem("این سفارش در وضعیتی نیست که بتوان پرداخت کرد.", statusCode: StatusCodes.Status409Conflict);
+        if (order.Currency is not ("IRR" or "TOM"))
+            return Results.Problem(title: "واحد پول سفارش پشتیبانی نمی‌شود.",
+                detail: "پیش از آغاز پرداخت، واحد پول سفارش باید بررسی شود.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = "payment.currency_unsupported" });
+
+        decimal gatewayAmount;
+        try
+        {
+            gatewayAmount = order.Currency switch
+            {
+                Currency.IranToman => Money.FromToman(order.Amount).ToRial().Amount,
+                Currency.IranRial => order.Amount,
+                _ => 0m
+            };
+        }
+        catch (OverflowException)
+        {
+            gatewayAmount = 0m;
+        }
+        // PaymentTransactions.Amount is decimal(18,2). Do not round or call a PSP with a value
+        // that the persisted transaction cannot represent exactly.
+        if (gatewayAmount <= 0 || gatewayAmount > 9_999_999_999_999_999.99m
+            || decimal.Round(gatewayAmount, 2, MidpointRounding.AwayFromZero) != gatewayAmount)
+            return Results.Problem(title: "مبلغ سفارش برای پرداخت قابل ثبت نیست.",
+                detail: "مبلغ یا دقت آن از ظرفیت ثبت پرداخت بیشتر است.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = "payment.amount_out_of_range" });
 
         var channel = await db.Query<PaymentChannel>()
             .FirstOrDefaultAsync(item => item.Id == PaymentChannelId.From(request.ChannelId), ct);
@@ -56,7 +85,7 @@ internal static class StartPaymentEndpoint
         PaymentRedirect redirect;
         try
         {
-            redirect = gateway.Start(order.Amount, order.Currency);
+            redirect = gateway.Start(gatewayAmount, Currency.IranRial);
         }
         catch (PaymentGatewayUnavailableException exception)
         {
@@ -68,7 +97,7 @@ internal static class StartPaymentEndpoint
                 statusCode: StatusCodes.Status503ServiceUnavailable,
                 extensions: new Dictionary<string, object?> { ["code"] = "payment.gateway_unavailable" });
         }
-        var transaction = PaymentTransaction.Create(order.OrderId, channel.Id, order.Amount, order.Currency,
+        var transaction = PaymentTransaction.Create(order.OrderId, channel.Id, gatewayAmount, Currency.IranRial,
             redirect.Token, DateTimeOffset.UtcNow);
         db.Set<PaymentTransaction>().Add(transaction);
         await db.SaveChangesAsync(ct);

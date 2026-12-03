@@ -46,6 +46,10 @@ describe('storefront service worker build revision', () => {
     expect(worker).toContain("event.tag === 'shop-cart-adds'");
     expect(worker).toContain("'Idempotency-Key': item.id");
     expect(worker).toContain("event.data.type === 'SYNC_CART_ADDS'");
+    expect(worker).toContain('syncedCartIds: [...syncedCartIds]');
+    expect(worker).toContain('rejectedCartIds: [...rejectedCartIds]');
+    expect(worker).toContain('syncedCartIds.add(item.cartId)');
+    expect(worker).toContain('rejectedCartIds.add(item.cartId)');
   });
 
   it('uses a separate size-limited LRU cache for same-origin product images', async () => {

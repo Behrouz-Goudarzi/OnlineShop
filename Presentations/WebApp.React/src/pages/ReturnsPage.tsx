@@ -212,8 +212,17 @@ export function ReturnsPage() {
                   <span className="muted"> — {new Date(item.requestedAt).toLocaleDateString('fa-IR')}</span>
                 </div>
                 <div className="muted">
-                  {item.statusTitle}
-                  {item.totalRefund > 0 ? ` — بازپرداخت ${formatMoney(item.totalRefund, item.currency)}` : ''}
+                  {item.status === 'Refunded' ? (
+                    <>
+                      <span>{'در سابقهٔ مرجوعی ثبت شده است؛ این وضعیت به‌تنهایی واریز وجه را تأیید نمی‌کند.'}</span>
+                      {item.totalRefund > 0 ? ` — مبلغ ثبت‌شدهٔ مرجوعی ${formatMoney(item.totalRefund, item.currency)}` : ''}
+                    </>
+                  ) : (
+                    <>
+                      {item.statusTitle}
+                      {item.totalRefund > 0 ? ` — بازپرداخت ${formatMoney(item.totalRefund, item.currency)}` : ''}
+                    </>
+                  )}
                 </div>
               </li>
             ))}

@@ -1,0 +1,143 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({
+  asyncCall: 0,
+  authenticated: false,
+  createAddress: vi.fn(),
+  placeGuestOrder: vi.fn(),
+  startPayment: vi.fn(),
+  refreshCart: vi.fn()
+}));
+
+vi.mock('../hooks/useAsync', () => ({
+  useAsync: () => {
+    const index = state.asyncCall++ % 5;
+    const reload = vi.fn();
+    const delivery = {
+      zoneId: 'zone-1',
+      methods: [{ id: 'method-1', name: 'ارسال عادی', fee: 0 }],
+      slots: [{ id: 'slot-1', name: 'بازهٔ فردا', date: '2026-12-04', remaining: 4 }]
+    };
+    if (index === 0) return { data: [{ id: 'channel-1', kind: 'OnlineGateway', name: 'درگاه', kindTitle: 'آنلاین' }], loading: false, error: null, reload };
+    if (index === 1) return { data: [], loading: false, error: null, reload };
+    if (index === 2) return { data: { delivery }, loading: false, error: null, reload };
+    if (index === 3) return { data: delivery, loading: false, error: null, reload };
+    return { data: { subtotal: 1000, discount: 0, tax: 0, shipping: 0, total: 1000, warnings: [] }, loading: false, error: null, reload };
+  }
+}));
+vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ isAuthenticated: state.authenticated, status: 'authenticated' }) }));
+vi.mock('../state/CartProvider', () => ({
+  useCart: () => ({
+    cart: {
+      items: [{ product: { id: 'product-1', name: 'کالا', price: 1000 }, quantity: 1 }],
+      subtotal: 1000, discount: 0, total: 1000, currency: 'IRR'
+    },
+    refresh: state.refreshCart,
+    coupon: null,
+    setCoupon: vi.fn()
+  })
+}));
+vi.mock('../state/SiteProvider', () => ({ useSite: () => ({ settings: {} }) }));
+vi.mock('../api/resources/addresses/actions/createAddress', () => ({ createAddress: state.createAddress }));
+vi.mock('../api/resources/checkout/actions/placeGuestOrder', () => ({ placeGuestOrder: state.placeGuestOrder }));
+vi.mock('../api/resources/payments/actions/startPayment', () => ({ startPayment: state.startPayment }));
+
+import { CheckoutPage } from './CheckoutPage';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((complete, fail) => { resolve = complete; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+describe('CheckoutPage write actions', () => {
+  beforeEach(() => {
+    state.asyncCall = 0;
+    state.authenticated = false;
+    state.createAddress.mockReset();
+    state.placeGuestOrder.mockReset();
+    state.startPayment.mockReset();
+    state.refreshCart.mockReset().mockResolvedValue(undefined);
+  });
+  afterEach(cleanup);
+
+  it('keeps a repeated submit from creating another order while the first request is pending', async () => {
+    const created = deferred<never>();
+    state.placeGuestOrder.mockReturnValue(created.promise);
+    render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+    const fields: Record<string, string> = {
+      'نام تحویل‌گیرنده': 'خریدار آزمایشی',
+      'شمارهٔ تماس': '09120000000',
+      'استان': 'تهران',
+      'شهر': 'تهران',
+      'کد پستی': '1234567890',
+      'نشانی کامل': 'نشانی آزمایشی'
+    };
+    for (const [label, value] of Object.entries(fields))
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const submit = await screen.findByRole('button', { name: 'ثبت نهایی سفارش' });
+
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(state.placeGuestOrder).toHaveBeenCalledTimes(1));
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('does not create the same address twice while its save request is pending', async () => {
+    state.authenticated = true;
+    const saved = deferred<{ id: string }>();
+    state.createAddress.mockReturnValue(saved.promise);
+    render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+    const fields: Record<string, string> = {
+      'نام تحویل‌گیرنده': 'خریدار آزمایشی',
+      'شمارهٔ تماس': '09120000000',
+      'استان': 'تهران',
+      'شهر': 'تهران',
+      'کد پستی': '1234567890',
+      'نشانی کامل': 'نشانی آزمایشی'
+    };
+    for (const [label, value] of Object.entries(fields))
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const save = await screen.findByRole('button', { name: 'ذخیرهٔ آدرس' });
+
+    fireEvent.click(save);
+    fireEvent.click(save);
+
+    await waitFor(() => expect(state.createAddress).toHaveBeenCalledTimes(1));
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    saved.resolve({ id: 'address-1' });
+  });
+
+  it('allows one explicit retry of the same order after a settled payment-start error', async () => {
+    const order = { id: 'order-1', status: 'PendingPayment', total: 1000, currency: 'IRR' };
+    const paymentAttempt = deferred<never>();
+    state.placeGuestOrder.mockResolvedValue(order);
+    state.startPayment.mockRejectedValueOnce(new Error('Gateway response unavailable.'))
+      .mockReturnValueOnce(paymentAttempt.promise);
+    render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+    const fields: Record<string, string> = {
+      'نام تحویل‌گیرنده': 'خریدار آزمایشی',
+      'شمارهٔ تماس': '09120000000',
+      'استان': 'تهران',
+      'شهر': 'تهران',
+      'کد پستی': '1234567890',
+      'نشانی کامل': 'نشانی آزمایشی'
+    };
+    for (const [label, value] of Object.entries(fields))
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(await screen.findByRole('button', { name: 'ثبت نهایی سفارش' }));
+
+    const retry = await screen.findByRole('button', { name: 'تلاش دوباره برای پرداخت' });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await waitFor(() => expect(state.startPayment).toHaveBeenCalledTimes(2));
+    expect(state.startPayment).toHaveBeenNthCalledWith(1, 'order-1', 'channel-1');
+    expect(state.startPayment).toHaveBeenNthCalledWith(2, 'order-1', 'channel-1');
+    expect(state.placeGuestOrder).toHaveBeenCalledTimes(1);
+    expect(state.refreshCart).toHaveBeenCalledTimes(1);
+  });
+});

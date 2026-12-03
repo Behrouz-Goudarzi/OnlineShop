@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { subscribeBackInStock } from '../../api/resources/catalog/actions/subscribeBackInStock';
 import { Button } from '../ui/Button';
 
@@ -14,16 +14,18 @@ export function BackInStockForm({ productId }: BackInStockFormProps) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'busy' | 'done'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const submitting = useRef(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (status === 'busy') return;
+    if (submitting.current) return;
     const value = email.trim();
     if (!value.includes('@')) {
       setError('ایمیل معتبر وارد کنید تا هنگام موجود شدن خبر دهیم.');
       return;
     }
 
+    submitting.current = true;
     setStatus('busy');
     setError(null);
     try {
@@ -32,6 +34,8 @@ export function BackInStockForm({ productId }: BackInStockFormProps) {
     } catch (cause) {
       setStatus('idle');
       setError(cause instanceof Error && cause.message ? cause.message : 'ثبت درخواست انجام نشد.');
+    } finally {
+      submitting.current = false;
     }
   };
 

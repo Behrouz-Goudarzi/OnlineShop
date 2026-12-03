@@ -11,7 +11,7 @@ export interface ReturnLineItem {
 export interface CustomerReturn {
   id: string;
   orderId: string;
-  status: string;
+  status: 'Requested' | 'Approved' | 'Rejected' | 'Inspected' | 'Refunded' | 'Canceled';
   statusTitle: string;
   reason: string;
   reasonTitle: string;
