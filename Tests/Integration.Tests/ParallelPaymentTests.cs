@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using OnlineShop.Services.Loyalty.Domain.Wallets;
 using OnlineShop.Services.Loyalty.Domain.Wallets.Enumerations;
 using OnlineShop.Services.Loyalty.Domain.LoyaltyClub;
@@ -14,6 +15,9 @@ using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
 using OnlineShop.Services.Payments.Domain.Transactions;
 using OnlineShop.Services.Payments.Domain.Transactions.Enumerations;
 using OnlineShop.Services.Payments.Domain.Channels.StronglyTypeds;
+using OnlineShop.Services.Payments;
+using OnlineShop.Services.Payments.Features.Verification;
+using OnlineShop.Services.Payments.Infrastructure;
 using OnlineShop.Services.Payments.Persistence;
 using OnlineShop.Services.Returns.Domain.ReturnRequests;
 using OnlineShop.Services.Returns.Persistence;
@@ -451,6 +455,198 @@ public sealed class ParallelPaymentTests
         Assert.Equal(1m, await Sql.ScalarAsync(
             "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [Token] = @token AND [Amount] = 123450 AND [Currency] = N'IRR' AND [Status] = 2",
             ("@token", token)));
+    }
+
+    [Fact]
+    public async Task Callback_does_not_treat_its_own_order_commit_as_a_second_payment_after_payments_rollback()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var (token, signature) = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var (paymentId, _, _) = await PaymentDetailsAsync(token);
+        var control = new RefundConcurrencyControl();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var callbackSession = new Session(client, customer.AccessToken);
+        var trigger = $"TR_TestFailPaymentCommit_{Guid.NewGuid():N}";
+
+        await InstallPaymentSuccessFailureTriggerAsync(trigger, paymentId);
+        try
+        {
+            using var firstAttempt = await TestData.ConfirmPaymentAsync(callbackSession, token, signature);
+            Assert.Equal(HttpStatusCode.InternalServerError, firstAttempt.StatusCode);
+        }
+        finally
+        {
+            await RemovePaymentFailureTriggerAsync(trigger);
+        }
+
+        var afterCut = await ReadSettlementCutAsync(orderId, paymentId, token);
+        Assert.Equal("Paid", afterCut.OrderStatus);
+        Assert.Equal(PaymentTransactionStatus.Pending, afterCut.PaymentStatus);
+        Assert.Equal(1L, afterCut.PaymentTimelineRows);
+        Assert.Equal(1L, afterCut.ExactTokenActorRows);
+        Assert.Equal(0L, afterCut.RefundRows);
+        Assert.Equal(0, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+
+        control.MakeWalletOutcomeUnknown();
+        var replayTask = TestData.ConfirmPaymentAsync(callbackSession, token, signature);
+        var replayOrWallet = await Task.WhenAny(replayTask, control.WalletEntered).WaitAsync(TimeSpan.FromSeconds(30));
+        if (replayOrWallet == control.WalletEntered)
+            control.ReleaseWallet();
+        using var replay = await replayTask;
+        var claimsOverpayment = false;
+        if (replay.IsSuccessStatusCode)
+            claimsOverpayment = (await replay.JsonAsync()).GetProperty("overpaid").GetBoolean();
+        var afterReplay = await ReadSettlementCutAsync(orderId, paymentId, token);
+        var safe = !claimsOverpayment
+            && afterReplay.PaymentStatus == PaymentTransactionStatus.Pending
+            && afterReplay.RefundRows == 0
+            && control.WalletRefundCalls == 0
+            && control.GatewayRefundCalls == 0;
+
+        Assert.True(safe,
+            $"Expected an unresolved same-attempt replay with no refund. Observed callbackOverpaid={claimsOverpayment}, " +
+            $"paymentStatus={afterReplay.PaymentStatus}, refundRows={afterReplay.RefundRows}, " +
+            $"walletCalls={control.WalletRefundCalls}, gatewayCalls={control.GatewayRefundCalls}.");
+    }
+
+    [Fact]
+    public async Task Verification_worker_does_not_treat_its_own_order_commit_as_a_second_payment_after_payments_save_failure()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var (token, _) = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var (paymentId, _, _) = await PaymentDetailsAsync(token);
+        Assert.Equal(1, await Sql.StatementAsync(
+            "UPDATE [Payments].[PaymentTransactions] SET [CreatedAt] = @createdAt WHERE [Token] = @token",
+            ("@createdAt", DateTimeOffset.UtcNow.AddDays(-10)), ("@token", token)));
+
+        var control = new RefundConcurrencyControl();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        _ = factory.CreateClient(); // Start the isolated host; the hosted sweep itself is disabled.
+        var trigger = $"TR_TestFailPaymentCommit_{Guid.NewGuid():N}";
+        await InstallPaymentSuccessFailureTriggerAsync(trigger, paymentId);
+        try
+        {
+            await using var initialScope = factory.Services.CreateAsyncScope();
+            var settings = initialScope.ServiceProvider.GetRequiredService<IOptions<PaymentsOptions>>().Value;
+            await Assert.ThrowsAsync<DbUpdateException>(() => PaymentVerificationWorker.VerifyPendingAsync(
+                initialScope.ServiceProvider, settings, CancellationToken.None));
+        }
+        finally
+        {
+            await RemovePaymentFailureTriggerAsync(trigger);
+        }
+
+        var afterCut = await ReadSettlementCutAsync(orderId, paymentId, token);
+        Assert.Equal("Paid", afterCut.OrderStatus);
+        Assert.Equal(PaymentTransactionStatus.Pending, afterCut.PaymentStatus);
+        Assert.Equal(1L, afterCut.PaymentTimelineRows);
+        Assert.Equal(1L, afterCut.ExactTokenActorRows);
+        Assert.Equal(0L, afterCut.RefundRows);
+        Assert.Equal(0, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+
+        control.MakeWalletOutcomeUnknown();
+        await using var retryScope = factory.Services.CreateAsyncScope();
+        var retryServices = retryScope.ServiceProvider;
+        var retrySettings = retryServices.GetRequiredService<IOptions<PaymentsOptions>>().Value;
+        var retryTask = PaymentVerificationWorker.VerifyPendingAsync(retryServices, retrySettings,
+            CancellationToken.None);
+        var retryOrWallet = await Task.WhenAny(retryTask, control.WalletEntered).WaitAsync(TimeSpan.FromSeconds(30));
+        if (retryOrWallet == control.WalletEntered)
+            control.ReleaseWallet();
+        await retryTask;
+
+        var afterRetry = await ReadSettlementCutAsync(orderId, paymentId, token);
+        var safe = afterRetry.PaymentStatus == PaymentTransactionStatus.Pending
+            && afterRetry.RefundRows == 0
+            && control.WalletRefundCalls == 0
+            && control.GatewayRefundCalls == 0;
+        Assert.True(safe,
+            $"Expected an unresolved same-attempt verification with no refund. Observed " +
+            $"paymentStatus={afterRetry.PaymentStatus}, refundRows={afterRetry.RefundRows}, " +
+            $"walletCalls={control.WalletRefundCalls}, gatewayCalls={control.GatewayRefundCalls}.");
+    }
+
+    [Fact]
+    public async Task Callback_keeps_a_paid_legacy_order_without_payment_attribution_unresolved()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var (token, signature) = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var (paymentId, _, _) = await PaymentDetailsAsync(token);
+        await SeedPaidOrderWithoutPaymentAttributionAsync(orderId);
+        var before = await ReadSettlementCutAsync(orderId, paymentId, token);
+        Assert.Equal("Paid", before.OrderStatus);
+        Assert.Equal(PaymentTransactionStatus.Pending, before.PaymentStatus);
+        Assert.Equal(1L, before.PaymentTimelineRows);
+        Assert.Equal(0L, before.ExactTokenActorRows);
+        Assert.Equal(0L, before.RefundRows);
+
+        var control = new RefundConcurrencyControl();
+        control.MakeWalletOutcomeUnknown();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var callbackSession = new Session(client, customer.AccessToken);
+        var attempt = TestData.ConfirmPaymentAsync(callbackSession, token, signature);
+        var attemptOrWallet = await Task.WhenAny(attempt, control.WalletEntered).WaitAsync(TimeSpan.FromSeconds(30));
+        if (attemptOrWallet == control.WalletEntered)
+            control.ReleaseWallet();
+        using var response = await attempt;
+        var claimsOverpayment = response.IsSuccessStatusCode
+            && (await response.JsonAsync()).GetProperty("overpaid").GetBoolean();
+        var after = await ReadSettlementCutAsync(orderId, paymentId, token);
+        var safe = !claimsOverpayment
+            && after.PaymentStatus == PaymentTransactionStatus.Pending
+            && after.RefundRows == 0
+            && control.WalletRefundCalls == 0
+            && control.GatewayRefundCalls == 0;
+        Assert.True(safe,
+            $"Expected an unattributed legacy payment to remain unresolved. Observed callbackOverpaid={claimsOverpayment}, " +
+            $"paymentStatus={after.PaymentStatus}, refundRows={after.RefundRows}, " +
+            $"walletCalls={control.WalletRefundCalls}, gatewayCalls={control.GatewayRefundCalls}.");
+    }
+
+    [Fact]
+    public async Task Verification_worker_keeps_a_paid_legacy_order_without_payment_attribution_unresolved()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var (token, _) = await TestData.StartPaymentAsync(customer, orderId, channel);
+        var (paymentId, _, _) = await PaymentDetailsAsync(token);
+        Assert.Equal(1, await Sql.StatementAsync(
+            "UPDATE [Payments].[PaymentTransactions] SET [CreatedAt] = @createdAt WHERE [Token] = @token",
+            ("@createdAt", DateTimeOffset.UtcNow.AddDays(-10)), ("@token", token)));
+        await SeedPaidOrderWithoutPaymentAttributionAsync(orderId);
+        var before = await ReadSettlementCutAsync(orderId, paymentId, token);
+        Assert.Equal("Paid", before.OrderStatus);
+        Assert.Equal(PaymentTransactionStatus.Pending, before.PaymentStatus);
+        Assert.Equal(1L, before.PaymentTimelineRows);
+        Assert.Equal(0L, before.ExactTokenActorRows);
+        Assert.Equal(0L, before.RefundRows);
+
+        var control = new RefundConcurrencyControl();
+        control.MakeWalletOutcomeUnknown();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        _ = factory.CreateClient(); // Start only the isolated host; this invokes the worker method directly below.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var settings = scope.ServiceProvider.GetRequiredService<IOptions<PaymentsOptions>>().Value;
+        var verification = PaymentVerificationWorker.VerifyPendingAsync(scope.ServiceProvider, settings,
+            CancellationToken.None);
+        var verificationOrWallet = await Task.WhenAny(verification, control.WalletEntered)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+        if (verificationOrWallet == control.WalletEntered)
+            control.ReleaseWallet();
+        await verification;
+
+        var after = await ReadSettlementCutAsync(orderId, paymentId, token);
+        var safe = after.PaymentStatus == PaymentTransactionStatus.Pending
+            && after.RefundRows == 0
+            && control.WalletRefundCalls == 0
+            && control.GatewayRefundCalls == 0;
+        Assert.True(safe,
+            $"Expected an unattributed legacy verification to remain unresolved. Observed " +
+            $"paymentStatus={after.PaymentStatus}, refundRows={after.RefundRows}, " +
+            $"walletCalls={control.WalletRefundCalls}, gatewayCalls={control.GatewayRefundCalls}.");
     }
 
     [Fact]
@@ -1918,6 +2114,75 @@ public sealed class ParallelPaymentTests
         Assert.Equal(RefundStatus.Requested, persistedRefund.Status);
         Assert.Null(persistedRefund.CompletedAt);
     }
+
+    private static async Task InstallPaymentSuccessFailureTriggerAsync(string trigger, Guid paymentId)
+    {
+        // Test-only persistence seam: Orders commits through its own context first; this trigger
+        // deterministically rejects the subsequent Payments status write and rolls back its unit.
+        await Sql.StatementAsync($"""
+            CREATE TRIGGER [Payments].[{trigger}]
+            ON [Payments].[PaymentTransactions]
+            AFTER UPDATE
+            AS
+            BEGIN
+                IF EXISTS
+                (
+                    SELECT 1
+                    FROM inserted AS currentPayment
+                    INNER JOIN deleted AS previousPayment ON previousPayment.[Id] = currentPayment.[Id]
+                    WHERE currentPayment.[Id] = '{paymentId:D}'
+                      AND previousPayment.[Status] = 1
+                      AND currentPayment.[Status] = 2
+                )
+                    THROW 51079, 'integration test rejects payment persistence after order settlement', 1;
+            END;
+            """);
+    }
+
+    private static async Task SeedPaidOrderWithoutPaymentAttributionAsync(Guid orderId)
+    {
+        // Synthetic legacy fixture: the order is Paid, but its only settlement timeline actor is
+        // generic and carries no payment attempt reference.
+        await Sql.StatementAsync("""
+            SET NOCOUNT ON;
+            UPDATE [Orders].[Orders]
+            SET [Status] = 7, [StatusChangedAt] = SYSDATETIMEOFFSET()
+            WHERE [Id] = @order AND [Status] = 2;
+            IF @@ROWCOUNT <> 1 THROW 51080, 'test order was not awaiting payment', 1;
+
+            INSERT INTO [Orders].[OrderTimeline]
+                ([Id], [OrderId], [Kind], [FromStatus], [ToStatus], [Actor], [Note], [OccurredAt])
+            VALUES
+                (NEWID(), @order, 2, 2, 7, N'system', NULL, SYSDATETIMEOFFSET());
+            """,
+            ("@order", orderId));
+    }
+
+    private static Task RemovePaymentFailureTriggerAsync(string trigger) =>
+        Sql.StatementAsync($"DROP TRIGGER [Payments].[{trigger}];");
+
+    private async Task<SettlementCutSnapshot> ReadSettlementCutAsync(Guid orderId, Guid paymentId, string token)
+    {
+        await using var scope = _fixture.Factory.Services.CreateAsyncScope();
+        var orderReader = scope.ServiceProvider.GetRequiredService<OnlineShop.Shared.Contracts.IOrderPaymentReader>();
+        var order = await orderReader.GetAsync(orderId, null);
+        var payments = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var payment = await payments.Set<PaymentTransaction>().AsNoTracking()
+            .SingleAsync(item => item.Id == OnlineShop.Services.Payments.Domain.Transactions.StronglyTypeds
+                .PaymentTransactionId.From(paymentId));
+        var refundRows = await payments.Set<Refund>().AsNoTracking()
+            .LongCountAsync(item => item.PaymentTransactionId == paymentId);
+        var timelineRows = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Orders].[OrderTimeline] WHERE [OrderId] = @order AND [Kind] = 2 AND [ToStatus] = 7",
+            ("@order", orderId));
+        var exactTokenActorRows = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Orders].[OrderTimeline] WHERE [OrderId] = @order AND [Kind] = 2 AND [ToStatus] = 7 AND [Actor] = @actor",
+            ("@order", orderId), ("@actor", $"payment:{token}"));
+        return new SettlementCutSnapshot(order?.Status, payment.Status, timelineRows, exactTokenActorRows, refundRows);
+    }
+
+    private sealed record SettlementCutSnapshot(string? OrderStatus, PaymentTransactionStatus PaymentStatus,
+        long PaymentTimelineRows, long ExactTokenActorRows, long RefundRows);
 
     private async Task<(Guid Id, decimal Amount, string Currency)> PaymentDetailsAsync(string token)
     {
