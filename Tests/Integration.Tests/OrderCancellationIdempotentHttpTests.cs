@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -27,19 +29,39 @@ public sealed class OrderCancellationIdempotentHttpTests
     private string _database = string.Empty;
 
     [LocalDbMigrationFact]
-    public async Task New_route_is_absent_when_the_feature_flag_is_not_enabled()
+    public async Task Endpoint_registration_matches_the_feature_flag_and_keeps_the_legacy_route()
     {
-        using var factory = CreateFactory(enabled: false);
+        using var disabledFactory = CreateFactory(enabled: false);
         await AssertFreshLocalDatabaseAsync();
-        using var anonymous = factory.CreateClient();
-        using var backOffice = await LoginBackOfficeAsync(factory, anonymous);
-        var orderId = Guid.NewGuid();
-        var lineId = Guid.NewGuid();
-        using var request = CreateRequest(orderId, lineId, 1m, [Guid.NewGuid().ToString("D")]);
+        using var disabledClient = disabledFactory.CreateClient();
+        using var disabledWarmup = await disabledClient.GetAsync("/api/catalog/categories");
+        Assert.True(disabledWarmup.IsSuccessStatusCode);
+        var disabledRoutes = CancellationPostRoutes(disabledFactory);
+        Assert.Empty(disabledRoutes.V2);
+        Assert.Single(disabledRoutes.Legacy);
 
-        using var response = await backOffice.SendAsync(request);
+        using var enabledFactory = CreateFactory(enabled: true);
+        await AssertFreshLocalDatabaseAsync();
+        using var enabledClient = enabledFactory.CreateClient();
+        using var enabledWarmup = await enabledClient.GetAsync("/api/catalog/categories");
+        Assert.True(enabledWarmup.IsSuccessStatusCode);
+        var enabledRoutes = CancellationPostRoutes(enabledFactory);
+        Assert.Single(enabledRoutes.V2);
+        Assert.Single(enabledRoutes.Legacy);
+    }
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    private static (RouteEndpoint[] V2, RouteEndpoint[] Legacy) CancellationPostRoutes(TestApiFactory factory)
+    {
+        var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods
+                .Contains("POST", StringComparer.OrdinalIgnoreCase) == true)
+            .ToArray();
+        return (
+            endpoints.Where(endpoint => endpoint.RoutePattern.RawText ==
+                "/api/v2/orders/{orderId:guid}/cancel-lines").ToArray(),
+            endpoints.Where(endpoint => endpoint.RoutePattern.RawText ==
+                "/api/orders/{orderId:guid}/cancel-lines").ToArray());
     }
 
     [LocalDbMigrationFact]
