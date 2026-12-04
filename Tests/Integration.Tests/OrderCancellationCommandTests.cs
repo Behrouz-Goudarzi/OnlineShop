@@ -122,6 +122,83 @@ public sealed class OrderCancellationCommandTests
     }
 
     [LocalDbMigrationFact]
+    public async Task Rejected_command_does_not_leak_tracked_changes_into_the_next_command_in_the_same_scope()
+    {
+        using var factory = CreateFreshLocalDbFactory();
+        await AssertFreshLocalDatabaseAsync();
+        using var host = factory.CreateClient();
+
+        var order = await CreateProcessingOrderAsync(factory,
+            [(Guid.NewGuid(), 300m, 3m), (Guid.NewGuid(), 500m, 3m)]);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var handler = CreateHandler(scope.ServiceProvider);
+        var invalid = new CancelOrderLinesCommand(order.OrderId, Guid.NewGuid(),
+            [new CancelOrderLineCommand(order.LineIds[0], 1m),
+                new CancelOrderLineCommand(order.LineIds[1], 4m)], "mixed request", "operator-1");
+
+        await Assert.ThrowsAsync<DomainException>(() => handler.HandleAsync(invalid));
+
+        var afterRejected = await ReadOrderAsync(factory, order.OrderId);
+        Assert.Equal(0m, afterRejected.CanceledQuantity);
+        Assert.Empty(afterRejected.Operations);
+        Assert.Equal(0, afterRejected.LineCancellationEvents);
+
+        var validKey = Guid.NewGuid();
+        var valid = await handler.HandleAsync(new CancelOrderLinesCommand(
+            order.OrderId, validKey, [new CancelOrderLineCommand(order.LineIds[0], 1m)], "valid retry", "operator-1"));
+
+        Assert.Equal(CancelOrderLinesCommandStatus.Applied, valid.Status);
+        var final = await ReadOrderAsync(factory, order.OrderId);
+        Assert.Equal(1m, final.CanceledQuantity);
+        Assert.Equal(1, final.LineCancellationEvents);
+        var operation = Assert.Single(final.Operations);
+        Assert.Equal(validKey, operation.RequestKey);
+        Assert.Equal(1m, Assert.Single(operation.RestockLines).Quantity);
+    }
+
+    [LocalDbMigrationFact]
+    public async Task Command_refreshes_an_order_tracked_before_another_scope_commits()
+    {
+        using var factory = CreateFreshLocalDbFactory();
+        await AssertFreshLocalDatabaseAsync();
+        using var host = factory.CreateClient();
+
+        var order = await CreateProcessingOrderAsync(factory, [(Guid.NewGuid(), 300m, 3m)]);
+        await using var staleScope = factory.Services.CreateAsyncScope();
+        var staleDb = staleScope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+        var staleHandler = CreateHandler(staleScope.ServiceProvider);
+        var typedOrderId = OrderId.From(order.OrderId);
+        var trackedBeforeCommit = await staleDb.Orders.Include(item => item.Lines).Include(item => item.Timeline)
+            .SingleAsync(item => item.Id == typedOrderId);
+        Assert.Equal(0m, trackedBeforeCommit.CanceledLinesAmount);
+
+        var firstKey = Guid.NewGuid();
+        var first = await SubmitAsync(factory, new CancelOrderLinesCommand(order.OrderId, firstKey,
+            [new CancelOrderLineCommand(order.LineIds[0], 1m)], "first intent", "operator-1"));
+        Assert.Equal(CancelOrderLinesCommandStatus.Applied, first.Status);
+        Assert.Equal(300m, first.CanceledAmount);
+        Assert.Equal(300m, first.TotalCanceledAmount);
+
+        var secondKey = Guid.NewGuid();
+        var second = await staleHandler.HandleAsync(new CancelOrderLinesCommand(
+            order.OrderId, secondKey, [new CancelOrderLineCommand(order.LineIds[0], 1m)], "second intent", "operator-1"));
+
+        Assert.Equal(CancelOrderLinesCommandStatus.Applied, second.Status);
+        Assert.Equal(300m, second.CanceledAmount);
+        Assert.Equal(600m, second.TotalCanceledAmount);
+        Assert.Same(trackedBeforeCommit, staleDb.Orders.Local.Single(item => item.Id == typedOrderId));
+        Assert.Equal(0m, trackedBeforeCommit.CanceledLinesAmount);
+        var final = await ReadOrderAsync(factory, order.OrderId);
+        Assert.Equal(2m, final.CanceledQuantity);
+        Assert.Equal(2, final.LineCancellationEvents);
+        Assert.Equal(2, final.Operations.Count);
+        Assert.Equal(2m, final.Operations.Sum(operation => operation.RestockLines.Sum(line => line.Quantity)));
+        Assert.Equal(2, final.Operations.Select(operation => operation.OperationId).Distinct().Count());
+        Assert.Equal(1m, Assert.Single(final.Operations.Single(operation => operation.RequestKey == firstKey).RestockLines).Quantity);
+        Assert.Equal(1m, Assert.Single(final.Operations.Single(operation => operation.RequestKey == secondKey).RestockLines).Quantity);
+    }
+
+    [LocalDbMigrationFact]
     public async Task Same_intent_replays_when_lines_are_reordered_and_decimal_scales_differ()
     {
         Assert.True(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_SQL")));
@@ -199,9 +276,11 @@ public sealed class OrderCancellationCommandTests
         CancelOrderLinesCommand command)
     {
         await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
-        return await new CancelOrderLinesCommandHandler(db).HandleAsync(command);
+        return await CreateHandler(scope.ServiceProvider).HandleAsync(command);
     }
+
+    private static CancelOrderLinesCommandHandler CreateHandler(IServiceProvider services) =>
+        new(services.GetRequiredService<DbContextOptions<OrdersDbContext>>());
 
     private static async Task<OrderCancellationSnapshot> ReadOrderAsync(TestApiFactory factory, Guid orderId)
     {

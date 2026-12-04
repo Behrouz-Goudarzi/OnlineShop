@@ -29,7 +29,7 @@ internal sealed record CancelOrderLinesCommandResult(CancelOrderLinesCommandStat
 /// Records an operator cancellation intent and its pending Inventory work as one Orders-local commit.
 /// This command is intentionally internal and has no production caller until a later phase.
 /// </summary>
-internal sealed class CancelOrderLinesCommandHandler(OrdersDbContext db)
+internal sealed class CancelOrderLinesCommandHandler(DbContextOptions<OrdersDbContext> dbOptions)
 {
     private const decimal MaxPersistedQuantity = 99999999999999.9999m;
 
@@ -41,11 +41,13 @@ internal sealed class CancelOrderLinesCommandHandler(OrdersDbContext db)
         ArgumentOutOfRangeException.ThrowIfEqual(command.RequestKey, Guid.Empty);
         ArgumentNullException.ThrowIfNull(command.Lines);
 
+        await using var db = new OrdersDbContext(dbOptions);
+
         var reason = string.IsNullOrWhiteSpace(command.Reason) ? string.Empty : command.Reason.Trim();
         var fingerprint = Fingerprint(reason, command.Lines);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await AcquireOrderLockAsync(command.OrderId, cancellationToken);
+        await AcquireOrderLockAsync(db, command.OrderId, cancellationToken);
 
         var orderId = OrderId.From(command.OrderId);
         var existing = await db.Set<OrderCancellationOperation>().AsNoTracking()
@@ -107,7 +109,8 @@ internal sealed class CancelOrderLinesCommandHandler(OrdersDbContext db)
         return result;
     }
 
-    private async Task AcquireOrderLockAsync(Guid orderId, CancellationToken cancellationToken)
+    private static async Task AcquireOrderLockAsync(OrdersDbContext db, Guid orderId,
+        CancellationToken cancellationToken)
     {
         var resource = $"orders.cancel-lines.{orderId:N}";
         await db.Database.ExecuteSqlInterpolatedAsync($"""
