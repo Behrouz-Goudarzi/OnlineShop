@@ -96,52 +96,64 @@ function createRequest(
   });
 }
 
-function snapshotResult(result: CancelOrderLinesV2Result): CancelOrderLinesV2Result {
-  switch (result.code) {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function snapshotResult(value: unknown): CancelOrderLinesV2Result {
+  if (!isRecord(value) || typeof value.code !== 'string')
+    throw new TypeError('Invalid cancellation response.');
+
+  if (value.code === 'idempotency_conflict') {
+    if (value.operationId !== null || value.cancellationApplied !== false || value.restockConfirmed !== false)
+      throw new TypeError('Invalid cancellation response.');
+
+    return Object.freeze({
+      code: 'idempotency_conflict',
+      operationId: null,
+      cancellationApplied: false,
+      restockConfirmed: false
+    });
+  }
+
+  if (!isNonzeroUuid(value.operationId)
+      || value.cancellationApplied !== true
+      || (value.status !== null && typeof value.status !== 'string')
+      || (value.statusTitle !== null && typeof value.statusTitle !== 'string')
+      || typeof value.canceledAmount !== 'number' || !Number.isFinite(value.canceledAmount)
+      || typeof value.totalCanceledAmount !== 'number' || !Number.isFinite(value.totalCanceledAmount)
+      || typeof value.restockedLines !== 'number' || !Number.isInteger(value.restockedLines))
+    throw new TypeError('Invalid cancellation response.');
+
+  const registered = {
+    operationId: value.operationId,
+    cancellationApplied: true as const,
+    status: value.status,
+    statusTitle: value.statusTitle,
+    canceledAmount: value.canceledAmount,
+    totalCanceledAmount: value.totalCanceledAmount,
+    restockedLines: value.restockedLines
+  };
+
+  switch (value.code) {
     case 'confirmed':
+      if (value.restockConfirmed !== true) throw new TypeError('Invalid cancellation response.');
       return Object.freeze({
-        code: result.code,
-        operationId: result.operationId,
-        cancellationApplied: result.cancellationApplied,
-        restockConfirmed: result.restockConfirmed,
-        status: result.status,
-        statusTitle: result.statusTitle,
-        canceledAmount: result.canceledAmount,
-        totalCanceledAmount: result.totalCanceledAmount,
-        restockedLines: result.restockedLines
+        code: 'confirmed', ...registered, restockConfirmed: true
       });
     case 'restock_pending':
+      if (value.restockConfirmed !== false || typeof value.retryInstruction !== 'string')
+        throw new TypeError('Invalid cancellation response.');
       return Object.freeze({
-        code: result.code,
-        operationId: result.operationId,
-        cancellationApplied: result.cancellationApplied,
-        restockConfirmed: result.restockConfirmed,
-        status: result.status,
-        statusTitle: result.statusTitle,
-        canceledAmount: result.canceledAmount,
-        totalCanceledAmount: result.totalCanceledAmount,
-        restockedLines: result.restockedLines,
-        retryInstruction: result.retryInstruction
+        code: 'restock_pending', ...registered, restockConfirmed: false, retryInstruction: value.retryInstruction
       });
     case 'restock_blocked':
+      if (value.restockConfirmed !== false) throw new TypeError('Invalid cancellation response.');
       return Object.freeze({
-        code: result.code,
-        operationId: result.operationId,
-        cancellationApplied: result.cancellationApplied,
-        restockConfirmed: result.restockConfirmed,
-        status: result.status,
-        statusTitle: result.statusTitle,
-        canceledAmount: result.canceledAmount,
-        totalCanceledAmount: result.totalCanceledAmount,
-        restockedLines: result.restockedLines
+        code: 'restock_blocked', ...registered, restockConfirmed: false
       });
-    case 'idempotency_conflict':
-      return Object.freeze({
-        code: result.code,
-        operationId: null,
-        cancellationApplied: result.cancellationApplied,
-        restockConfirmed: result.restockConfirmed
-      });
+    default:
+      throw new TypeError('Invalid cancellation response.');
   }
 }
 
@@ -272,32 +284,34 @@ export function createOrderCancellationIntentManager(
     const inFlight = Promise.resolve()
       .then(() => send(record.request))
       .then(result => {
-        if (result.code !== 'idempotency_conflict') {
+        const snapshot = snapshotResult(result);
+
+        if (snapshot.code !== 'idempotency_conflict') {
           if (record.expectedOperationId !== null
-              && normalizeUuid(result.operationId) !== normalizeUuid(record.expectedOperationId)) {
+              && normalizeUuid(snapshot.operationId) !== normalizeUuid(record.expectedOperationId)) {
             record.phase = 'needs_review';
             record.error = new Error('The cancellation response has a different operation id and needs review.');
             return getState(record.request.orderId)!;
           }
 
-          record.expectedOperationId ??= result.operationId;
+          record.expectedOperationId ??= snapshot.operationId;
         }
 
-        record.result = snapshotResult(result);
+        record.result = snapshot;
         record.error = undefined;
 
-        switch (result.code) {
+        switch (snapshot.code) {
           case 'confirmed':
             record.phase = 'confirmed';
-            record.operationId ??= result.operationId;
+            record.operationId ??= snapshot.operationId;
             break;
           case 'restock_pending':
             record.phase = 'restock_pending';
-            record.operationId ??= result.operationId;
+            record.operationId ??= snapshot.operationId;
             break;
           case 'restock_blocked':
             record.phase = 'restock_blocked';
-            record.operationId ??= result.operationId;
+            record.operationId ??= snapshot.operationId;
             break;
           case 'idempotency_conflict':
             record.phase = 'idempotency_conflict';

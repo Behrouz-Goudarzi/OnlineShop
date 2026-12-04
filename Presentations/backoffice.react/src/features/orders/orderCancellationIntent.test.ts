@@ -89,6 +89,113 @@ function deferred<T>() {
 describe('order cancellation intent', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('treats a confirmed response with contradictory flags as unknown without registering it', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const contradictory = {
+      ...confirmed(operationWithLetters),
+      cancellationApplied: false,
+      restockConfirmed: false
+    } as unknown as CancelOrderLinesV2Result;
+    const send = vi.fn<SendOrderCancellationIntent>().mockResolvedValue(contradictory);
+    const manager = createOrderCancellationIntentManager(send);
+
+    const state = await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+
+    expect(state.phase).toBe('outcome_unknown');
+    expect(state.error).toBeInstanceOf(TypeError);
+    expect(state.operationId).toBeNull();
+    expect(state.expectedOperationId).toBeNull();
+    expect(state.result).toBeUndefined();
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 1 }], 'new'))
+      .toThrow(/previous cancellation intent/i);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats an unknown send result as TypeError and does not register its operation id', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const unknown = { ...confirmed(operationWithLetters), code: 'unexpected' } as unknown as CancelOrderLinesV2Result;
+    const send = vi.fn<SendOrderCancellationIntent>().mockResolvedValue(unknown);
+    const manager = createOrderCancellationIntentManager(send);
+
+    const state = await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+
+    expect(state.phase).toBe('outcome_unknown');
+    expect(state.error).toBeInstanceOf(TypeError);
+    expect(state.operationId).toBeNull();
+    expect(state.expectedOperationId).toBeNull();
+    expect(state.result).toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a zero operation UUID', {
+      ...confirmed(), operationId: '00000000-0000-0000-0000-000000000000'
+    }],
+    ['an incomplete pending result', {
+      ...pending(), retryInstruction: undefined
+    }],
+    ['a contradictory idempotency conflict', {
+      code: 'idempotency_conflict', operationId: operationWithLetters, cancellationApplied: false, restockConfirmed: false
+    }]
+  ])('rejects %s as an unknown send outcome without registering fields', async (_label, invalid) => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const send = vi.fn<SendOrderCancellationIntent>()
+      .mockResolvedValue(invalid as unknown as CancelOrderLinesV2Result);
+    const manager = createOrderCancellationIntentManager(send);
+
+    const state = await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+
+    expect(state.phase).toBe('outcome_unknown');
+    expect(state.error).toBeInstanceOf(TypeError);
+    expect(state.operationId).toBeNull();
+    expect(state.expectedOperationId).toBeNull();
+    expect(state.result).toBeUndefined();
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 1 }], 'new'))
+      .toThrow(/previous cancellation intent/i);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves a pending operation and request when an explicit retry returns an invalid response for another id', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const send = vi.fn<SendOrderCancellationIntent>()
+      .mockResolvedValueOnce(pending(operationA))
+      .mockResolvedValueOnce({
+        ...pending(differentOperationWithLetters),
+        retryInstruction: undefined
+      } as unknown as CancelOrderLinesV2Result);
+    const lookup = vi.fn().mockResolvedValue({ kind: 'not_found' as const });
+    const manager = createOrderCancellationIntentManager(send, lookup);
+    const lines = [{ orderLineId: lineA, quantity: 2 }];
+
+    const initial = await manager.submitNewIntent(orderA, lines, 'original reason');
+    await manager.inspectReceipt(orderA);
+    const request = send.mock.calls[0][0];
+    const retried = await manager.retryIntent(orderA);
+
+    expect(initial.phase).toBe('restock_pending');
+    expect(retried.phase).toBe('outcome_unknown');
+    expect(retried.error).toBeInstanceOf(TypeError);
+    expect(retried.operationId).toBe(operationA);
+    expect(retried.expectedOperationId).toBe(operationA);
+    expect(retried.result).toEqual(initial.result);
+    expect(retried.receiptObservations).toEqual([{ kind: 'not_found' }]);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toBe(request);
+    expect(request).toEqual({
+      orderId: orderA,
+      lines: [{ orderLineId: lineA, quantity: 2 }],
+      reason: 'original reason',
+      idempotencyKey: keyA
+    });
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 1 }], 'new'))
+      .toThrow(/previous cancellation intent/i);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ['a receipt with a zero operation id', {
       kind: 'receipt', operationId: '00000000-0000-0000-0000-000000000000', cancellationApplied: true, restockConfirmation: 'confirmed'
