@@ -94,6 +94,37 @@ function apiSessionBridge() {
   };
 }
 
+async function prepareReplacementProviders(impersonateA = false) {
+  const providerA = mountAuthProvider();
+  await signIn(adminUser, 'session-a');
+  if (impersonateA) await act(async () => { await currentAuth.startImpersonation(targetUserId); });
+  const authA = currentAuth;
+  const bridgeA = apiSessionBridge();
+  await act(async () => { providerA.unmount(); });
+  const accessTokenAfterUnmount = bridgeA.getAccessToken();
+
+  localStorage.removeItem(SESSION_STORAGE_KEY);
+  mountAuthProvider();
+  await signIn(adminUser, 'session-b');
+  return { authA, bridgeA, accessTokenAfterUnmount, authB: currentAuth, bridgeB: apiSessionBridge() };
+}
+
+function authSideEffectCounts() {
+  return {
+    configureApiSession: authMocks.configureApiSession.mock.calls.length,
+    login: authMocks.loginBackOffice.mock.calls.length,
+    otp: authMocks.verifyOtpBackOffice.mock.calls.length,
+    requestOtp: authMocks.requestOtp.mock.calls.length,
+    logout: authMocks.logout.mock.calls.length,
+    impersonation: authMocks.startImpersonation.mock.calls.length,
+    refresh: authMocks.refreshSession.mock.calls.length,
+    getMe: authMocks.getMe.mock.calls.length,
+    updateProfile: authMocks.updateProfile.mock.calls.length,
+    changePassword: authMocks.changePassword.mock.calls.length,
+    privateDataClear: authMocks.clearPrivateBrowserData.mock.calls.length
+  };
+}
+
 async function signIn(user = adminUser, tokenLabel = 'admin') {
   authMocks.getMe.mockResolvedValueOnce(user);
   authMocks.loginBackOffice.mockResolvedValueOnce(tokens(tokenLabel));
@@ -122,6 +153,69 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('AuthProvider receipt lookup session identity', () => {
+  it.each(['login', 'verifyOtp'] as const)('rejects a retained %s function before side effects after unmount', async (operation) => {
+    const { authA, authB, bridgeA, bridgeB, accessTokenAfterUnmount } = await prepareReplacementProviders();
+    expect(accessTokenAfterUnmount).toBeNull();
+    const sessionB = authB.getReceiptLookupSession();
+    const persistedB = localStorage.getItem(SESSION_STORAGE_KEY);
+    const effectsBefore = authSideEffectCounts();
+
+    const attempt = operation === 'login'
+      ? authA.login('old@example.test', 'password')
+      : authA.verifyOtp('old@example.test', '123456');
+    await expect(attempt).rejects.toThrow();
+
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBe(persistedB);
+    expect(authB.getReceiptLookupSession()).toEqual(sessionB);
+    expect(authSideEffectCounts()).toEqual(effectsBefore);
+    expect(apiSessionBridge()).toBe(bridgeB);
+    expect(bridgeB.getAccessToken()).toBe(tokens('session-b').accessToken);
+    expect(bridgeA.getAccessToken()).toBeNull();
+  });
+
+  it('blocks retained operational auth functions and the old bridge after unmount', async () => {
+    const { authA, authB, bridgeA, bridgeB, accessTokenAfterUnmount } = await prepareReplacementProviders();
+    expect(accessTokenAfterUnmount).toBeNull();
+    const sessionB = authB.getReceiptLookupSession();
+    const persistedB = localStorage.getItem(SESSION_STORAGE_KEY);
+    const effectsBefore = authSideEffectCounts();
+
+    expect(bridgeA.getAccessToken()).toBeNull();
+    await expect(bridgeA.refresh()).resolves.toBeNull();
+    await expect(authA.requestOtp('old@example.test')).rejects.toThrow();
+    await authA.logout();
+    await expect(authA.startImpersonation(targetUserId)).rejects.toThrow();
+    await authA.endImpersonation();
+    await authA.reloadUser();
+    await authA.updateProfile('Stale profile');
+    await authA.changePassword({ currentPassword: 'old', newPassword: 'new' });
+    authA.clearAuthError();
+
+    expect(authSideEffectCounts()).toEqual(effectsBefore);
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBe(persistedB);
+    expect(authB.getReceiptLookupSession()).toEqual(sessionB);
+    expect(apiSessionBridge()).toBe(bridgeB);
+    expect(bridgeB.getAccessToken()).toBe(tokens('session-b').accessToken);
+    expect(bridgeA.getAccessToken()).toBeNull();
+  });
+
+  it('does not let a retained endImpersonation function start refresh after unmount', async () => {
+    const { authA, authB, bridgeA, bridgeB, accessTokenAfterUnmount } = await prepareReplacementProviders(true);
+    expect(accessTokenAfterUnmount).toBeNull();
+    const sessionB = authB.getReceiptLookupSession();
+    const persistedB = localStorage.getItem(SESSION_STORAGE_KEY);
+    const effectsBefore = authSideEffectCounts();
+
+    await authA.endImpersonation();
+
+    expect(authSideEffectCounts()).toEqual(effectsBefore);
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBe(persistedB);
+    expect(authB.getReceiptLookupSession()).toEqual(sessionB);
+    expect(apiSessionBridge()).toBe(bridgeB);
+    expect(bridgeB.getAccessToken()).toBe(tokens('session-b').accessToken);
+    expect(bridgeA.getAccessToken()).toBeNull();
+  });
+
   it.each([
     ['successful', false],
     ['failed', true]

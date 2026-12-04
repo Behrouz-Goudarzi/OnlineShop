@@ -49,6 +49,7 @@ function createSessionIdentity(): string | null {
 
 const NO_ACCESS_MESSAGE = 'این حساب اجازهٔ ورود به پنل مدیریت را ندارد.';
 const SESSION_EXPIRED_MESSAGE = 'نشست شما منقضی شده است. دوباره وارد شوید.';
+const INACTIVE_PROVIDER_MESSAGE = 'The auth provider is no longer active.';
 
 interface AuthContextValue {
   status: Status;
@@ -216,7 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     configureApiSession({
-      getAccessToken: () => accessToken.current,
+      getAccessToken: () => providerMounted.current ? accessToken.current : null,
       refresh: renew,
       // renew handles current-session expiry; this callback has no generation context.
       onSessionExpired: () => undefined
@@ -248,6 +249,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession, loadUser, renew]);
 
   const login = useCallback(async (email: string, password: string) => {
+    if (!providerMounted.current) throw new Error(INACTIVE_PROVIDER_MESSAGE);
     const generation = beginAuthentication();
     try {
       const tokens = await loginBackOffice({ email, password });
@@ -263,9 +265,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [applySession, beginAuthentication, clearSession, loadUser]);
 
-  const requestOtp = useCallback((email: string) => requestOtpAction(email), []);
+  const requestOtp = useCallback((email: string) => {
+    if (!providerMounted.current) return Promise.reject(new Error(INACTIVE_PROVIDER_MESSAGE));
+    return requestOtpAction(email);
+  }, []);
 
   const verifyOtp = useCallback(async (email: string, code: string) => {
+    if (!providerMounted.current) throw new Error(INACTIVE_PROVIDER_MESSAGE);
     const generation = beginAuthentication();
     try {
       const tokens = await verifyOtpBackOffice(email, code);
@@ -282,6 +288,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applySession, beginAuthentication, clearSession, loadUser]);
 
   const logout = useCallback(async () => {
+    if (!providerMounted.current) return;
     const current = originalSession.current?.refreshToken ?? refreshToken.current;
     clearSession();
     try {
@@ -292,6 +299,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession]);
 
   const startImpersonation = useCallback(async (userId: string) => {
+    if (!providerMounted.current) throw new Error(INACTIVE_PROVIDER_MESSAGE);
     if (!user || !hasRole(user, 'Admin')) throw new Error('فقط مدیر سامانه می‌تواند مشاهدهٔ نمایشی را آغاز کند.');
     if (originalSession.current) throw new Error('یک نشست مشاهدهٔ نمایشی از قبل فعال است.');
     if (!accessToken.current || !refreshToken.current) throw new Error('نشست مدیر برای این عملیات معتبر نیست.');
@@ -339,6 +347,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [establishReceiptLookupSession, invalidateReceiptLookupSession, user]);
 
   const endImpersonation = useCallback(async () => {
+    if (!providerMounted.current) return;
     const original = originalSession.current;
     if (!original) return;
     const generation = invalidateReceiptLookupSession('loading');
@@ -359,12 +368,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applySession, clearSession, invalidateReceiptLookupSession, loadUser]);
 
   const reloadUser = useCallback(async () => {
-    if (!accessToken.current) return;
+    if (!providerMounted.current || !accessToken.current) return;
     const generation = authGeneration.current;
     await loadUser(generation);
   }, [loadUser]);
 
   const updateProfile = useCallback(async (displayName: string) => {
+    if (!providerMounted.current) return;
     const generation = authGeneration.current;
     await updateProfileAction(displayName);
     if (!providerMounted.current || authGeneration.current !== generation) return;
@@ -372,12 +382,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadUser]);
 
   const changePassword = useCallback(async (input: ChangePasswordInput) => {
+    if (!providerMounted.current) return;
     const generation = authGeneration.current;
     await changePasswordAction(input);
     if (!providerMounted.current || authGeneration.current !== generation) return;
     // The API revokes every refresh token after a password change.
     clearSession('رمز عبور تغییر کرد. با رمز تازه دوباره وارد شوید.');
   }, [clearSession]);
+
+  const clearAuthError = useCallback(() => {
+    if (providerMounted.current) setAuthError(null);
+  }, []);
 
   const value = useMemo<AuthContextValue>(() => ({
     status,
@@ -396,7 +411,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     reloadUser,
     updateProfile,
     changePassword,
-    clearAuthError: () => setAuthError(null)
+    clearAuthError
   }), [
     status,
     user,
@@ -411,7 +426,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     endImpersonation,
     reloadUser,
     updateProfile,
-    changePassword
+    changePassword,
+    clearAuthError
   ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
