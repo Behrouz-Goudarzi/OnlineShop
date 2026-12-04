@@ -60,6 +60,12 @@ function normalizeUuid(value: string): string | null {
   return uuidPattern.test(value) ? value.toLowerCase() : null;
 }
 
+function isNonzeroUuid(value: unknown): value is string {
+  return typeof value === 'string'
+    && normalizeUuid(value) !== null
+    && !/^0{8}-0{4}-0{4}-0{4}-0{12}$/i.test(value);
+}
+
 function createIntentKey(): string {
   const cryptoApi = globalThis.crypto;
   if (!cryptoApi || typeof cryptoApi.randomUUID !== 'function')
@@ -172,35 +178,53 @@ export function createOrderCancellationIntentManager(
     observation: CancellationReceiptLookupResult,
     record: IntentRecord
   ): CancellationReceiptLookupResult {
-    if (observation.kind === 'receipt') {
+    if (typeof observation !== 'object' || observation === null || Array.isArray(observation))
+      throw new TypeError('Invalid receipt lookup result.');
+
+    const value = observation as unknown as Record<string, unknown>;
+    if (value.kind === 'receipt') {
+      if (!isNonzeroUuid(value.operationId)
+          || value.cancellationApplied !== true
+          || (value.restockConfirmation !== 'confirmed' && value.restockConfirmation !== 'unconfirmed'))
+        throw new TypeError('Invalid receipt lookup result.');
+
       if (record.expectedOperationId !== null
-          && normalizeUuid(observation.operationId) !== normalizeUuid(record.expectedOperationId))
+          && normalizeUuid(value.operationId) !== normalizeUuid(record.expectedOperationId))
         return Object.freeze({
           kind: 'needs_review',
           expectedOperationId: record.expectedOperationId,
-          receivedOperationId: observation.operationId
+          receivedOperationId: value.operationId
         });
 
-      record.expectedOperationId ??= observation.operationId;
+      record.expectedOperationId ??= value.operationId;
 
       return Object.freeze({
         kind: 'receipt',
-        operationId: observation.operationId,
+        operationId: value.operationId,
         cancellationApplied: true,
-        restockConfirmation: observation.restockConfirmation
+        restockConfirmation: value.restockConfirmation
       });
     }
 
-    if (observation.kind === 'needs_review') {
-      record.expectedOperationId ??= observation.expectedOperationId;
+    if (value.kind === 'not_found') return Object.freeze({ kind: 'not_found' });
+
+    if (value.kind === 'needs_review') {
+      const expectedOperationId = record.expectedOperationId;
+      if (expectedOperationId === null
+          || !isNonzeroUuid(value.expectedOperationId)
+          || normalizeUuid(value.expectedOperationId) !== normalizeUuid(expectedOperationId)
+          || !isNonzeroUuid(value.receivedOperationId)
+          || normalizeUuid(value.receivedOperationId) === normalizeUuid(expectedOperationId))
+        throw new TypeError('Invalid receipt lookup result.');
+
       return Object.freeze({
         kind: 'needs_review',
-        expectedOperationId: record.expectedOperationId,
-        receivedOperationId: observation.receivedOperationId
+        expectedOperationId,
+        receivedOperationId: value.receivedOperationId
       });
     }
 
-    return Object.freeze({ kind: 'not_found' });
+    throw new TypeError('Invalid receipt lookup result.');
   }
 
   function hasConfirmedReceipt(record: IntentRecord): boolean {

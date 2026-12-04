@@ -89,6 +89,142 @@ function deferred<T>() {
 describe('order cancellation intent', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each([
+    ['a receipt with a zero operation id', {
+      kind: 'receipt', operationId: '00000000-0000-0000-0000-000000000000', cancellationApplied: true, restockConfirmation: 'confirmed'
+    }],
+    ['a receipt with a malformed operation id', {
+      kind: 'receipt', operationId: 'operation-a', cancellationApplied: true, restockConfirmation: 'confirmed'
+    }],
+    ['a receipt that says cancellation was not applied', {
+      kind: 'receipt', operationId: operationWithLetters, cancellationApplied: false, restockConfirmation: 'confirmed'
+    }],
+    ['a receipt with an unknown restock confirmation', {
+      kind: 'receipt', operationId: operationWithLetters, cancellationApplied: true, restockConfirmation: 'pending'
+    }],
+    ['an unknown lookup kind', { kind: 'unexpected' }],
+    ['needs_review without an operation id already pinned by this intent', {
+      kind: 'needs_review', expectedOperationId: operationWithLetters, receivedOperationId: differentOperationWithLetters
+    }],
+    ['needs_review with an expected id that differs from the pinned id', {
+      kind: 'needs_review', expectedOperationId: operationA, receivedOperationId: differentOperationWithLetters
+    }],
+    ['needs_review with the received id equal to the pinned id', {
+      kind: 'needs_review', expectedOperationId: operationWithLetters, receivedOperationId: operationWithLetters
+    }],
+    ['needs_review with the received id equal except for casing', {
+      kind: 'needs_review', expectedOperationId: operationWithLetters, receivedOperationId: operationWithLetters.toUpperCase()
+    }],
+    ['needs_review with a zero received id', {
+      kind: 'needs_review', expectedOperationId: operationWithLetters, receivedOperationId: '00000000-0000-0000-0000-000000000000'
+    }]
+  ])('rejects %s without changing intent evidence and permits a later explicit valid lookup', async (_label, invalidResult) => {
+    const randomUUID = stubRandomUUID(keyA);
+    const sendFailure = new Error('send response lost');
+    const send = vi.fn<SendOrderCancellationIntent>().mockRejectedValue(sendFailure);
+    const lookup = vi.fn()
+      .mockResolvedValueOnce({ kind: 'not_found' as const })
+      .mockResolvedValueOnce(invalidResult as unknown as { kind: 'not_found' })
+      .mockResolvedValueOnce({
+        kind: 'receipt' as const,
+        operationId: operationWithLetters,
+        cancellationApplied: true as const,
+        restockConfirmation: 'unconfirmed' as const
+      });
+    const manager = createOrderCancellationIntentManager(send, lookup);
+
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], 'saved reason');
+    await manager.inspectReceipt(orderA);
+    const beforeInvalidLookup = manager.getState(orderA)!;
+
+    await expect(manager.inspectReceipt(orderA)).rejects.toBeInstanceOf(TypeError);
+
+    const afterInvalidLookup = manager.getState(orderA)!;
+    expect({
+      phase: afterInvalidLookup.phase,
+      operationId: afterInvalidLookup.operationId,
+      expectedOperationId: afterInvalidLookup.expectedOperationId,
+      cancellationApplied: afterInvalidLookup.cancellationApplied,
+      restockConfirmed: afterInvalidLookup.restockConfirmed,
+      result: afterInvalidLookup.result,
+      error: afterInvalidLookup.error,
+      receiptObservations: afterInvalidLookup.receiptObservations
+    }).toEqual({
+      phase: beforeInvalidLookup.phase,
+      operationId: beforeInvalidLookup.operationId,
+      expectedOperationId: beforeInvalidLookup.expectedOperationId,
+      cancellationApplied: beforeInvalidLookup.cancellationApplied,
+      restockConfirmed: beforeInvalidLookup.restockConfirmed,
+      result: beforeInvalidLookup.result,
+      error: beforeInvalidLookup.error,
+      receiptObservations: beforeInvalidLookup.receiptObservations
+    });
+
+    await expect(manager.inspectReceipt(orderA)).resolves.toEqual({
+      kind: 'receipt',
+      operationId: operationWithLetters,
+      cancellationApplied: true,
+      restockConfirmation: 'unconfirmed'
+    });
+    expect(manager.getState(orderA)).toMatchObject({
+      phase: 'outcome_unknown',
+      operationId: null,
+      expectedOperationId: operationWithLetters,
+      error: sendFailure,
+      receiptObservations: [
+        { kind: 'not_found' },
+        { kind: 'receipt', operationId: operationWithLetters, cancellationApplied: true, restockConfirmation: 'unconfirmed' }
+      ]
+    });
+    expect(lookup).toHaveBeenCalledTimes(3);
+    expect(lookup.mock.calls.every(([id, requestKey]) => id === orderA && requestKey === keyA)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts needs_review only against the operation id already pinned by this intent', async () => {
+    const randomUUID = stubRandomUUID(keyA);
+    const send = vi.fn<SendOrderCancellationIntent>().mockRejectedValue(new Error('send response lost'));
+    const lookup = vi.fn()
+      .mockResolvedValueOnce({
+        kind: 'receipt' as const,
+        operationId: operationWithLetters,
+        cancellationApplied: true as const,
+        restockConfirmation: 'unconfirmed' as const
+      })
+      .mockResolvedValueOnce({
+        kind: 'needs_review' as const,
+        expectedOperationId: operationWithLetters.toUpperCase(),
+        receivedOperationId: differentOperationWithLetters.toUpperCase()
+      });
+    const manager = createOrderCancellationIntentManager(send, lookup);
+
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+    await manager.inspectReceipt(orderA);
+    const mismatch = await manager.inspectReceipt(orderA);
+
+    expect(mismatch).toEqual({
+      kind: 'needs_review',
+      expectedOperationId: operationWithLetters,
+      receivedOperationId: differentOperationWithLetters.toUpperCase()
+    });
+    expect(manager.getState(orderA)).toMatchObject({
+      phase: 'needs_review',
+      operationId: null,
+      expectedOperationId: operationWithLetters,
+      receiptObservations: [
+        { kind: 'receipt', operationId: operationWithLetters, cancellationApplied: true, restockConfirmation: 'unconfirmed' },
+        { kind: 'needs_review', expectedOperationId: operationWithLetters, receivedOperationId: differentOperationWithLetters.toUpperCase() }
+      ]
+    });
+    expect(() => manager.retryIntent(orderA)).toThrow(/review/i);
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 1 }], null)).toThrow(/review/i);
+    expect(lookup).toHaveBeenNthCalledWith(1, orderA, keyA, undefined);
+    expect(lookup).toHaveBeenNthCalledWith(2, orderA, keyA, operationWithLetters);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
   it('retries the saved order, key, lines, and reason after the caller edits the form', async () => {
     const randomUUID = stubRandomUUID(keyA);
     const firstAttempt = deferred<CancelOrderLinesV2Result>();
