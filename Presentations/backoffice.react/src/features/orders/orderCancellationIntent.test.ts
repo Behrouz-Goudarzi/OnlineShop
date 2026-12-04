@@ -15,6 +15,7 @@ const keyB = '44444444-4444-4444-8444-444444444444';
 const operationA = '55555555-5555-4555-8555-555555555555';
 const orderWithLetters = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
 const operationWithLetters = '0123abcd-4567-489a-8bcd-0123456789ab';
+const differentOperationWithLetters = '0123abcd-4567-489a-8bcd-0123456789ac';
 
 function confirmed(operationId = operationA): CancelOrderLinesV2Result {
   return {
@@ -527,13 +528,14 @@ describe('order cancellation intent', () => {
     expect(randomUUID).toHaveBeenCalledTimes(1);
   });
 
-  it('moves a real receipt operation mismatch to needs_review and preserves the original id', async () => {
+  it('moves a receipt operation mismatch to needs_review and preserves the original id', async () => {
     const randomUUID = stubRandomUUID(keyA, keyB);
     const send = vi.fn<SendOrderCancellationIntent>().mockResolvedValue(pending(operationA));
     const lookup = vi.fn(async () => ({
-      kind: 'needs_review' as const,
-      expectedOperationId: operationA,
-      receivedOperationId: operationWithLetters
+      kind: 'receipt' as const,
+      operationId: operationWithLetters,
+      cancellationApplied: true as const,
+      restockConfirmation: 'unconfirmed' as const
     }));
     const manager = createOrderCancellationIntentManager(send, lookup);
 
@@ -543,6 +545,7 @@ describe('order cancellation intent', () => {
     const state = manager.getState(orderA)!;
     expect(state.phase).toBe('needs_review');
     expect(state.operationId).toBe(operationA);
+    expect(state.expectedOperationId).toBe(operationA);
     expect(state.result).toMatchObject({ code: 'restock_pending', operationId: operationA });
     expect(state.receiptObservations).toEqual([{
       kind: 'needs_review', expectedOperationId: operationA, receivedOperationId: operationWithLetters
@@ -697,5 +700,170 @@ describe('order cancellation intent', () => {
     expect(manager.getState(orderA)?.receiptObservations).toHaveLength(1);
     expect(manager.getState(orderB)?.receiptObservations).toEqual([]);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('pins the first receipt operation id and rejects a later receipt for another operation', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const send = vi.fn<SendOrderCancellationIntent>().mockRejectedValue(new Error('first response lost'));
+    const lookup = vi.fn()
+      .mockResolvedValueOnce({
+        kind: 'receipt' as const,
+        operationId: operationWithLetters,
+        cancellationApplied: true as const,
+        restockConfirmation: 'unconfirmed' as const
+      })
+      .mockResolvedValueOnce({
+        kind: 'receipt' as const,
+        operationId: differentOperationWithLetters,
+        cancellationApplied: true as const,
+        restockConfirmation: 'unconfirmed' as const
+      });
+    const manager = createOrderCancellationIntentManager(send, lookup);
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+
+    await expect(manager.inspectReceipt(orderA)).resolves.toMatchObject({
+      kind: 'receipt', operationId: operationWithLetters
+    });
+    await expect(manager.inspectReceipt(orderA)).resolves.toEqual({
+      kind: 'needs_review',
+      expectedOperationId: operationWithLetters,
+      receivedOperationId: differentOperationWithLetters
+    });
+
+    const state = manager.getState(orderA)!;
+    expect(lookup).toHaveBeenNthCalledWith(1, orderA, keyA, undefined);
+    expect(lookup).toHaveBeenNthCalledWith(2, orderA, keyA, operationWithLetters);
+    expect(state.phase).toBe('needs_review');
+    expect(state.expectedOperationId).toBe(operationWithLetters);
+    expect(state.operationId).toBeNull();
+    expect(state.receiptObservations).toEqual([
+      { kind: 'receipt', operationId: operationWithLetters, cancellationApplied: true, restockConfirmation: 'unconfirmed' },
+      { kind: 'needs_review', expectedOperationId: operationWithLetters, receivedOperationId: differentOperationWithLetters }
+    ]);
+    expect(() => manager.retryIntent(orderA)).toThrow(/review/i);
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 3 }], 'new')).toThrow(/review/i);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('pins receipt identity across an explicit POST retry and rejects a different POST operation id', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const send = vi.fn<SendOrderCancellationIntent>()
+      .mockRejectedValueOnce(new Error('first response lost'))
+      .mockResolvedValueOnce(confirmed(differentOperationWithLetters));
+    const lookup = vi.fn(async () => ({
+      kind: 'receipt' as const,
+      operationId: operationWithLetters,
+      cancellationApplied: true as const,
+      restockConfirmation: 'unconfirmed' as const
+    }));
+    const manager = createOrderCancellationIntentManager(send, lookup);
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], 'original');
+    await manager.inspectReceipt(orderA);
+
+    const mismatch = await manager.retryIntent(orderA);
+
+    expect(mismatch.phase).toBe('needs_review');
+    expect(mismatch.expectedOperationId).toBe(operationWithLetters);
+    expect(mismatch.operationId).toBeNull();
+    expect(mismatch.result).toBeUndefined();
+    expect(mismatch.receiptObservations).toEqual([{
+      kind: 'receipt', operationId: operationWithLetters, cancellationApplied: true, restockConfirmation: 'unconfirmed'
+    }]);
+    expect(lookup).toHaveBeenCalledWith(orderA, keyA, undefined);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(() => manager.retryIntent(orderA)).toThrow(/review/i);
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 1 }], 'new')).toThrow(/review/i);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts a case-only receipt match after the GET first pins the operation id', async () => {
+    const randomUUID = stubRandomUUID(keyA);
+    const send = vi.fn<SendOrderCancellationIntent>().mockRejectedValue(new Error('first response lost'));
+    const lookup = vi.fn()
+      .mockResolvedValueOnce({
+        kind: 'receipt' as const,
+        operationId: operationWithLetters,
+        cancellationApplied: true as const,
+        restockConfirmation: 'unconfirmed' as const
+      })
+      .mockResolvedValueOnce({
+        kind: 'receipt' as const,
+        operationId: operationWithLetters.toUpperCase(),
+        cancellationApplied: true as const,
+        restockConfirmation: 'unconfirmed' as const
+      });
+    const manager = createOrderCancellationIntentManager(send, lookup);
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+
+    await manager.inspectReceipt(orderA);
+    await expect(manager.inspectReceipt(orderA)).resolves.toMatchObject({
+      kind: 'receipt', operationId: operationWithLetters.toUpperCase()
+    });
+
+    const state = manager.getState(orderA)!;
+    expect(lookup).toHaveBeenNthCalledWith(1, orderA, keyA, undefined);
+    expect(lookup).toHaveBeenNthCalledWith(2, orderA, keyA, operationWithLetters);
+    expect(state.phase).toBe('outcome_unknown');
+    expect(state.expectedOperationId).toBe(operationWithLetters);
+    expect(state.operationId).toBeNull();
+    expect(state.receiptObservations).toHaveLength(2);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains a GET-pinned operation id through 404 and lookup failure before detecting a later mismatch', async () => {
+    const randomUUID = stubRandomUUID(keyA);
+    const lookupError = new Error('receipt read failed');
+    const send = vi.fn<SendOrderCancellationIntent>().mockRejectedValue(new Error('first response lost'));
+    const lookup = vi.fn()
+      .mockResolvedValueOnce({
+        kind: 'receipt' as const,
+        operationId: operationWithLetters,
+        cancellationApplied: true as const,
+        restockConfirmation: 'unconfirmed' as const
+      })
+      .mockResolvedValueOnce({ kind: 'not_found' as const })
+      .mockRejectedValueOnce(lookupError)
+      .mockResolvedValueOnce({
+        kind: 'receipt' as const,
+        operationId: differentOperationWithLetters,
+        cancellationApplied: true as const,
+        restockConfirmation: 'unconfirmed' as const
+      });
+    const manager = createOrderCancellationIntentManager(send, lookup);
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+
+    await manager.inspectReceipt(orderA);
+    await expect(manager.inspectReceipt(orderA)).resolves.toEqual({ kind: 'not_found' });
+    await expect(manager.inspectReceipt(orderA)).rejects.toBe(lookupError);
+    await expect(manager.inspectReceipt(orderA)).resolves.toEqual({
+      kind: 'needs_review',
+      expectedOperationId: operationWithLetters,
+      receivedOperationId: differentOperationWithLetters
+    });
+
+    const state = manager.getState(orderA)!;
+    expect(lookup).toHaveBeenNthCalledWith(1, orderA, keyA, undefined);
+    expect(lookup.mock.calls.slice(1).every(([id, requestKey, expectedId]) =>
+      id === orderA && requestKey === keyA && expectedId === operationWithLetters
+    )).toBe(true);
+    expect(state.phase).toBe('needs_review');
+    expect(state.expectedOperationId).toBe(operationWithLetters);
+    expect(state.operationId).toBeNull();
+    expect(state.receiptObservations).toEqual([
+      { kind: 'receipt', operationId: operationWithLetters, cancellationApplied: true, restockConfirmation: 'unconfirmed' },
+      { kind: 'not_found' },
+      { kind: 'needs_review', expectedOperationId: operationWithLetters, receivedOperationId: differentOperationWithLetters }
+    ]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(() => manager.retryIntent(orderA)).toThrow(/review/i);
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 1 }], null)).toThrow(/review/i);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
   });
 });

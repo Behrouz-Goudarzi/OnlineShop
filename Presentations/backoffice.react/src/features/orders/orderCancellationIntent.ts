@@ -24,6 +24,7 @@ export interface OrderCancellationIntentState {
   readonly phase: OrderCancellationIntentPhase;
   readonly request: OrderCancellationIntentRequest;
   readonly operationId: string | null;
+  readonly expectedOperationId: string | null;
   readonly cancellationApplied: boolean | null;
   readonly restockConfirmed: boolean | null;
   readonly result?: CancelOrderLinesV2Result;
@@ -45,6 +46,7 @@ interface IntentRecord {
   phase: OrderCancellationIntentPhase;
   request: OrderCancellationIntentRequest;
   operationId: string | null;
+  expectedOperationId: string | null;
   result?: CancelOrderLinesV2Result;
   error?: unknown;
   inFlight?: Promise<OrderCancellationIntentState>;
@@ -155,6 +157,7 @@ export function createOrderCancellationIntentManager(
       phase: record.phase,
       request: record.request,
       operationId: record.operationId,
+      expectedOperationId: record.expectedOperationId,
       cancellationApplied: record.operationId !== null ? true : null,
       restockConfirmed: record.phase === 'confirmed'
         ? true
@@ -170,13 +173,15 @@ export function createOrderCancellationIntentManager(
     record: IntentRecord
   ): CancellationReceiptLookupResult {
     if (observation.kind === 'receipt') {
-      if (record.operationId !== null
-          && normalizeUuid(observation.operationId) !== normalizeUuid(record.operationId))
+      if (record.expectedOperationId !== null
+          && normalizeUuid(observation.operationId) !== normalizeUuid(record.expectedOperationId))
         return Object.freeze({
           kind: 'needs_review',
-          expectedOperationId: record.operationId,
+          expectedOperationId: record.expectedOperationId,
           receivedOperationId: observation.operationId
         });
+
+      record.expectedOperationId ??= observation.operationId;
 
       return Object.freeze({
         kind: 'receipt',
@@ -186,12 +191,14 @@ export function createOrderCancellationIntentManager(
       });
     }
 
-    if (observation.kind === 'needs_review')
+    if (observation.kind === 'needs_review') {
+      record.expectedOperationId ??= observation.expectedOperationId;
       return Object.freeze({
         kind: 'needs_review',
-        expectedOperationId: record.operationId ?? observation.expectedOperationId,
+        expectedOperationId: record.expectedOperationId,
         receivedOperationId: observation.receivedOperationId
       });
+    }
 
     return Object.freeze({ kind: 'not_found' });
   }
@@ -215,7 +222,11 @@ export function createOrderCancellationIntentManager(
       return Promise.resolve(undefined);
 
     const inFlight = Promise.resolve()
-      .then(() => lookupReceipt(record.request.orderId, record.request.idempotencyKey, record.operationId ?? undefined))
+      .then(() => lookupReceipt(
+        record.request.orderId,
+        record.request.idempotencyKey,
+        record.expectedOperationId ?? undefined
+      ))
       .then(result => {
         const observation = snapshotReceiptObservation(result, record);
         record.receiptObservations = Object.freeze([...record.receiptObservations, observation]);
@@ -237,11 +248,15 @@ export function createOrderCancellationIntentManager(
     const inFlight = Promise.resolve()
       .then(() => send(record.request))
       .then(result => {
-        if (result.code !== 'idempotency_conflict' && record.operationId !== null
-            && normalizeUuid(result.operationId) !== normalizeUuid(record.operationId)) {
-          record.phase = 'needs_review';
-          record.error = new Error('The cancellation response has a different operation id and needs review.');
-          return getState(record.request.orderId)!;
+        if (result.code !== 'idempotency_conflict') {
+          if (record.expectedOperationId !== null
+              && normalizeUuid(result.operationId) !== normalizeUuid(record.expectedOperationId)) {
+            record.phase = 'needs_review';
+            record.error = new Error('The cancellation response has a different operation id and needs review.');
+            return getState(record.request.orderId)!;
+          }
+
+          record.expectedOperationId ??= result.operationId;
         }
 
         record.result = snapshotResult(result);
@@ -302,6 +317,7 @@ export function createOrderCancellationIntentManager(
       phase: 'sending',
       request,
       operationId: null,
+      expectedOperationId: null,
       receiptObservations: Object.freeze([])
     };
     intents.set(identity, record);
