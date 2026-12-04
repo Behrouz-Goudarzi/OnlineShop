@@ -101,7 +101,7 @@ async function readProblem(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, details);
 }
 
-async function send(path: string, options: RequestOptions, retried: boolean): Promise<Response> {
+async function send(path: string, options: RequestOptions, retried: boolean, refreshOnUnauthorized = true): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
   if (options.body !== undefined && !options.formData) headers['Content-Type'] = 'application/json';
   if (options.auth) {
@@ -125,7 +125,7 @@ async function send(path: string, options: RequestOptions, retried: boolean): Pr
     throw new ApiError('ارتباط با سرور برقرار نشد. اتصال شبکه یا آدرس API را بررسی کنید.', 0);
   }
 
-  if (response.status === 401 && options.auth && !retried) {
+  if (response.status === 401 && options.auth && refreshOnUnauthorized && !retried) {
     const renewed = await refreshOnce();
     if (renewed) return send(path, options, true);
     session.onSessionExpired();
@@ -143,8 +143,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return JSON.parse(text) as T;
 }
 
-async function requestWithStatus<T>(path: string, options: RequestOptions = {}): Promise<{ status: number; data: T }> {
-  const response = await send(path, options, false);
+async function requestWithStatus<T>(
+  path: string,
+  options: RequestOptions = {},
+  refreshOnUnauthorized = true
+): Promise<{ status: number; data: T }> {
+  const response = await send(path, options, false, refreshOnUnauthorized);
   if (!response.ok) throw await readProblem(response);
   if (response.status === 204) return { status: response.status, data: undefined as T };
   const text = await response.text();
@@ -167,6 +171,14 @@ export function postWithStatus<T>(
   options: Omit<RequestOptions, 'method' | 'body'> = {}
 ): Promise<{ status: number; data: T }> {
   return requestWithStatus<T>(path, { ...options, method: 'POST', body });
+}
+
+/** A single authenticated GET with its successful HTTP status; it never refreshes or resends on 401. */
+export function getOnceWithStatus<T>(
+  path: string,
+  options: Omit<RequestOptions, 'method' | 'body'> = {}
+): Promise<{ status: number; data: T }> {
+  return requestWithStatus<T>(path, { ...options, method: 'GET' }, false);
 }
 
 export function put<T>(path: string, body?: unknown, options: Omit<RequestOptions, 'method' | 'body'> = {}): Promise<T> {
