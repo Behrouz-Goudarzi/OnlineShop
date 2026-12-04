@@ -73,10 +73,10 @@ const refund = (id: string, status: RefundItem['status'], amount: number, curren
   createdAt: '2026-12-01T10:00:00Z'
 });
 
-function renderPanel(orderId = 'order-a') {
+function renderPanel(orderId = 'order-a', onChanged = vi.fn()) {
   return render(
     <ToastProvider>
-      <OrderFulfilmentPanel orderId={orderId} onChanged={vi.fn()} />
+      <OrderFulfilmentPanel orderId={orderId} onChanged={onChanged} />
     </ToastProvider>
   );
 }
@@ -203,6 +203,82 @@ describe('OrderFulfilmentPanel refund history', () => {
     expect(addOrderNote).toHaveBeenCalledWith('order-b', 'یادداشت B');
     expect(shipOrder).not.toHaveBeenCalled();
     expect(cancelOrderLines).not.toHaveBeenCalled();
+  });
+
+  it('keeps a delayed successful note scoped to order A while order B has its own action in progress', async () => {
+    const user = userEvent.setup();
+    let resolveA!: (value: { id: string; text: string; author: string; createdAt: string }) => void;
+    let resolveB!: (value: { id: string; text: string; author: string; createdAt: string }) => void;
+    vi.mocked(addOrderNote).mockImplementation((id, text) => new Promise((resolve) => {
+      if (id === 'order-a') resolveA = resolve;
+      else resolveB = resolve;
+    }));
+
+    const onChangedA = vi.fn();
+    const view = renderPanel('order-a', onChangedA);
+    await screen.findByText('کالای order-a');
+    await user.type(screen.getByRole('textbox', { name: 'یادداشت کارشناس' }), 'یادداشت A');
+    await user.click(screen.getByRole('button', { name: 'ثبت یادداشت' }));
+    expect(addOrderNote).toHaveBeenCalledTimes(1);
+    expect(addOrderNote).toHaveBeenNthCalledWith(1, 'order-a', 'یادداشت A');
+
+    view.rerender(
+      <ToastProvider>
+        <OrderFulfilmentPanel orderId="order-b" onChanged={vi.fn()} />
+      </ToastProvider>
+    );
+    await screen.findByText('کالای order-b');
+    const noteB = screen.getByRole('textbox', { name: 'یادداشت کارشناس' });
+    const submitB = screen.getByRole('button', { name: 'ثبت یادداشت' });
+    await user.type(noteB, 'یادداشت B');
+    await user.click(submitB);
+    expect(addOrderNote).toHaveBeenCalledTimes(2);
+    expect(addOrderNote).toHaveBeenNthCalledWith(2, 'order-b', 'یادداشت B');
+
+    await act(async () => {
+      resolveA({ id: 'note-a', text: 'یادداشت A', author: 'admin', createdAt: '2026-12-01T10:00:00Z' });
+    });
+
+    expect(screen.queryByText('یادداشت ثبت شد.')).not.toBeInTheDocument();
+    expect(noteB).toHaveValue('یادداشت B');
+    expect(submitB).toBeDisabled();
+    expect(addOrderNote.mock.calls.filter(([id]) => id === 'order-a')).toHaveLength(1);
+    expect(onChangedA).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveB({ id: 'note-b', text: 'یادداشت B', author: 'admin', createdAt: '2026-12-01T10:00:00Z' });
+    });
+    expect(await screen.findByText('یادداشت ثبت شد.')).toBeInTheDocument();
+  });
+
+  it('keeps a delayed failed note for order A out of order B form errors and preserves B draft', async () => {
+    const user = userEvent.setup();
+    let rejectA!: (cause: Error) => void;
+    vi.mocked(addOrderNote).mockImplementation((id) => id === 'order-a'
+      ? new Promise((_resolve, reject) => { rejectA = reject; })
+      : Promise.resolve({ id: 'note-b', text: 'یادداشت B', author: 'admin', createdAt: '2026-12-01T10:00:00Z' }));
+
+    const view = renderPanel('order-a');
+    await screen.findByText('کالای order-a');
+    await user.type(screen.getByRole('textbox', { name: 'یادداشت کارشناس' }), 'یادداشت A');
+    await user.click(screen.getByRole('button', { name: 'ثبت یادداشت' }));
+    expect(addOrderNote).toHaveBeenCalledTimes(1);
+    expect(addOrderNote).toHaveBeenCalledWith('order-a', 'یادداشت A');
+
+    view.rerender(
+      <ToastProvider>
+        <OrderFulfilmentPanel orderId="order-b" onChanged={vi.fn()} />
+      </ToastProvider>
+    );
+    await screen.findByText('کالای order-b');
+    const noteB = screen.getByRole('textbox', { name: 'یادداشت کارشناس' });
+    await user.type(noteB, 'پیش‌نویس B');
+
+    await act(async () => { rejectA(new Error('خطای ثبت یادداشت A')); });
+
+    expect(screen.queryByText('خطای ثبت یادداشت A')).not.toBeInTheDocument();
+    expect(noteB).toHaveValue('پیش‌نویس B');
+    expect(addOrderNote.mock.calls.filter(([id]) => id === 'order-a')).toHaveLength(1);
   });
 
   it('keeps order B detail and timeline when delayed successful reads for A finish after switching', async () => {
