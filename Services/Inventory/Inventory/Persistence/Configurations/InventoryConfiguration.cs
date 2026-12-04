@@ -77,6 +77,32 @@ internal sealed class StockLedgerEntryConfiguration : IEntityTypeConfiguration<S
     }
 }
 
+internal sealed class CancellationRestockReceiptConfiguration : IEntityTypeConfiguration<CancellationRestockReceipt>
+{
+    public void Configure(EntityTypeBuilder<CancellationRestockReceipt> builder)
+    {
+        builder.ToTable("CancellationRestockReceipts", "Inventory");
+        builder.HasKey(x => x.OperationId);
+        builder.Property(x => x.Fingerprint).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.CreatedAt).IsRequired();
+        builder.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.OperationId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class CancellationRestockReceiptLineConfiguration : IEntityTypeConfiguration<CancellationRestockReceiptLine>
+{
+    public void Configure(EntityTypeBuilder<CancellationRestockReceiptLine> builder)
+    {
+        builder.ToTable("CancellationRestockReceiptLines", "Inventory");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.ProductId).IsRequired();
+        builder.Property(x => x.Quantity).HasPrecision(18, 4).IsRequired();
+        builder.HasIndex(x => new { x.OperationId, x.ProductId }).IsUnique();
+    }
+}
+
 internal sealed class StocktakeConfiguration : IEntityTypeConfiguration<Stocktake>
 {
     public void Configure(EntityTypeBuilder<Stocktake> builder)

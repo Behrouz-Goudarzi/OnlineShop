@@ -31,6 +31,7 @@ public static class Registration
         services.AddScoped<IStockAvailabilityReader, StockAvailabilityReader>();
         services.AddScoped<IInventoryReservationService, InventoryReservationService>();
         services.AddScoped<IRestockService, RestockService>();
+        services.AddScoped<ICancellationRestockService, CancellationRestockService>();
         return services;
     }
 
