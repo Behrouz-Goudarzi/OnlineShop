@@ -144,6 +144,62 @@ describe('order cancellation intent', () => {
     expect(randomUUID).toHaveBeenCalledTimes(1);
   });
 
+  it('snapshots only contract line fields for the first send and explicit retry', async () => {
+    const randomUUID = stubRandomUUID(keyA);
+    const firstAttempt = deferred<CancelOrderLinesV2Result>();
+    const send = vi.fn<SendOrderCancellationIntent>()
+      .mockReturnValueOnce(firstAttempt.promise)
+      .mockResolvedValueOnce(pending());
+    const manager = createOrderCancellationIntentManager(send);
+    const display = { label: 'Rice' };
+    const draftLines = [{ orderLineId: lineA, quantity: 1, display }];
+    const expectedRequest: OrderCancellationIntentRequest = {
+      orderId: orderA,
+      lines: [{ orderLineId: lineA, quantity: 1 }],
+      reason: 'operator request',
+      idempotencyKey: keyA
+    };
+
+    const firstRun = manager.submitNewIntent(orderA, draftLines, 'operator request');
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0]).toEqual(expectedRequest);
+
+    display.label = 'Changed after first attempt';
+    draftLines[0].quantity = 7;
+    firstAttempt.reject(new Error('response lost'));
+    expect((await firstRun).phase).toBe('outcome_unknown');
+
+    const retried = await manager.retryIntent(orderA);
+    expect(retried.phase).toBe('restock_pending');
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toEqual(expectedRequest);
+    expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('owns an immutable contract-only copy of the latest valid result', async () => {
+    stubRandomUUID(keyA);
+    const sourceResult = pending() as CancelOrderLinesV2Result & { diagnostic?: string };
+    sourceResult.diagnostic = 'sender-owned data';
+    const send = vi.fn<SendOrderCancellationIntent>().mockResolvedValue(sourceResult);
+    const manager = createOrderCancellationIntentManager(send);
+
+    const state = await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+    expect(state.result).not.toBe(sourceResult);
+    expect(state.result).toMatchObject({ code: 'restock_pending', operationId: operationA });
+    expect(state.result).not.toHaveProperty('diagnostic');
+    expect(Object.isFrozen(state.result)).toBe(true);
+
+    expect(Reflect.set(sourceResult, 'operationId', '66666666-6666-4666-8666-666666666666')).toBe(true);
+    expect(Reflect.set(state.result!, 'operationId', '66666666-6666-4666-8666-666666666666')).toBe(false);
+    sourceResult.diagnostic = 'changed after send';
+
+    expect(manager.getState(orderA)?.operationId).toBe(operationA);
+    expect(manager.getState(orderA)?.result).toMatchObject({ code: 'restock_pending', operationId: operationA });
+    expect(manager.getState(orderA)?.result).not.toHaveProperty('diagnostic');
+  });
+
   it('coalesces a double click while the first request is in flight', async () => {
     const randomUUID = stubRandomUUID(keyA);
     const attempt = deferred<CancelOrderLinesV2Result>();

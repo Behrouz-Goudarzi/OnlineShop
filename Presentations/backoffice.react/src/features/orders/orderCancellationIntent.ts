@@ -66,13 +66,65 @@ function createRequest(
   reason: string | null | undefined,
   idempotencyKey: string
 ): OrderCancellationIntentRequest {
-  const requestLines = Object.freeze(lines.map(line => Object.freeze({ ...line })));
+  const requestLines = Object.freeze(lines.map(line => Object.freeze({
+    orderLineId: line.orderLineId,
+    quantity: line.quantity
+  })));
   return Object.freeze({
     orderId,
     lines: requestLines,
     reason: reason ?? null,
     idempotencyKey
   });
+}
+
+function snapshotResult(result: CancelOrderLinesV2Result): CancelOrderLinesV2Result {
+  switch (result.code) {
+    case 'confirmed':
+      return Object.freeze({
+        code: result.code,
+        operationId: result.operationId,
+        cancellationApplied: result.cancellationApplied,
+        restockConfirmed: result.restockConfirmed,
+        status: result.status,
+        statusTitle: result.statusTitle,
+        canceledAmount: result.canceledAmount,
+        totalCanceledAmount: result.totalCanceledAmount,
+        restockedLines: result.restockedLines
+      });
+    case 'restock_pending':
+      return Object.freeze({
+        code: result.code,
+        operationId: result.operationId,
+        cancellationApplied: result.cancellationApplied,
+        restockConfirmed: result.restockConfirmed,
+        status: result.status,
+        statusTitle: result.statusTitle,
+        canceledAmount: result.canceledAmount,
+        totalCanceledAmount: result.totalCanceledAmount,
+        restockedLines: result.restockedLines,
+        retryInstruction: result.retryInstruction
+      });
+    case 'restock_blocked':
+      return Object.freeze({
+        code: result.code,
+        operationId: result.operationId,
+        cancellationApplied: result.cancellationApplied,
+        restockConfirmed: result.restockConfirmed,
+        status: result.status,
+        statusTitle: result.statusTitle,
+        canceledAmount: result.canceledAmount,
+        totalCanceledAmount: result.totalCanceledAmount,
+        restockedLines: result.restockedLines
+      });
+    case 'idempotency_conflict':
+      return Object.freeze({
+        code: result.code,
+        operationId: null,
+        cancellationApplied: result.cancellationApplied,
+        restockConfirmed: result.restockConfirmed
+      });
+  }
 }
 
 /** Keeps one in-memory intent per order for the lifetime of this operator's manager instance. */
@@ -113,7 +165,7 @@ export function createOrderCancellationIntentManager(send: SendOrderCancellation
           return getState(record.request.orderId)!;
         }
 
-        record.result = result;
+        record.result = snapshotResult(result);
         record.error = undefined;
 
         switch (result.code) {

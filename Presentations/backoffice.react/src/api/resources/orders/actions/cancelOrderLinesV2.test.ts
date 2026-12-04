@@ -177,6 +177,40 @@ describe('cancelOrderLinesV2', () => {
     expect((secondInit.headers as Record<string, string>).Authorization).toBe('Bearer fresh-token');
   });
 
+  it('sends only contract line fields and keeps the full request body stable across 401 refresh', async () => {
+    let token = 'old-token';
+    const display = { label: 'Rice' };
+    const draftLines = [{ orderLineId: lineId, quantity: 1, display }];
+    const refresh = vi.fn(async () => {
+      display.label = 'Changed during refresh';
+      draftLines[0].quantity = 8;
+      token = 'fresh-token';
+      return 'fresh-token';
+    });
+    configureApiSession({ getAccessToken: () => token, refresh, onSessionExpired: vi.fn() });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(401, { detail: 'expired' }))
+      .mockResolvedValueOnce(jsonResponse(200, registeredResult('confirmed', true)));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(cancelOrderLinesV2(orderId, draftLines, reason, key)).resolves.toMatchObject({
+      code: 'confirmed', operationId, restockConfirmed: true
+    });
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [secondUrl, secondInit] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    const expectedBody = JSON.stringify({ lines: [{ orderLineId: lineId, quantity: 1 }], reason });
+    expect(firstUrl).toBe(`https://localhost:7126/api/v2/orders/${orderId}/cancel-lines`);
+    expect(secondUrl).toBe(firstUrl);
+    expect(firstInit.body).toBe(expectedBody);
+    expect(secondInit.body).toBe(expectedBody);
+    expect((firstInit.headers as Record<string, string>)['Idempotency-Key']).toBe(key);
+    expect((secondInit.headers as Record<string, string>)['Idempotency-Key']).toBe(key);
+    expect((secondInit.headers as Record<string, string>).Authorization).toBe('Bearer fresh-token');
+  });
+
   it('reuses a body snapshot if the caller mutates lines while auth refresh is pending', async () => {
     const mutableLines = [{ orderLineId: lineId, quantity: 1 }];
     const refresh = vi.fn(async () => {

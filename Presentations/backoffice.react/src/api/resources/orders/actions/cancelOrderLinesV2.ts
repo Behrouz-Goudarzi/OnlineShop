@@ -95,7 +95,10 @@ export async function cancelOrderLinesV2(
     throw new TypeError('A nonempty UUID idempotency key is required.');
 
   const requestBody = {
-    lines: lines.map(line => ({ ...line })),
+    lines: lines.map(line => ({
+      orderLineId: line.orderLineId,
+      quantity: line.quantity
+    })),
     reason: reason ?? null
   };
 
