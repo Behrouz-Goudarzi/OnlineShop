@@ -36,10 +36,16 @@ internal sealed class ShippingOptionsReader(IShippingDbContext db) : IShippingOp
             .OrderBy(option => option.Fee)
             .ToList();
 
-        var slots = await db.Query<DeliverySlot>().Where(slot => slot.Active).ToListAsync(cancellationToken);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var from = today.AddDays(1);
         var to = today.AddDays(Math.Clamp(daysAhead, 1, 30));
+        var requestedWeekDays = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1)
+            .Select(offset => (int)from.AddDays(offset).DayOfWeek)
+            .Distinct()
+            .ToArray();
+        var slots = await db.Query<DeliverySlot>()
+            .Where(slot => slot.Active && (slot.DayOfWeek == null || requestedWeekDays.Contains(slot.DayOfWeek.Value)))
+            .ToListAsync(cancellationToken);
 
         var loads = await db.Query<DeliverySlotLoad>()
             .Where(load => load.Date >= from && load.Date <= to)
