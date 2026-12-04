@@ -12,7 +12,7 @@ namespace OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines;
 internal sealed record CancelOrderLineCommand(Guid OrderLineId, decimal Quantity);
 
 internal sealed record CancelOrderLinesCommand(Guid OrderId, Guid RequestKey,
-    IReadOnlyList<CancelOrderLineCommand> Lines, string? Reason, string Actor);
+    IReadOnlyList<CancelOrderLineCommand> Lines, string? Reason, string Actor, Guid InitiatedByUserId);
 
 internal enum CancelOrderLinesCommandStatus
 {
@@ -39,6 +39,7 @@ internal sealed class CancelOrderLinesCommandHandler(DbContextOptions<OrdersDbCo
         ArgumentNullException.ThrowIfNull(command);
         ArgumentOutOfRangeException.ThrowIfEqual(command.OrderId, Guid.Empty);
         ArgumentOutOfRangeException.ThrowIfEqual(command.RequestKey, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfEqual(command.InitiatedByUserId, Guid.Empty);
         ArgumentNullException.ThrowIfNull(command.Lines);
 
         await using var db = new OrdersDbContext(dbOptions);
@@ -100,7 +101,7 @@ internal sealed class CancelOrderLinesCommandHandler(DbContextOptions<OrdersDbCo
             order.Id.Value, order.Status, OrderStatusMachine.Label(order.Status),
             order.CanceledLinesAmount - canceledAmountBefore, order.CanceledLinesAmount, operationLines.Length);
         var operation = OrderCancellationOperation.Create(operationId, orderId, command.RequestKey,
-            fingerprint, order.Status, OrderStatusMachine.Label(order.Status), result.CanceledAmount,
+            command.InitiatedByUserId, fingerprint, order.Status, OrderStatusMachine.Label(order.Status), result.CanceledAmount,
             result.TotalCanceledAmount, operationLines);
 
         db.Set<OrderCancellationOperation>().Add(operation);

@@ -14,6 +14,7 @@ internal sealed class OrderCancellationOperationConfiguration : IEntityTypeConfi
         builder.HasKey(operation => operation.OperationId);
         builder.Property(operation => operation.OrderId)
             .HasConversion(orderId => orderId.Value, value => OrderId.From(value)).IsRequired();
+        builder.Property(operation => operation.InitiatedByUserId).IsRequired(false);
         builder.Property(operation => operation.Fingerprint).HasMaxLength(64).IsRequired();
         builder.Property(operation => operation.OrderStatus).HasConversion<int>().IsRequired();
         builder.Property(operation => operation.OrderStatusTitle).HasMaxLength(100).IsRequired();

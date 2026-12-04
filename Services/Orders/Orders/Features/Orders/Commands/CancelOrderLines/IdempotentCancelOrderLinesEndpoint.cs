@@ -37,12 +37,16 @@ internal static class IdempotentCancelOrderLinesEndpoint
         if (request is null || request.Lines is null || request.Lines.Count == 0)
             return Results.Json(new { code = "invalid_cancellation_request" }, statusCode: StatusCodes.Status400BadRequest);
 
+        var initiatedByUserIdClaim = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(initiatedByUserIdClaim, out var initiatedByUserId) || initiatedByUserId == Guid.Empty)
+            return Results.Unauthorized();
+
         CancelOrderLinesCommandResult command;
         try
         {
             command = await commandHandler.HandleAsync(new CancelOrderLinesCommand(orderId, requestKey,
                 request.Lines.Select(line => new CancelOrderLineCommand(line.OrderLineId, line.Quantity)).ToArray(),
-                request.Reason, FulfilmentActor.Resolve(principal)), cancellationToken);
+                request.Reason, FulfilmentActor.Resolve(principal), initiatedByUserId), cancellationToken);
         }
         catch (ArgumentException)
         {

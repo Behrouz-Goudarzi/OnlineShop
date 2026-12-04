@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -8,6 +11,9 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -71,6 +77,9 @@ public sealed class OrderCancellationIdempotentHttpTests
         await AssertFreshLocalDatabaseAsync();
         using var anonymous = factory.CreateClient();
         using var backOffice = await LoginBackOfficeAsync(factory, anonymous);
+        using var operatorIdentity = await backOffice.GetAsync("/api/auth/me");
+        Assert.True(operatorIdentity.IsSuccessStatusCode);
+        var initiatingOperatorId = Guid.Parse((await JsonAsync(operatorIdentity)).GetProperty("id").GetString()!);
 
         var productId = Guid.NewGuid();
         await SeedLocationAndProductAsync(Guid.NewGuid(), productId);
@@ -95,12 +104,15 @@ public sealed class OrderCancellationIdempotentHttpTests
         Assert.Equal(1, beforeRetry.CancellationEvents);
         var storedOperation = Assert.Single(beforeRetry.Operations);
         Assert.Equal(operationId, storedOperation.OperationId);
+        Assert.Equal(initiatingOperatorId, storedOperation.InitiatedByUserId);
         Assert.Null(storedOperation.InventoryRestockConfirmedAt);
         Assert.Equal(1L, await CountInventoryReceiptsAsync(operationId));
         Assert.Equal(1m, await SumInventoryRestockAsync(operationId));
 
+        using var replayByOtherOperator = AuthenticatedClient(factory,
+            Guid.Parse("55555555-5555-4555-8555-555555555555").ToString("D"));
         using var retryRequest = CreateRequest(order.OrderId, order.LineId, 1m, [key1], reason);
-        using var retryResponse = await backOffice.SendAsync(retryRequest);
+        using var retryResponse = await replayByOtherOperator.SendAsync(retryRequest);
         Assert.Equal(HttpStatusCode.OK, retryResponse.StatusCode);
         var retryBody = await JsonAsync(retryResponse);
         Assert.Equal(operationId, retryBody.GetProperty("operationId").GetGuid());
@@ -109,7 +121,10 @@ public sealed class OrderCancellationIdempotentHttpTests
         var afterRetry = await ReadOrderAsync(factory, order.OrderId);
         Assert.Equal(1m, afterRetry.CanceledQuantity);
         Assert.Equal(1, afterRetry.CancellationEvents);
-        Assert.NotNull(Assert.Single(afterRetry.Operations).InventoryRestockConfirmedAt);
+        var replayedOperation = Assert.Single(afterRetry.Operations);
+        Assert.Equal(operationId, replayedOperation.OperationId);
+        Assert.Equal(initiatingOperatorId, replayedOperation.InitiatedByUserId);
+        Assert.NotNull(replayedOperation.InventoryRestockConfirmedAt);
         Assert.Equal(1L, await CountInventoryReceiptsAsync(operationId));
         Assert.Equal(1m, await SumInventoryRestockAsync(operationId));
 
@@ -222,6 +237,87 @@ public sealed class OrderCancellationIdempotentHttpTests
         Assert.Equal(callsBeforeInvalidRequests, factory.CancellationRestockCalls);
     }
 
+    [LocalDbMigrationFact]
+    public async Task Invalid_or_impersonated_operator_cannot_start_cancellation()
+    {
+        using var factory = CreateFactory(enabled: true);
+        await AssertFreshLocalDatabaseAsync();
+        using var warmup = factory.CreateClient();
+        using var started = await warmup.GetAsync("/api/catalog/categories");
+        Assert.True(started.IsSuccessStatusCode);
+
+        var productId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        await SeedLocationAndProductAsync(locationId, productId);
+        var order = await CreateProcessingOrderAsync(factory, productId, 3m);
+        var callsBefore = factory.CancellationRestockCalls;
+
+        foreach (var nameIdentifier in new string?[] { "not-a-guid", Guid.Empty.ToString("D"), null })
+        {
+            using var invalidOperator = AuthenticatedClient(factory, nameIdentifier);
+            using var invalidRequest = CreateRequest(order.OrderId, order.LineId, 1m,
+                [Guid.NewGuid().ToString("D")]);
+            using var invalidResponse = await invalidOperator.SendAsync(invalidRequest);
+            Assert.Equal(HttpStatusCode.Unauthorized, invalidResponse.StatusCode);
+        }
+
+        using var impersonatedOperator = AuthenticatedClient(factory,
+            Guid.Parse("66666666-6666-4666-8666-666666666666").ToString("D"), impersonated: true);
+        using var impersonatedRequest = CreateRequest(order.OrderId, order.LineId, 1m,
+            [Guid.NewGuid().ToString("D")]);
+        using var impersonatedResponse = await impersonatedOperator.SendAsync(impersonatedRequest);
+        Assert.Equal(HttpStatusCode.Forbidden, impersonatedResponse.StatusCode);
+
+        var unchanged = await ReadOrderAsync(factory, order.OrderId);
+        Assert.Equal(0m, unchanged.CanceledQuantity);
+        Assert.Equal(0, unchanged.CancellationEvents);
+        Assert.Empty(unchanged.Operations);
+        Assert.Equal(callsBefore, factory.CancellationRestockCalls);
+    }
+
+    [LocalDbMigrationFact]
+    public async Task Legacy_operation_keeps_null_initiator_after_migration_and_replay()
+    {
+        using var factory = CreateFactory(enabled: true);
+        await AssertFreshLocalDatabaseAsync();
+        using var anonymous = factory.CreateClient();
+        using var operatorA = await LoginBackOfficeAsync(factory, anonymous);
+        using var operatorIdentity = await operatorA.GetAsync("/api/auth/me");
+        var initiatingOperatorId = Guid.Parse((await JsonAsync(operatorIdentity)).GetProperty("id").GetString()!);
+
+        var productId = Guid.NewGuid();
+        await SeedLocationAndProductAsync(Guid.NewGuid(), productId);
+        var order = await CreateProcessingOrderAsync(factory, productId, 3m);
+        var key = Guid.NewGuid().ToString("D");
+        const string reason = "Legacy operation migration probe";
+        using var initialRequest = CreateRequest(order.OrderId, order.LineId, 1m, [key], reason);
+        using var initialResponse = await operatorA.SendAsync(initialRequest);
+        Assert.Equal(HttpStatusCode.OK, initialResponse.StatusCode);
+        var initialOperationId = (await JsonAsync(initialResponse)).GetProperty("operationId").GetGuid();
+        Assert.Equal(initiatingOperatorId,
+            Assert.Single((await ReadOrderAsync(factory, order.OrderId)).Operations).InitiatedByUserId);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+            await db.GetService<IMigrator>().MigrateAsync("20261204161038_ConfirmOrderCancellationRestock");
+            await db.GetService<IMigrator>().MigrateAsync();
+        }
+
+        Assert.Null(Assert.Single((await ReadOrderAsync(factory, order.OrderId)).Operations).InitiatedByUserId);
+        using var operatorB = AuthenticatedClient(factory,
+            Guid.Parse("77777777-7777-4777-8777-777777777777").ToString("D"));
+        using var replayRequest = CreateRequest(order.OrderId, order.LineId, 1m, [key], reason);
+        using var replayResponse = await operatorB.SendAsync(replayRequest);
+        Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
+        Assert.Equal(initialOperationId, (await JsonAsync(replayResponse)).GetProperty("operationId").GetGuid());
+
+        var replayedOrder = await ReadOrderAsync(factory, order.OrderId);
+        Assert.Equal(1m, replayedOrder.CanceledQuantity);
+        Assert.Equal(1, replayedOrder.CancellationEvents);
+        Assert.Null(Assert.Single(replayedOrder.Operations).InitiatedByUserId);
+    }
+
     private EnabledCancellationApiFactory CreateFactory(bool enabled)
     {
         Assert.True(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_SQL")));
@@ -259,6 +355,28 @@ public sealed class OrderCancellationIdempotentHttpTests
         Assert.False(string.IsNullOrWhiteSpace(token));
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    private static HttpClient AuthenticatedClient(TestApiFactory factory, string? nameIdentifier,
+        bool impersonated = false)
+    {
+        var claims = new List<Claim> { new(ClaimTypes.Role, "BackOffice") };
+        if (nameIdentifier is not null)
+            claims.Add(new Claim(ClaimTypes.NameIdentifier, nameIdentifier));
+        if (impersonated)
+        {
+            claims.Add(new Claim("impersonator_id", "88888888-8888-4888-8888-888888888888"));
+            claims.Add(new Claim("impersonation_read_only", "true"));
+        }
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestApiFactory.SigningKey));
+        var token = new JwtSecurityToken("OnlineShop.Api", "OnlineShop.Api", claims,
+            expires: DateTime.UtcNow.AddMinutes(5),
+            signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            new JwtSecurityTokenHandler().WriteToken(token));
         return client;
     }
 
@@ -303,7 +421,8 @@ public sealed class OrderCancellationIdempotentHttpTests
         await using var scope = factory.Services.CreateAsyncScope();
         var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<OrdersDbContext>>();
         return await new CancelOrderLinesCommandHandler(options).HandleAsync(new CancelOrderLinesCommand(orderId,
-            key, [new CancelOrderLineCommand(lineId, quantity)], reason, "test-operator"));
+            key, [new CancelOrderLineCommand(lineId, quantity)], reason, "test-operator",
+            Guid.Parse("44444444-4444-4444-8444-444444444444")));
     }
 
     private static async Task RegisterConflictingInventoryReceiptAsync(TestApiFactory factory, Guid operationId,
@@ -329,7 +448,8 @@ public sealed class OrderCancellationIdempotentHttpTests
             .ToListAsync();
         return new OrderSnapshot(order.Lines.Sum(line => line.CanceledQuantity),
             order.Timeline.Count(entry => entry.Kind == OrderTimelineKind.LineCanceled),
-            operations.Select(item => new OperationSnapshot(item.OperationId, item.InventoryRestockConfirmedAt,
+            operations.Select(item => new OperationSnapshot(item.OperationId, item.InitiatedByUserId,
+                item.InventoryRestockConfirmedAt,
                 item.RestockLines.Select(line => line.Quantity).ToArray())).ToArray());
     }
 
@@ -420,8 +540,8 @@ public sealed class OrderCancellationIdempotentHttpTests
     }
 
     private sealed record SeededOrder(Guid OrderId, Guid LineId);
-    private sealed record OperationSnapshot(Guid OperationId, DateTimeOffset? InventoryRestockConfirmedAt,
-        IReadOnlyList<decimal> RestockLines);
+    private sealed record OperationSnapshot(Guid OperationId, Guid? InitiatedByUserId,
+        DateTimeOffset? InventoryRestockConfirmedAt, IReadOnlyList<decimal> RestockLines);
     private sealed record OrderSnapshot(decimal CanceledQuantity, int CancellationEvents,
         IReadOnlyList<OperationSnapshot> Operations);
 }

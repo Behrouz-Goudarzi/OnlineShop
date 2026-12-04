@@ -15,6 +15,7 @@ namespace OnlineShop.Integration.Tests;
 
 public sealed class OrderCancellationCommandTests
 {
+    private static readonly Guid TestInitiatorId = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private string _connectionString = string.Empty;
     private string _database = string.Empty;
 
@@ -31,7 +32,7 @@ public sealed class OrderCancellationCommandTests
         var orderLine = await CreateProcessingOrderAsync(factory, [(Guid.NewGuid(), 300m, 3m)]);
         var requestKey = Guid.NewGuid();
         var request = new CancelOrderLinesCommand(orderLine.OrderId, requestKey,
-            [new CancelOrderLineCommand(orderLine.LineIds[0], 1m)], "short stock", "operator-1");
+            [new CancelOrderLineCommand(orderLine.LineIds[0], 1m)], "short stock", "operator-1", TestInitiatorId);
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => SubmitAsync(factory,
             request with { RequestKey = Guid.Empty }));
         var beforeK1 = await ReadOrderAsync(factory, orderLine.OrderId);
@@ -134,7 +135,7 @@ public sealed class OrderCancellationCommandTests
         var handler = CreateHandler(scope.ServiceProvider);
         var invalid = new CancelOrderLinesCommand(order.OrderId, Guid.NewGuid(),
             [new CancelOrderLineCommand(order.LineIds[0], 1m),
-                new CancelOrderLineCommand(order.LineIds[1], 4m)], "mixed request", "operator-1");
+                new CancelOrderLineCommand(order.LineIds[1], 4m)], "mixed request", "operator-1", TestInitiatorId);
 
         await Assert.ThrowsAsync<DomainException>(() => handler.HandleAsync(invalid));
 
@@ -145,7 +146,7 @@ public sealed class OrderCancellationCommandTests
 
         var validKey = Guid.NewGuid();
         var valid = await handler.HandleAsync(new CancelOrderLinesCommand(
-            order.OrderId, validKey, [new CancelOrderLineCommand(order.LineIds[0], 1m)], "valid retry", "operator-1"));
+            order.OrderId, validKey, [new CancelOrderLineCommand(order.LineIds[0], 1m)], "valid retry", "operator-1", TestInitiatorId));
 
         Assert.Equal(CancelOrderLinesCommandStatus.Applied, valid.Status);
         var final = await ReadOrderAsync(factory, order.OrderId);
@@ -174,14 +175,14 @@ public sealed class OrderCancellationCommandTests
 
         var firstKey = Guid.NewGuid();
         var first = await SubmitAsync(factory, new CancelOrderLinesCommand(order.OrderId, firstKey,
-            [new CancelOrderLineCommand(order.LineIds[0], 1m)], "first intent", "operator-1"));
+            [new CancelOrderLineCommand(order.LineIds[0], 1m)], "first intent", "operator-1", TestInitiatorId));
         Assert.Equal(CancelOrderLinesCommandStatus.Applied, first.Status);
         Assert.Equal(300m, first.CanceledAmount);
         Assert.Equal(300m, first.TotalCanceledAmount);
 
         var secondKey = Guid.NewGuid();
         var second = await staleHandler.HandleAsync(new CancelOrderLinesCommand(
-            order.OrderId, secondKey, [new CancelOrderLineCommand(order.LineIds[0], 1m)], "second intent", "operator-1"));
+            order.OrderId, secondKey, [new CancelOrderLineCommand(order.LineIds[0], 1m)], "second intent", "operator-1", TestInitiatorId));
 
         Assert.Equal(CancelOrderLinesCommandStatus.Applied, second.Status);
         Assert.Equal(300m, second.CanceledAmount);
@@ -213,10 +214,10 @@ public sealed class OrderCancellationCommandTests
         var requestKey = Guid.NewGuid();
         var initial = await SubmitAsync(factory, new CancelOrderLinesCommand(order.OrderId, requestKey,
             [new CancelOrderLineCommand(order.LineIds[0], 1m), new CancelOrderLineCommand(order.LineIds[1], 2m)],
-            "packing issue", "operator-1"));
+            "packing issue", "operator-1", TestInitiatorId));
         var replay = await SubmitAsync(factory, new CancelOrderLinesCommand(order.OrderId, requestKey,
             [new CancelOrderLineCommand(order.LineIds[1], 2.0m), new CancelOrderLineCommand(order.LineIds[0], 1.0m)],
-            "packing issue", "operator-2"));
+            "packing issue", "operator-2", Guid.Parse("22222222-2222-4222-8222-222222222222")));
 
         Assert.Equal(CancelOrderLinesCommandStatus.Applied, initial.Status);
         Assert.Equal(CancelOrderLinesCommandStatus.Applied, replay.Status);
@@ -227,6 +228,7 @@ public sealed class OrderCancellationCommandTests
         Assert.Equal(3m, state.CanceledQuantity);
         Assert.Equal(2, state.LineCancellationEvents);
         var operation = Assert.Single(state.Operations);
+        Assert.Equal(TestInitiatorId, operation.InitiatedByUserId);
         Assert.Equal(2, operation.RestockLines.Count);
         Assert.Equal(1m, operation.RestockLines.Single(line => line.ProductId == order.ProductIds[0]).Quantity);
         Assert.Equal(2m, operation.RestockLines.Single(line => line.ProductId == order.ProductIds[1]).Quantity);
@@ -294,7 +296,7 @@ public sealed class OrderCancellationCommandTests
             .Where(operation => operation.OrderId == typedOrderId)
             .OrderBy(operation => operation.RequestKey)
             .Select(operation => new CancellationOperationSnapshot(operation.OperationId, operation.RequestKey,
-                operation.CanceledAmount, operation.TotalCanceledAmount,
+                operation.InitiatedByUserId, operation.CanceledAmount, operation.TotalCanceledAmount,
                 operation.RestockLines.Select(line => new PendingRestockSnapshot(line.ProductId, line.Quantity)).ToArray()))
             .ToListAsync();
         return new OrderCancellationSnapshot(order.Lines.Sum(line => line.CanceledQuantity),
@@ -317,7 +319,8 @@ public sealed class OrderCancellationCommandTests
 
     private sealed record SeededOrder(Guid OrderId, IReadOnlyList<Guid> LineIds, IReadOnlyList<Guid> ProductIds);
     private sealed record PendingRestockSnapshot(Guid ProductId, decimal Quantity);
-    private sealed record CancellationOperationSnapshot(Guid OperationId, Guid RequestKey, decimal CanceledAmount,
+    private sealed record CancellationOperationSnapshot(Guid OperationId, Guid RequestKey, Guid? InitiatedByUserId,
+        decimal CanceledAmount,
         decimal TotalCanceledAmount, IReadOnlyList<PendingRestockSnapshot> RestockLines);
     private sealed record OrderCancellationSnapshot(decimal CanceledQuantity, int LineCancellationEvents,
         IReadOnlyList<CancellationOperationSnapshot> Operations);

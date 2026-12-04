@@ -220,7 +220,8 @@ public sealed class OrderCancellationRestockDeliveryTests
         var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<OrdersDbContext>>();
         var handler = new CancelOrderLinesCommandHandler(options);
         return await handler.HandleAsync(new CancelOrderLinesCommand(orderId, requestKey,
-            [new CancelOrderLineCommand(lineId, quantity)], "test partial cancellation", "test-operator"));
+            [new CancelOrderLineCommand(lineId, quantity)], "test partial cancellation", "test-operator",
+            Guid.Parse("33333333-3333-4333-8333-333333333333")));
     }
 
     private static async Task<OrderCancellationRestockDeliveryResult> DeliverAsync(TestApiFactory factory,

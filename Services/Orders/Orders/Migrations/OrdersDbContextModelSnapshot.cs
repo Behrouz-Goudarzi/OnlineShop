@@ -271,6 +271,9 @@ namespace OnlineShop.Services.Orders.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<Guid?>("InitiatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset?>("InventoryRestockConfirmedAt")
                         .HasColumnType("datetimeoffset");
 

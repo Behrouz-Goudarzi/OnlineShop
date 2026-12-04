@@ -10,13 +10,16 @@ internal sealed class OrderCancellationOperation
 
     private OrderCancellationOperation() { }
 
-    private OrderCancellationOperation(Guid operationId, OrderId orderId, Guid requestKey, string fingerprint,
+    private OrderCancellationOperation(Guid operationId, OrderId orderId, Guid requestKey, Guid initiatedByUserId,
+        string fingerprint,
         OrderStatus orderStatus, string orderStatusTitle, decimal canceledAmount, decimal totalCanceledAmount,
         IEnumerable<OrderCancellationRestockLine> restockLines)
     {
+        ArgumentOutOfRangeException.ThrowIfEqual(initiatedByUserId, Guid.Empty);
         OperationId = operationId;
         OrderId = orderId;
         RequestKey = requestKey;
+        InitiatedByUserId = initiatedByUserId;
         Fingerprint = fingerprint;
         OrderStatus = orderStatus;
         OrderStatusTitle = orderStatusTitle;
@@ -29,6 +32,7 @@ internal sealed class OrderCancellationOperation
     public Guid OperationId { get; private set; }
     public OrderId OrderId { get; private set; }
     public Guid RequestKey { get; private set; }
+    public Guid? InitiatedByUserId { get; private set; }
     public string Fingerprint { get; private set; } = string.Empty;
     public OrderStatus OrderStatus { get; private set; }
     public string OrderStatusTitle { get; private set; } = string.Empty;
@@ -39,9 +43,9 @@ internal sealed class OrderCancellationOperation
     public IReadOnlyCollection<OrderCancellationRestockLine> RestockLines => _restockLines.AsReadOnly();
 
     internal static OrderCancellationOperation Create(Guid operationId, OrderId orderId, Guid requestKey,
-        string fingerprint, OrderStatus orderStatus, string orderStatusTitle, decimal canceledAmount,
+        Guid initiatedByUserId, string fingerprint, OrderStatus orderStatus, string orderStatusTitle, decimal canceledAmount,
         decimal totalCanceledAmount, IEnumerable<OrderCancellationRestockLine> restockLines) =>
-        new(operationId, orderId, requestKey, fingerprint, orderStatus, orderStatusTitle, canceledAmount,
+        new(operationId, orderId, requestKey, initiatedByUserId, fingerprint, orderStatus, orderStatusTitle, canceledAmount,
             totalCanceledAmount, restockLines);
 }
 
