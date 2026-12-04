@@ -1,4 +1,4 @@
-﻿import { render, screen, waitFor } from '@testing-library/react';
+﻿import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { indexedDB } from 'fake-indexeddb';
 import { MemoryRouter } from 'react-router-dom';
@@ -64,7 +64,9 @@ describe('PosPage', () => {
     });
     render(<MemoryRouter><PosPage /></MemoryRouter>);
 
-    await user.selectOptions(await screen.findByLabelText('صندوق فروش'), 'terminal-1');
+    const terminalSelect = await screen.findByLabelText('صندوق فروش');
+    await within(terminalSelect).findByRole('option', { name: 'C1 — صندوق یک' });
+    await user.selectOptions(terminalSelect, 'terminal-1');
     await user.type(screen.getByLabelText('موجودی نقدی اولیه (ریال)'), '500000');
     await user.click(screen.getByRole('button', { name: 'بازکردن شیفت' }));
 
@@ -112,7 +114,9 @@ describe('PosPage', () => {
     });
 
     render(<MemoryRouter><PosPage /></MemoryRouter>);
-    await user.selectOptions(await screen.findByLabelText('صندوق فروش'), 'terminal-1');
+    const terminalSelect = await screen.findByLabelText('صندوق فروش');
+    await within(terminalSelect).findByRole('option', { name: 'C1 — صندوق یک' });
+    await user.selectOptions(terminalSelect, 'terminal-1');
     await user.type(screen.getByLabelText('موجودی نقدی اولیه (ریال)'), '0');
     await user.click(screen.getByRole('button', { name: 'بازکردن شیفت' }));
     await user.type(await screen.findByLabelText(/بارکد کالا/), '55123457{Enter}');
