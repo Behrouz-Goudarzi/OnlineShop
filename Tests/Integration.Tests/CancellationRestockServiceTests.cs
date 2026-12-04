@@ -9,13 +9,19 @@ namespace OnlineShop.Integration.Tests;
 
 public sealed class CancellationRestockServiceTests
 {
+    private string _connectionString = string.Empty;
+    private string _database = string.Empty;
+
     [LocalDbMigrationFact]
     public async Task Cancellation_restock_is_atomic_and_idempotent_at_the_inventory_boundary()
     {
         Assert.True(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_SQL")));
         Assert.True(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_DB")));
 
-        using var factory = new TestApiFactory();
+        var databaseName = $"OnlineShopTests_{Guid.NewGuid():N}";
+        using var factory = new TestApiFactory(databaseName);
+        _connectionString = factory.InstanceConnectionString;
+        _database = factory.InstanceDatabase;
         await AssertFreshLocalDatabaseAsync();
         using var host = factory.CreateClient(); // Starts migrations; the test invokes the service directly.
 
@@ -59,6 +65,38 @@ public sealed class CancellationRestockServiceTests
         Assert.Equal(1L, await CountPendingNotificationsAsync(firstProduct));
         Assert.Equal(1L, await CountPendingNotificationsAsync(secondProduct));
 
+        var ambiguousOperationId = Guid.NewGuid();
+        var ambiguousOriginal = await RegisterAsync(factory, ambiguousOperationId,
+            [new RestockLine(secondProduct, 2m)], $"prefix\n{firstProduct:N}:1");
+        Assert.Equal(CancellationRestockStatus.Registered, ambiguousOriginal.Status);
+        var ambiguousReplay = await RegisterAsync(factory, ambiguousOperationId,
+            [new RestockLine(firstProduct, 1m), new RestockLine(secondProduct, 2m)], "prefix");
+        Assert.Equal(CancellationRestockStatus.OperationConflict, ambiguousReplay.Status);
+        Assert.Empty(ambiguousReplay.Lines);
+        Assert.Equal(1L, await CountReceiptsAsync(ambiguousOperationId));
+        Assert.Equal(1L, await CountReceiptLinesAsync(ambiguousOperationId));
+        Assert.Equal(0L, await CountReturnRestocksAsync(ambiguousOperationId, firstProduct));
+        Assert.Equal(1L, await CountReturnRestocksAsync(ambiguousOperationId, secondProduct));
+
+        var nonPositiveLineOperationId = Guid.NewGuid();
+        await Assert.ThrowsAsync<ArgumentException>(() => RegisterAsync(factory, nonPositiveLineOperationId,
+            [new RestockLine(saveFailureProduct, 2m), new RestockLine(saveFailureProduct, -1m)], "invalid line"));
+        Assert.Equal(0L, await CountReceiptsAsync(nonPositiveLineOperationId));
+        Assert.Equal(0L, await CountReturnRestocksAsync(nonPositiveLineOperationId, saveFailureProduct));
+
+        var precisionLineOperationId = Guid.NewGuid();
+        await Assert.ThrowsAsync<ArgumentException>(() => RegisterAsync(factory, precisionLineOperationId,
+            [new RestockLine(saveFailureProduct, 1.00001m), new RestockLine(saveFailureProduct, 0.99999m)], "invalid precision"));
+        Assert.Equal(0L, await CountReceiptsAsync(precisionLineOperationId));
+        Assert.Equal(0L, await CountReturnRestocksAsync(precisionLineOperationId, saveFailureProduct));
+
+        var oversizedTotalOperationId = Guid.NewGuid();
+        await Assert.ThrowsAsync<ArgumentException>(() => RegisterAsync(factory, oversizedTotalOperationId,
+            [new RestockLine(saveFailureProduct, 99999999999999.9999m), new RestockLine(saveFailureProduct, 0.0001m)], "oversized total"));
+        Assert.Equal(0L, await CountReceiptsAsync(oversizedTotalOperationId));
+        Assert.Equal(0L, await CountReturnRestocksAsync(oversizedTotalOperationId, saveFailureProduct));
+        Assert.Equal(0L, await CountPendingNotificationsAsync(saveFailureProduct));
+
         var conflict = await RegisterAsync(factory, operationId,
             [new RestockLine(firstProduct, 3m), new RestockLine(secondProduct, 2m)], "partial cancellation");
         Assert.Equal(CancellationRestockStatus.OperationConflict, conflict.Status);
@@ -70,7 +108,7 @@ public sealed class CancellationRestockServiceTests
             [new RestockLine(firstProduct, 1m), new RestockLine(secondProduct, 2m)], "partial cancellation");
         Assert.Equal(CancellationRestockStatus.Registered, independent.Status);
         Assert.Equal(2L, await CountReturnRestocksAsyncForProduct(firstProduct));
-        Assert.Equal(2L, await CountReturnRestocksAsyncForProduct(secondProduct));
+        Assert.Equal(3L, await CountReturnRestocksAsyncForProduct(secondProduct));
         Assert.Equal(1L, await CountPendingNotificationsAsync(firstProduct));
         Assert.Equal(1L, await CountPendingNotificationsAsync(secondProduct));
 
@@ -111,10 +149,10 @@ public sealed class CancellationRestockServiceTests
         return await service.RegisterAsync(operationId, lines, reason);
     }
 
-    private static async Task AssertFreshLocalDatabaseAsync()
+    private async Task AssertFreshLocalDatabaseAsync()
     {
-        Assert.Matches("^OnlineShopTests_[0-9a-f]{32}$", TestApiFactory.Database);
-        var connectionString = new SqlConnectionStringBuilder(TestApiFactory.ConnectionString)
+        Assert.Matches("^OnlineShopTests_[0-9a-f]{32}$", _database);
+        var connectionString = new SqlConnectionStringBuilder(_connectionString)
         {
             InitialCatalog = "master"
         };
@@ -122,56 +160,78 @@ public sealed class CancellationRestockServiceTests
         await using var connection = new SqlConnection(connectionString.ConnectionString);
         await connection.OpenAsync();
         await using var command = new SqlCommand("SELECT DB_ID(@database)", connection);
-        command.Parameters.AddWithValue("@database", TestApiFactory.Database);
+        command.Parameters.AddWithValue("@database", _database);
         var existing = await command.ExecuteScalarAsync();
         Assert.True(existing is null or DBNull,
-            $"Refusing to migrate non-fresh LocalDB database '{TestApiFactory.Database}'.");
+            $"Refusing to migrate non-fresh LocalDB database '{_database}'.");
     }
 
-    private static Task SeedLocationAndProductAsync(Guid locationId, Guid productId) => Sql.StatementAsync(
+    private Task SeedLocationAndProductAsync(Guid locationId, Guid productId) => StatementAsync(
         "INSERT INTO [Inventory].[StockLocations] ([Id], [Name], [Kind], [Address], [IsActive]) VALUES (@location, N'Cancellation test location', 3, NULL, 1); " +
         "INSERT INTO [Inventory].[StockLedgerEntries] ([Id], [ProductId], [LocationId], [Quantity], [IsInbound], [Kind], [OccurredAt], [Reference]) VALUES (@entry, @product, @location, 10, 1, 5, SYSDATETIMEOFFSET(), N'Cancellation restock test seed')",
         ("@location", locationId), ("@entry", Guid.NewGuid()), ("@product", productId));
 
-    private static Task SeedProductAsync(Guid locationId, Guid productId) => Sql.StatementAsync(
+    private Task SeedProductAsync(Guid locationId, Guid productId) => StatementAsync(
         "INSERT INTO [Inventory].[StockLedgerEntries] ([Id], [ProductId], [LocationId], [Quantity], [IsInbound], [Kind], [OccurredAt], [Reference]) VALUES (@entry, @product, @location, 10, 1, 5, SYSDATETIMEOFFSET(), N'Cancellation restock test seed')",
         ("@entry", Guid.NewGuid()), ("@product", productId), ("@location", locationId));
 
-    private static Task SeedWaitingSubscriptionAsync(Guid productId) => Sql.StatementAsync(
+    private Task SeedWaitingSubscriptionAsync(Guid productId) => StatementAsync(
         "INSERT INTO [Inventory].[BackInStockSubscriptions] ([Id], [ProductId], [Email], [CreatedAt], [NotifiedAt]) VALUES (@id, @product, @email, SYSDATETIMEOFFSET(), NULL)",
         ("@id", Guid.NewGuid()), ("@product", productId), ("@email", $"{Guid.NewGuid():N}@example.test"));
 
-    private static Task<long> CountReturnRestocksAsync(Guid operationId, Guid productId) => Sql.CountAsync(
+    private Task<long> CountReturnRestocksAsync(Guid operationId, Guid productId) => CountAsync(
         "SELECT COUNT(*) FROM [Inventory].[StockLedgerEntries] WHERE [Reference] = @reference AND [ProductId] = @product AND [Kind] = 6",
         ("@reference", $"Cancellation {operationId:N}"), ("@product", productId));
 
-    private static Task<long> CountReturnRestocksAsyncForProduct(Guid productId) => Sql.CountAsync(
+    private Task<long> CountReturnRestocksAsyncForProduct(Guid productId) => CountAsync(
         "SELECT COUNT(*) FROM [Inventory].[StockLedgerEntries] WHERE [ProductId] = @product AND [Kind] = 6 AND [Reference] LIKE N'Cancellation %'",
         ("@product", productId));
 
-    private static Task<long> CountReceiptLinesAsync(Guid operationId) => Sql.CountAsync(
+    private Task<long> CountReceiptLinesAsync(Guid operationId) => CountAsync(
         "SELECT COUNT(*) FROM [Inventory].[CancellationRestockReceiptLines] WHERE [OperationId] = @operation",
         ("@operation", operationId));
 
-    private static Task<decimal> SumRestockQuantityAsync(Guid operationId, Guid productId) => Sql.ScalarAsync(
+    private Task<decimal> SumRestockQuantityAsync(Guid operationId, Guid productId) => ScalarAsync(
         "SELECT COALESCE(SUM([Quantity]), 0) FROM [Inventory].[StockLedgerEntries] WHERE [Reference] = @reference AND [ProductId] = @product AND [Kind] = 6",
         ("@reference", $"Cancellation {operationId:N}"), ("@product", productId));
 
-    private static Task<decimal> SumReceiptQuantityAsync(Guid operationId, Guid productId) => Sql.ScalarAsync(
+    private Task<decimal> SumReceiptQuantityAsync(Guid operationId, Guid productId) => ScalarAsync(
         "SELECT COALESCE(SUM([Quantity]), 0) FROM [Inventory].[CancellationRestockReceiptLines] WHERE [OperationId] = @operation AND [ProductId] = @product",
         ("@operation", operationId), ("@product", productId));
 
-    private static Task<long> CountReceiptsAsync(Guid operationId) => Sql.CountAsync(
+    private Task<long> CountReceiptsAsync(Guid operationId) => CountAsync(
         "SELECT COUNT(*) FROM [Inventory].[CancellationRestockReceipts] WHERE [OperationId] = @operation",
         ("@operation", operationId));
 
-    private static Task<long> CountPendingNotificationsAsync(Guid productId) => Sql.CountAsync(
+    private Task<long> CountPendingNotificationsAsync(Guid productId) => CountAsync(
         "SELECT COUNT(*) FROM [Inventory].[OutboxMessages] WHERE [Type] = N'BackInStock' AND [ProcessedAt] IS NULL AND [Payload] = @product",
         ("@product", productId.ToString("N")));
 
-    private static Task<int> CreateFailingReceiptTriggerAsync() => Sql.StatementAsync(
+    private Task<int> CreateFailingReceiptTriggerAsync() => StatementAsync(
         "CREATE TRIGGER [Inventory].[TR_CancellationRestockTestFail] ON [Inventory].[CancellationRestockReceipts] AFTER INSERT AS BEGIN THROW 51002, 'Injected pre-commit failure for cancellation restock test.', 1; END");
 
-    private static Task<int> DropFailingReceiptTriggerAsync() => Sql.StatementAsync(
+    private Task<int> DropFailingReceiptTriggerAsync() => StatementAsync(
         "DROP TRIGGER [Inventory].[TR_CancellationRestockTestFail]");
+
+    private async Task<decimal> ScalarAsync(string commandText, params (string Name, object? Value)[] parameters)
+    {
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(commandText, connection);
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        var result = await command.ExecuteScalarAsync();
+        return result is null or DBNull ? 0m : Convert.ToDecimal(result);
+    }
+
+    private async Task<long> CountAsync(string commandText, params (string Name, object? Value)[] parameters) =>
+        (long)await ScalarAsync(commandText, parameters);
+
+    private async Task<int> StatementAsync(string commandText, params (string Name, object? Value)[] parameters)
+    {
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(commandText, connection);
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        return await command.ExecuteNonQueryAsync();
+    }
 }

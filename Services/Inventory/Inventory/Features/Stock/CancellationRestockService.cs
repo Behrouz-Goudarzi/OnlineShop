@@ -13,6 +13,8 @@ namespace OnlineShop.Services.Inventory.Features.Stock;
 
 internal sealed class CancellationRestockService(InventoryDbContext db) : ICancellationRestockService
 {
+    private const decimal MaxPersistedQuantity = 99999999999999.9999m;
+
     public async Task<CancellationRestockResult> RegisterAsync(Guid operationId,
         IReadOnlyCollection<RestockLine> lines, string reason, CancellationToken cancellationToken = default)
     {
@@ -21,11 +23,14 @@ internal sealed class CancellationRestockService(InventoryDbContext db) : ICance
         var normalizedReason = reason?.Trim() ?? string.Empty;
         if (normalizedReason.Length is 0 or > 500) throw new ArgumentException("A restock reason is required.", nameof(reason));
 
+        if (lines.Any(line => line.ProductId == Guid.Empty || line.Quantity <= 0 ||
+                              line.Quantity > MaxPersistedQuantity || decimal.Round(line.Quantity, 4) != line.Quantity))
+            throw new ArgumentException("Restock lines require a product and a positive, storable quantity with at most four decimals.", nameof(lines));
+
         var requested = lines.GroupBy(line => line.ProductId).OrderBy(group => group.Key)
             .Select(group => new RestockLine(group.Key, group.Sum(line => line.Quantity))).ToArray();
-        if (requested.Length == 0 || requested.Any(line => line.ProductId == Guid.Empty || line.Quantity <= 0 ||
-                decimal.Round(line.Quantity, 4) != line.Quantity))
-            throw new ArgumentException("Restock lines require a product and a positive quantity with at most four decimals.", nameof(lines));
+        if (requested.Length == 0 || requested.Any(line => line.Quantity > MaxPersistedQuantity))
+            throw new ArgumentException("Restock totals must fit the persisted quantity precision.", nameof(lines));
 
         var fingerprint = Fingerprint(normalizedReason, requested);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -96,8 +101,17 @@ internal sealed class CancellationRestockService(InventoryDbContext db) : ICance
 
     private static string Fingerprint(string reason, IReadOnlyCollection<RestockLine> lines)
     {
-        var canonical = string.Join('\n', new[] { reason }.Concat(lines.Select(line =>
-            $"{line.ProductId:N}:{line.Quantity.ToString("G29", CultureInfo.InvariantCulture)}")));
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+        using var canonical = new MemoryStream();
+        using (var writer = new BinaryWriter(canonical, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(reason);
+            writer.Write(lines.Count);
+            foreach (var line in lines)
+            {
+                writer.Write(line.ProductId.ToByteArray());
+                writer.Write(line.Quantity.ToString("G29", CultureInfo.InvariantCulture));
+            }
+        }
+        return Convert.ToHexString(SHA256.HashData(canonical.ToArray()));
     }
 }
