@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -52,8 +53,16 @@ internal sealed class InventoryOutboxDispatcher(IServiceScopeFactory scopes, IOp
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IInventoryDbContext>();
+        var inventoryDb = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
         var sink = scope.ServiceProvider.GetRequiredService<INotificationSink>();
         var settings = options.Value;
+
+        await using var transaction = await inventoryDb.Database.BeginTransactionAsync(cancellationToken);
+        if (!await TryAcquireDispatchLockAsync(inventoryDb, cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return;
+        }
 
         var pending = await db.Set<OutboxMessage>()
             .Where(message => message.ProcessedAt == null && message.Attempts < settings.MaxDispatchAttempts)
@@ -84,6 +93,19 @@ internal sealed class InventoryOutboxDispatcher(IServiceScopeFactory scopes, IOp
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task<bool> TryAcquireDispatchLockAsync(InventoryDbContext db,
+        CancellationToken cancellationToken)
+    {
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+        command.CommandText = "DECLARE @result int; EXEC @result = sys.sp_getapplock " +
+                             "@Resource = N'InventoryOutboxDispatcher', @LockMode = N'Exclusive', " +
+                             "@LockOwner = N'Transaction', @LockTimeout = 0; SELECT @result;";
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result is not null && Convert.ToInt32(result) >= 0;
     }
 
     private static async Task<bool> NotifyWaitingCustomersAsync(IInventoryDbContext db, INotificationSink sink,
