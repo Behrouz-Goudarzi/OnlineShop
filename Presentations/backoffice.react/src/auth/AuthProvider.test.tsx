@@ -123,6 +123,45 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('AuthProvider receipt lookup session identity', () => {
   it.each([
+    ['successful', false],
+    ['failed', true]
+  ])('does not let a %s refresh from an unmounted provider mutate a new session', async (_label, failRefresh) => {
+    const persistedA = JSON.stringify({ refreshToken: tokens('persisted-a').refreshToken, expiresAt: '2030-01-01T00:00:00Z' });
+    localStorage.setItem(SESSION_STORAGE_KEY, persistedA);
+    const pendingRefreshA = deferred<TokenResponse>();
+    authMocks.refreshSession.mockReturnValueOnce(pendingRefreshA.promise);
+
+    const providerA = mountAuthProvider();
+    expect(authMocks.refreshSession).toHaveBeenCalledTimes(1);
+    expect(authMocks.refreshSession).toHaveBeenCalledWith(tokens('persisted-a').refreshToken);
+    await act(async () => { providerA.unmount(); });
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBe(persistedA);
+
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+    mountAuthProvider();
+    await signIn(adminUser, 'session-b');
+    const readerB = currentAuth.getReceiptLookupSession;
+    const sessionB = readerB();
+    const persistedB = localStorage.getItem(SESSION_STORAGE_KEY);
+    const privateDataClearCount = authMocks.clearPrivateBrowserData.mock.calls.length;
+    const getMeCount = authMocks.getMe.mock.calls.length;
+    expect(sessionB.sessionIdentity).not.toBeNull();
+    expect(persistedB).not.toBeNull();
+
+    await act(async () => {
+      if (failRefresh) pendingRefreshA.reject(new Error('old provider refresh failed'));
+      else pendingRefreshA.resolve(tokens('late-session-a'));
+      for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+    });
+
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBe(persistedB);
+    expect(readerB()).toEqual(sessionB);
+    expect(authMocks.clearPrivateBrowserData).toHaveBeenCalledTimes(privateDataClearCount);
+    expect(authMocks.logout).not.toHaveBeenCalled();
+    expect(authMocks.getMe).toHaveBeenCalledTimes(getMeCount);
+  });
+
+  it.each([
     ['a successful lookup', false],
     ['a failed lookup', true]
   ])('invalidates its reader on unmount for %s', async (_label, failLookup) => {

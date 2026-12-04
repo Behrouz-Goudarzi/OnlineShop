@@ -123,7 +123,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearSession = useCallback((reason?: string, expectedGeneration?: number) => {
-    if (expectedGeneration !== undefined && authGeneration.current !== expectedGeneration) return;
+    if (!providerMounted.current
+        || (expectedGeneration !== undefined && authGeneration.current !== expectedGeneration)) return;
     invalidateReceiptLookupSession('anonymous');
     accessToken.current = null;
     refreshToken.current = null;
@@ -150,21 +151,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return generation;
   }, [invalidateReceiptLookupSession]);
 
-  const applySession = useCallback((tokens: TokenResponse) => {
+  const applySession = useCallback((tokens: TokenResponse): boolean => {
+    if (!providerMounted.current) return false;
     accessToken.current = tokens.accessToken;
     refreshToken.current = tokens.refreshToken;
     writeSession({ refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt });
+    return true;
   }, []);
 
   const loadUser = useCallback(async (expectedGeneration = authGeneration.current): Promise<CurrentUser | undefined> => {
+    if (!providerMounted.current || authGeneration.current !== expectedGeneration) return undefined;
     let me: CurrentUser;
     try {
       me = await getMe();
     } catch (error) {
-      if (authGeneration.current !== expectedGeneration) return undefined;
+      if (!providerMounted.current || authGeneration.current !== expectedGeneration) return undefined;
       throw error;
     }
-    if (authGeneration.current !== expectedGeneration) return undefined;
+    if (!providerMounted.current || authGeneration.current !== expectedGeneration) return undefined;
     if (!canAccessOperationalPanel(me)) {
       clearSession(NO_ACCESS_MESSAGE, expectedGeneration);
       throw new Error(NO_ACCESS_MESSAGE);
@@ -177,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession, establishReceiptLookupSession]);
 
   const renew = useCallback(async (): Promise<string | null> => {
+    if (!providerMounted.current) return null;
     const expectedGeneration = authGeneration.current;
     const tokenAtStart = refreshToken.current;
     if (!tokenAtStart) {
@@ -185,11 +190,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const tokens = await refreshSession(tokenAtStart);
-      if (authGeneration.current !== expectedGeneration || refreshToken.current !== tokenAtStart) return null;
-      applySession(tokens);
+      if (!providerMounted.current
+          || authGeneration.current !== expectedGeneration
+          || refreshToken.current !== tokenAtStart) return null;
+      if (!applySession(tokens)) return null;
       return tokens.accessToken;
     } catch {
-      if (authGeneration.current !== expectedGeneration || refreshToken.current !== tokenAtStart) return null;
+      if (!providerMounted.current
+          || authGeneration.current !== expectedGeneration
+          || refreshToken.current !== tokenAtStart) return null;
       clearSession(SESSION_EXPIRED_MESSAGE);
       return null;
     }
@@ -242,8 +251,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const generation = beginAuthentication();
     try {
       const tokens = await loginBackOffice({ email, password });
-      if (authGeneration.current !== generation) throw new Error('The sign-in attempt was superseded.');
-      applySession(tokens);
+      if (!providerMounted.current || authGeneration.current !== generation)
+        throw new Error('The sign-in attempt was superseded.');
+      if (!applySession(tokens)) throw new Error('The sign-in attempt was superseded.');
       const me = await loadUser(generation);
       if (!me) throw new Error('The sign-in attempt was superseded.');
       return me;
@@ -259,8 +269,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const generation = beginAuthentication();
     try {
       const tokens = await verifyOtpBackOffice(email, code);
-      if (authGeneration.current !== generation) throw new Error('The sign-in attempt was superseded.');
-      applySession(tokens);
+      if (!providerMounted.current || authGeneration.current !== generation)
+        throw new Error('The sign-in attempt was superseded.');
+      if (!applySession(tokens)) throw new Error('The sign-in attempt was superseded.');
       const me = await loadUser(generation);
       if (!me) throw new Error('The sign-in attempt was superseded.');
       return me;
@@ -290,7 +301,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setImpersonating(true);
     try {
       const temporary = await startImpersonationAction(userId);
-      if (authGeneration.current !== generation) throw new Error('The impersonation attempt was superseded.');
+      if (!providerMounted.current || authGeneration.current !== generation)
+        throw new Error('The impersonation attempt was superseded.');
       const previousSession = {
         accessToken: accessToken.current ?? startingSession.accessToken,
         refreshToken: refreshToken.current ?? startingSession.refreshToken,
@@ -300,13 +312,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accessToken.current = temporary.accessToken;
       refreshToken.current = null;
       const impersonatedUser = await getMe();
-      if (authGeneration.current !== generation) throw new Error('The impersonation attempt was superseded.');
+      if (!providerMounted.current || authGeneration.current !== generation)
+        throw new Error('The impersonation attempt was superseded.');
       setUser(impersonatedUser);
       setImpersonating(true);
       setAuthError(null);
       setStatus('authenticated');
     } catch (cause) {
-      if (authGeneration.current === generation) {
+      if (providerMounted.current && authGeneration.current === generation) {
         const previousSession = originalSession.current ?? {
           accessToken: accessToken.current ?? startingSession.accessToken,
           refreshToken: refreshToken.current ?? startingSession.refreshToken,
@@ -336,11 +349,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('loading');
     try {
       const tokens = await refreshSession(original.refreshToken);
-      if (authGeneration.current !== generation) return;
-      applySession(tokens);
+      if (!providerMounted.current || authGeneration.current !== generation) return;
+      if (!applySession(tokens)) return;
       await loadUser(generation);
     } catch {
-      if (authGeneration.current !== generation) return;
+      if (!providerMounted.current || authGeneration.current !== generation) return;
       clearSession('نشست مدیر منقضی شده است. دوباره وارد شوید.');
     }
   }, [applySession, clearSession, invalidateReceiptLookupSession, loadUser]);
@@ -354,14 +367,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateProfile = useCallback(async (displayName: string) => {
     const generation = authGeneration.current;
     await updateProfileAction(displayName);
-    if (authGeneration.current !== generation) return;
+    if (!providerMounted.current || authGeneration.current !== generation) return;
     await loadUser(generation);
   }, [loadUser]);
 
   const changePassword = useCallback(async (input: ChangePasswordInput) => {
     const generation = authGeneration.current;
     await changePasswordAction(input);
-    if (authGeneration.current !== generation) return;
+    if (!providerMounted.current || authGeneration.current !== generation) return;
     // The API revokes every refresh token after a password change.
     clearSession('رمز عبور تغییر کرد. با رمز تازه دوباره وارد شوید.');
   }, [clearSession]);
