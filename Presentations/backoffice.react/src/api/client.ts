@@ -22,6 +22,12 @@ interface SessionBridge {
   onSessionExpired: () => void;
 }
 
+interface SendPolicy {
+  refreshOnUnauthorized?: boolean;
+  requireAccessToken?: boolean;
+  redirect?: RequestRedirect;
+}
+
 let session: SessionBridge = {
   getAccessToken: () => null,
   refresh: async () => null,
@@ -101,11 +107,12 @@ async function readProblem(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, details);
 }
 
-async function send(path: string, options: RequestOptions, retried: boolean, refreshOnUnauthorized = true): Promise<Response> {
+async function send(path: string, options: RequestOptions, retried: boolean, policy: SendPolicy = {}): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
   if (options.body !== undefined && !options.formData) headers['Content-Type'] = 'application/json';
   if (options.auth) {
     const token = session.getAccessToken();
+    if (policy.requireAccessToken && !token) throw new ApiError(fallbackMessage(401), 401);
     if (token) headers.Authorization = `Bearer ${token}`;
   }
   if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
@@ -118,6 +125,7 @@ async function send(path: string, options: RequestOptions, retried: boolean, ref
       body: options.formData ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      ...(policy.redirect ? { redirect: policy.redirect } : {}),
       signal: options.signal
     });
   } catch (cause) {
@@ -125,9 +133,9 @@ async function send(path: string, options: RequestOptions, retried: boolean, ref
     throw new ApiError('ارتباط با سرور برقرار نشد. اتصال شبکه یا آدرس API را بررسی کنید.', 0);
   }
 
-  if (response.status === 401 && options.auth && refreshOnUnauthorized && !retried) {
+  if (response.status === 401 && options.auth && policy.refreshOnUnauthorized !== false && !retried) {
     const renewed = await refreshOnce();
-    if (renewed) return send(path, options, true);
+    if (renewed) return send(path, options, true, policy);
     session.onSessionExpired();
   }
 
@@ -146,9 +154,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 async function requestWithStatus<T>(
   path: string,
   options: RequestOptions = {},
-  refreshOnUnauthorized = true
+  policy: SendPolicy = {}
 ): Promise<{ status: number; data: T }> {
-  const response = await send(path, options, false, refreshOnUnauthorized);
+  const response = await send(path, options, false, policy);
   if (!response.ok) throw await readProblem(response);
   if (response.status === 204) return { status: response.status, data: undefined as T };
   const text = await response.text();
@@ -178,7 +186,11 @@ export function getOnceWithStatus<T>(
   path: string,
   options: Omit<RequestOptions, 'method' | 'body'> = {}
 ): Promise<{ status: number; data: T }> {
-  return requestWithStatus<T>(path, { ...options, method: 'GET' }, false);
+  return requestWithStatus<T>(path, { ...options, method: 'GET' }, {
+    refreshOnUnauthorized: false,
+    requireAccessToken: options.auth === true,
+    redirect: 'error'
+  });
 }
 
 export function put<T>(path: string, body?: unknown, options: Omit<RequestOptions, 'method' | 'body'> = {}): Promise<T> {

@@ -4,8 +4,8 @@ import { getCancellationReceipt } from './getCancellationReceipt';
 
 const orderId = '11111111-1111-4111-8111-111111111111';
 const requestKey = '22222222-2222-4222-8222-222222222222';
-const operationId = '33333333-3333-4333-8333-333333333333';
-const otherOperationId = '44444444-4444-4444-8444-444444444444';
+const operationId = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
+const changedOperationId = 'abcdefab-cdef-4abc-8def-abcdefabcdee';
 
 function jsonResponse(status: number, body: unknown): Response {
   return {
@@ -53,6 +53,7 @@ describe('getCancellationReceipt', () => {
     expect(url).toBe(`https://localhost:7126/api/v2/orders/${orderId}/cancellation-receipt`);
     expect(init.method).toBe('GET');
     expect(init.body).toBeUndefined();
+    expect(init.redirect).toBe('error');
     const headers = init.headers as Record<string, string>;
     expect(headers.Authorization).toBe('Bearer access-token');
     expect(headers['Idempotency-Key']).toBe(requestKey);
@@ -83,10 +84,21 @@ describe('getCancellationReceipt', () => {
   });
 
   it('returns a review result on an operation mismatch without replacing the expected id', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, receipt('confirmed', { operationId: otherOperationId }))));
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, receipt('confirmed', { operationId: changedOperationId }))));
 
     await expect(getCancellationReceipt(orderId, requestKey, operationId)).resolves.toEqual({
-      kind: 'needs_review', expectedOperationId: operationId, receivedOperationId: otherOperationId
+      kind: 'needs_review', expectedOperationId: operationId, receivedOperationId: changedOperationId
+    });
+  });
+
+  it('matches the same operation UUID regardless of letter casing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, receipt('confirmed', {
+      operationId: operationId.toUpperCase()
+    }))));
+
+    await expect(getCancellationReceipt(orderId, requestKey, operationId)).resolves.toEqual({
+      kind: 'receipt', operationId: operationId.toUpperCase(), cancellationApplied: true,
+      restockConfirmation: 'confirmed'
     });
   });
 
@@ -130,6 +142,30 @@ describe('getCancellationReceipt', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`https://localhost:7126/api/v2/orders/${orderId}/cancellation-receipt`);
     expect((fetchMock.mock.calls[0]?.[1] as RequestInit).method).toBe('GET');
+    expect(refresh).not.toHaveBeenCalled();
+    expect(sessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing access token before fetch without refresh or session-expired handling', async () => {
+    const fetchMock = vi.fn();
+    configureApiSession({ getAccessToken: () => null, refresh, onSessionExpired: sessionExpired });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getCancellationReceipt(orderId, requestKey)).rejects.toMatchObject({ status: 401 });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(sessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('treats fetch redirect rejection as an error and never resends or falls back', async () => {
+    const fetchMock = vi.fn(async () => { throw new TypeError('redirect rejected'); });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getCancellationReceipt(orderId, requestKey)).rejects.toMatchObject({ status: 0 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).redirect).toBe('error');
     expect(refresh).not.toHaveBeenCalled();
     expect(sessionExpired).not.toHaveBeenCalled();
   });

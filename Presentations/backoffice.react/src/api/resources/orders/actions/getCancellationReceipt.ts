@@ -71,7 +71,8 @@ export async function getCancellationReceipt(
   const receipt = parseReceipt(response.data);
   if (!receipt) throw new TypeError('The cancellation receipt endpoint returned an invalid cancellation receipt.');
 
-  if (expectedOperationId !== undefined && receipt.operationId !== expectedOperationId)
+  if (expectedOperationId !== undefined
+      && receipt.operationId.toLowerCase() !== expectedOperationId.toLowerCase())
     return { kind: 'needs_review', expectedOperationId, receivedOperationId: receipt.operationId };
 
   return { kind: 'receipt', ...receipt };
