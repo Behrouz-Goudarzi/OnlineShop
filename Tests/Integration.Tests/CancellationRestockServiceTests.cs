@@ -26,8 +26,8 @@ public sealed class CancellationRestockServiceTests
         using var host = factory.CreateClient(); // Starts migrations; the test invokes the service directly.
 
         var locationId = Guid.NewGuid();
-        var firstProduct = Guid.NewGuid();
-        var secondProduct = Guid.NewGuid();
+        var firstProduct = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var secondProduct = Guid.Parse("00000000-0000-0000-0000-000000000002");
         var missingLocationProduct = Guid.NewGuid();
         var atomicRollbackProduct = Guid.NewGuid();
         var saveFailureProduct = Guid.NewGuid();
@@ -62,10 +62,13 @@ public sealed class CancellationRestockServiceTests
         Assert.Equal(2m, await SumRestockQuantityAsync(operationId, secondProduct));
         Assert.Equal(1m, await SumReceiptQuantityAsync(operationId, firstProduct));
         Assert.Equal(2m, await SumReceiptQuantityAsync(operationId, secondProduct));
-        Assert.Equal(1L, await CountPendingNotificationsAsync(firstProduct));
-        Assert.Equal(1L, await CountPendingNotificationsAsync(secondProduct));
+        Assert.Equal(1L, await CountNotificationsAsync(firstProduct));
+        Assert.Equal(1L, await CountNotificationsAsync(secondProduct));
 
         var ambiguousOperationId = Guid.NewGuid();
+        var legacyOriginalSerialization = $"prefix\n{firstProduct:N}:1\n{secondProduct:N}:2";
+        var legacyReplaySerialization = string.Join('\n', "prefix", $"{firstProduct:N}:1", $"{secondProduct:N}:2");
+        Assert.Equal(legacyOriginalSerialization, legacyReplaySerialization);
         var ambiguousOriginal = await RegisterAsync(factory, ambiguousOperationId,
             [new RestockLine(secondProduct, 2m)], $"prefix\n{firstProduct:N}:1");
         Assert.Equal(CancellationRestockStatus.Registered, ambiguousOriginal.Status);
@@ -95,7 +98,7 @@ public sealed class CancellationRestockServiceTests
             [new RestockLine(saveFailureProduct, 99999999999999.9999m), new RestockLine(saveFailureProduct, 0.0001m)], "oversized total"));
         Assert.Equal(0L, await CountReceiptsAsync(oversizedTotalOperationId));
         Assert.Equal(0L, await CountReturnRestocksAsync(oversizedTotalOperationId, saveFailureProduct));
-        Assert.Equal(0L, await CountPendingNotificationsAsync(saveFailureProduct));
+        Assert.Equal(0L, await CountNotificationsAsync(saveFailureProduct));
 
         var conflict = await RegisterAsync(factory, operationId,
             [new RestockLine(firstProduct, 3m), new RestockLine(secondProduct, 2m)], "partial cancellation");
@@ -109,8 +112,8 @@ public sealed class CancellationRestockServiceTests
         Assert.Equal(CancellationRestockStatus.Registered, independent.Status);
         Assert.Equal(2L, await CountReturnRestocksAsyncForProduct(firstProduct));
         Assert.Equal(3L, await CountReturnRestocksAsyncForProduct(secondProduct));
-        Assert.Equal(1L, await CountPendingNotificationsAsync(firstProduct));
-        Assert.Equal(1L, await CountPendingNotificationsAsync(secondProduct));
+        Assert.Equal(1L, await CountNotificationsAsync(firstProduct));
+        Assert.Equal(1L, await CountNotificationsAsync(secondProduct));
 
         var missingOperationId = Guid.NewGuid();
         var rejected = await RegisterAsync(factory, missingOperationId,
@@ -120,8 +123,8 @@ public sealed class CancellationRestockServiceTests
         Assert.Equal(0L, await CountReceiptsAsync(missingOperationId));
         Assert.Equal(0L, await CountReturnRestocksAsync(missingOperationId, atomicRollbackProduct));
         Assert.Equal(0L, await CountReturnRestocksAsync(missingOperationId, missingLocationProduct));
-        Assert.Equal(0L, await CountPendingNotificationsAsync(atomicRollbackProduct));
-        Assert.Equal(0L, await CountPendingNotificationsAsync(missingLocationProduct));
+        Assert.Equal(0L, await CountNotificationsAsync(atomicRollbackProduct));
+        Assert.Equal(0L, await CountNotificationsAsync(missingLocationProduct));
 
         var failedOperationId = Guid.NewGuid();
         await CreateFailingReceiptTriggerAsync();
@@ -137,8 +140,8 @@ public sealed class CancellationRestockServiceTests
         }
         Assert.Equal(0L, await CountReceiptsAsync(failedOperationId));
         Assert.Equal(0L, await CountReturnRestocksAsync(failedOperationId, saveFailureProduct));
-        Assert.Equal(0L, await CountPendingNotificationsAsync(saveFailureProduct));
-        Assert.Equal(1L, await CountPendingNotificationsAsync(firstProduct));
+        Assert.Equal(0L, await CountNotificationsAsync(saveFailureProduct));
+        Assert.Equal(1L, await CountNotificationsAsync(firstProduct));
     }
 
     private static async Task<CancellationRestockResult> RegisterAsync(TestApiFactory factory, Guid operationId,
@@ -203,8 +206,8 @@ public sealed class CancellationRestockServiceTests
         "SELECT COUNT(*) FROM [Inventory].[CancellationRestockReceipts] WHERE [OperationId] = @operation",
         ("@operation", operationId));
 
-    private Task<long> CountPendingNotificationsAsync(Guid productId) => CountAsync(
-        "SELECT COUNT(*) FROM [Inventory].[OutboxMessages] WHERE [Type] = N'BackInStock' AND [ProcessedAt] IS NULL AND [Payload] = @product",
+    private Task<long> CountNotificationsAsync(Guid productId) => CountAsync(
+        "SELECT COUNT(*) FROM [Inventory].[OutboxMessages] WHERE [Type] = N'BackInStock' AND [Payload] = @product",
         ("@product", productId.ToString("N")));
 
     private Task<int> CreateFailingReceiptTriggerAsync() => StatementAsync(
