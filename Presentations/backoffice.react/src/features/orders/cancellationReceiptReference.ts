@@ -46,7 +46,7 @@ interface ContextSnapshot {
   apiBaseUrl: string;
   orderIdentity: string;
   sessionIdentity: string;
-  operatorId: string;
+  operatorIdentity: string;
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -86,9 +86,7 @@ function parseReference(value: unknown): CancellationReceiptReference | null {
       || Object.keys(value).some(key => !referenceKeys.has(key))
       || value.version !== 1
       || normalizedApiBaseUrl(value.apiBaseUrl) === null
-      || typeof value.operatorId !== 'string'
-      || value.operatorId.length === 0
-      || value.operatorId.trim() !== value.operatorId
+      || normalizedUuid(value.operatorId) === null
       || normalizedUuid(value.orderId) === null
       || normalizedUuid(value.idempotencyKey) === null
       || (value.expectedOperationId !== undefined && normalizedUuid(value.expectedOperationId) === null))
@@ -97,7 +95,7 @@ function parseReference(value: unknown): CancellationReceiptReference | null {
   return Object.freeze({
     version: 1,
     apiBaseUrl: value.apiBaseUrl as string,
-    operatorId: value.operatorId,
+    operatorId: value.operatorId as string,
     orderId: value.orderId as string,
     idempotencyKey: value.idempotencyKey as string,
     ...(value.expectedOperationId !== undefined
@@ -137,9 +135,7 @@ function readContext(getCurrentContext: () => unknown): ContextSnapshot | null {
       || typeof session.sessionIdentity !== 'string'
       || session.sessionIdentity.length === 0
       || session.sessionIdentity.trim() !== session.sessionIdentity
-      || typeof session.operatorId !== 'string'
-      || session.operatorId.length === 0
-      || session.operatorId.trim() !== session.operatorId)
+      || normalizedUuid(session.operatorId) === null)
     return null;
 
   const apiBaseUrl = normalizedApiBaseUrl(value.apiBaseUrl);
@@ -150,7 +146,7 @@ function readContext(getCurrentContext: () => unknown): ContextSnapshot | null {
     apiBaseUrl,
     orderIdentity,
     sessionIdentity: session.sessionIdentity,
-    operatorId: session.operatorId
+    operatorIdentity: normalizedUuid(session.operatorId)!
   };
 }
 
@@ -160,35 +156,43 @@ function matchesReference(
 ): boolean {
   return context.apiBaseUrl === normalizedApiBaseUrl(reference.apiBaseUrl)
     && context.orderIdentity === normalizedUuid(reference.orderId)
-    && context.operatorId === reference.operatorId;
+    && context.operatorIdentity === normalizedUuid(reference.operatorId);
 }
 
 function sameContext(left: ContextSnapshot, right: ContextSnapshot): boolean {
   return left.apiBaseUrl === right.apiBaseUrl
     && left.orderIdentity === right.orderIdentity
     && left.sessionIdentity === right.sessionIdentity
-    && left.operatorId === right.operatorId;
+    && left.operatorIdentity === right.operatorIdentity;
 }
 
 function snapshotObservation(
-  observation: CancellationReceiptLookupResult
+  observation: unknown
 ): CancellationReceiptLookupResult {
-  if (observation.kind === 'receipt')
+  if (isRecord(observation) && observation.kind === 'receipt'
+      && normalizedUuid(observation.operationId) !== null
+      && observation.cancellationApplied === true
+      && (observation.restockConfirmation === 'confirmed' || observation.restockConfirmation === 'unconfirmed'))
     return Object.freeze({
       kind: 'receipt',
-      operationId: observation.operationId,
+      operationId: observation.operationId as string,
       cancellationApplied: true,
-      restockConfirmation: observation.restockConfirmation
+      restockConfirmation: observation.restockConfirmation as 'confirmed' | 'unconfirmed'
     });
 
-  if (observation.kind === 'needs_review')
+  if (isRecord(observation) && observation.kind === 'needs_review'
+      && normalizedUuid(observation.expectedOperationId) !== null
+      && normalizedUuid(observation.receivedOperationId) !== null)
     return Object.freeze({
       kind: 'needs_review',
-      expectedOperationId: observation.expectedOperationId,
-      receivedOperationId: observation.receivedOperationId
+      expectedOperationId: observation.expectedOperationId as string,
+      receivedOperationId: observation.receivedOperationId as string
     });
 
-  return Object.freeze({ kind: 'not_found' });
+  if (isRecord(observation) && observation.kind === 'not_found')
+    return Object.freeze({ kind: 'not_found' });
+
+  throw new TypeError('Invalid receipt lookup result.');
 }
 
 /** Performs one receipt GET only while the independently supplied order, API destination, and session still match. */
@@ -206,16 +210,27 @@ export async function inspectCancellationReceiptReference(
   if (!matchesReference(initialContext, reference))
     return Object.freeze({ kind: 'manual_review_required', reason: 'context_mismatch' });
 
-  const observation = await lookup(
-    reference.orderId,
-    reference.idempotencyKey,
-    reference.expectedOperationId
-  );
+  let lookupOutcome: { readonly ok: true; readonly observation: unknown }
+    | { readonly ok: false; readonly error: unknown };
+  try {
+    lookupOutcome = {
+      ok: true,
+      observation: await lookup(
+        reference.orderId,
+        reference.idempotencyKey,
+        reference.expectedOperationId
+      )
+    };
+  } catch (error) {
+    lookupOutcome = { ok: false, error };
+  }
 
   const currentContext = readContext(getCurrentContext);
   if (!currentContext || !sameContext(initialContext, currentContext)
       || !matchesReference(currentContext, reference))
     return Object.freeze({ kind: 'manual_review_required', reason: 'context_changed' });
 
-  return Object.freeze({ kind: 'observed', observation: snapshotObservation(observation) });
+  if (!lookupOutcome.ok) throw lookupOutcome.error;
+
+  return Object.freeze({ kind: 'observed', observation: snapshotObservation(lookupOutcome.observation) });
 }

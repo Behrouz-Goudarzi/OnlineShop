@@ -13,7 +13,8 @@ const otherOrderId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const requestKey = '22222222-2222-4222-8222-222222222222';
 const operationId = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
 const otherOperationId = 'abcdefab-cdef-4abc-8def-abcdefabcdee';
-const operatorId = 'operator-17';
+const operatorId = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
+const differentOperatorId = 'abcdefab-cdef-4abc-8def-abcdefabcdee';
 
 function reference(overrides: Record<string, unknown> = {}) {
   return createCancellationReceiptReference({
@@ -96,7 +97,16 @@ describe('cancellation receipt reference', () => {
 
   it('treats UUID case variants and a trailing API-base slash as the same reference context', async () => {
     const savedReference = reference({ orderId: orderId.toUpperCase(), apiBaseUrl: `${apiBaseUrl}/` });
-    const active = context({ orderId: orderId.toLowerCase(), apiBaseUrl });
+    const active = context({
+      orderId: orderId.toLowerCase(),
+      apiBaseUrl,
+      session: {
+        status: 'authenticated',
+        sessionIdentity: 'session-1',
+        operatorId: operatorId.toUpperCase(),
+        impersonating: false
+      }
+    });
     const lookup = vi.fn<LookupCancellationReceipt>().mockResolvedValue(receipt());
 
     await expect(inspectCancellationReceiptReference(savedReference, getContext(active), lookup))
@@ -119,7 +129,9 @@ describe('cancellation receipt reference', () => {
     ['extra request data', { version: 1, apiBaseUrl, operatorId, orderId, idempotencyKey: requestKey, reason: 'secret' }],
     ['zero order id', { version: 1, apiBaseUrl, operatorId, orderId: '00000000-0000-0000-0000-000000000000', idempotencyKey: requestKey }],
     ['malformed key', { version: 1, apiBaseUrl, operatorId, orderId, idempotencyKey: 'bad-key' }],
-    ['zero expected operation id', { version: 1, apiBaseUrl, operatorId, orderId, idempotencyKey: requestKey, expectedOperationId: '00000000-0000-0000-0000-000000000000' }]
+    ['zero expected operation id', { version: 1, apiBaseUrl, operatorId, orderId, idempotencyKey: requestKey, expectedOperationId: '00000000-0000-0000-0000-000000000000' }],
+    ['malformed operator id', { version: 1, apiBaseUrl, operatorId: 'operator-17', orderId, idempotencyKey: requestKey }],
+    ['zero operator id', { version: 1, apiBaseUrl, operatorId: '00000000-0000-0000-0000-000000000000', orderId, idempotencyKey: requestKey }]
   ])('requires manual review and does not look up for a %s', async (_name, savedReference) => {
     const lookup = vi.fn<LookupCancellationReceipt>();
     const getCurrentContext = vi.fn(() => context());
@@ -135,7 +147,9 @@ describe('cancellation receipt reference', () => {
     ['signed-out session', { status: 'anonymous', sessionIdentity: null, operatorId: null, impersonating: false }],
     ['impersonated session', { status: 'authenticated', sessionIdentity: 'session-1', operatorId, impersonating: true }],
     ['missing session identity', { status: 'authenticated', sessionIdentity: null, operatorId, impersonating: false }],
-    ['missing operator identity', { status: 'authenticated', sessionIdentity: 'session-1', operatorId: null, impersonating: false }]
+    ['missing operator identity', { status: 'authenticated', sessionIdentity: 'session-1', operatorId: null, impersonating: false }],
+    ['malformed operator identity', { status: 'authenticated', sessionIdentity: 'session-1', operatorId: 'operator-17', impersonating: false }],
+    ['zero operator identity', { status: 'authenticated', sessionIdentity: 'session-1', operatorId: '00000000-0000-0000-0000-000000000000', impersonating: false }]
   ])('requires manual review with an %s and performs no lookup', async (_name, session) => {
     const lookup = vi.fn<LookupCancellationReceipt>();
     const active = context({ session: session as CancellationReceiptReferenceContext['session'] });
@@ -148,7 +162,7 @@ describe('cancellation receipt reference', () => {
   it.each([
     ['a different order', context({ orderId: otherOrderId })],
     ['a different operator', context({ session: {
-      status: 'authenticated', sessionIdentity: 'session-1', operatorId: 'operator-18', impersonating: false
+      status: 'authenticated', sessionIdentity: 'session-1', operatorId: differentOperatorId, impersonating: false
     } })],
     ['a different API origin', context({ apiBaseUrl: 'https://api.example.test' })],
     ['a different API base path', context({ apiBaseUrl: `${apiBaseUrl}/v2` })]
@@ -165,7 +179,7 @@ describe('cancellation receipt reference', () => {
     ['API destination', (active: CancellationReceiptReferenceContext) => ({ ...active, apiBaseUrl: `${apiBaseUrl}/v2` })],
     ['session operator', (active: CancellationReceiptReferenceContext) => ({
       ...active,
-      session: { ...active.session, operatorId: 'operator-18' }
+      session: { ...active.session, operatorId: differentOperatorId }
     })],
     ['session identity', (active: CancellationReceiptReferenceContext) => ({
       ...active,
@@ -175,8 +189,9 @@ describe('cancellation receipt reference', () => {
     let active = context();
     let resolveLookup!: (value: CancellationReceiptLookupResult) => void;
     const lookup = vi.fn<LookupCancellationReceipt>(() => new Promise(resolve => { resolveLookup = resolve; }));
+    const getCurrentContext = vi.fn(() => active);
 
-    const inspection = inspectCancellationReceiptReference(reference(), () => active, lookup);
+    const inspection = inspectCancellationReceiptReference(reference(), getCurrentContext, lookup);
     await Promise.resolve();
     active = changeContext(active);
     resolveLookup(receipt());
@@ -184,6 +199,7 @@ describe('cancellation receipt reference', () => {
     await expect(inspection).resolves.toEqual({
       kind: 'manual_review_required', reason: 'context_changed'
     });
+    expect(getCurrentContext).toHaveBeenCalledTimes(2);
     expect(lookup).toHaveBeenCalledTimes(1);
   });
 
@@ -204,9 +220,60 @@ describe('cancellation receipt reference', () => {
   it('keeps lookup failures as errors instead of converting them to not_found', async () => {
     const networkError = new TypeError('network unavailable');
     const lookup = vi.fn<LookupCancellationReceipt>().mockRejectedValue(networkError);
+    const getCurrentContext = vi.fn(() => context());
+
+    await expect(inspectCancellationReceiptReference(reference(), getCurrentContext, lookup))
+      .rejects.toBe(networkError);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(getCurrentContext).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['order', (active: CancellationReceiptReferenceContext) => ({ ...active, orderId: otherOrderId })],
+    ['API destination', (active: CancellationReceiptReferenceContext) => ({ ...active, apiBaseUrl: `${apiBaseUrl}/v2` })],
+    ['operator', (active: CancellationReceiptReferenceContext) => ({
+      ...active,
+      session: { ...active.session, operatorId: differentOperatorId }
+    })],
+    ['session identity', (active: CancellationReceiptReferenceContext) => ({
+      ...active,
+      session: { ...active.session, sessionIdentity: 'session-2' }
+    })],
+    ['authenticated session', (active: CancellationReceiptReferenceContext) => ({
+      ...active,
+      session: { status: 'anonymous' as const, sessionIdentity: null, operatorId: null, impersonating: false }
+    })]
+  ])('suppresses the lookup error when %s changes while the request is pending', async (_name, changeContext) => {
+    let active = context();
+    const networkError = new TypeError('old session detail must not escape');
+    let rejectLookup!: (error: unknown) => void;
+    let markStarted!: () => void;
+    const started = new Promise<void>(resolve => { markStarted = resolve; });
+    const lookup = vi.fn<LookupCancellationReceipt>(() => new Promise((_resolve, reject) => {
+      rejectLookup = reject;
+      markStarted();
+    }));
+    const getCurrentContext = vi.fn(() => active);
+
+    const inspection = inspectCancellationReceiptReference(reference(), getCurrentContext, lookup);
+    await started;
+    active = changeContext(active);
+    rejectLookup(networkError);
+
+    await expect(inspection).resolves.toEqual({
+      kind: 'manual_review_required', reason: 'context_changed'
+    });
+    expect(getCurrentContext).toHaveBeenCalledTimes(2);
+    expect(lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an unknown lookup result instead of treating it as not_found', async () => {
+    const lookup = vi.fn<LookupCancellationReceipt>().mockResolvedValue(
+      { kind: 'unexpected' } as unknown as CancellationReceiptLookupResult
+    );
 
     await expect(inspectCancellationReceiptReference(reference(), getContext(context()), lookup))
-      .rejects.toBe(networkError);
+      .rejects.toThrow(/invalid receipt lookup result/i);
     expect(lookup).toHaveBeenCalledTimes(1);
   });
 });
