@@ -13,6 +13,8 @@ const lineB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const keyA = '33333333-3333-4333-8333-333333333333';
 const keyB = '44444444-4444-4444-8444-444444444444';
 const operationA = '55555555-5555-4555-8555-555555555555';
+const orderWithLetters = 'abcdefab-cdef-4abc-8def-abcdefabcdef';
+const operationWithLetters = '0123abcd-4567-489a-8bcd-0123456789ab';
 
 function confirmed(operationId = operationA): CancelOrderLinesV2Result {
   return {
@@ -157,6 +159,85 @@ describe('order cancellation intent', () => {
     expect(randomUUID).toHaveBeenCalledTimes(1);
     attempt.resolve(confirmed());
     await first;
+  });
+
+  it('uses one intent for UUID casing variants and reuses its request when retried', async () => {
+    const randomUUID = stubRandomUUID(keyA);
+    const firstAttempt = deferred<CancelOrderLinesV2Result>();
+    const send = vi.fn<SendOrderCancellationIntent>()
+      .mockReturnValueOnce(firstAttempt.promise)
+      .mockResolvedValueOnce(confirmed());
+    const manager = createOrderCancellationIntentManager(send);
+
+    const first = manager.submitNewIntent(orderWithLetters, [{ orderLineId: lineA, quantity: 1 }], 'original');
+    const casingVariant = manager.submitNewIntent(orderWithLetters.toUpperCase(), [{ orderLineId: lineB, quantity: 9 }], 'other');
+    expect(casingVariant).toBe(first);
+    await Promise.resolve();
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    firstAttempt.resolve(pending());
+    const pendingState = await first;
+    expect(pendingState.phase).toBe('restock_pending');
+
+    const retried = await manager.retryIntent(orderWithLetters.toUpperCase());
+    expect(retried.phase).toBe('confirmed');
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
+    expect(manager.getState(orderWithLetters.toUpperCase())?.request.idempotencyKey).toBe(keyA);
+  });
+
+  it('rejects an unsupported order identifier before generating a key or sending', () => {
+    const randomUUID = stubRandomUUID(keyA);
+    const send = vi.fn<SendOrderCancellationIntent>().mockResolvedValue(confirmed());
+    const manager = createOrderCancellationIntentManager(send);
+
+    expect(() => manager.submitNewIntent('order-A', [{ orderLineId: lineA, quantity: 1 }], null))
+      .toThrow(/order id/i);
+    expect(randomUUID).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(manager.getState('order-A')).toBeUndefined();
+  });
+
+  it.each([
+    ['restock_pending', pending],
+    ['restock_blocked', blocked],
+    ['confirmed', confirmed]
+  ] as const)('does not accept a %s result for a different registered operation', async (_code, resultFactory) => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const send = vi.fn<SendOrderCancellationIntent>()
+      .mockResolvedValueOnce(pending(operationA))
+      .mockResolvedValueOnce(resultFactory('66666666-6666-4666-8666-666666666666'));
+    const manager = createOrderCancellationIntentManager(send);
+    const lines = [{ orderLineId: lineA, quantity: 1 }];
+
+    await manager.submitNewIntent(orderA, lines, 'original');
+    const response = await manager.retryIntent(orderA);
+
+    expect(response.phase).toBe('needs_review');
+    expect(response.operationId).toBe(operationA);
+    expect(response.result?.code).toBe('restock_pending');
+    expect(response.result?.operationId).toBe(operationA);
+    expect(() => manager.retryIntent(orderA)).toThrow(/review/i);
+    expect(() => manager.submitNewIntent(orderA, lines, 'new intent')).toThrow(/review/i);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts the same registered operation UUID with different casing', async () => {
+    stubRandomUUID(keyA);
+    const send = vi.fn<SendOrderCancellationIntent>()
+      .mockResolvedValueOnce(pending(operationWithLetters))
+      .mockResolvedValueOnce(confirmed(operationWithLetters.toUpperCase()));
+    const manager = createOrderCancellationIntentManager(send);
+
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+    const state = await manager.retryIntent(orderA);
+
+    expect(state.phase).toBe('confirmed');
+    expect(state.operationId).toBe(operationWithLetters);
+    expect(state.result?.operationId).toBe(operationWithLetters.toUpperCase());
   });
 
   it('retains the registered operation when a pending retry loses its response', async () => {

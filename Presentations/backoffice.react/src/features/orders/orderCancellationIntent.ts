@@ -16,6 +16,7 @@ export type OrderCancellationIntentPhase =
   | 'restock_pending'
   | 'restock_blocked'
   | 'idempotency_conflict'
+  | 'needs_review'
   | 'confirmed';
 
 export interface OrderCancellationIntentState {
@@ -42,6 +43,10 @@ interface IntentRecord {
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function normalizeUuid(value: string): string | null {
+  return uuidPattern.test(value) ? value.toLowerCase() : null;
+}
 
 function createIntentKey(): string {
   const cryptoApi = globalThis.crypto;
@@ -75,7 +80,10 @@ export function createOrderCancellationIntentManager(send: SendOrderCancellation
   const intents = new Map<string, IntentRecord>();
 
   function getState(orderId: string): OrderCancellationIntentState | undefined {
-    const record = intents.get(orderId);
+    const identity = normalizeUuid(orderId);
+    if (!identity) return undefined;
+
+    const record = intents.get(identity);
     if (!record) return undefined;
 
     return Object.freeze({
@@ -98,21 +106,28 @@ export function createOrderCancellationIntentManager(send: SendOrderCancellation
     const inFlight = Promise.resolve()
       .then(() => send(record.request))
       .then(result => {
+        if (result.code !== 'idempotency_conflict' && record.operationId !== null
+            && normalizeUuid(result.operationId) !== normalizeUuid(record.operationId)) {
+          record.phase = 'needs_review';
+          record.error = new Error('The cancellation response has a different operation id and needs review.');
+          return getState(record.request.orderId)!;
+        }
+
         record.result = result;
         record.error = undefined;
 
         switch (result.code) {
           case 'confirmed':
             record.phase = 'confirmed';
-            record.operationId = result.operationId;
+            record.operationId ??= result.operationId;
             break;
           case 'restock_pending':
             record.phase = 'restock_pending';
-            record.operationId = result.operationId;
+            record.operationId ??= result.operationId;
             break;
           case 'restock_blocked':
             record.phase = 'restock_blocked';
-            record.operationId = result.operationId;
+            record.operationId ??= result.operationId;
             break;
           case 'idempotency_conflict':
             record.phase = 'idempotency_conflict';
@@ -139,8 +154,13 @@ export function createOrderCancellationIntentManager(send: SendOrderCancellation
     lines: readonly CancelOrderLineV2Input[],
     reason: string | null | undefined
   ): Promise<OrderCancellationIntentState> {
-    const existing = intents.get(orderId);
+    const identity = normalizeUuid(orderId);
+    if (!identity) throw new Error('Order ID must be a dashed UUID.');
+
+    const existing = intents.get(identity);
     if (existing?.phase === 'sending' && existing.inFlight) return existing.inFlight;
+    if (existing?.phase === 'needs_review')
+      throw new Error('The cancellation intent needs review before it can continue.');
     if (existing && existing.phase !== 'confirmed')
       throw new Error('The previous cancellation intent must be resolved before starting another.');
 
@@ -150,14 +170,19 @@ export function createOrderCancellationIntentManager(send: SendOrderCancellation
       request,
       operationId: null
     };
-    intents.set(orderId, record);
+    intents.set(identity, record);
     return dispatch(record);
   }
 
   function retryIntent(orderId: string): Promise<OrderCancellationIntentState> {
-    const record = intents.get(orderId);
+    const identity = normalizeUuid(orderId);
+    if (!identity) throw new Error('There is no cancellation intent to retry.');
+
+    const record = intents.get(identity);
     if (!record) throw new Error('There is no cancellation intent to retry.');
     if (record.phase === 'sending' && record.inFlight) return record.inFlight;
+    if (record.phase === 'needs_review')
+      throw new Error('The cancellation intent needs review before it can be retried.');
     if (record.phase !== 'outcome_unknown' && record.phase !== 'restock_pending')
       throw new Error('Only an uncertain or restock-pending cancellation intent can be retried.');
 
