@@ -83,6 +83,20 @@ describe('cancelOrderLinesV2', () => {
     expect(result).toMatchObject(body);
   });
 
+  it.each([
+    ['confirmed body on 202', 202, registeredResult('confirmed', true)],
+    ['idempotency conflict body on 200', 200, {
+      code: 'idempotency_conflict',
+      operationId: null,
+      cancellationApplied: false,
+      restockConfirmed: false
+    }]
+  ])('rejects a result body paired with the wrong HTTP status: %s', async (_name, status, body) => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(status, body)));
+
+    await expect(cancelOrderLinesV2(orderId, lines, reason, key)).rejects.toThrow(/unknown or inconsistent/i);
+  });
+
   it.each(['', 'not-a-uuid', '00000000-0000-0000-0000-000000000000'])
     ('rejects an invalid caller key before fetch (%s)', async invalidKey => {
       const fetchMock = vi.fn();
@@ -161,5 +175,32 @@ describe('cancelOrderLinesV2', () => {
     expect((secondInit.headers as Record<string, string>)['Idempotency-Key']).toBe(key);
     expect((firstInit.headers as Record<string, string>).Authorization).toBe('Bearer old-token');
     expect((secondInit.headers as Record<string, string>).Authorization).toBe('Bearer fresh-token');
+  });
+
+  it('reuses a body snapshot if the caller mutates lines while auth refresh is pending', async () => {
+    const mutableLines = [{ orderLineId: lineId, quantity: 1 }];
+    const refresh = vi.fn(async () => {
+      mutableLines[0].quantity = 2;
+      mutableLines.push({ orderLineId: '55555555-5555-4555-8555-555555555555', quantity: 1 });
+      return 'fresh-token';
+    });
+    configureApiSession({ getAccessToken: () => 'old-token', refresh, onSessionExpired: vi.fn() });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(401, { detail: 'expired' }))
+      .mockResolvedValueOnce(jsonResponse(200, registeredResult('confirmed', true)));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(cancelOrderLinesV2(orderId, mutableLines, reason, key)).resolves.toMatchObject({
+      code: 'confirmed', operationId, restockConfirmed: true
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [secondUrl, secondInit] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(secondUrl).toBe(firstUrl);
+    expect((secondInit.headers as Record<string, string>)['Idempotency-Key']).toBe(key);
+    expect((firstInit.headers as Record<string, string>)['Idempotency-Key']).toBe(key);
+    expect(secondInit.body).toBe(firstInit.body);
+    expect(JSON.parse(String(firstInit.body))).toEqual({ lines: [{ orderLineId: lineId, quantity: 1 }], reason });
   });
 });

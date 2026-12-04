@@ -143,12 +143,30 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return JSON.parse(text) as T;
 }
 
+async function requestWithStatus<T>(path: string, options: RequestOptions = {}): Promise<{ status: number; data: T }> {
+  const response = await send(path, options, false);
+  if (!response.ok) throw await readProblem(response);
+  if (response.status === 204) return { status: response.status, data: undefined as T };
+  const text = await response.text();
+  if (!text) return { status: response.status, data: undefined as T };
+  return { status: response.status, data: JSON.parse(text) as T };
+}
+
 export function get<T>(path: string, options: Omit<RequestOptions, 'method' | 'body'> = {}): Promise<T> {
   return request<T>(path, { ...options, method: 'GET' });
 }
 
 export function post<T>(path: string, body?: unknown, options: Omit<RequestOptions, 'method' | 'body'> = {}): Promise<T> {
   return request<T>(path, { ...options, method: 'POST', body });
+}
+
+/** POST variant for callers whose contract must validate the HTTP status with the response body. */
+export function postWithStatus<T>(
+  path: string,
+  body?: unknown,
+  options: Omit<RequestOptions, 'method' | 'body'> = {}
+): Promise<{ status: number; data: T }> {
+  return requestWithStatus<T>(path, { ...options, method: 'POST', body });
 }
 
 export function put<T>(path: string, body?: unknown, options: Omit<RequestOptions, 'method' | 'body'> = {}): Promise<T> {

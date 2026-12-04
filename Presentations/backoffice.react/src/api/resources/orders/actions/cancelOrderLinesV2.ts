@@ -1,4 +1,4 @@
-import { post } from '../../../client';
+import { postWithStatus } from '../../../client';
 import { isApiError } from '../../../errors';
 
 export interface CancelOrderLineV2Input {
@@ -94,20 +94,25 @@ export async function cancelOrderLinesV2(
   if (!isNonEmptyUuid(idempotencyKey))
     throw new TypeError('A nonempty UUID idempotency key is required.');
 
-  let response: unknown;
+  const requestBody = {
+    lines: lines.map(line => ({ ...line })),
+    reason: reason ?? null
+  };
+
   try {
-    response = await post<unknown>(`/api/v2/orders/${encodeURIComponent(orderId)}/cancel-lines`, {
-      lines,
-      reason: reason ?? null
-    }, { auth: true, idempotencyKey });
+    const response = await postWithStatus<unknown>(
+      `/api/v2/orders/${encodeURIComponent(orderId)}/cancel-lines`,
+      requestBody,
+      { auth: true, idempotencyKey }
+    );
+    const result = parseResult(response.data);
+    if (response.status === 200 && result?.code === 'confirmed') return result;
+    if (response.status === 202 && result?.code === 'restock_pending') return result;
+    throw new TypeError('The cancellation endpoint returned an unknown or inconsistent result.');
   } catch (error) {
     if (!isApiError(error) || error.status !== 409) throw error;
     const conflict = parseResult(error.details);
     if (conflict?.code === 'idempotency_conflict' || conflict?.code === 'restock_blocked') return conflict;
     throw error;
   }
-
-  const result = parseResult(response);
-  if (!result) throw new TypeError('The cancellation endpoint returned an unknown or inconsistent result.');
-  return result;
 }
