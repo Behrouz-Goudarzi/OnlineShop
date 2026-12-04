@@ -1,7 +1,7 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -45,6 +45,17 @@ public sealed class OrderCancellationIdempotentHttpTests
         var disabledRoutes = CancellationPostRoutes(disabledFactory);
         Assert.Empty(disabledRoutes.V2);
         Assert.Single(disabledRoutes.Legacy);
+        Assert.Empty(CancellationReceiptGetRoutes(disabledFactory));
+
+        using var queryOnlyFactory = CreateFactory(enabled: false, receiptQueryEnabled: true);
+        await AssertFreshLocalDatabaseAsync();
+        using var queryOnlyClient = queryOnlyFactory.CreateClient();
+        using var queryOnlyWarmup = await queryOnlyClient.GetAsync("/api/catalog/categories");
+        Assert.True(queryOnlyWarmup.IsSuccessStatusCode);
+        Assert.Single(CancellationReceiptGetRoutes(queryOnlyFactory));
+        var queryOnlyPostRoutes = CancellationPostRoutes(queryOnlyFactory);
+        Assert.Empty(queryOnlyPostRoutes.V2);
+        Assert.Single(queryOnlyPostRoutes.Legacy);
 
         using var enabledFactory = CreateFactory(enabled: true);
         await AssertFreshLocalDatabaseAsync();
@@ -54,6 +65,7 @@ public sealed class OrderCancellationIdempotentHttpTests
         var enabledRoutes = CancellationPostRoutes(enabledFactory);
         Assert.Single(enabledRoutes.V2);
         Assert.Single(enabledRoutes.Legacy);
+        Assert.Empty(CancellationReceiptGetRoutes(enabledFactory));
     }
 
     private static (RouteEndpoint[] V2, RouteEndpoint[] Legacy) CancellationPostRoutes(TestApiFactory factory)
@@ -69,6 +81,15 @@ public sealed class OrderCancellationIdempotentHttpTests
             endpoints.Where(endpoint => endpoint.RoutePattern.RawText ==
                 "/api/orders/{orderId:guid}/cancel-lines").ToArray());
     }
+
+    private static RouteEndpoint[] CancellationReceiptGetRoutes(TestApiFactory factory) =>
+        factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText ==
+                "/api/v2/orders/{orderId:guid}/cancellation-receipt"
+                && endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods
+                    .Contains("GET", StringComparer.OrdinalIgnoreCase) == true)
+            .ToArray();
 
     [LocalDbMigrationFact]
     public async Task BackOffice_retries_the_same_http_intent_and_reports_inventory_separately()
@@ -318,12 +339,139 @@ public sealed class OrderCancellationIdempotentHttpTests
         Assert.Null(Assert.Single(replayedOrder.Operations).InitiatedByUserId);
     }
 
-    private EnabledCancellationApiFactory CreateFactory(bool enabled)
+    [LocalDbMigrationFact]
+    public async Task Cancellation_receipt_query_is_read_only_for_confirmed_and_unconfirmed_receipts()
+    {
+        using var factory = CreateFactory(enabled: true, receiptQueryEnabled: true);
+        await AssertFreshLocalDatabaseAsync();
+        using var anonymous = factory.CreateClient();
+        using var operatorA = await LoginBackOfficeAsync(factory, anonymous);
+
+        var confirmedProduct = Guid.NewGuid();
+        await SeedLocationAndProductAsync(Guid.NewGuid(), confirmedProduct);
+        var confirmedOrder = await CreateProcessingOrderAsync(factory, confirmedProduct, 3m);
+        var confirmedKey = Guid.NewGuid().ToString("D");
+        using (var post = CreateRequest(confirmedOrder.OrderId, confirmedOrder.LineId, 1m, [confirmedKey]))
+        using (var response = await operatorA.SendAsync(post))
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var confirmedBefore = await ReadOrderAsync(factory, confirmedOrder.OrderId);
+        Assert.NotNull(Assert.Single(confirmedBefore.Operations).InventoryRestockConfirmedAt);
+        await AssertReceiptReadsArePassiveAsync(factory, operatorA, confirmedOrder.OrderId, confirmedKey,
+            "confirmed");
+
+        var pendingProduct = Guid.NewGuid();
+        await SeedLocationAndProductAsync(Guid.NewGuid(), pendingProduct);
+        var pendingOrder = await CreateProcessingOrderAsync(factory, pendingProduct, 3m);
+        var pendingKey = Guid.NewGuid().ToString("D");
+        factory.LoseNextCancellationRestockResponse();
+        using (var post = CreateRequest(pendingOrder.OrderId, pendingOrder.LineId, 1m, [pendingKey]))
+        using (var response = await operatorA.SendAsync(post))
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+
+        var pendingBefore = await ReadOrderAsync(factory, pendingOrder.OrderId);
+        var pendingOperation = Assert.Single(pendingBefore.Operations);
+        Assert.Null(pendingOperation.InventoryRestockConfirmedAt);
+        Assert.Equal(1L, await CountInventoryReceiptsAsync(pendingOperation.OperationId));
+        await AssertReceiptReadsArePassiveAsync(factory, operatorA, pendingOrder.OrderId, pendingKey,
+            "unconfirmed");
+    }
+
+    [LocalDbMigrationFact]
+    public async Task Cancellation_receipt_query_validates_identity_and_masks_every_nonmatching_receipt()
+    {
+        using var factory = CreateFactory(enabled: true, receiptQueryEnabled: true);
+        await AssertFreshLocalDatabaseAsync();
+        using var anonymous = factory.CreateClient();
+        using var operatorA = await LoginBackOfficeAsync(factory, anonymous);
+        using var operatorIdentity = await operatorA.GetAsync("/api/auth/me");
+        var operatorAId = Guid.Parse((await JsonAsync(operatorIdentity)).GetProperty("id").GetString()!);
+
+        var productId = Guid.NewGuid();
+        await SeedLocationAndProductAsync(Guid.NewGuid(), productId);
+        var order = await CreateProcessingOrderAsync(factory, productId, 3m);
+        var key = Guid.NewGuid().ToString("D");
+        using (var post = CreateRequest(order.OrderId, order.LineId, 1m, [key]))
+        using (var response = await operatorA.SendAsync(post))
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        foreach (var invalidHeader in new string[]?[]
+                 {
+                     null,
+                     [""],
+                     ["not-a-guid"],
+                     [Guid.Empty.ToString("D")],
+                     [Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D")]
+                 })
+        {
+            using var invalidRequest = CreateReceiptRequest(order.OrderId, invalidHeader);
+            using var invalidResponse = await operatorA.SendAsync(invalidRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, invalidResponse.StatusCode);
+            AssertNoStore(invalidResponse);
+        }
+
+        using (var invalidIdentity = AuthenticatedClient(factory, "not-a-guid"))
+        using (var request = CreateReceiptRequest(order.OrderId, [key]))
+        using (var response = await invalidIdentity.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            AssertNoStore(response);
+        }
+
+        using (var missingIdentity = AuthenticatedClient(factory, null))
+        using (var request = CreateReceiptRequest(order.OrderId, [key]))
+        using (var response = await missingIdentity.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            AssertNoStore(response);
+        }
+
+        using (var emptyIdentity = AuthenticatedClient(factory, Guid.Empty.ToString("D")))
+        using (var request = CreateReceiptRequest(order.OrderId, [key]))
+        using (var response = await emptyIdentity.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            AssertNoStore(response);
+        }
+
+        using (var impersonated = AuthenticatedClient(factory, operatorAId.ToString("D"), impersonated: true))
+        using (var request = CreateReceiptRequest(order.OrderId, [key]))
+        using (var response = await impersonated.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            AssertNoStore(response);
+        }
+
+        using (var request = CreateReceiptRequest(order.OrderId, [key]))
+        using (var response = await anonymous.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            AssertNoStore(response);
+        }
+
+        await AssertReceiptNotFoundAsync(operatorA, order.OrderId, [Guid.NewGuid().ToString("D")]);
+        await AssertReceiptNotFoundAsync(operatorA, Guid.NewGuid(), [key]);
+
+        using (var otherOperator = AuthenticatedClient(factory,
+                   Guid.Parse("99999999-9999-4999-8999-999999999999").ToString("D")))
+            await AssertReceiptNotFoundAsync(otherOperator, order.OrderId, [key]);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+            await db.GetService<IMigrator>().MigrateAsync("20261204161038_ConfirmOrderCancellationRestock");
+            await db.GetService<IMigrator>().MigrateAsync();
+        }
+
+        await AssertReceiptNotFoundAsync(operatorA, order.OrderId, [key]);
+    }
+
+    private EnabledCancellationApiFactory CreateFactory(bool enabled, bool receiptQueryEnabled = false)
     {
         Assert.True(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_SQL")));
         Assert.True(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_DB")));
         _database = $"OnlineShopTests_{Guid.NewGuid():N}";
-        var factory = new EnabledCancellationApiFactory(_database, enabled);
+        var factory = new EnabledCancellationApiFactory(_database, enabled, receiptQueryEnabled);
         _connectionString = factory.InstanceConnectionString;
         return factory;
     }
@@ -396,6 +544,73 @@ public sealed class OrderCancellationIdempotentHttpTests
             request.Headers.TryAddWithoutValidation("Idempotency-Key", keyValues);
         return request;
     }
+
+    private static HttpRequestMessage CreateReceiptRequest(Guid orderId, string[]? keyValues)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get,
+            $"/api/v2/orders/{orderId:D}/cancellation-receipt");
+        if (keyValues is not null)
+            request.Headers.TryAddWithoutValidation("Idempotency-Key", keyValues);
+        return request;
+    }
+
+    private async Task AssertReceiptReadsArePassiveAsync(EnabledCancellationApiFactory factory,
+        HttpClient operatorClient, Guid orderId, string requestKey, string expectedRestockConfirmation)
+    {
+        var before = await ReadOrderAsync(factory, orderId);
+        var operationBefore = Assert.Single(before.Operations);
+        var inventoryReceiptsBefore = await CountInventoryReceiptsAsync(operationBefore.OperationId);
+        var inventoryQuantityBefore = await SumInventoryRestockAsync(operationBefore.OperationId);
+        var inventoryCallsBefore = factory.CancellationRestockCalls;
+        Guid? firstReadOperationId = null;
+
+        for (var readIndex = 0; readIndex < 2; readIndex++)
+        {
+            using var request = CreateReceiptRequest(orderId, [requestKey]);
+            using var response = await operatorClient.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            AssertNoStore(response);
+            var receipt = await JsonAsync(response);
+            var returnedOperationId = receipt.GetProperty("operationId").GetGuid();
+            Assert.Equal(operationBefore.OperationId, returnedOperationId);
+            Assert.True(receipt.GetProperty("cancellationApplied").GetBoolean());
+            Assert.Equal(expectedRestockConfirmation,
+                receipt.GetProperty("restockConfirmation").GetString());
+            Assert.False(receipt.TryGetProperty("reason", out _));
+            Assert.False(receipt.TryGetProperty("fingerprint", out _));
+            Assert.False(receipt.TryGetProperty("requestKey", out _));
+            Assert.False(receipt.TryGetProperty("initiatedByUserId", out _));
+            Assert.False(receipt.TryGetProperty("retryInstruction", out _));
+            if (firstReadOperationId is { } firstId)
+                Assert.Equal(firstId, returnedOperationId);
+            else
+                firstReadOperationId = returnedOperationId;
+        }
+
+        var after = await ReadOrderAsync(factory, orderId);
+        var operationAfter = Assert.Single(after.Operations);
+        Assert.Equal(before.CanceledQuantity, after.CanceledQuantity);
+        Assert.Equal(before.CancellationEvents, after.CancellationEvents);
+        Assert.Equal(operationBefore.OperationId, operationAfter.OperationId);
+        Assert.Equal(operationBefore.InitiatedByUserId, operationAfter.InitiatedByUserId);
+        Assert.Equal(operationBefore.InventoryRestockConfirmedAt, operationAfter.InventoryRestockConfirmedAt);
+        Assert.Equal(operationBefore.RestockLines, operationAfter.RestockLines);
+        Assert.Equal(inventoryReceiptsBefore, await CountInventoryReceiptsAsync(operationAfter.OperationId));
+        Assert.Equal(inventoryQuantityBefore, await SumInventoryRestockAsync(operationAfter.OperationId));
+        Assert.Equal(inventoryCallsBefore, factory.CancellationRestockCalls);
+    }
+
+    private static async Task AssertReceiptNotFoundAsync(HttpClient client, Guid orderId, string[]? keyValues)
+    {
+        using var request = CreateReceiptRequest(orderId, keyValues);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        AssertNoStore(response);
+        Assert.Equal(string.Empty, await response.Content.ReadAsStringAsync());
+    }
+
+    private static void AssertNoStore(HttpResponseMessage response) =>
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -489,7 +704,8 @@ public sealed class OrderCancellationIdempotentHttpTests
         return (T)Convert.ChangeType(scalarResult!, typeof(T));
     }
 
-    private sealed class EnabledCancellationApiFactory(string databaseName, bool enableCancellationRetry)
+    private sealed class EnabledCancellationApiFactory(string databaseName, bool enableCancellationRetry,
+        bool enableReceiptQuery)
         : TestApiFactory(databaseName)
     {
         private int _loseNextRestockResponse;
@@ -504,12 +720,12 @@ public sealed class OrderCancellationIdempotentHttpTests
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
+            var ordersSettings = new Dictionary<string, string?>();
             if (enableCancellationRetry)
-                builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                    new Dictionary<string, string?>
-                    {
-                        ["Orders:EnableIdempotentPartialCancellationEndpoint"] = "true"
-                    }));
+                ordersSettings["Orders:EnableIdempotentPartialCancellationEndpoint"] = "true";
+            if (enableReceiptQuery)
+                ordersSettings["Orders:EnableCancellationReceiptQueryEndpoint"] = "true";
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(ordersSettings));
 
             builder.ConfigureTestServices(services =>
             {

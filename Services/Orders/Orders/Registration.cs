@@ -1,10 +1,13 @@
 using FluentValidation;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineShop.Services.Orders.Features;
 using OnlineShop.Services.Orders.Features.Orders;
 using OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines;
+using OnlineShop.Services.Orders.Features.Orders.Queries.GetCancellationReceipt;
 using OnlineShop.Shared.Contracts;
 
 namespace OnlineShop.Services.Orders;
@@ -23,6 +26,7 @@ public static class Registration
         Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
         services.AddValidatorsFromAssembly(typeof(Registration).Assembly, includeInternalTypes: true);
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, CancellationReceiptAuthorizationResultHandler>();
         // §6: the fulfilment SLA is a knob, not a constant.
         services.Configure<OrdersOptions>(options =>
         {
@@ -35,6 +39,9 @@ public static class Registration
             if (bool.TryParse(section[nameof(OrdersOptions.EnableIdempotentPartialCancellationEndpoint)],
                     out var enableIdempotentCancellation))
                 options.EnableIdempotentPartialCancellationEndpoint = enableIdempotentCancellation;
+            if (bool.TryParse(section[nameof(OrdersOptions.EnableCancellationReceiptQueryEndpoint)],
+                    out var enableCancellationReceiptQuery))
+                options.EnableCancellationReceiptQueryEndpoint = enableCancellationReceiptQuery;
         });
         services.AddScoped<CancelOrderLinesCommandHandler>();
         services.AddScoped<DeliverOrderCancellationRestockHandler>();

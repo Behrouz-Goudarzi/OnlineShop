@@ -7,6 +7,7 @@ using OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
 using OnlineShop.Services.Orders.Features.Orders.Fulfilment;
 using OnlineShop.Services.Orders.Features.Orders.Queries.GetOrders;
 using OnlineShop.Services.Orders.Features.Orders.Queries.GetOrder;
+using OnlineShop.Services.Orders.Features.Orders.Queries.GetCancellationReceipt;
 
 using OnlineShop.Services.Orders.Features.Checkout;
 using OnlineShop.Services.Orders.Features.Reports;
@@ -33,11 +34,19 @@ internal static class OrdersEndpointRegistration
         return endpoints;
     }
 
-    internal static IEndpointRouteBuilder MapOrderQueryEndpoints(this IEndpointRouteBuilder endpoints) =>
+    internal static IEndpointRouteBuilder MapOrderQueryEndpoints(this IEndpointRouteBuilder endpoints)
+    {
         endpoints
             .MapGetOrdersEndpoint()
             .MapGetOrderEndpoint()
             .MapGetOrderTimelineEndpoint()
             .MapFulfilmentSlaEndpoint()
             .MapReportsEndpoints();
+
+        var options = endpoints.ServiceProvider.GetRequiredService<IOptions<OrdersOptions>>().Value;
+        if (options.EnableCancellationReceiptQueryEndpoint)
+            endpoints.MapCancellationReceiptQueryEndpoint();
+
+        return endpoints;
+    }
 }
