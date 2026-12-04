@@ -15,4 +15,7 @@ public sealed class OrdersOptions
 
     /// <summary>How many rows the SLA queue returns in one page.</summary>
     public int SlaQueuePageSize { get; set; } = 100;
+
+    /// <summary>Registers the separately versioned, idempotent partial-cancellation route.</summary>
+    public bool EnableIdempotentPartialCancellationEndpoint { get; set; }
 }

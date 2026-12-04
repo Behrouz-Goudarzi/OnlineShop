@@ -1,5 +1,8 @@
 ﻿using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using OnlineShop.Services.Orders.Features.Orders.Commands.ChangeOrderStatus;
+using OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines;
 using OnlineShop.Services.Orders.Features.Orders.Commands.CreateOrder;
 using OnlineShop.Services.Orders.Features.Orders.Fulfilment;
 using OnlineShop.Services.Orders.Features.Orders.Queries.GetOrders;
@@ -12,7 +15,8 @@ namespace OnlineShop.Services.Orders.Features;
 
 internal static class OrdersEndpointRegistration
 {
-    internal static IEndpointRouteBuilder MapOrderCommandEndpoints(this IEndpointRouteBuilder endpoints) =>
+    internal static IEndpointRouteBuilder MapOrderCommandEndpoints(this IEndpointRouteBuilder endpoints)
+    {
         endpoints
             .MapCreateOrderEndpoint()
             .MapCheckoutEndpoints()
@@ -21,6 +25,13 @@ internal static class OrdersEndpointRegistration
             .MapCancelOrderLinesEndpoint()
             .MapAddOrderNoteEndpoint()
             .MapReportDeliveryFailureEndpoint();
+
+        var options = endpoints.ServiceProvider.GetRequiredService<IOptions<OrdersOptions>>().Value;
+        if (options.EnableIdempotentPartialCancellationEndpoint)
+            endpoints.MapIdempotentCancelOrderLinesEndpoint();
+
+        return endpoints;
+    }
 
     internal static IEndpointRouteBuilder MapOrderQueryEndpoints(this IEndpointRouteBuilder endpoints) =>
         endpoints

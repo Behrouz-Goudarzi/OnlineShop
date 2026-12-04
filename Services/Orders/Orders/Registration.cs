@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineShop.Services.Orders.Features;
 using OnlineShop.Services.Orders.Features.Orders;
+using OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines;
 using OnlineShop.Shared.Contracts;
 
 namespace OnlineShop.Services.Orders;
@@ -31,7 +32,12 @@ public static class Registration
                 options.FulfilmentSlaHours = slaHours;
             if (int.TryParse(section[nameof(OrdersOptions.SlaQueuePageSize)], out var pageSize))
                 options.SlaQueuePageSize = pageSize;
+            if (bool.TryParse(section[nameof(OrdersOptions.EnableIdempotentPartialCancellationEndpoint)],
+                    out var enableIdempotentCancellation))
+                options.EnableIdempotentPartialCancellationEndpoint = enableIdempotentCancellation;
         });
+        services.AddScoped<CancelOrderLinesCommandHandler>();
+        services.AddScoped<DeliverOrderCancellationRestockHandler>();
         services.AddScoped<IOrderPaymentSettler, OrderPaymentSettler>();
         services.AddScoped<IOrderPaymentReader, OrderPaymentReader>();
         services.AddScoped<IOrderReturnReader, OrderReturnReader>();
