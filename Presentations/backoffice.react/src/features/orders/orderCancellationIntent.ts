@@ -2,6 +2,7 @@ import type {
   CancelOrderLineV2Input,
   CancelOrderLinesV2Result
 } from '../../api/resources/orders/actions/cancelOrderLinesV2';
+import type { CancellationReceiptLookupResult } from '../../api/resources/orders/actions/getCancellationReceipt';
 
 export interface OrderCancellationIntentRequest {
   readonly orderId: string;
@@ -27,11 +28,18 @@ export interface OrderCancellationIntentState {
   readonly restockConfirmed: boolean | null;
   readonly result?: CancelOrderLinesV2Result;
   readonly error?: unknown;
+  readonly receiptObservations: readonly CancellationReceiptLookupResult[];
 }
 
 export type SendOrderCancellationIntent = (
   request: OrderCancellationIntentRequest
 ) => Promise<CancelOrderLinesV2Result>;
+
+export type InspectOrderCancellationReceipt = (
+  orderId: string,
+  requestKey: string,
+  expectedOperationId?: string
+) => Promise<CancellationReceiptLookupResult>;
 
 interface IntentRecord {
   phase: OrderCancellationIntentPhase;
@@ -40,6 +48,8 @@ interface IntentRecord {
   result?: CancelOrderLinesV2Result;
   error?: unknown;
   inFlight?: Promise<OrderCancellationIntentState>;
+  receiptObservations: readonly CancellationReceiptLookupResult[];
+  receiptInFlight?: Promise<CancellationReceiptLookupResult | undefined>;
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -128,7 +138,10 @@ function snapshotResult(result: CancelOrderLinesV2Result): CancelOrderLinesV2Res
 }
 
 /** Keeps one in-memory intent per order for the lifetime of this operator's manager instance. */
-export function createOrderCancellationIntentManager(send: SendOrderCancellationIntent) {
+export function createOrderCancellationIntentManager(
+  send: SendOrderCancellationIntent,
+  lookupReceipt?: InspectOrderCancellationReceipt
+) {
   const intents = new Map<string, IntentRecord>();
 
   function getState(orderId: string): OrderCancellationIntentState | undefined {
@@ -146,9 +159,75 @@ export function createOrderCancellationIntentManager(send: SendOrderCancellation
       restockConfirmed: record.phase === 'confirmed'
         ? true
         : record.operationId !== null ? false : null,
+      receiptObservations: record.receiptObservations,
       ...(record.result ? { result: record.result } : {}),
       ...(record.error !== undefined ? { error: record.error } : {})
     });
+  }
+
+  function snapshotReceiptObservation(
+    observation: CancellationReceiptLookupResult,
+    record: IntentRecord
+  ): CancellationReceiptLookupResult {
+    if (observation.kind === 'receipt') {
+      if (record.operationId !== null
+          && normalizeUuid(observation.operationId) !== normalizeUuid(record.operationId))
+        return Object.freeze({
+          kind: 'needs_review',
+          expectedOperationId: record.operationId,
+          receivedOperationId: observation.operationId
+        });
+
+      return Object.freeze({
+        kind: 'receipt',
+        operationId: observation.operationId,
+        cancellationApplied: true,
+        restockConfirmation: observation.restockConfirmation
+      });
+    }
+
+    if (observation.kind === 'needs_review')
+      return Object.freeze({
+        kind: 'needs_review',
+        expectedOperationId: record.operationId ?? observation.expectedOperationId,
+        receivedOperationId: observation.receivedOperationId
+      });
+
+    return Object.freeze({ kind: 'not_found' });
+  }
+
+  function hasConfirmedReceipt(record: IntentRecord): boolean {
+    return record.receiptObservations.some(observation =>
+      observation.kind === 'receipt' && observation.restockConfirmation === 'confirmed'
+    );
+  }
+
+  function inspectReceipt(orderId: string): Promise<CancellationReceiptLookupResult | undefined> {
+    const identity = normalizeUuid(orderId);
+    if (!identity) return Promise.resolve(undefined);
+
+    const record = intents.get(identity);
+    if (!record) return Promise.resolve(undefined);
+    if (record.receiptInFlight) return record.receiptInFlight;
+    if (record.inFlight
+        || (record.phase !== 'outcome_unknown' && record.phase !== 'restock_pending')
+        || !lookupReceipt)
+      return Promise.resolve(undefined);
+
+    const inFlight = Promise.resolve()
+      .then(() => lookupReceipt(record.request.orderId, record.request.idempotencyKey, record.operationId ?? undefined))
+      .then(result => {
+        const observation = snapshotReceiptObservation(result, record);
+        record.receiptObservations = Object.freeze([...record.receiptObservations, observation]);
+        if (observation.kind === 'needs_review') record.phase = 'needs_review';
+        return observation;
+      })
+      .finally(() => {
+        record.receiptInFlight = undefined;
+      });
+
+    record.receiptInFlight = inFlight;
+    return inFlight;
   }
 
   function dispatch(record: IntentRecord): Promise<OrderCancellationIntentState> {
@@ -210,6 +289,8 @@ export function createOrderCancellationIntentManager(send: SendOrderCancellation
     if (!identity) throw new Error('Order ID must be a dashed UUID.');
 
     const existing = intents.get(identity);
+    if (existing?.receiptInFlight)
+      throw new Error('A cancellation receipt inspection is in progress for this order.');
     if (existing?.phase === 'sending' && existing.inFlight) return existing.inFlight;
     if (existing?.phase === 'needs_review')
       throw new Error('The cancellation intent needs review before it can continue.');
@@ -220,7 +301,8 @@ export function createOrderCancellationIntentManager(send: SendOrderCancellation
     const record: IntentRecord = {
       phase: 'sending',
       request,
-      operationId: null
+      operationId: null,
+      receiptObservations: Object.freeze([])
     };
     intents.set(identity, record);
     return dispatch(record);
@@ -232,14 +314,18 @@ export function createOrderCancellationIntentManager(send: SendOrderCancellation
 
     const record = intents.get(identity);
     if (!record) throw new Error('There is no cancellation intent to retry.');
+    if (record.receiptInFlight)
+      throw new Error('A cancellation receipt inspection is in progress for this order.');
     if (record.phase === 'sending' && record.inFlight) return record.inFlight;
     if (record.phase === 'needs_review')
       throw new Error('The cancellation intent needs review before it can be retried.');
+    if (hasConfirmedReceipt(record))
+      throw new Error('The cancellation receipt confirms restock; this intent cannot be retried.');
     if (record.phase !== 'outcome_unknown' && record.phase !== 'restock_pending')
       throw new Error('Only an uncertain or restock-pending cancellation intent can be retried.');
 
     return dispatch(record);
   }
 
-  return Object.freeze({ getState, submitNewIntent, retryIntent });
+  return Object.freeze({ getState, submitNewIntent, retryIntent, inspectReceipt });
 }

@@ -439,4 +439,263 @@ describe('order cancellation intent', () => {
       .toThrow(/nonzero UUID/i);
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('inspects the original stored key after a lost first response without creating another intent', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const lostResponse = new Error('response lost');
+    const send = vi.fn<SendOrderCancellationIntent>().mockRejectedValue(lostResponse);
+    const lookup = vi.fn(async (_orderId: string, _requestKey: string, _expectedOperationId?: string) => ({
+      kind: 'not_found' as const
+    }));
+    const manager = createOrderCancellationIntentManager(send, lookup);
+
+    const uncertain = await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], 'form reason');
+    expect(uncertain.phase).toBe('outcome_unknown');
+    expect(uncertain.error).toBe(lostResponse);
+
+    await expect(manager.inspectReceipt(orderA)).resolves.toEqual({ kind: 'not_found' });
+
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledWith(orderA, keyA, undefined);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(manager.getState(orderA)?.error).toBe(lostResponse);
+    expect(manager.getState(orderA)?.receiptObservations).toEqual([{ kind: 'not_found' }]);
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 2 }], 'replacement'))
+      .toThrow(/previous cancellation intent/i);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes a known pending operation id and records an unconfirmed receipt without automatically retrying', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const send = vi.fn<SendOrderCancellationIntent>().mockResolvedValue(pending(operationA));
+    const lookup = vi.fn(async () => ({
+      kind: 'receipt' as const,
+      operationId: operationA,
+      cancellationApplied: true as const,
+      restockConfirmation: 'unconfirmed' as const
+    }));
+    const manager = createOrderCancellationIntentManager(send, lookup);
+
+    const pendingState = await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], 'saved');
+    const observation = await manager.inspectReceipt(orderA);
+    const observedState = manager.getState(orderA)!;
+
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(orderA, keyA, operationA);
+    expect(observation).toEqual({
+      kind: 'receipt', operationId: operationA, cancellationApplied: true, restockConfirmation: 'unconfirmed'
+    });
+    expect(Object.isFrozen(observation)).toBe(true);
+    expect(Object.isFrozen(observedState.receiptObservations)).toBe(true);
+    expect(observedState.phase).toBe(pendingState.phase);
+    expect(observedState.result).toEqual(pendingState.result);
+    expect(observedState.operationId).toBe(operationA);
+    expect(observedState.restockConfirmed).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+
+    await manager.retryIntent(orderA);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].idempotencyKey).toBe(keyA);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a confirmed receipt as evidence, blocking retry without unlocking a new cancellation', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const send = vi.fn<SendOrderCancellationIntent>().mockResolvedValue(pending(operationA));
+    const lookup = vi.fn(async () => ({
+      kind: 'receipt' as const,
+      operationId: operationA,
+      cancellationApplied: true as const,
+      restockConfirmation: 'confirmed' as const
+    }));
+    const manager = createOrderCancellationIntentManager(send, lookup);
+
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+    await manager.inspectReceipt(orderA);
+
+    const state = manager.getState(orderA)!;
+    expect(state.phase).toBe('restock_pending');
+    expect(state.result).toMatchObject({ code: 'restock_pending', operationId: operationA, restockConfirmed: false });
+    expect(state.receiptObservations).toEqual([{
+      kind: 'receipt', operationId: operationA, cancellationApplied: true, restockConfirmation: 'confirmed'
+    }]);
+    expect(() => manager.retryIntent(orderA)).toThrow(/receipt confirms.*cannot be retried/i);
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 4 }], 'replacement'))
+      .toThrow(/previous cancellation intent/i);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves a real receipt operation mismatch to needs_review and preserves the original id', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const send = vi.fn<SendOrderCancellationIntent>().mockResolvedValue(pending(operationA));
+    const lookup = vi.fn(async () => ({
+      kind: 'needs_review' as const,
+      expectedOperationId: operationA,
+      receivedOperationId: operationWithLetters
+    }));
+    const manager = createOrderCancellationIntentManager(send, lookup);
+
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+    await manager.inspectReceipt(orderA);
+
+    const state = manager.getState(orderA)!;
+    expect(state.phase).toBe('needs_review');
+    expect(state.operationId).toBe(operationA);
+    expect(state.result).toMatchObject({ code: 'restock_pending', operationId: operationA });
+    expect(state.receiptObservations).toEqual([{
+      kind: 'needs_review', expectedOperationId: operationA, receivedOperationId: operationWithLetters
+    }]);
+    expect(() => manager.retryIntent(orderA)).toThrow(/review/i);
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 1 }], null)).toThrow(/review/i);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not erase a not-found observation or prior POST facts when receipt lookup fails', async () => {
+    const randomUUID = stubRandomUUID(keyA);
+    const lostResponse = new Error('response lost');
+    const lookupFailure = new Error('receipt lookup failed');
+    const send = vi.fn<SendOrderCancellationIntent>().mockRejectedValue(lostResponse);
+    const lookup = vi.fn()
+      .mockResolvedValueOnce({ kind: 'not_found' as const })
+      .mockRejectedValueOnce(lookupFailure);
+    const manager = createOrderCancellationIntentManager(send, lookup);
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+
+    await manager.inspectReceipt(orderA);
+    await expect(manager.inspectReceipt(orderA)).rejects.toBe(lookupFailure);
+
+    const state = manager.getState(orderA)!;
+    expect(state.phase).toBe('outcome_unknown');
+    expect(state.error).toBe(lostResponse);
+    expect(state.operationId).toBeNull();
+    expect(state.receiptObservations).toEqual([{ kind: 'not_found' }]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['authentication', Object.assign(new Error('unauthorized'), { status: 401 })],
+    ['network', new Error('network disconnected')],
+    ['abort', new DOMException('aborted', 'AbortError')],
+    ['malformed response', new TypeError('invalid receipt response')]
+  ])('propagates %s lookup failure without changing the intent or its observations', async (_label, failure) => {
+    const randomUUID = stubRandomUUID(keyA);
+    const send = vi.fn<SendOrderCancellationIntent>().mockRejectedValue(new Error('original send lost'));
+    const lookup = vi.fn(async () => { throw failure; });
+    const manager = createOrderCancellationIntentManager(send, lookup);
+    const initial = await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+
+    await expect(manager.inspectReceipt(orderA)).rejects.toBe(failure);
+
+    const state = manager.getState(orderA)!;
+    expect(state.phase).toBe(initial.phase);
+    expect(state.operationId).toBe(initial.operationId);
+    expect(state.error).toBe(initial.error);
+    expect(state.receiptObservations).toEqual([]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 2 }], 'replacement'))
+      .toThrow(/previous cancellation intent/i);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it('does no receipt lookup for a fresh manager, a missing record, or an ineligible phase', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const lookup = vi.fn(async () => ({ kind: 'not_found' as const }));
+    const freshManager = createOrderCancellationIntentManager(vi.fn<SendOrderCancellationIntent>(), lookup);
+
+    await expect(freshManager.inspectReceipt(orderA)).resolves.toBeUndefined();
+    expect(lookup).not.toHaveBeenCalled();
+    expect(randomUUID).not.toHaveBeenCalled();
+
+    const sendingResult = deferred<CancelOrderLinesV2Result>();
+    const sendingManager = createOrderCancellationIntentManager(
+      vi.fn<SendOrderCancellationIntent>(() => sendingResult.promise), lookup
+    );
+    const sending = sendingManager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+    expect(await sendingManager.inspectReceipt(orderA)).toBeUndefined();
+    expect(lookup).not.toHaveBeenCalled();
+    sendingResult.resolve(confirmed());
+    await sending;
+
+    await expect(sendingManager.inspectReceipt(orderA)).resolves.toBeUndefined();
+    expect(lookup).not.toHaveBeenCalled();
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['restock_blocked', blocked()],
+    ['idempotency_conflict', conflict()]
+  ] as const)('does not inspect a %s intent', async (_phase, result) => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const lookup = vi.fn(async () => ({ kind: 'not_found' as const }));
+    const manager = createOrderCancellationIntentManager(
+      vi.fn<SendOrderCancellationIntent>().mockResolvedValue(result), lookup
+    );
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+    const keyCount = randomUUID.mock.calls.length;
+
+    await expect(manager.inspectReceipt(orderA)).resolves.toBeUndefined();
+
+    expect(lookup).not.toHaveBeenCalled();
+    expect(randomUUID).toHaveBeenCalledTimes(keyCount);
+  });
+
+  it('does not inspect an intent already marked needs_review by the POST path', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const lookup = vi.fn(async () => ({ kind: 'not_found' as const }));
+    const send = vi.fn<SendOrderCancellationIntent>()
+      .mockResolvedValueOnce(pending(operationA))
+      .mockResolvedValueOnce(confirmed(operationWithLetters));
+    const manager = createOrderCancellationIntentManager(send, lookup);
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+    await manager.retryIntent(orderA);
+    const keyCount = randomUUID.mock.calls.length;
+
+    await expect(manager.inspectReceipt(orderA)).resolves.toBeUndefined();
+
+    expect(manager.getState(orderA)?.phase).toBe('needs_review');
+    expect(lookup).not.toHaveBeenCalled();
+    expect(randomUUID).toHaveBeenCalledTimes(keyCount);
+  });
+
+  it('shares overlapping lookups per order, rejects writes during lookup, and leaves another order independent', async () => {
+    const randomUUID = stubRandomUUID(keyA, keyB);
+    const lookupResult = deferred<{ kind: 'receipt'; operationId: string; cancellationApplied: true; restockConfirmation: 'unconfirmed' }>();
+    const send = vi.fn<SendOrderCancellationIntent>()
+      .mockRejectedValueOnce(new Error('order A response lost'))
+      .mockResolvedValueOnce(confirmed(operationWithLetters));
+    const lookup = vi.fn(() => lookupResult.promise);
+    const manager = createOrderCancellationIntentManager(send, lookup);
+    await manager.submitNewIntent(orderA, [{ orderLineId: lineA, quantity: 1 }], null);
+
+    const firstInspection = manager.inspectReceipt(orderA);
+    const secondInspection = manager.inspectReceipt(orderA);
+    expect(secondInspection).toBe(firstInspection);
+    await Promise.resolve();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledWith(orderA, keyA, undefined);
+
+    expect(() => manager.retryIntent(orderA)).toThrow(/receipt inspection.*progress/i);
+    expect(() => manager.submitNewIntent(orderA, [{ orderLineId: lineB, quantity: 2 }], null))
+      .toThrow(/receipt inspection.*progress/i);
+    const orderBState = await manager.submitNewIntent(orderB, [{ orderLineId: lineB, quantity: 3 }], 'order B');
+    expect(orderBState.phase).toBe('confirmed');
+    expect(orderBState.request.idempotencyKey).toBe(keyB);
+    expect(manager.getState(orderA)?.phase).toBe('outcome_unknown');
+    expect(manager.getState(orderB)?.receiptObservations).toEqual([]);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(randomUUID).toHaveBeenCalledTimes(2);
+
+    lookupResult.resolve({
+      kind: 'receipt', operationId: operationA, cancellationApplied: true, restockConfirmation: 'unconfirmed'
+    });
+    await expect(firstInspection).resolves.toMatchObject({ kind: 'receipt', operationId: operationA });
+    expect(manager.getState(orderA)?.receiptObservations).toHaveLength(1);
+    expect(manager.getState(orderB)?.receiptObservations).toEqual([]);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
 });
