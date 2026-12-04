@@ -1,4 +1,5 @@
 import { act, render } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCancellationReceiptReference, inspectCancellationReceiptReference } from '../features/orders/cancellationReceiptReference';
 import type { CurrentUser, TokenResponse } from '../api/types';
@@ -74,7 +75,7 @@ function AuthProbe() {
 }
 
 function mountAuthProvider() {
-  render(<AuthProvider><AuthProbe /></AuthProvider>);
+  return render(<AuthProvider><AuthProbe /></AuthProvider>);
 }
 
 function makeReference(operatorId = adminUser.id) {
@@ -121,6 +122,66 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('AuthProvider receipt lookup session identity', () => {
+  it.each([
+    ['a successful lookup', false],
+    ['a failed lookup', true]
+  ])('invalidates its reader on unmount for %s', async (_label, failLookup) => {
+    const mountedProvider = mountAuthProvider();
+    await signIn();
+
+    const oldReader = currentAuth.getReceiptLookupSession;
+    const oldIdentity = oldReader().sessionIdentity;
+    const lateProfile = deferred<CurrentUser>();
+    authMocks.getMe.mockReturnValueOnce(lateProfile.promise);
+    let pendingProfile!: Promise<void>;
+    await act(async () => { pendingProfile = currentAuth.reloadUser(); await Promise.resolve(); });
+    const reference = makeReference();
+    const response = deferred<{ kind: 'receipt'; operationId: string; cancellationApplied: true; restockConfirmation: 'confirmed' }>();
+    const lookup = vi.fn(() => response.promise);
+    const inspection = inspectCancellationReceiptReference(reference, makeContextReader(oldReader), lookup);
+    expect(lookup).toHaveBeenCalledTimes(1);
+
+    await act(async () => { mountedProvider.unmount(); });
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).not.toBeNull();
+    expect(authMocks.logout).not.toHaveBeenCalled();
+
+    mountAuthProvider();
+    await signIn();
+    expect(currentAuth.getReceiptLookupSession().sessionIdentity).not.toBe(oldIdentity);
+    lateProfile.resolve({ ...adminUser, displayName: 'Late unmounted profile' });
+    await act(async () => { await pendingProfile; });
+    expect(oldReader()).toMatchObject({ status: 'loading', sessionIdentity: null, operatorId: null });
+    const staleReaderLookup = vi.fn().mockResolvedValue({
+      kind: 'receipt', operationId, cancellationApplied: true, restockConfirmation: 'confirmed'
+    });
+    await expect(inspectCancellationReceiptReference(reference, makeContextReader(oldReader), staleReaderLookup))
+      .resolves.toEqual({ kind: 'manual_review_required', reason: 'context_unavailable' });
+    expect(staleReaderLookup).not.toHaveBeenCalled();
+
+    if (failLookup) response.reject(new Error('unmounted provider lookup detail'));
+    else response.resolve({ kind: 'receipt', operationId, cancellationApplied: true, restockConfirmation: 'confirmed' });
+    await expect(inspection).resolves.toEqual({ kind: 'manual_review_required', reason: 'context_changed' });
+    expect(lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('completes persisted-session restoration under StrictMode with one refresh', async () => {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+      refreshToken: tokens('persisted').refreshToken,
+      expiresAt: '2030-01-01T00:00:00Z'
+    }));
+    authMocks.refreshSession.mockResolvedValueOnce(tokens('strict-restored'));
+    authMocks.getMe.mockResolvedValueOnce(adminUser);
+
+    render(<StrictMode><AuthProvider><AuthProbe /></AuthProvider></StrictMode>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    expect(authMocks.refreshSession).toHaveBeenCalledTimes(1);
+    expect(authMocks.refreshSession).toHaveBeenCalledWith(tokens('persisted').refreshToken);
+    expect(authMocks.getMe).toHaveBeenCalledTimes(1);
+    expect(currentAuth.status).toBe('authenticated');
+    expect(currentAuth.getReceiptLookupSession().sessionIdentity).not.toBeNull();
+  });
+
   it.each([
     ['a successful lookup', false],
     ['a failed lookup', true]

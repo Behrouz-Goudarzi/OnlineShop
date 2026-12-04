@@ -84,10 +84,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const receiptLookupSession = useRef<ReceiptLookupSession>({
     status: 'loading', sessionIdentity: null, operatorId: null, impersonating: false
   });
+  const providerMounted = useRef(false);
   const booted = useRef(false);
 
   const getReceiptLookupSession = useCallback((): ReceiptLookupSession =>
-    Object.freeze({ ...receiptLookupSession.current }), []);
+    Object.freeze(providerMounted.current
+      ? { ...receiptLookupSession.current }
+      : { status: 'loading', sessionIdentity: null, operatorId: null, impersonating: false }), []);
 
   const invalidateReceiptLookupSession = useCallback((nextStatus: Status, nextImpersonating = false) => {
     authGeneration.current += 1;
@@ -191,6 +194,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
   }, [applySession, clearSession]);
+
+  useEffect(() => {
+    providerMounted.current = true;
+    return () => {
+      providerMounted.current = false;
+      receiptLookupSession.current = Object.freeze({
+        status: 'loading', sessionIdentity: null, operatorId: null, impersonating: false
+      });
+    };
+  }, []);
 
   useEffect(() => {
     configureApiSession({
