@@ -35,6 +35,7 @@ internal sealed class OrderCancellationOperation
     public decimal CanceledAmount { get; private set; }
     public decimal TotalCanceledAmount { get; private set; }
     public int RestockedLines { get; private set; }
+    public DateTimeOffset? InventoryRestockConfirmedAt { get; private set; }
     public IReadOnlyCollection<OrderCancellationRestockLine> RestockLines => _restockLines.AsReadOnly();
 
     internal static OrderCancellationOperation Create(Guid operationId, OrderId orderId, Guid requestKey,

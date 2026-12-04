@@ -19,6 +19,7 @@ internal sealed class OrderCancellationOperationConfiguration : IEntityTypeConfi
         builder.Property(operation => operation.OrderStatusTitle).HasMaxLength(100).IsRequired();
         builder.Property(operation => operation.CanceledAmount).HasPrecision(18, 2).IsRequired();
         builder.Property(operation => operation.TotalCanceledAmount).HasPrecision(18, 2).IsRequired();
+        builder.Property(operation => operation.InventoryRestockConfirmedAt);
         builder.HasIndex(operation => new { operation.OrderId, operation.RequestKey }).IsUnique();
         builder.HasOne<Order>().WithMany().HasForeignKey(operation => operation.OrderId)
             .OnDelete(DeleteBehavior.Restrict);
