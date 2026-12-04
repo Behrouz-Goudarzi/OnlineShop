@@ -232,5 +232,24 @@ export async function inspectCancellationReceiptReference(
 
   if (!lookupOutcome.ok) throw lookupOutcome.error;
 
-  return Object.freeze({ kind: 'observed', observation: snapshotObservation(lookupOutcome.observation) });
+  const observation = snapshotObservation(lookupOutcome.observation);
+  const referenceOperationId = reference.expectedOperationId;
+  const normalizedReferenceOperationId = normalizedUuid(referenceOperationId);
+
+  if (observation.kind === 'receipt' && referenceOperationId !== undefined
+      && normalizedReferenceOperationId !== null
+      && normalizedUuid(observation.operationId) !== normalizedReferenceOperationId)
+    return Object.freeze({ kind: 'observed', observation: Object.freeze({
+      kind: 'needs_review',
+      expectedOperationId: referenceOperationId,
+      receivedOperationId: observation.operationId
+    }) });
+
+  if (observation.kind === 'needs_review'
+      && (normalizedReferenceOperationId === null
+        || normalizedUuid(observation.expectedOperationId) !== normalizedReferenceOperationId
+        || normalizedUuid(observation.receivedOperationId) === normalizedReferenceOperationId))
+    throw new TypeError('Invalid receipt lookup result.');
+
+  return Object.freeze({ kind: 'observed', observation });
 }

@@ -123,6 +123,34 @@ describe('cancellation receipt reference', () => {
     expect(lookup).toHaveBeenCalledExactlyOnceWith(orderId, requestKey, undefined);
   });
 
+  it('accepts a receipt operation when the reference has no expected operation id without changing the reference', async () => {
+    const savedReference = reference();
+    const lookup = vi.fn<LookupCancellationReceipt>().mockResolvedValue({
+      kind: 'receipt', operationId: otherOperationId, cancellationApplied: true, restockConfirmation: 'confirmed'
+    });
+
+    await expect(inspectCancellationReceiptReference(savedReference, getContext(context()), lookup))
+      .resolves.toEqual({ kind: 'observed', observation: {
+        kind: 'receipt', operationId: otherOperationId, cancellationApplied: true, restockConfirmation: 'confirmed'
+      } });
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(orderId, requestKey, undefined);
+    expect(savedReference?.expectedOperationId).toBeUndefined();
+  });
+
+  it('accepts an expected operation UUID that differs only by letter casing', async () => {
+    const savedReference = reference({ expectedOperationId: operationId });
+    const upperOperationId = operationId.toUpperCase();
+    const lookup = vi.fn<LookupCancellationReceipt>().mockResolvedValue({
+      kind: 'receipt', operationId: upperOperationId, cancellationApplied: true, restockConfirmation: 'confirmed'
+    });
+
+    await expect(inspectCancellationReceiptReference(savedReference, getContext(context()), lookup))
+      .resolves.toEqual({ kind: 'observed', observation: {
+        kind: 'receipt', operationId: upperOperationId, cancellationApplied: true, restockConfirmation: 'confirmed'
+      } });
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(orderId, requestKey, operationId);
+  });
+
   it.each([
     ['missing reference', undefined],
     ['unknown version', { version: 2, apiBaseUrl, operatorId, orderId, idempotencyKey: requestKey }],
@@ -215,6 +243,73 @@ describe('cancellation receipt reference', () => {
       lookup
     )).resolves.toEqual({ kind: 'observed', observation: mismatch });
     expect(lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['confirmed', 'unconfirmed'] as const)(
+    'converts a %s receipt for another operation to mismatch evidence from the reference', async restockConfirmation => {
+      const savedReference = reference({ expectedOperationId: operationId });
+      const lookup = vi.fn<LookupCancellationReceipt>().mockResolvedValue({
+        kind: 'receipt', operationId: otherOperationId, cancellationApplied: true, restockConfirmation
+      });
+
+      await expect(inspectCancellationReceiptReference(savedReference, getContext(context()), lookup))
+        .resolves.toEqual({ kind: 'observed', observation: {
+          kind: 'needs_review', expectedOperationId: operationId, receivedOperationId: otherOperationId
+        } });
+      expect(lookup).toHaveBeenCalledExactlyOnceWith(orderId, requestKey, operationId);
+      expect(savedReference?.expectedOperationId).toBe(operationId);
+    }
+  );
+
+  it('matches the expected operation UUID without case sensitivity for receipt mismatch evidence', async () => {
+    const savedReference = reference({ expectedOperationId: operationId });
+    const mismatch: CancellationReceiptLookupResult = {
+      kind: 'needs_review',
+      expectedOperationId: operationId.toUpperCase(),
+      receivedOperationId: otherOperationId.toUpperCase()
+    };
+    const lookup = vi.fn<LookupCancellationReceipt>().mockResolvedValue(mismatch);
+
+    await expect(inspectCancellationReceiptReference(savedReference, getContext(context()), lookup))
+      .resolves.toEqual({ kind: 'observed', observation: mismatch });
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(orderId, requestKey, operationId);
+  });
+
+  it.each([
+    ['no expected operation id', undefined, operationId, otherOperationId],
+    ['an expected id different from the reference', operationId, otherOperationId, operationId],
+    ['a received id equal to the expected id', operationId, operationId, operationId],
+    ['a received id equal except for casing', operationId, operationId, operationId.toUpperCase()]
+  ])('rejects needs_review evidence with %s', async (_case, referenceOperationId, resultExpectedId, resultReceivedId) => {
+    const savedReference = reference({ expectedOperationId: referenceOperationId });
+    const lookup = vi.fn<LookupCancellationReceipt>().mockResolvedValue({
+      kind: 'needs_review', expectedOperationId: resultExpectedId, receivedOperationId: resultReceivedId
+    });
+
+    await expect(inspectCancellationReceiptReference(savedReference, getContext(context()), lookup))
+      .rejects.toThrow(/invalid receipt lookup result/i);
+    expect(lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns context_changed before inspecting a mismatched receipt when the session changes', async () => {
+    const activeContext = context();
+    const changedContext = context({ session: {
+      status: 'anonymous', sessionIdentity: null, operatorId: null, impersonating: false
+    } });
+    const getCurrentContext = vi.fn()
+      .mockReturnValueOnce(activeContext)
+      .mockReturnValueOnce(changedContext);
+    const lookup = vi.fn<LookupCancellationReceipt>().mockResolvedValue({
+      kind: 'receipt', operationId: otherOperationId, cancellationApplied: true, restockConfirmation: 'confirmed'
+    });
+
+    await expect(inspectCancellationReceiptReference(
+      reference({ expectedOperationId: operationId }),
+      getCurrentContext,
+      lookup
+    )).resolves.toEqual({ kind: 'manual_review_required', reason: 'context_changed' });
+    expect(getCurrentContext).toHaveBeenCalledTimes(2);
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(orderId, requestKey, operationId);
   });
 
   it('keeps lookup failures as errors instead of converting them to not_found', async () => {
