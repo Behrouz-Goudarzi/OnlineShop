@@ -1481,6 +1481,73 @@ test('explicit catalogue prerender writes dynamic HTML and sitemap entries from 
   });
 });
 
+test('release verifier rejects a missing story page still listed in the sitemap', async () => {
+  const stories = ['A', 'B'].map((slug) => ({
+    slug,
+    title: `Story ${slug} list title`,
+    summary: `Story ${slug} unique summary`,
+    productIds: []
+  }));
+  const storyFixture = {
+    products: [],
+    totalCount: 0,
+    categories: [],
+    stories,
+    details: Object.fromEntries(stories.map((story) => [story.slug, {
+      slug: story.slug,
+      slides: [{ kind: 'Text', caption: `Story ${story.slug} detail marker` }]
+    }])),
+    strictStoryDetails: true
+  };
+  const expectedRequests = [
+    '/api/catalog/products?page=1&pageSize=100',
+    '/api/catalog/categories',
+    '/api/stories',
+    '/api/stories/A',
+    '/api/stories/B'
+  ];
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const env = testEnv(api, 'true');
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+      assert.deepEqual(requests.slice().sort(), expectedRequests.slice().sort(), 'the mocked build must request only the fixture paths');
+
+      const dist = join(root, 'dist');
+      const storyAPath = join(dist, 'stories', 'A', 'index.html');
+      const storyBPath = join(dist, 'stories', 'B', 'index.html');
+      const sitemapPath = join(dist, 'sitemap.xml');
+      const manifestPath = join(dist, 'public-routes.json');
+      const sitemapBefore = readFileSync(sitemapPath);
+      const manifestBefore = readFileSync(manifestPath);
+      const sitemapUrls = [...sitemapBefore.toString('utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => url);
+      assert.equal(existsSync(storyAPath), true);
+      assert.equal(existsSync(storyBPath), true);
+      assert.ok(sitemapUrls.includes('https://storefront.test/stories/A'));
+      assert.ok(sitemapUrls.includes('https://storefront.test/stories/B'));
+      assert.deepEqual(JSON.parse(manifestBefore.toString('utf8')), { version: 1, storyPaths: ['/stories/A', '/stories/B'] });
+
+      const verifyEnv = { ...env, PRERENDER_REQUIRE_CATALOG: 'true' };
+      const controlVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), verifyEnv);
+      assert.equal(controlVerify.code, 0, controlVerify.stderr || controlVerify.stdout);
+
+      rmSync(storyAPath);
+      assert.equal(existsSync(storyAPath), false);
+      assert.equal(existsSync(storyBPath), true, 'story B must remain in the incomplete dist');
+      assert.deepEqual(readFileSync(sitemapPath), sitemapBefore, 'only story A HTML is removed; sitemap bytes remain unchanged');
+      assert.deepEqual(readFileSync(manifestPath), manifestBefore, 'the public route manifest bytes remain unchanged');
+
+      const incompleteVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), verifyEnv);
+      assert.equal(incompleteVerify.code, 1, incompleteVerify.stderr || incompleteVerify.stdout);
+      assert.match(incompleteVerify.stderr, /Sitemap route has no prerendered HTML: \/stories\/A/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
+});
+
 test('release verifier rejects a public story route missing from the sitemap', async () => {
   const stories = ['A', 'B'].map((slug) => ({
     slug,
