@@ -256,7 +256,41 @@
 }
 
 @media (max-width: 900px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding-left: max(.75rem, env(safe-area-inset-left));
+    padding-right: max(.75rem, env(safe-area-inset-right));
+  }
+
+  .topbarStart {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  .topbar h1 {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .topbarStart > button,
+  .topbarActions {
+    flex: none;
+  }
+
+  .topbar .searchButton {
+    justify-content: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    padding: 0;
+  }
+
+  .searchButton span,
+  .searchButton kbd {
+    display: none;
+  }
+
   .impersonationBar {
+    flex-wrap: wrap;
     order: 3;
     width: 100%;
   }
@@ -311,6 +345,8 @@
     grid-auto-flow: column;
     gap: 4px;
     padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
     border-block-start: 1px solid var(--line);
     background: color-mix(in srgb, var(--surface-strong) 94%, transparent);
     backdrop-filter: blur(var(--blur));
@@ -349,7 +385,15 @@
   }
 
   .main {
+    padding-left: max(.75rem, env(safe-area-inset-left));
+    padding-right: max(.75rem, env(safe-area-inset-right));
     padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-height: 480px) and (max-width: 900px) {
+  .topbar {
+    position: static;
   }
 }
 
