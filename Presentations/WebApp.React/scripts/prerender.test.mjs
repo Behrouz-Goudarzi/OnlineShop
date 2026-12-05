@@ -8,6 +8,48 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 
 const sourceRoot = fileURLToPath(new URL('..', import.meta.url));
+const blockedFetchPorts = new Set([
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95,
+  101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 139, 143, 179, 389,
+  427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601,
+  636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 5060, 5061, 6000, 6566,
+  6665, 6666, 6667, 6668, 6669, 6697, 10080
+]);
+const maxFixturePortAttempts = 5;
+
+function closeFixtureListener(server) {
+  return new Promise((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  });
+}
+
+async function withFetchAllowedListener(server, run, maxAttempts = maxFixturePortAttempts) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    await new Promise((resolve, reject) => {
+      const onError = (error) => {
+        server.off('error', onError);
+        reject(error);
+      };
+      server.once('error', onError);
+      server.listen(0, '127.0.0.1', () => {
+        server.off('error', onError);
+        resolve();
+      });
+    });
+
+    const port = server.address()?.port;
+    if (port && !blockedFetchPorts.has(port)) {
+      try {
+        return await run(port);
+      } finally {
+        await closeFixtureListener(server);
+      }
+    }
+    await closeFixtureListener(server);
+  }
+
+  throw new Error(`Could not allocate a fetch-allowed fixture port after ${maxAttempts} attempts.`);
+}
 
 function createBuildRoot() {
   const root = mkdtempSync(join(tmpdir(), 'onlineshop-prerender-'));
@@ -81,12 +123,7 @@ async function withFixtureApi(run, storyFixture = null) {
       response.end('{}');
     }
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  try {
-    await run(`http://127.0.0.1:${server.address().port}`, requests);
-  } finally {
-    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-  }
+  await withFetchAllowedListener(server, (port) => run(`http://127.0.0.1:${port}`, requests));
 }
 
 function testEnv(api, catalogMode) {
@@ -99,6 +136,56 @@ function testEnv(api, catalogMode) {
     PRERENDER_CATALOG: catalogMode
   };
 }
+
+test('fixture listener closes blocked port 6667 and runs the body once on an allowed port', async () => {
+  const selectedPorts = [6667, 41000];
+  const events = [];
+  let currentPort = null;
+  const errorHandlers = new Map();
+  const fakeServer = {
+    once(event, handler) {
+      errorHandlers.set(event, handler);
+      return this;
+    },
+    off(event, handler) {
+      if (errorHandlers.get(event) === handler) errorHandlers.delete(event);
+      return this;
+    },
+    listen(port, host, callback) {
+      assert.equal(port, 0, 'fixture port must be selected dynamically');
+      assert.equal(host, '127.0.0.1', 'fixture server must bind only to loopback');
+      currentPort = selectedPorts.shift();
+      events.push(`listen:${currentPort}`);
+      queueMicrotask(callback);
+      return this;
+    },
+    address() {
+      return { port: currentPort };
+    },
+    close(callback) {
+      events.push(`close:${currentPort}`);
+      currentPort = null;
+      queueMicrotask(() => callback(null));
+      return this;
+    }
+  };
+  let bodyRuns = 0;
+
+  await withFetchAllowedListener(fakeServer, async (port) => {
+    bodyRuns++;
+    events.push(`body:${port}`);
+    assert.equal(port, 41000);
+  });
+
+  assert.equal(bodyRuns, 1);
+  assert.deepEqual(events, [
+    'listen:6667',
+    'close:6667',
+    'listen:41000',
+    'body:41000',
+    'close:41000'
+  ]);
+});
 
 test('default prerender is offline and does not call the configured API', async () => {
   await withFixtureApi(async (api, requests) => {
