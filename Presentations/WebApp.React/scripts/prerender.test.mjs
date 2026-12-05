@@ -370,6 +370,87 @@ test('default prerender is offline and does not call the configured API', async 
   });
 });
 
+function storyDetailCapFixture(mismatchStory50 = false) {
+  const stories = Array.from({ length: 51 }, (_, index) => {
+    const number = String(index + 1).padStart(2, '0');
+    return { slug: `story-${number}`, title: `Story ${number} Title`, summary: `Summary ${number}`, productIds: [] };
+  });
+  const details = Object.fromEntries(stories.slice(0, 50).map((story) => [story.slug, {
+    slug: story.slug,
+    slides: story.slug === 'story-50' ? [{ kind: 'Text', caption: 'DETAIL_CAP_MARKER_STORY_50' }] : []
+  }]));
+  if (mismatchStory50) details['story-50'] = { ...details['story-50'], slug: 'story-51' };
+
+  return { products: [], totalCount: 0, categories: [], stories, details, strictStoryDetails: true };
+}
+
+test('catalog prerender validates only the first 50 story details and renders story 51 from its list row', async () => {
+  const fixture = storyDetailCapFixture();
+  const expectedDetailRequests = fixture.stories.slice(0, 50).map((story) => `/api/stories/${story.slug}`).sort();
+  const expectedRequests = [
+    '/api/catalog/products?page=1&pageSize=100',
+    '/api/catalog/categories',
+    '/api/stories',
+    ...expectedDetailRequests
+  ].sort();
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+      const detailRequests = requests.filter((request) => request.startsWith('/api/stories/'));
+      assert.deepEqual(detailRequests.slice().sort(), expectedDetailRequests);
+      assert.deepEqual(requests.slice().sort(), expectedRequests, 'unexpected fixture requests must fail this test');
+
+      const story50 = readFileSync(join(root, 'dist', 'stories', 'story-50', 'index.html'), 'utf8');
+      const story51 = readFileSync(join(root, 'dist', 'stories', 'story-51', 'index.html'), 'utf8');
+      const recipe50 = [...story50.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+        .map(([, json]) => JSON.parse(json))
+        .find((graph) => graph['@type'] === 'Recipe');
+      const sitemap = readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8');
+
+      assert.match(sitemap, /<loc>https:\/\/storefront\.test\/stories\/story-50<\/loc>/);
+      assert.match(sitemap, /<loc>https:\/\/storefront\.test\/stories\/story-51<\/loc>/);
+      assert.deepEqual(recipe50.recipeInstructions.map((step) => step.text), ['DETAIL_CAP_MARKER_STORY_50']);
+      assert.doesNotMatch(story51, /DETAIL_CAP_MARKER_STORY_50/);
+      assert.match(story51, /<h1>Story 51 Title<\/h1>/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, fixture);
+});
+
+test('catalog prerender rejects a story-50 detail slug mismatch before writing story HTML or sitemap', async () => {
+  const fixture = storyDetailCapFixture(true);
+  const expectedDetailRequests = fixture.stories.slice(0, 50).map((story) => `/api/stories/${story.slug}`).sort();
+  const expectedRequests = [
+    '/api/catalog/products?page=1&pageSize=100',
+    '/api/catalog/categories',
+    '/api/stories',
+    ...expectedDetailRequests
+  ].sort();
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'a detail slug mismatch must fail the required catalog prerender');
+      assert.match(build.stderr, /\/api\/stories\/story-50 expected slug "story-50"; received slug "story-51"/);
+
+      const detailRequests = requests.filter((request) => request.startsWith('/api/stories/'));
+      assert.deepEqual(detailRequests.slice().sort(), expectedDetailRequests);
+      assert.deepEqual(requests.slice().sort(), expectedRequests, 'unexpected fixture requests or retries must fail this test');
+      for (const story of fixture.stories) {
+        assert.equal(existsSync(join(root, 'dist', 'stories', story.slug, 'index.html')), false, `${story.slug} must not be written`);
+      }
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, fixture);
+});
+
 test('catalog prerender rejects a catalogue larger than its page capacity', async () => {
   const productsByPage = Object.fromEntries(Array.from({ length: 20 }, (_, pageIndex) => {
     const page = pageIndex + 1;
