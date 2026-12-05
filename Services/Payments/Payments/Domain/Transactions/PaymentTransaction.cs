@@ -36,6 +36,9 @@ internal sealed class PaymentTransaction : AggregateRoot<PaymentTransactionId>
     public DateTimeOffset? SettledAt { get; private set; }
     public string? Reference { get; private set; }
     public PaymentTransactionStatus Status { get; private set; }
+    public int CompletedVerificationRetries { get; private set; } = 0;
+    public DateTimeOffset? NextVerificationAtUtc { get; private set; } = null;
+    public bool RequiresManualVerification { get; private set; } = false;
 
     public bool IsSettled => Status == PaymentTransactionStatus.Succeeded;
 
