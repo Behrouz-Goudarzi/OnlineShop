@@ -474,6 +474,53 @@ test('release verifier requires a Product JSON-LD node on each product route', a
   }, storyFixture);
 });
 
+test('product FAQ body matches every ordered FAQPage question and answer', async () => {
+  const weightPolicy = { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 };
+  const countPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 20 };
+  const products = [
+    {
+      id: 'weighted-available', name: 'پسته', categoryId: 'category-1', unit: 'گرم',
+      price: 100000, pricePerKilogram: 245000, currency: 'IRR', available: true,
+      quantityPolicy: weightPolicy, imageUrl: '', description: 'محصول وزنی موجود'
+    },
+    {
+      id: 'count-unavailable', name: 'خرما', categoryId: 'category-1', unit: 'بسته',
+      price: 11000, currency: 'IRR', available: false,
+      quantityPolicy: countPolicy, imageUrl: '', description: 'محصول عددی ناموجود'
+    }
+  ];
+  const decodeHtml = (value) => value
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&gt;', '>')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&amp;', '&');
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      for (const product of products) {
+        const html = readFileSync(join(root, 'dist', 'products', product.id, 'index.html'), 'utf8');
+        const main = html.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
+        const faqSection = main.match(/<section>[\s\S]*?<dl>([\s\S]*?)<\/dl>[\s\S]*?<\/section>/)?.[1] ?? '';
+        const visiblePairs = [...faqSection.matchAll(/<dt>([\s\S]*?)<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g)]
+          .map(([, question, answer]) => ({ question: decodeHtml(question), answer: decodeHtml(answer) }));
+        const faqPage = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+          .map(([, json]) => JSON.parse(json))
+          .find((graph) => graph['@type'] === 'FAQPage');
+        const structuredPairs = faqPage.mainEntity.map((item) => ({ question: item.name, answer: item.acceptedAnswer.text }));
+
+        assert.deepEqual(visiblePairs, structuredPairs, `${product.id}: visible FAQ pairs must match FAQPage in order`);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { products });
+});
+
 test('product price FAQ matches the rendered product answer for explicit and fallback unit prices', async () => {
   const weightPolicy = { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 };
   const countPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 20 };

@@ -158,12 +158,15 @@ ${graphs
 function bodyFallback(route) {
   const links = (route.links ?? []).map((link) => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`).join('');
   const steps = (route.steps ?? []).map((step) => `<li>${escapeHtml(step)}</li>`).join('');
-  const priceFaq = route.priceFaq;
+  const faq = route.faq ?? [];
+  const faqSection = faq.length
+    ? `<section><h2>پرسش‌های متداول</h2><dl>${faq.map((item) => `<dt>${escapeHtml(item.question)}</dt><dd>${escapeHtml(item.answer)}</dd>`).join('')}</dl></section>`
+    : '';
   return `<div id="root">
       <main style="max-width:760px;margin:32px auto;padding:0 20px;font-family:Vazirmatn,Tahoma,sans-serif;line-height:2">
         <h1>${escapeHtml(route.h1 ?? route.title)}</h1>
         <p>${escapeHtml(route.summary ?? route.description)}</p>
-        ${priceFaq ? `<section><h2>پاسخ قیمت</h2><dl><dt>${escapeHtml(priceFaq.question)}</dt><dd>${escapeHtml(priceFaq.answer)}</dd></dl></section>` : ''}
+        ${faqSection}
         ${steps ? `<section><h2>مراحل پخت</h2><ol>${steps}</ol></section>` : ''}
         ${links ? `<ul>${links}</ul>` : ''}
         <p><a href="/categories">دسته‌بندی‌ها</a> · <a href="/search">جست‌وجوی محصولات</a> · <a href="/stories">دستور پخت‌ها</a></p>
@@ -230,7 +233,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       description: (product.description ?? '').slice(0, 300) || `خرید ${product.name} از فروشگاه.`,
       h1: product.name,
       summary: product.description,
-      priceFaq: faq[0],
+      faq,
       image: apiMediaUrl(product.imageUrl) || undefined,
       type: 'product',
       links: [{ href: '/search', label: 'همه محصولات' }],
