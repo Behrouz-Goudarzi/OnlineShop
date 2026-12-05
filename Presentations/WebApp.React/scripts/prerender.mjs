@@ -38,6 +38,16 @@ async function fetchJson(path) {
   }
 }
 
+async function fetchStoryDetail(slug) {
+  const path = `/api/stories/${encodeURIComponent(slug)}`;
+  try {
+    return await fetchJson(path);
+  } catch (error) {
+    if (error instanceof SyntaxError) console.warn(`${path}: invalid detail JSON; using list data`);
+    throw error;
+  }
+}
+
 function requireArray(value, path) {
   if (!Array.isArray(value)) {
     const receivedType = value === null ? 'null' : typeof value;
@@ -422,7 +432,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   }
 
   const storyDetails = await Promise.allSettled(
-    (stories ?? []).slice(0, 50).map((story) => fetchJson(`/api/stories/${encodeURIComponent(story.slug)}`))
+    (stories ?? []).slice(0, 50).map((story) => fetchStoryDetail(story.slug))
   );
 
   for (const [storyIndex, story] of (stories ?? []).slice(0, 50).entries()) {

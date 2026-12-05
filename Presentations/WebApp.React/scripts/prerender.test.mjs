@@ -132,6 +132,8 @@ async function withFixtureApi(run, storyFixture = null) {
       } else if (storyFixture?.strictStoryDetails && !Object.hasOwn(storyFixture.details ?? {}, slug)) {
         response.statusCode = 500;
         response.end(JSON.stringify({ error: 'Unexpected story detail request', slug }));
+      } else if (Object.hasOwn(storyFixture?.storyDetailBodies ?? {}, slug)) {
+        response.end(storyFixture.storyDetailBodies[slug]);
       } else {
         response.end(JSON.stringify(storyFixture?.details?.[slug] ?? { slides: [] }));
       }
@@ -1014,6 +1016,73 @@ test('story prerender keeps neighboring details attached when a middle detail fe
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  }, storyFixture);
+});
+
+test('story prerender warns on malformed detail JSON and preserves list fallback', async () => {
+  const story = { slug: 'A', title: 'Story A list title', summary: 'Story A list summary', productIds: [] };
+  const marker = 'DETAIL_MARKER_VALID_A';
+  const expectedWarning = '/api/stories/A: invalid detail JSON; using list data';
+  const storyFixture = {
+    products: [],
+    totalCount: 0,
+    categories: [],
+    stories: [story],
+    details: { A: { slug: 'A', slides: [{ kind: 'Text', caption: marker }] } },
+    storyDetailBodies: {},
+    strictStoryDetails: true
+  };
+  const expectedFetches = [
+    '/api/catalog/products?page=1&pageSize=100',
+    '/api/catalog/categories',
+    '/api/stories',
+    '/api/stories/A'
+  ];
+
+  await withFixtureApi(async (api, requests) => {
+    for (const scenario of [
+      { name: 'valid', malformed: false },
+      { name: 'malformed', malformed: true }
+    ]) {
+      const { root, guard } = createBuildRoot();
+      const requestStart = requests.length;
+      try {
+        storyFixture.storyDetailBodies = scenario.malformed ? { A: '{"slug":"A",' } : {};
+        const env = testEnv(api, 'true');
+        const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+        assert.equal(build.code, 0, `${scenario.name} detail JSON should preserve successful prerender fallback: ${build.stderr || build.stdout}`);
+
+        const paths = requests.slice(requestStart);
+        assert.deepEqual(paths.slice().sort(), expectedFetches.slice().sort(), `${scenario.name} must request each expected mocked path exactly once`);
+        assert.equal(paths.filter((path) => path === '/api/stories/A').length, 1, `${scenario.name} detail request must not retry`);
+
+        const storyPath = join(root, 'dist', 'stories', 'A', 'index.html');
+        const sitemapPath = join(root, 'dist', 'sitemap.xml');
+        assert.equal(existsSync(storyPath), true, `${scenario.name} must write story A`);
+        assert.equal(existsSync(sitemapPath), true, `${scenario.name} must write sitemap`);
+        const html = readFileSync(storyPath, 'utf8');
+        const sitemap = readFileSync(sitemapPath, 'utf8');
+        assert.deepEqual(
+          [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => url).filter((url) => url.startsWith('https://storefront.test/stories/')),
+          ['https://storefront.test/stories/A']
+        );
+        const recipe = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+          .map(([, json]) => JSON.parse(json))
+          .find((graph) => graph['@type'] === 'Recipe');
+
+        if (scenario.malformed) {
+          assert.match(html, /<h1>Story A list title<\/h1>/);
+          assert.equal(recipe?.recipeInstructions?.length ?? 0, 0, 'malformed detail JSON must not fabricate recipe steps');
+          assert.deepEqual(build.stderr.trim().split(/\r?\n/), [expectedWarning], 'emit exactly one sanitized diagnostic and no parser details');
+        } else {
+          assert.deepEqual(recipe?.recipeInstructions?.map((step) => step.text), [marker]);
+          assert.doesNotMatch(build.stderr, /invalid detail JSON/);
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+    storyFixture.storyDetailBodies = {};
   }, storyFixture);
 });
 
