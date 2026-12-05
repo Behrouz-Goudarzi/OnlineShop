@@ -62,7 +62,8 @@ async function withFixtureApi(run, storyFixture = null) {
     requests.push(request.url);
     response.setHeader('content-type', 'application/json; charset=utf-8');
     if (request.url.startsWith('/api/catalog/products?')) {
-      response.end(JSON.stringify({ items: [product], totalCount: 1 }));
+      const products = storyFixture?.products ?? [product];
+      response.end(JSON.stringify({ items: products, totalCount: products.length }));
     } else if (request.url === '/api/catalog/categories') {
       response.end('[]');
     } else if (request.url === '/api/stories') {
@@ -176,6 +177,50 @@ test('story prerender publishes the same documented steps in readable HTML and R
       rmSync(root, { recursive: true, force: true });
     }
   }, storyFixture);
+});
+
+test('product price FAQ matches the rendered product answer for explicit and fallback unit prices', async () => {
+  const weightPolicy = { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 };
+  const countPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 20 };
+  const productFixture = (overrides) => ({
+    id: 'fixture-product', name: 'محصول آزمایشی', categoryId: 'category-1', unit: 'بسته',
+    price: 100000, currency: 'IRR', imageUrl: '', description: 'توضیح آزمون', available: true,
+    quantityPolicy: countPolicy, ...overrides
+  });
+  const fixtures = [
+    { id: 'weighted-explicit', product: productFixture({ id: 'weighted-explicit', name: 'پسته', unit: 'گرم', quantityPolicy: weightPolicy, pricePerKilogram: 245000 }), expected: 'قیمت هر کیلوگرم ۲۴۵٬۰۰۰ ریال است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.' },
+    { id: 'weighted-null', product: productFixture({ id: 'weighted-null', name: 'لوبیا', unit: 'گرم', quantityPolicy: weightPolicy, price: 180000, pricePerKilogram: null }), expected: 'قیمت هر کیلوگرم ۱۸۰٬۰۰۰ ریال است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.' },
+    { id: 'count-explicit', product: productFixture({ id: 'count-explicit', name: 'خرما', price: 11000, pricePerUnit: 14500 }), expected: 'قیمت هر بسته ۱۴٬۵۰۰ ریال است.' },
+    { id: 'count-missing', product: productFixture({ id: 'count-missing', name: 'نخود', price: 9200 }), expected: 'قیمت هر بسته ۹٬۲۰۰ ریال است.' }
+  ];
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      for (const fixture of fixtures) {
+        const html = readFileSync(join(root, 'dist', 'products', fixture.id, 'index.html'), 'utf8');
+        const body = html.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
+        const question = `قیمت ${fixture.product.name} چقدر است؟`;
+        const bodyQuestionIndex = body.indexOf(question);
+        const bodyAnswer = bodyQuestionIndex < 0 ? null : body.slice(bodyQuestionIndex).match(/<dd>([\s\S]*?)<\/dd>/)?.[1] ?? null;
+        const faq = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+          .map(([, json]) => JSON.parse(json))
+          .find((graph) => graph['@type'] === 'FAQPage');
+        const structuredAnswer = faq.mainEntity.find((item) => item.name === question)?.acceptedAnswer.text;
+
+        assert.deepEqual(
+          { bodyAnswer, structuredAnswer },
+          { bodyAnswer: fixture.expected, structuredAnswer: fixture.expected },
+          `${fixture.id}: static page and FAQPage price answers`
+        );
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { products: fixtures.map((fixture) => fixture.product) });
 });
 
 test('explicit catalogue prerender writes dynamic HTML and sitemap entries from a local fixture', async () => {

@@ -73,4 +73,32 @@ describe('ProductDetailsPage comment pagination', () => {
     expect(listComments).toHaveBeenNthCalledWith(2, 'product-1', undefined, 20, 20);
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(21));
   });
+
+  it('renders the explicit unit price in the customer FAQ with the configured fallback', async () => {
+    const weightPolicy = { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 };
+    const countPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 20 };
+    const fixtures = [
+      { name: 'پسته', unit: 'گرم', price: 100000, pricePerKilogram: 245000, quantityPolicy: weightPolicy, expected: 'قیمت هر کیلوگرم ۲۴۵٬۰۰۰ ریال است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.' },
+      { name: 'لوبیا', unit: 'گرم', price: 180000, pricePerKilogram: null, quantityPolicy: weightPolicy, expected: 'قیمت هر کیلوگرم ۱۸۰٬۰۰۰ ریال است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.' },
+      { name: 'خرما', unit: 'بسته', price: 11000, pricePerUnit: 14500, quantityPolicy: countPolicy, expected: 'قیمت هر بسته ۱۴٬۵۰۰ ریال است.' },
+      { name: 'نخود', unit: 'بسته', price: 9200, quantityPolicy: countPolicy, expected: 'قیمت هر بسته ۹٬۲۰۰ ریال است.' }
+    ];
+
+    for (const [index, fixture] of fixtures.entries()) {
+      listComments.mockResolvedValue([]);
+      const { expected, ...product } = fixture;
+      getProduct.mockReset().mockResolvedValue({
+        id: `faq-product-${index}`, categoryId: 'category-1', description: '', available: true,
+        currency: 'IRR', imageUrl: '', images: [], specs: [], ...product
+      });
+      render(<MemoryRouter initialEntries={[`/products/faq-product-${index}`]}><Routes>
+        <Route path="/products/:productId" element={<ProductDetailsPage />} />
+      </Routes></MemoryRouter>);
+
+      const summary = await screen.findByText(`قیمت ${fixture.name} چقدر است؟`, { exact: true });
+      fireEvent.click(summary);
+      expect(await screen.findByText(expected, { exact: true })).toBeTruthy();
+      cleanup();
+    }
+  });
 });

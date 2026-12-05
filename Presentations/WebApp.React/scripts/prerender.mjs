@@ -58,16 +58,21 @@ function currencyTitle(currency) {
   return currency === 'TOM' ? 'تومان' : currency === 'IRR' ? 'ریال' : currency;
 }
 
+function formatNumber(value) {
+  return new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 }).format(value);
+}
+
 const faqFor = (product) => {
   const policy = product.quantityPolicy;
   const unit = product.unit;
   const currency = currencyTitle(product.currency);
+  const unitPrice = policy?.byWeight ? product.pricePerKilogram ?? product.price : product.pricePerUnit ?? product.price;
   return [
     {
       question: `قیمت ${product.name} چقدر است؟`,
       answer: policy?.byWeight
-        ? `قیمت هر کیلوگرم ${product.price} ${currency} است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.`
-        : `قیمت هر ${unit} ${product.price} ${currency} است.`
+        ? `قیمت هر کیلوگرم ${formatNumber(unitPrice)} ${currency} است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.`
+        : `قیمت هر ${unit} ${formatNumber(unitPrice)} ${currency} است.`
     },
     {
       question: 'حداقل مقدار سفارش و گام افزایش چقدر است؟',
@@ -145,10 +150,12 @@ ${graphs
 function bodyFallback(route) {
   const links = (route.links ?? []).map((link) => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`).join('');
   const steps = (route.steps ?? []).map((step) => `<li>${escapeHtml(step)}</li>`).join('');
+  const priceFaq = route.priceFaq;
   return `<div id="root">
       <main style="max-width:760px;margin:32px auto;padding:0 20px;font-family:Vazirmatn,Tahoma,sans-serif;line-height:2">
         <h1>${escapeHtml(route.h1 ?? route.title)}</h1>
         <p>${escapeHtml(route.summary ?? route.description)}</p>
+        ${priceFaq ? `<section><h2>پاسخ قیمت</h2><dl><dt>${escapeHtml(priceFaq.question)}</dt><dd>${escapeHtml(priceFaq.answer)}</dd></dl></section>` : ''}
         ${steps ? `<section><h2>مراحل پخت</h2><ol>${steps}</ol></section>` : ''}
         ${links ? `<ul>${links}</ul>` : ''}
         <p><a href="/categories">دسته‌بندی‌ها</a> · <a href="/search">جست‌وجوی محصولات</a> · <a href="/stories">دستور پخت‌ها</a></p>
@@ -208,6 +215,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       description: (product.description ?? '').slice(0, 300) || `خرید ${product.name} از فروشگاه.`,
       h1: product.name,
       summary: product.description,
+      priceFaq: faq[0],
       image: product.imageUrl || undefined,
       type: 'product',
       links: [{ href: '/search', label: 'همه محصولات' }],
