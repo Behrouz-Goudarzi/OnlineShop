@@ -69,11 +69,7 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
         var verifyBefore = now.AddMinutes(-settings.VerifyAfterMinutes);
         var abandonBefore = now.AddMinutes(-settings.AbandonAfterMinutes);
 
-        var pending = await db.Set<PaymentTransaction>().AsNoTracking()
-            .Where(transaction => transaction.Status == PaymentTransactionStatus.Pending
-                && transaction.CreatedAt <= verifyBefore)
-            .OrderBy(transaction => transaction.CreatedAt)
-            .Take(100)
+        var pending = await QueryVerificationCandidates(db.Set<PaymentTransaction>().AsNoTracking(), now, verifyBefore)
             .ToListAsync(cancellationToken);
 
         var touched = 0;
@@ -174,6 +170,16 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
 
         return touched;
     }
+
+    internal static IQueryable<PaymentTransaction> QueryVerificationCandidates(
+        IQueryable<PaymentTransaction> transactions, DateTimeOffset now, DateTimeOffset verifyBefore) =>
+        transactions
+            .Where(transaction => transaction.Status == PaymentTransactionStatus.Pending
+                && transaction.CreatedAt <= verifyBefore
+                && !transaction.RequiresManualVerification
+                && (transaction.NextVerificationAtUtc == null || transaction.NextVerificationAtUtc <= now))
+            .OrderBy(transaction => transaction.CreatedAt)
+            .Take(100);
 
     internal static async Task<VerificationCallResult> CallVerifyAsync(IPaymentGateway gateway, string token,
         decimal amount, CancellationToken cancellationToken)
