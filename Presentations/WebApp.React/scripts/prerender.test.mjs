@@ -433,6 +433,47 @@ test('product and category image URLs use the API origin and keep CDN and storef
   }, storyFixture);
 });
 
+test('release verifier requires a Product JSON-LD node on each product route', async () => {
+  const storyFixture = {
+    products: [{
+      id: 'lentils', name: 'عدس آزمایشی', categoryId: 'pulses', price: 1000, currency: 'IRR',
+      unit: 'بسته', available: true, imageUrl: '/Uploads/lentils.jpg'
+    }],
+    categories: [],
+    stories: []
+  };
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const env = testEnv(api, 'true');
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      const verify = () => runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), {
+        ...env,
+        PRERENDER_REQUIRE_CATALOG: 'true'
+      });
+      const healthy = await verify();
+      assert.equal(healthy.code, 0, healthy.stderr || healthy.stdout);
+
+      const productFile = join(root, 'dist', 'products', 'lentils', 'index.html');
+      const html = readFileSync(productFile, 'utf8');
+      const productBlock = [...html.matchAll(/<script\s+type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/gi)]
+        .map(([block]) => block)
+        .find((block) => JSON.parse(block.match(/>([\s\S]*?)<\/script>/i)[1])['@type'] === 'Product');
+      assert.ok(productBlock, 'the healthy product fixture must contain its Product JSON-LD block');
+      writeFileSync(productFile, html.replace(productBlock, ''), 'utf8');
+
+      const missingProduct = await verify();
+      assert.notEqual(missingProduct.code, 0, 'verification must reject a product route without Product JSON-LD');
+      assert.match(missingProduct.stderr, /Missing Product JSON-LD node on \/products\/lentils\./);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
+});
+
 test('product price FAQ matches the rendered product answer for explicit and fallback unit prices', async () => {
   const weightPolicy = { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 };
   const countPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 20 };

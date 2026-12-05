@@ -59,7 +59,9 @@ for (const value of urls) {
   seenTitles.add(title);
   seenDescriptions.add(description);
 
-  for (const [, json] of html.matchAll(/<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi))
-    JSON.parse(json);
+  const jsonLdGraphs = [...html.matchAll(/<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(([, json]) => JSON.parse(json));
+  if (url.pathname.startsWith('/products/') && !jsonLdGraphs.some((graph) => graph?.['@type'] === 'Product'))
+    throw new Error(`Missing Product JSON-LD node on ${url.pathname}.`);
 }
 console.log(`Verified ${urls.length} prerendered routes, unique metadata, canonical links, JSON-LD, private crawler exclusions and absolute sitemap.`);
