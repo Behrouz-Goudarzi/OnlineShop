@@ -66,6 +66,16 @@ function formatNumber(value) {
   return new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 }).format(value);
 }
 
+function formatQuantity(value, policy, unitTitle) {
+  if (policy?.byWeight) {
+    return value >= 1000
+      ? `${formatNumber(value / 1000)} کیلوگرم`
+      : `${formatNumber(value)} گرم`;
+  }
+
+  return `${formatNumber(value)} ${unitTitle?.trim() || 'عدد'}`;
+}
+
 const unitPriceFor = (product) => product.quantityPolicy?.byWeight
   ? product.pricePerKilogram ?? product.price
   : product.pricePerUnit ?? product.price;
@@ -85,7 +95,7 @@ const faqFor = (product) => {
     {
       question: 'حداقل مقدار سفارش و گام افزایش چقدر است؟',
       answer: policy
-        ? `حداقل سفارش ${policy.minimumQuantity} ${policy.byWeight ? 'گرم' : unit} و هر بار افزایش ${policy.step} ${policy.byWeight ? 'گرم' : unit} است.`
+        ? `حداقل سفارش ${formatQuantity(policy.minimumQuantity, policy, unit)} و هر بار افزایش ${formatQuantity(policy.step, policy, unit)} است.`
         : 'مقدار سفارش این کالا یک واحد است.'
     },
     {

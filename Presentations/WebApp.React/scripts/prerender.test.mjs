@@ -521,6 +521,65 @@ test('product FAQ body matches every ordered FAQPage question and answer', async
   }, { products });
 });
 
+test('quantity policy FAQ formats weight and count values like the storefront', async () => {
+  const products = [
+    {
+      id: 'weighted-quantity', name: 'عدس وزنی', categoryId: 'category-1', unit: 'گرم',
+      price: 100000, currency: 'IRR', available: true, imageUrl: '', description: 'محصول وزنی',
+      quantityPolicy: { byWeight: true, minimumQuantity: 1500, step: 250, maximumQuantity: 10000 }
+    },
+    {
+      id: 'count-quantity', name: 'بستهٔ عددی', categoryId: 'category-1', unit: 'بسته',
+      price: 10000, currency: 'IRR', available: true, imageUrl: '', description: 'محصول عددی',
+      quantityPolicy: { byWeight: false, minimumQuantity: 3, step: 2, maximumQuantity: 20 }
+    },
+    {
+      id: 'no-quantity-policy', name: 'کالای ساده', categoryId: 'category-1', unit: 'بسته',
+      price: 10000, currency: 'IRR', available: true, imageUrl: '', description: 'بدون سیاست مقدار'
+    }
+  ];
+  const expectedAnswer = 'حداقل سفارش ۱٫۵ کیلوگرم و هر بار افزایش ۲۵۰ گرم است.';
+  const question = 'حداقل مقدار سفارش و گام افزایش چقدر است؟';
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      const decodeHtml = (value) => value
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&gt;', '>')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&amp;', '&');
+
+      for (const product of products) {
+        const html = readFileSync(join(root, 'dist', 'products', product.id, 'index.html'), 'utf8');
+        const main = html.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
+        const faqSection = main.match(/<section>[\s\S]*?<dl>([\s\S]*?)<\/dl>[\s\S]*?<\/section>/)?.[1] ?? '';
+        const bodyPair = [...faqSection.matchAll(/<dt>([\s\S]*?)<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g)]
+          .map(([, name, answer]) => ({ name: decodeHtml(name), answer: decodeHtml(answer) }))
+          .find((item) => item.name === question);
+        const faqPage = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+          .map(([, json]) => JSON.parse(json))
+          .find((graph) => graph['@type'] === 'FAQPage');
+        const structuredAnswer = faqPage.mainEntity.find((item) => item.name === question)?.acceptedAnswer.text;
+        const expected = product.id === 'weighted-quantity'
+          ? expectedAnswer
+          : product.id === 'count-quantity'
+            ? 'حداقل سفارش ۳ بسته و هر بار افزایش ۲ بسته است.'
+            : 'مقدار سفارش این کالا یک واحد است.';
+
+        assert.equal(bodyPair?.answer, expected, `${product.id}: visible quantity FAQ answer`);
+        assert.equal(structuredAnswer, expected, `${product.id}: FAQPage quantity answer`);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { products });
+});
+
 test('product price FAQ matches the rendered product answer for explicit and fallback unit prices', async () => {
   const weightPolicy = { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 };
   const countPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 20 };
