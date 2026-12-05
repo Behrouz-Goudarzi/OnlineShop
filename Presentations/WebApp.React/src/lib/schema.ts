@@ -199,8 +199,7 @@ export function recipeSchema(story: StoryDetail, products: Product[]): Json {
             '@type': 'VideoObject',
             name: story.title,
             contentUrl: mediaUrl(videoSlide.mediaUrl),
-            thumbnailUrl: mediaUrl(story.coverImageUrl) ?? absoluteUrl(SITE.ogImage),
-            uploadDate: new Date().toISOString()
+            thumbnailUrl: mediaUrl(story.coverImageUrl) ?? absoluteUrl(SITE.ogImage)
           }
         }
       : {}),
