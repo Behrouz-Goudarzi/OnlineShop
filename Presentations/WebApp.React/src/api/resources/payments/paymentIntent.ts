@@ -76,7 +76,12 @@ export function recordDefinitivePaymentFailure(orderId: string, channelId: strin
     || code === 'payment.start_under_review') return;
   try {
     const current = readIntent(orderId, channelId);
-    if (current?.key === key) writeIntent(orderId, channelId, { ...current, definitiveFailure: true });
+    if (current?.key !== key) return;
+    if (failure.status === 409) {
+      window.sessionStorage.removeItem(storageKey(orderId, channelId));
+      return;
+    }
+    writeIntent(orderId, channelId, { ...current, definitiveFailure: true });
   } catch {
     // Preserve the original request failure; the next attempt still fails closed if storage is unavailable.
   }
