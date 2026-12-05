@@ -256,6 +256,73 @@ namespace OnlineShop.Services.Orders.Migrations
                     b.ToTable("Orders", "Orders");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines.OrderCancellationOperation", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("CanceledAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("InitiatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("InventoryRestockConfirmedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("OrderStatus")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OrderStatusTitle")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("RestockedLines")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalCanceledAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("OperationId");
+
+                    b.HasIndex("OrderId", "RequestKey")
+                        .IsUnique();
+
+                    b.ToTable("OrderCancellationOperations", "Orders");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines.OrderCancellationRestockLine", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("OperationId", "ProductId");
+
+                    b.ToTable("OrderCancellationRestockLines", "Orders");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Orders.Domain.Orders.Entities.OrderLine", b =>
                 {
                     b.HasOne("OnlineShop.Services.Orders.Domain.Orders.Order", null)
@@ -283,6 +350,24 @@ namespace OnlineShop.Services.Orders.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines.OrderCancellationOperation", b =>
+                {
+                    b.HasOne("OnlineShop.Services.Orders.Domain.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines.OrderCancellationRestockLine", b =>
+                {
+                    b.HasOne("OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines.OrderCancellationOperation", null)
+                        .WithMany("RestockLines")
+                        .HasForeignKey("OperationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Orders.Domain.Orders.Order", b =>
                 {
                     b.Navigation("Lines");
@@ -290,6 +375,11 @@ namespace OnlineShop.Services.Orders.Migrations
                     b.Navigation("Notes");
 
                     b.Navigation("Timeline");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines.OrderCancellationOperation", b =>
+                {
+                    b.Navigation("RestockLines");
                 });
 #pragma warning restore 612, 618
         }

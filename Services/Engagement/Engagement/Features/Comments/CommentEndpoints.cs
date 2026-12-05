@@ -21,7 +21,22 @@ internal static class CommentEndpoints
     }
 
     private static CustomerId UserId(ClaimsPrincipal user) => CustomerId.From(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new UnauthorizedAccessException()));
-    private static async Task<IResult> GetAsync(IEngagementDbContext db, Guid productId, CancellationToken ct) => Results.Ok(await db.Query<ProductComment>().Where(x => x.ProductId == CatalogProductId.From(productId) && x.IsApproved).OrderByDescending(x => x.CreatedAt).Select(x => new CommentResponse(x.Id.Value, x.ProductId.Value, x.DisplayName, x.Text, x.CreatedAt, x.IsApproved)).ToListAsync(ct));
+    private static async Task<IResult> GetAsync(IEngagementDbContext db, Guid productId, CancellationToken ct,
+        int skip = 0, int take = 20)
+    {
+        var offset = Math.Max(0, skip);
+        var pageSize = Math.Clamp(take, 1, 50);
+        var comments = await db.Query<ProductComment>()
+            .Where(x => x.ProductId == CatalogProductId.From(productId) && x.IsApproved)
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .Skip(offset)
+            .Take(pageSize)
+            .Select(x => new CommentResponse(x.Id.Value, x.ProductId.Value, x.DisplayName, x.Text, x.CreatedAt,
+                x.IsApproved))
+            .ToListAsync(ct);
+        return Results.Ok(comments);
+    }
     private static async Task<IResult> AddAsync(IEngagementDbContext db, ClaimsPrincipal user, Guid productId, CommentRequest request, CancellationToken ct)
     {
         var comment = ProductComment.Create(UserId(user), CatalogProductId.From(productId), user.FindFirstValue(ClaimTypes.Name) ?? user.FindFirstValue(ClaimTypes.Email) ?? "کاربر فروشگاه", request.Text);

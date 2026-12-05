@@ -6,6 +6,7 @@ import { getProduct } from '../api/resources/catalog/actions/getProduct';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listStoriesByProduct } from '../api/resources/stories/actions/listStoriesByProduct';
 import type { Product, ProductQuantityPolicy } from '../api/types';
+import type { ProductComment } from '../api/types';
 import { Button } from '../components/ui/Button';
 import { BackInStockForm } from '../components/catalog/BackInStockForm';
 import { ProductCommentForm } from '../components/catalog/ProductCommentForm';
@@ -32,6 +33,7 @@ import { breadcrumbSchema, faqSchema, productSchema } from '../lib/schema';
 import { absoluteUrl, currencyTitle, mediaUrl } from '../lib/site';
 
 const eachPolicy: ProductQuantityPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 99 };
+const commentsPageSize = 20;
 
 /** Answers built only from the product record, so the FAQ can never contradict the page. */
 function productFaq(product: Product): { question: string; answer: string }[] {
@@ -84,9 +86,51 @@ export function ProductDetailsPage() {
   const [adding, setAdding] = useState(false);
   const [savingWishlist, setSavingWishlist] = useState(false);
   const [activeDetailsTab, setActiveDetailsTab] = useState<'description' | 'specs' | 'reviews'>('description');
+  const [additionalComments, setAdditionalComments] = useState<ProductComment[]>([]);
+  const [loadingMoreComments, setLoadingMoreComments] = useState(false);
+  const [moreCommentsError, setMoreCommentsError] = useState<string | null>(null);
+  const [hasMoreComments, setHasMoreComments] = useState(true);
   const [mainActionVisible, setMainActionVisible] = useState(true);
   const feedbackTimer = useRef<number | null>(null);
   const mainActionRef = useRef<HTMLDivElement | null>(null);
+  const commentsRequestRef = useRef(0);
+
+  useEffect(() => {
+    commentsRequestRef.current += 1;
+    setAdditionalComments([]);
+    setLoadingMoreComments(false);
+    setMoreCommentsError(null);
+    setHasMoreComments(true);
+  }, [productId]);
+
+  const loadMoreComments = async () => {
+    if (!comments.data || loadingMoreComments || !hasMoreComments) return;
+    const requestGeneration = commentsRequestRef.current;
+    setLoadingMoreComments(true);
+    setMoreCommentsError(null);
+    try {
+      const nextPage = await listComments(productId, undefined,
+        comments.data.length + additionalComments.length, commentsPageSize);
+      if (commentsRequestRef.current !== requestGeneration) return;
+      setAdditionalComments((current) => {
+        const knownIds = new Set([...comments.data!, ...current].map((comment) => comment.id));
+        return [...current, ...nextPage.filter((comment) => !knownIds.has(comment.id))];
+      });
+      setHasMoreComments(nextPage.length === commentsPageSize);
+    } catch (failure) {
+      if (commentsRequestRef.current === requestGeneration) setMoreCommentsError(errorMessage(failure));
+    } finally {
+      if (commentsRequestRef.current === requestGeneration) setLoadingMoreComments(false);
+    }
+  };
+
+  const reloadComments = () => {
+    commentsRequestRef.current += 1;
+    setAdditionalComments([]);
+    setHasMoreComments(true);
+    setMoreCommentsError(null);
+    comments.reload();
+  };
 
   // A weighted product starts at its minimum quantity (for example 250 grams), not at 1.
   useEffect(() => {
@@ -435,14 +479,18 @@ export function ProductDetailsPage() {
         <section id="product-panel-reviews" role="tabpanel" aria-labelledby="product-tab-reviews" tabIndex={0} hidden={activeDetailsTab !== 'reviews'} className="product-tab-panel glass">
           <h2>نظر خریداران</h2>
           {comments.loading ? <PageSkeleton rows={2} /> : null}
-          {comments.data && comments.data.length === 0 ? <p className="muted">هنوز نظری ثبت نشده است.</p> : null}
+          {comments.error ? <ErrorState message={comments.error} onRetry={reloadComments} /> : null}
+          {comments.data && comments.data.length === 0 && additionalComments.length === 0 ? <p className="muted">هنوز نظری ثبت نشده است.</p> : null}
           <ul className="comment-list">
-            {(comments.data ?? []).map((comment) => (
+            {[...(comments.data ?? []), ...additionalComments].map((comment) => (
               <li key={comment.id} className="comment"><strong>{comment.displayName}</strong><p>{comment.text}</p></li>
             ))}
           </ul>
+          {moreCommentsError ? <p className="inline-error" role="alert">{moreCommentsError}</p> : null}
+          {comments.data && hasMoreComments ? <Button variant="glass" disabled={loadingMoreComments} loading={loadingMoreComments}
+            onClick={() => void loadMoreComments()}>{moreCommentsError ? 'تلاش دوباره برای دیدن نظرها' : 'نظرهای بیشتر'}</Button> : null}
           {isAuthenticated ? (
-            <ProductCommentForm key={data.id} productId={data.id} onSubmitted={comments.reload} />
+            <ProductCommentForm key={data.id} productId={data.id} onSubmitted={reloadComments} />
           ) : (
             <p className="muted">برای ثبت نظر <Link className="text-link" to="/login">وارد حساب خود شوید</Link>.</p>
           )}

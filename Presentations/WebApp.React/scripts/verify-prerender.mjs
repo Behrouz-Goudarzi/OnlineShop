@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -32,13 +32,47 @@ if (process.env.PRERENDER_REQUIRE_CATALOG === 'true' &&
     !urls.some((value) => /^\/(products|categories|stories)\//.test(new URL(value).pathname))) {
   throw new Error('Release verification requires at least one prerendered product, category, or story route.');
 }
+if (process.env.PRERENDER_REQUIRE_CATALOG === 'true') {
+  const manifestPath = join(dist, 'public-routes.json');
+  if (!existsSync(manifestPath)) throw new Error('Public story route manifest is missing: public-routes.json.');
+
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  } catch {
+    throw new Error('Public story route manifest is invalid JSON.');
+  }
+
+  const storyPaths = manifest?.version === 1 ? manifest.storyPaths : null;
+  if (!Array.isArray(storyPaths) ||
+      storyPaths.some((path) => typeof path !== 'string' || !/^\/stories\/[^/]+$/.test(path)) ||
+      new Set(storyPaths).size !== storyPaths.length) {
+    throw new Error('Public story route manifest is invalid: expected unique /stories/<slug> paths in storyPaths.');
+  }
+
+  const sitemapPaths = new Set(urls.map((value) => new URL(value).pathname));
+  for (const path of storyPaths) {
+    if (!sitemapPaths.has(path)) throw new Error(`Public story route is missing from sitemap: ${path}`);
+  }
+  const publicStoryPaths = new Set(storyPaths);
+  for (const path of sitemapPaths) {
+    if (/^\/stories\/[^/]+$/.test(path) && !publicStoryPaths.has(path)) {
+      throw new Error(`Public story route is not in manifest: ${path}`);
+    }
+  }
+}
 const seenTitles = new Set();
 const seenDescriptions = new Set();
 for (const value of urls) {
   const url = new URL(value);
-  const relativePath = decodeURIComponent(url.pathname).replace(/^\/+|\/+$/g, '');
-  const htmlPath = join(dist, relativePath, 'index.html');
-  const file = relativePath ? htmlPath : join(dist, 'index.html');
+  const segments = url.pathname.split('/').filter(Boolean).map((segment) => {
+    const decoded = decodeURIComponent(segment);
+    return decoded.includes('/') || decoded.includes('\\') || decoded === '.' || decoded === '..'
+      ? segment
+      : decoded;
+  });
+  const file = resolve(dist, ...segments, 'index.html');
+  if (!file.startsWith(`${resolve(dist)}${sep}`)) throw new Error(`Sitemap route escapes dist: ${url.pathname}`);
   if (!existsSync(file)) throw new Error(`Sitemap route has no prerendered HTML: ${url.pathname}`);
   const html = readFileSync(file, 'utf8');
   const title = html.match(/<title>([^<]+)<\/title>/i)?.[1]?.trim();
@@ -54,7 +88,9 @@ for (const value of urls) {
   seenTitles.add(title);
   seenDescriptions.add(description);
 
-  for (const [, json] of html.matchAll(/<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi))
-    JSON.parse(json);
+  const jsonLdGraphs = [...html.matchAll(/<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(([, json]) => JSON.parse(json));
+  if (url.pathname.startsWith('/products/') && !jsonLdGraphs.some((graph) => graph?.['@type'] === 'Product'))
+    throw new Error(`Missing Product JSON-LD node on ${url.pathname}.`);
 }
 console.log(`Verified ${urls.length} prerendered routes, unique metadata, canonical links, JSON-LD, private crawler exclusions and absolute sitemap.`);

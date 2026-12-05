@@ -18,6 +18,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<PurchaseReceipt> PurchaseReceipts => Set<PurchaseReceipt>();
     internal DbSet<PurchaseReceiptLine> PurchaseReceiptLines => Set<PurchaseReceiptLine>();
     internal DbSet<StockLedgerEntry> StockLedgerEntries => Set<StockLedgerEntry>();
+    internal DbSet<CancellationRestockReceipt> CancellationRestockReceipts => Set<CancellationRestockReceipt>();
     internal DbSet<Stocktake> Stocktakes => Set<Stocktake>();
     internal DbSet<StocktakeLine> StocktakeLines => Set<StocktakeLine>();
     internal DbSet<StockReservation> StockReservations => Set<StockReservation>();

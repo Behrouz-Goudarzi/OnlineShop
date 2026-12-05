@@ -62,7 +62,10 @@ export function OrdersPage() {
 
   const [selected, setSelected] = useState<OrderListItem | null>(null);
   const [invoice, setInvoice] = useState<InvoiceListRow | null>(null);
+  const [invoiceOrderId, setInvoiceOrderId] = useState<string | null>(null);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
+  const [invoiceError, setInvoiceError] = useState(false);
+  const [invoiceRetry, setInvoiceRetry] = useState(0);
   const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [sla, setSla] = useState<SlaQueueResult | null>(null);
   const [slaOnly, setSlaOnly] = useState(false);
@@ -88,13 +91,17 @@ export function OrdersPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   const createBusyRef = useRef(false);
+  const productSearchRequestRef = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
     listOrders({ page, pageSize: PAGE_SIZE }, controller.signal)
-      .then((result) => setData(result))
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setData(result);
+      })
       .catch((cause) => {
         if (isAbort(cause)) return;
         setError(messageOf(cause, 'بارگذاری سفارش‌ها انجام نشد.'));
@@ -104,6 +111,18 @@ export function OrdersPage() {
       });
     return () => controller.abort();
   }, [page, refreshKey]);
+
+  useEffect(() => {
+    if (!selected || !data) return;
+    const refreshedOrder = data.items.find((order) => order.id === selected.id);
+    if (!refreshedOrder || refreshedOrder.status === selected.status) return;
+
+    setSelected(refreshedOrder);
+    setNextStatus((current) => {
+      const available = nextOrderStatuses(refreshedOrder.status);
+      return available.includes(current) ? current : available[0] ?? '';
+    });
+  }, [data, selected]);
 
   // §6: the SLA queue is a separate read, so a slow queue never blocks the order list.
   useEffect(() => {
@@ -117,15 +136,26 @@ export function OrdersPage() {
   }, [refreshKey]);
 
   useEffect(() => {
-    if (!selected) { setInvoice(null); return; }
+    if (!selected) { setInvoice(null); setInvoiceOrderId(null); setInvoiceLoading(false); setInvoiceError(false); return; }
     const controller = new AbortController();
+    const orderId = selected.id;
+    setInvoiceOrderId(orderId);
+    setInvoice(null);
     setInvoiceLoading(true);
-    listInvoices(selected.id, controller.signal)
-      .then((rows) => setInvoice(rows[0] ?? null))
-      .catch(() => { if (!controller.signal.aborted) setInvoice(null); })
+    setInvoiceError(false);
+    listInvoices(orderId, controller.signal)
+      .then((rows) => {
+        if (controller.signal.aborted) return;
+        setInvoice(rows.find((row) => row.orderId === orderId) ?? null);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setInvoice(null);
+        setInvoiceError(true);
+      })
       .finally(() => { if (!controller.signal.aborted) setInvoiceLoading(false); });
     return () => controller.abort();
-  }, [selected?.id]);
+  }, [selected?.id, invoiceRetry]);
 
   const items = data?.items ?? [];
   const total = data?.totalCount ?? 0;
@@ -149,7 +179,7 @@ export function OrdersPage() {
   };
 
   const openInvoice = async () => {
-    if (!invoice || invoiceBusy) return;
+    if (!selected || !invoice || invoice.orderId !== selected.id || invoiceBusy) return;
     setInvoiceBusy(true);
     try {
       const file = await downloadInvoicePdf(invoice.id);
@@ -206,16 +236,20 @@ export function OrdersPage() {
   }, []);
 
   const searchProducts = useCallback(async (term: string) => {
+    const requestId = ++productSearchRequestRef.current;
+    setSelectedProductId('');
     setProductsLoading(true);
     setProductsError(null);
     try {
       const result = await listProducts({ pageSize: 20, status: 'Published', search: term || undefined });
+      if (requestId !== productSearchRequestRef.current) return;
       setProducts(result.items);
       setSelectedProductId((current) => result.items.some((item) => item.id === current) ? current : (result.items[0]?.id ?? ''));
     } catch (cause) {
+      if (requestId !== productSearchRequestRef.current) return;
       setProductsError(messageOf(cause, 'دریافت کالاها انجام نشد.'));
     } finally {
-      setProductsLoading(false);
+      if (requestId === productSearchRequestRef.current) setProductsLoading(false);
     }
   }, []);
 
@@ -477,7 +511,9 @@ export function OrdersPage() {
             </dl>
 
             <div className={styles.invoiceAction}>
-              {invoiceLoading ? <span className="ds-muted" role="status">در حال بررسی فاکتور…</span> : invoice ? (
+              {invoiceOrderId !== selected.id || invoiceLoading ? <span className="ds-muted" role="status">در حال بررسی فاکتور…</span>
+                : invoiceError ? <span role="alert">بررسی فاکتور انجام نشد <button type="button" className="button button-secondary" onClick={() => setInvoiceRetry((retry) => retry + 1)}>تلاش مجدد</button></span>
+                : invoice?.orderId === selected.id ? (
                 <button type="button" className="button button-secondary" onClick={() => void openInvoice()} disabled={invoiceBusy}>
                   {invoiceBusy ? <LoaderCircle className={styles.spinner} aria-hidden="true" /> : <FileDown aria-hidden="true" />}
                   دریافت فاکتور برای چاپ

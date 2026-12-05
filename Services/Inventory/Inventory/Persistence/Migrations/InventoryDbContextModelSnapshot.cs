@@ -162,6 +162,54 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                     b.ToTable("BackInStockSubscriptions", "Inventory");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.CancellationRestockReceipt", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("OperationId");
+
+                    b.ToTable("CancellationRestockReceipts", "Inventory");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.CancellationRestockReceiptLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperationId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("CancellationRestockReceiptLines", "Inventory");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.StockLedgerEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -427,6 +475,15 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.CancellationRestockReceiptLine", b =>
+                {
+                    b.HasOne("OnlineShop.Services.Inventory.Domain.Stock.CancellationRestockReceipt", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("OperationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.StockLedgerEntry", b =>
                 {
                     b.OwnsOne("OnlineShop.Services.Inventory.Domain.Shared.ValueObjects.InventoryQuantity", "Quantity", b1 =>
@@ -514,6 +571,11 @@ namespace OnlineShop.Services.Inventory.Persistence.Migrations
                 });
 
             modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Purchasing.PurchaseReceipt", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("OnlineShop.Services.Inventory.Domain.Stock.CancellationRestockReceipt", b =>
                 {
                     b.Navigation("Lines");
                 });

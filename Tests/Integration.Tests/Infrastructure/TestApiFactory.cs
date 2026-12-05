@@ -31,6 +31,10 @@ public class TestApiFactory : WebApplicationFactory<Program>
     private PaymentStartCall? _lastGatewayStart;
     private PaymentVerifyCall? _lastGatewayVerify;
     private readonly ConcurrentQueue<PaymentAcceptedStart> _acceptedGatewayStarts = new();
+    private readonly string _databaseName;
+    private readonly string _connectionString;
+    private readonly string _webRoot;
+    private readonly IReadOnlyDictionary<string, string> _settings;
 
     public int GatewayStartCalls => Volatile.Read(ref _gatewayStartCalls);
     public int GatewayRefundCalls => Volatile.Read(ref _gatewayRefundCalls);
@@ -94,8 +98,6 @@ public class TestApiFactory : WebApplicationFactory<Program>
     /// </summary>
     private static readonly string WebRoot = Path.Combine(Path.GetTempPath(), "onlineshop-tests", DatabaseName);
 
-    private static readonly IReadOnlyDictionary<string, string> Settings = BuildSettings();
-
     static TestApiFactory()
     {
         // The host reads appsettings.Development.json last among the file sources, and its empty
@@ -107,12 +109,21 @@ public class TestApiFactory : WebApplicationFactory<Program>
         Directory.CreateDirectory(WebRoot);
     }
 
+    public TestApiFactory(string? databaseName = null)
+    {
+        _databaseName = databaseName ?? DatabaseName;
+        _connectionString = BuildConnectionString(_databaseName);
+        _webRoot = Path.Combine(Path.GetTempPath(), "onlineshop-tests", _databaseName);
+        _settings = BuildSettings(_connectionString);
+        Directory.CreateDirectory(_webRoot);
+    }
+
     public static string ConnectionString =>
-        ExternalServer is { Length: > 0 } server
-            ? $"{server.TrimEnd(';')};Database={DatabaseName};" +
-              "MultipleActiveResultSets=True;Connect Timeout=60;Max Pool Size=200"
-            : $@"Server=(localdb)\MSSQLLocalDB;Database={DatabaseName};Trusted_Connection=True;" +
-              "MultipleActiveResultSets=True;TrustServerCertificate=True;Connect Timeout=60;Max Pool Size=200";
+        BuildConnectionString(DatabaseName);
+
+    public string InstanceConnectionString => _connectionString;
+
+    public string InstanceDatabase => _databaseName;
 
     public static string Database => DatabaseName;
 
@@ -126,12 +137,12 @@ public class TestApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Development");
         // Keep every uploaded probe image out of the working tree.
-        builder.UseWebRoot(WebRoot);
-        foreach (var (key, value) in Settings)
+        builder.UseWebRoot(_webRoot);
+        foreach (var (key, value) in _settings)
             builder.UseSetting(key, value);
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
-            configuration.AddInMemoryCollection(Settings.ToDictionary(pair => pair.Key, pair => (string?)pair.Value));
+            configuration.AddInMemoryCollection(_settings.ToDictionary(pair => pair.Key, pair => (string?)pair.Value));
         });
         builder.ConfigureTestServices(services =>
         {
@@ -150,7 +161,14 @@ public class TestApiFactory : WebApplicationFactory<Program>
         });
     }
 
-    private static Dictionary<string, string> BuildSettings()
+    private static string BuildConnectionString(string databaseName) =>
+        ExternalServer is { Length: > 0 } server
+            ? $"{server.TrimEnd(';')};Database={databaseName};" +
+              "MultipleActiveResultSets=True;Connect Timeout=60;Max Pool Size=200"
+            : $@"Server=(localdb)\MSSQLLocalDB;Database={databaseName};Trusted_Connection=True;" +
+              "MultipleActiveResultSets=True;TrustServerCertificate=True;Connect Timeout=60;Max Pool Size=200";
+
+    private static Dictionary<string, string> BuildSettings(string connectionString)
     {
         var settings = new Dictionary<string, string>
         {
@@ -187,9 +205,11 @@ public class TestApiFactory : WebApplicationFactory<Program>
                      "Engagement", "Content", "Advertising", "Shipping", "SiteSettings", "Audit",
                      "Promotions", "Returns", "Loyalty"
                  })
-            settings[$"ConnectionStrings:{module}"] = ConnectionString;
+            settings[$"ConnectionStrings:{module}"] = connectionString;
         return settings;
     }
+
+    private static readonly IReadOnlyDictionary<string, string> Settings = BuildSettings(ConnectionString);
 
     private static object CreateRegisteredService(ServiceDescriptor descriptor, IServiceProvider provider) =>
         descriptor.ImplementationFactory?.Invoke(provider)

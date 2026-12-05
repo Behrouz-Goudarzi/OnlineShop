@@ -11,6 +11,7 @@ import type { OrderDetail, OrderTimelineEntryItem } from '../../api/resources/or
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatAmount, formatDateTime, formatNumber, toLatinDigits } from '../../lib/format';
 import { orderStatusLabel } from '../../lib/orderStatus';
+import { CancellationReceiptLookup } from './CancellationReceiptLookup';
 import styles from './OrderFulfilmentPanel.module.css';
 
 const shippableStatuses = new Set(['Paid', 'Processing', 'PartiallyShipped']);
@@ -53,6 +54,12 @@ function OrderFulfilmentPanelForOrder({ orderId, onChanged }: { orderId: string;
   const [formError, setFormError] = useState<string | null>(null);
   const [cancelOutcome, setCancelOutcome] = useState<{ orderId: string; message: string; incomplete: boolean } | null>(null);
   const busyRef = useRef(false);
+  const actionOwnerActive = useRef(true);
+
+  useEffect(() => {
+    actionOwnerActive.current = true;
+    return () => { actionOwnerActive.current = false; };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -158,14 +165,17 @@ function OrderFulfilmentPanelForOrder({ orderId, onChanged }: { orderId: string;
     busyRef.current = true;
     setBusy(kind);
     try {
-      notify(await action(), 'success');
+      const message = await action();
+      if (actionOwnerActive.current) notify(message, 'success');
       onChanged();
-      refresh();
+      if (actionOwnerActive.current) refresh();
     } catch (cause) {
-      setFormError(cause instanceof Error && cause.message ? cause.message : 'عملیات انجام نشد.');
+      if (actionOwnerActive.current) {
+        setFormError(cause instanceof Error && cause.message ? cause.message : 'عملیات انجام نشد.');
+      }
     } finally {
       busyRef.current = false;
-      setBusy(null);
+      if (actionOwnerActive.current) setBusy(null);
     }
   };
 
@@ -313,6 +323,8 @@ function OrderFulfilmentPanelForOrder({ orderId, onChanged }: { orderId: string;
           </form>
         </div>
       )}
+
+      <CancellationReceiptLookup orderId={orderId} />
 
       <h3 className={styles.title}>یادداشت</h3>
       <form className={styles.inline} onSubmit={submitNote}>

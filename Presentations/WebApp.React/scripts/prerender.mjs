@@ -2,7 +2,7 @@
 // JavaScript still get the title, description, canonical, Open Graph, JSON-LD and a readable body.
 // It also writes dist/sitemap.xml and dist/robots.txt from the same catalogue snapshot.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,14 +38,116 @@ async function fetchJson(path) {
   }
 }
 
+async function fetchStoryDetail(slug) {
+  const path = `/api/stories/${encodeURIComponent(slug)}`;
+  try {
+    return await fetchJson(path);
+  } catch (error) {
+    if (error instanceof SyntaxError) console.warn(`${path}: invalid detail JSON; using list data`);
+    throw error;
+  }
+}
+
+function requireArray(value, path) {
+  if (!Array.isArray(value)) {
+    const receivedType = value === null ? 'null' : typeof value;
+    throw new Error(`${path} returned ${receivedType}; expected an array.`);
+  }
+  return value;
+}
+
+function validateRouteKeys(items, path, key) {
+  const firstRowByKey = new Map();
+  for (const [index, item] of items.entries()) {
+    const row = index + 1;
+    const value = item?.[key];
+    let reason;
+
+    if (!Object.hasOwn(item ?? {}, key)) reason = 'is missing';
+    else if (value === null) reason = 'is null';
+    else if (typeof value !== 'string') reason = `must be a string; received ${typeof value}`;
+    else if (value.length === 0) reason = 'must not be empty';
+    else if (value.trim().length === 0) reason = 'must not be blank';
+    else if (firstRowByKey.has(value)) reason = `duplicates row ${firstRowByKey.get(value)}`;
+
+    if (reason) throw new Error(`${path} row ${row} ${key} ${reason}.`);
+    firstRowByKey.set(value, row);
+  }
+}
+
+function validateStoryDetailSlug(detail, path, expectedSlug) {
+  const hasSlug = detail !== null && typeof detail === 'object' && Object.hasOwn(detail, 'slug');
+  if (!hasSlug) {
+    throw new Error(`${path} expected slug ${JSON.stringify(expectedSlug)}; received slug is missing.`);
+  }
+
+  const receivedSlug = detail.slug;
+  if (typeof receivedSlug !== 'string') {
+    const receivedType = receivedSlug === null ? 'null' : typeof receivedSlug;
+    throw new Error(`${path} expected slug ${JSON.stringify(expectedSlug)}; received slug type ${receivedType}.`);
+  }
+  if (receivedSlug !== expectedSlug) {
+    throw new Error(`${path} expected slug ${JSON.stringify(expectedSlug)}; received slug ${JSON.stringify(receivedSlug)}.`);
+  }
+}
+
 /** The public list caps pageSize at 100, so the snapshot walks the pages. */
 async function fetchAllProducts() {
+  const pageSize = 100;
+  const maxPages = 20;
+  const capacity = pageSize * maxPages;
   const items = [];
-  for (let page = 1; page <= 20; page++) {
-    const result = await fetchJson(`/api/catalog/products?page=${page}&pageSize=100`);
-    const batch = result?.items ?? [];
+  const seenIds = new Set();
+  let expectedTotal;
+  for (let page = 1; page <= maxPages; page++) {
+    const result = await fetchJson(`/api/catalog/products?page=${page}&pageSize=${pageSize}`);
+    const pageItems = result?.items;
+    if (!Array.isArray(pageItems)) {
+      const receivedType = pageItems === null ? 'null' : pageItems === undefined ? 'missing' : typeof pageItems;
+      throw new Error(`Product catalogue page ${page} has invalid items (${receivedType}); expected an array.`);
+    }
+    if (pageItems.length > pageSize) {
+      throw new Error(`Product catalogue page ${page} returned too many rows: requested ${pageSize}, received ${pageItems.length}.`);
+    }
+    const batch = pageItems;
+    const pageTotal = result?.totalCount;
+    if (!Number.isSafeInteger(pageTotal) || pageTotal < 0) {
+      throw new Error(`Product catalogue page ${page} has invalid totalCount; expected a non-negative safe integer, received ${pageTotal}.`);
+    }
+
+    if (expectedTotal === undefined) {
+      expectedTotal = pageTotal;
+      if (expectedTotal > capacity) {
+        throw new Error(`Product catalogue page ${page} is incomplete: expected ${expectedTotal} products, capacity is ${capacity}.`);
+      }
+    } else if (pageTotal !== expectedTotal) {
+      throw new Error(`Product catalogue page ${page} changed totalCount from ${expectedTotal} to ${pageTotal}.`);
+    }
+
+    const receivedTotal = items.length + batch.length;
+    if (receivedTotal > expectedTotal) {
+      throw new Error(`Product catalogue page ${page} returned too many rows: expected ${expectedTotal}, received ${receivedTotal}.`);
+    }
+
+    for (const [rowIndex, product] of batch.entries()) {
+      const id = product?.id;
+      if (typeof id !== 'string' || id.trim().length === 0) {
+        throw new Error(`Product catalogue page ${page} row ${rowIndex + 1} has an invalid id; expected a non-empty string.`);
+      }
+      if (seenIds.has(id)) {
+        throw new Error(`Product catalogue page ${page} row ${rowIndex + 1} has a duplicate id.`);
+      }
+      seenIds.add(id);
+    }
+
     items.push(...batch);
-    if (batch.length < 100 || items.length >= (result?.totalCount ?? 0)) break;
+    if (items.length === expectedTotal) break;
+    if (batch.length < pageSize) {
+      throw new Error(`Product catalogue page ${page} was short: expected ${expectedTotal} products, received ${items.length}.`);
+    }
+  }
+  if (items.length < expectedTotal) {
+    throw new Error(`Product catalogue page ${maxPages} is incomplete: expected ${expectedTotal} products, capacity is ${capacity}, received ${items.length}.`);
   }
   return items;
 }
@@ -54,25 +156,48 @@ function money(amount, currency) {
   return currency === 'TOM' ? { price: Math.round(amount * 10), priceCurrency: 'IRR' } : { price: amount, priceCurrency: currency || 'IRR' };
 }
 
+function apiMediaUrl(url) {
+  return url?.startsWith('/') && !url.startsWith('//') ? `${api}${url}` : url;
+}
+
 function currencyTitle(currency) {
   return currency === 'TOM' ? 'تومان' : currency === 'IRR' ? 'ریال' : currency;
 }
+
+function formatNumber(value) {
+  return new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 }).format(value);
+}
+
+function formatQuantity(value, policy, unitTitle) {
+  if (policy?.byWeight) {
+    return value >= 1000
+      ? `${formatNumber(value / 1000)} کیلوگرم`
+      : `${formatNumber(value)} گرم`;
+  }
+
+  return `${formatNumber(value)} ${unitTitle?.trim() || 'عدد'}`;
+}
+
+const unitPriceFor = (product) => product.quantityPolicy?.byWeight
+  ? product.pricePerKilogram ?? product.price
+  : product.pricePerUnit ?? product.price;
 
 const faqFor = (product) => {
   const policy = product.quantityPolicy;
   const unit = product.unit;
   const currency = currencyTitle(product.currency);
+  const unitPrice = unitPriceFor(product);
   return [
     {
       question: `قیمت ${product.name} چقدر است؟`,
       answer: policy?.byWeight
-        ? `قیمت هر کیلوگرم ${product.price} ${currency} است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.`
-        : `قیمت هر ${unit} ${product.price} ${currency} است.`
+        ? `قیمت هر کیلوگرم ${formatNumber(unitPrice)} ${currency} است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.`
+        : `قیمت هر ${unit} ${formatNumber(unitPrice)} ${currency} است.`
     },
     {
       question: 'حداقل مقدار سفارش و گام افزایش چقدر است؟',
       answer: policy
-        ? `حداقل سفارش ${policy.minimumQuantity} ${policy.byWeight ? 'گرم' : unit} و هر بار افزایش ${policy.step} ${policy.byWeight ? 'گرم' : unit} است.`
+        ? `حداقل سفارش ${formatQuantity(policy.minimumQuantity, policy, unit)} و هر بار افزایش ${formatQuantity(policy.step, policy, unit)} است.`
         : 'مقدار سفارش این کالا یک واحد است.'
     },
     {
@@ -144,10 +269,17 @@ ${graphs
 
 function bodyFallback(route) {
   const links = (route.links ?? []).map((link) => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`).join('');
+  const steps = (route.steps ?? []).map((step) => `<li>${escapeHtml(step)}</li>`).join('');
+  const faq = route.faq ?? [];
+  const faqSection = faq.length
+    ? `<section><h2>پرسش‌های متداول</h2><dl>${faq.map((item) => `<dt>${escapeHtml(item.question)}</dt><dd>${escapeHtml(item.answer)}</dd>`).join('')}</dl></section>`
+    : '';
   return `<div id="root">
       <main style="max-width:760px;margin:32px auto;padding:0 20px;font-family:Vazirmatn,Tahoma,sans-serif;line-height:2">
         <h1>${escapeHtml(route.h1 ?? route.title)}</h1>
         <p>${escapeHtml(route.summary ?? route.description)}</p>
+        ${faqSection}
+        ${steps ? `<section><h2>مراحل پخت</h2><ol>${steps}</ol></section>` : ''}
         ${links ? `<ul>${links}</ul>` : ''}
         <p><a href="/categories">دسته‌بندی‌ها</a> · <a href="/search">جست‌وجوی محصولات</a> · <a href="/stories">دستور پخت‌ها</a></p>
       </main>
@@ -160,7 +292,14 @@ function render(template, route) {
 }
 
 function writeRoute(template, route) {
-  const target = route.path === '/' ? join(dist, 'index.html') : join(dist, route.path.replace(/^\//, ''), 'index.html');
+  const segments = route.path.split('/').filter(Boolean).map((segment) => {
+    const decoded = decodeURIComponent(segment);
+    return decoded.includes('/') || decoded.includes('\\') || decoded === '.' || decoded === '..'
+      ? segment
+      : decoded;
+  });
+  const target = resolve(dist, ...segments, 'index.html');
+  if (!target.startsWith(`${resolve(dist)}${sep}`)) throw new Error(`Route path escapes dist: ${route.path}`);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, render(template, route), 'utf8');
 }
@@ -168,6 +307,7 @@ function writeRoute(template, route) {
 const template = readFileSync(join(dist, 'index.html'), 'utf8');
 const routes = [];
 const sitemapEntries = [];
+const publicStoryPaths = [];
 
 const staticRoutes = [
   { path: '/', title: DEFAULT_TITLE, description: DEFAULT_DESCRIPTION, h1: 'خوبی‌های هر روز را از ما بگیرید', priority: '1.0', changefreq: 'daily' },
@@ -191,14 +331,18 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   // API access at build time is opt-in. Runtime API configuration remains independent.
   // Production builds fail closed when a catalogue source is unavailable instead of silently
   // publishing static fallback pages as if they represented the live catalogue.
-  const [products, categories, stories] = await Promise.all([
+  const [products, categoriesResponse, storiesResponse] = await Promise.all([
     fetchAllProducts(),
     fetchJson('/api/catalog/categories'),
     fetchJson('/api/stories')
   ]);
+  const categories = requireArray(categoriesResponse, '/api/catalog/categories');
+  const stories = requireArray(storiesResponse, '/api/stories');
+  validateRouteKeys(categories, '/api/catalog/categories', 'id');
+  validateRouteKeys(stories, '/api/stories', 'slug');
   for (const product of products) {
     const path = `/products/${encodeURIComponent(product.id)}`;
-    const moneyValue = money(product.price, product.currency);
+    const moneyValue = money(unitPriceFor(product), product.currency);
     const faq = faqFor(product);
     routes.push({
       path,
@@ -206,7 +350,8 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       description: (product.description ?? '').slice(0, 300) || `خرید ${product.name} از فروشگاه.`,
       h1: product.name,
       summary: product.description,
-      image: product.imageUrl || undefined,
+      faq,
+      image: apiMediaUrl(product.imageUrl) || undefined,
       type: 'product',
       links: [{ href: '/search', label: 'همه محصولات' }],
       jsonLd: [
@@ -217,7 +362,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
           name: product.name,
           description: product.description,
           sku: product.id,
-          image: product.imageUrl ? [product.imageUrl] : [OG_IMAGE],
+          image: product.imageUrl ? [apiMediaUrl(product.imageUrl)] : [OG_IMAGE],
           brand: { '@type': 'Brand', name: SITE_NAME },
           offers: {
             '@type': 'Offer',
@@ -260,7 +405,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       title: `خرید ${category.name} | قیمت و موجودی`,
       description: `خرید ${category.name} تازه از فروشگاه؛ قیمت هر کیلوگرم، موجودی و امکان سفارش گرمی.`,
       h1: category.name,
-      image: category.imageUrl || undefined,
+      image: apiMediaUrl(category.imageUrl) || undefined,
       links: items.slice(0, 40).map((product) => ({ href: `/products/${encodeURIComponent(product.id)}`, label: product.name })),
       jsonLd: [
         {
@@ -288,11 +433,19 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   }
 
   const storyDetails = await Promise.allSettled(
-    (stories ?? []).slice(0, 50).map((story) => fetchJson(`/api/stories/${encodeURIComponent(story.slug)}`))
+    (stories ?? []).slice(0, 50).map((story) => fetchStoryDetail(story.slug))
   );
+
+  for (const [storyIndex, story] of (stories ?? []).slice(0, 50).entries()) {
+    const detailResult = storyDetails[storyIndex];
+    if (detailResult?.status === 'fulfilled') {
+      validateStoryDetailSlug(detailResult.value, `/api/stories/${encodeURIComponent(story.slug)}`, story.slug);
+    }
+  }
 
   for (const [storyIndex, story] of (stories ?? []).entries()) {
     const path = `/stories/${encodeURIComponent(story.slug)}`;
+    publicStoryPaths.push(path);
     const detailResult = storyDetails[storyIndex];
     const detail = detailResult?.status === 'fulfilled' ? detailResult.value : null;
     const slides = detail?.slides ?? [];
@@ -306,7 +459,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
         position: index + 1,
         name: slide.caption.trim().slice(0, 90),
         text: slide.caption.trim(),
-        ...(slide.kind === 'Image' ? { image: slide.mediaUrl } : {})
+        ...(slide.kind === 'Image' ? { image: apiMediaUrl(slide.mediaUrl) } : {})
       }));
     routes.push({
       path,
@@ -314,7 +467,8 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       description: story.summary ?? `${story.title} — دستور پخت گام‌به‌گام با مواد اولیهٔ فروشگاه.`,
       h1: story.title,
       summary: story.summary,
-      image: story.coverImageUrl || undefined,
+      steps: steps.map((step) => step.text),
+      image: apiMediaUrl(story.coverImageUrl) || undefined,
       type: 'article',
       links: ingredients.map((name) => ({ href: '/search', label: name })),
       jsonLd: [
@@ -323,11 +477,11 @@ if (process.env.PRERENDER_CATALOG === 'true') {
           '@type': 'Recipe',
           name: story.title,
           description: story.summary ?? story.title,
-          image: story.coverImageUrl ? [story.coverImageUrl] : [OG_IMAGE],
+          image: story.coverImageUrl ? [apiMediaUrl(story.coverImageUrl)] : [OG_IMAGE],
           author: { '@id': `${site}/#organization` },
           inLanguage: 'fa-IR',
           ...(ingredients.length > 0 ? { recipeIngredient: ingredients } : {}),
-          recipeInstructions: steps.length > 0 ? steps : [{ '@type': 'HowToStep', position: 1, text: story.title }]
+          ...(steps.length > 0 ? { recipeInstructions: steps } : {})
         }
       ]
     });
@@ -508,6 +662,12 @@ Disallow: /search?
 
 Sitemap: ${site}/sitemap.xml
 `,
+  'utf8'
+);
+
+writeFileSync(
+  join(dist, 'public-routes.json'),
+  `${JSON.stringify({ version: 1, storyPaths: publicStoryPaths }, null, 2)}\n`,
   'utf8'
 );
 

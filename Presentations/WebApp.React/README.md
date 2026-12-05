@@ -24,11 +24,18 @@ npm run build      # tsc --noEmit && vite build && prerender  →  dist/
 npm run preview
 ```
 
+`npm run prerender` روی `dist` موجود می‌نویسد؛ اگر داستانی از ورودی حذف شود، ممکن است HTML قبلی آن
+روی دیسک بماند، حتی وقتی manifest و sitemap به‌روزند و verifier موفق است. برای تهیهٔ خروجی Storefront،
+workflow انتشار از `npm run build` استفاده می‌کند؛ prerender مستقل جایگزین آن نیست.
+
 `npm run build` بعد از ساخت باندل، اسکریپت `scripts/prerender.mjs` را اجرا می‌کند. به‌صورت پیش‌فرض
 این مرحله آفلاین است و فقط مسیرهای ثابت را می‌سازد؛ برای prerender کاتالوگ واقعی، فقط در build
 انتشار `PRERENDER_CATALOG=true` را صریح تنظیم کنید. این مجوز build با `VITE_API_BASE_URL` که
 آدرس API زمان اجرای فروشگاه را تعیین می‌کند مستقل است. workflow انتشار علاوه بر آن verifier را
 با `PRERENDER_REQUIRE_CATALOG=true` اجرا می‌کند تا خروجی fallback برای انتشار پذیرفته نشود.
+در این حالت، مسیرهای جزئیات داستان (`/stories/<slug>`) در sitemap باید دقیقاً با
+`public-routes.json.storyPaths` همان ساخت برابر باشند؛ مسیر کم یا اضافه خطاست. باقی‌ماندن HTML
+قدیمی در `dist` به‌تنهایی خطا نیست و URL آن را وارد sitemap نمی‌کند.
 
 در حالت انتشار، اسکریپت برای هر محصول،
 دسته و استوری یک `index.html` واقعی با عنوان، توضیح، canonical و JSON-LD می‌سازد و
