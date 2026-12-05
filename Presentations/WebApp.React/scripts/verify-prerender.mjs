@@ -54,6 +54,12 @@ if (process.env.PRERENDER_REQUIRE_CATALOG === 'true') {
   for (const path of storyPaths) {
     if (!sitemapPaths.has(path)) throw new Error(`Public story route is missing from sitemap: ${path}`);
   }
+  const publicStoryPaths = new Set(storyPaths);
+  for (const path of sitemapPaths) {
+    if (/^\/stories\/[^/]+$/.test(path) && !publicStoryPaths.has(path)) {
+      throw new Error(`Public story route is not in manifest: ${path}`);
+    }
+  }
 }
 const seenTitles = new Set();
 const seenDescriptions = new Set();

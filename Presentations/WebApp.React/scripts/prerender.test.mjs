@@ -1701,3 +1701,93 @@ test('release verifier rejects a public story route missing from the sitemap', a
     }
   }, storyFixture);
 });
+
+test('release verifier rejects a sitemap story route absent from the current manifest', async () => {
+  const story = (slug) => ({
+    slug,
+    title: `Story ${slug} list title`,
+    summary: `Story ${slug} unique summary`,
+    productIds: []
+  });
+  const storyDetail = (slug) => ({
+    slug,
+    slides: [{ kind: 'Text', caption: `Story ${slug} detail marker` }]
+  });
+  const storyFixture = {
+    products: [],
+    totalCount: 0,
+    categories: [],
+    stories: [story('A'), story('B')],
+    details: { A: storyDetail('A'), B: storyDetail('B') },
+    strictStoryDetails: true
+  };
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const env = testEnv(api, 'true');
+      const firstBuild = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(firstBuild.code, 0, firstBuild.stderr || firstBuild.stdout);
+
+      const dist = join(root, 'dist');
+      const storyAPath = join(dist, 'stories', 'A', 'index.html');
+      const sitemapPath = join(dist, 'sitemap.xml');
+      const manifestPath = join(dist, 'public-routes.json');
+      const firstSitemap = readFileSync(sitemapPath, 'utf8');
+      const storyAEntry = firstSitemap.match(/  <url>\r?\n    <loc>https:\/\/storefront\.test\/stories\/A<\/loc>[\s\S]*?\r?\n  <\/url>\r?\n?/);
+      assert.ok(storyAEntry, 'the first sitemap must contain the full A URL entry');
+      assert.deepEqual(JSON.parse(readFileSync(manifestPath, 'utf8')).storyPaths, ['/stories/A', '/stories/B']);
+      const firstStoryPaths = [...firstSitemap.matchAll(/<loc>([^<]+)<\/loc>/g)]
+        .map(([, url]) => new URL(url).pathname)
+        .filter((path) => path.startsWith('/stories/'))
+        .sort();
+      assert.deepEqual(firstStoryPaths, ['/stories/A', '/stories/B']);
+      const storyAHtml = readFileSync(storyAPath);
+
+      storyFixture.stories = [story('B'), story('C')];
+      storyFixture.details = { B: storyDetail('B'), C: storyDetail('C') };
+      const secondBuild = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(secondBuild.code, 0, secondBuild.stderr || secondBuild.stdout);
+      assert.equal(existsSync(storyAPath), true, 'the old A HTML must remain in the reused dist');
+      assert.deepEqual(readFileSync(storyAPath), storyAHtml, 'the old A HTML must not change');
+
+      const secondSitemap = readFileSync(sitemapPath);
+      const secondSitemapText = secondSitemap.toString('utf8');
+      const secondManifest = readFileSync(manifestPath);
+      assert.deepEqual(JSON.parse(secondManifest.toString('utf8')).storyPaths, ['/stories/B', '/stories/C']);
+      const secondStoryPaths = [...secondSitemapText.matchAll(/<loc>([^<]+)<\/loc>/g)]
+        .map(([, url]) => new URL(url).pathname)
+        .filter((path) => path.startsWith('/stories/'))
+        .sort();
+      assert.deepEqual(secondStoryPaths, ['/stories/B', '/stories/C']);
+      assert.equal(existsSync(join(dist, 'stories', 'B', 'index.html')), true);
+      assert.equal(existsSync(join(dist, 'stories', 'C', 'index.html')), true);
+
+      const verifyEnv = { ...env, PRERENDER_REQUIRE_CATALOG: 'true' };
+      const controlVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), verifyEnv);
+      assert.equal(controlVerify.code, 0, controlVerify.stderr || controlVerify.stdout);
+
+      const sitemapWithStaleStory = secondSitemapText.replace('</urlset>', `${storyAEntry[0]}</urlset>`);
+      assert.notEqual(sitemapWithStaleStory, secondSitemapText, 'only the saved A sitemap entry is added');
+      const storyPathsWithStaleStory = [...sitemapWithStaleStory.matchAll(/<loc>([^<]+)<\/loc>/g)]
+        .map(([, url]) => new URL(url).pathname)
+        .filter((path) => path.startsWith('/stories/'))
+        .sort();
+      assert.deepEqual(storyPathsWithStaleStory, ['/stories/A', '/stories/B', '/stories/C']);
+      assert.deepEqual(readFileSync(manifestPath), secondManifest, 'the B/C manifest must remain unchanged');
+      assert.deepEqual(readFileSync(storyAPath), storyAHtml, 'the old A HTML must remain unchanged');
+      writeFileSync(sitemapPath, sitemapWithStaleStory, 'utf8');
+
+      const extraStoryVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), verifyEnv);
+      assert.equal(extraStoryVerify.code, 1, extraStoryVerify.stderr || extraStoryVerify.stdout);
+      assert.match(extraStoryVerify.stderr, /Public story route is not in manifest: \/stories\/A/);
+
+      writeFileSync(sitemapPath, secondSitemap);
+      const restoredVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), verifyEnv);
+      assert.equal(restoredVerify.code, 0, restoredVerify.stderr || restoredVerify.stdout);
+      assert.deepEqual(readFileSync(sitemapPath), secondSitemap, 'the original second sitemap bytes must be restored');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
+});
