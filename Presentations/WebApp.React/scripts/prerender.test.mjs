@@ -227,6 +227,60 @@ test('Persian story slugs keep encoded public URLs and decoded single-segment fi
   }, storyFixture);
 });
 
+test('story image URLs use the API origin while preserving absolute URLs and storefront defaults', async () => {
+  const storyFixture = {
+    stories: [
+      { slug: 'api-images', title: 'داستان با تصاویر API', summary: 'جلد و مرحله از API', coverImageUrl: '/Uploads/cover.jpg', productIds: [] },
+      { slug: 'absolute-images', title: 'داستان با تصاویر مطلق', summary: 'نشانی مطلق حفظ می‌شود', coverImageUrl: 'https://cdn.example/cover.jpg', productIds: [] },
+      { slug: 'default-image', title: 'داستان بدون جلد', summary: 'تصویر پیش‌فرض فروشگاه', productIds: [] }
+    ],
+    details: {
+      'api-images': { slides: [{ kind: 'Image', mediaUrl: '/Uploads/step.jpg', caption: 'مرحلهٔ آزمایشی.' }] },
+      'absolute-images': { slides: [{ kind: 'Image', mediaUrl: 'https://cdn.example/step.jpg', caption: 'Absolute step.' }] },
+      'default-image': { slides: [] }
+    }
+  };
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const env = testEnv(api, 'true');
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      const htmlFor = (slug) => readFileSync(join(root, 'dist', 'stories', slug, 'index.html'), 'utf8');
+      const jsonLdFor = (html, type) => [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+        .map(([, json]) => JSON.parse(json))
+        .find((graph) => graph['@type'] === type);
+      const metaContent = (html, attribute, name) => html.match(new RegExp(`<meta ${attribute}="${name}" content="([^"]+)"`))?.[1];
+      const apiCover = `${api}/Uploads/cover.jpg`;
+      const apiStep = `${api}/Uploads/step.jpg`;
+      const apiHtml = htmlFor('api-images');
+      const apiRecipe = jsonLdFor(apiHtml, 'Recipe');
+      assert.equal(metaContent(apiHtml, 'property', 'og:image'), apiCover);
+      assert.equal(metaContent(apiHtml, 'name', 'twitter:image'), apiCover);
+      assert.deepEqual(apiRecipe.image, [apiCover]);
+      assert.equal(apiRecipe.recipeInstructions[0].image, apiStep);
+
+      const absoluteHtml = htmlFor('absolute-images');
+      const absoluteRecipe = jsonLdFor(absoluteHtml, 'Recipe');
+      assert.equal(metaContent(absoluteHtml, 'property', 'og:image'), 'https://cdn.example/cover.jpg');
+      assert.equal(metaContent(absoluteHtml, 'name', 'twitter:image'), 'https://cdn.example/cover.jpg');
+      assert.deepEqual(absoluteRecipe.image, ['https://cdn.example/cover.jpg']);
+      assert.equal(absoluteRecipe.recipeInstructions[0].image, 'https://cdn.example/step.jpg');
+
+      const defaultHtml = htmlFor('default-image');
+      const defaultRecipe = jsonLdFor(defaultHtml, 'Recipe');
+      const storefrontImage = 'https://storefront.test/icons/og-cover.png';
+      assert.equal(metaContent(defaultHtml, 'property', 'og:image'), storefrontImage);
+      assert.equal(metaContent(defaultHtml, 'name', 'twitter:image'), storefrontImage);
+      assert.deepEqual(defaultRecipe.image, [storefrontImage]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
+});
+
 test('product price FAQ matches the rendered product answer for explicit and fallback unit prices', async () => {
   const weightPolicy = { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 };
   const countPolicy = { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 20 };

@@ -54,6 +54,10 @@ function money(amount, currency) {
   return currency === 'TOM' ? { price: Math.round(amount * 10), priceCurrency: 'IRR' } : { price: amount, priceCurrency: currency || 'IRR' };
 }
 
+function storyMediaUrl(url) {
+  return url?.startsWith('/') && !url.startsWith('//') ? `${api}${url}` : url;
+}
+
 function currencyTitle(currency) {
   return currency === 'TOM' ? 'تومان' : currency === 'IRR' ? 'ریال' : currency;
 }
@@ -327,7 +331,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
         position: index + 1,
         name: slide.caption.trim().slice(0, 90),
         text: slide.caption.trim(),
-        ...(slide.kind === 'Image' ? { image: slide.mediaUrl } : {})
+        ...(slide.kind === 'Image' ? { image: storyMediaUrl(slide.mediaUrl) } : {})
       }));
     routes.push({
       path,
@@ -336,7 +340,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       h1: story.title,
       summary: story.summary,
       steps: steps.map((step) => step.text),
-      image: story.coverImageUrl || undefined,
+      image: storyMediaUrl(story.coverImageUrl) || undefined,
       type: 'article',
       links: ingredients.map((name) => ({ href: '/search', label: name })),
       jsonLd: [
@@ -345,7 +349,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
           '@type': 'Recipe',
           name: story.title,
           description: story.summary ?? story.title,
-          image: story.coverImageUrl ? [story.coverImageUrl] : [OG_IMAGE],
+          image: story.coverImageUrl ? [storyMediaUrl(story.coverImageUrl)] : [OG_IMAGE],
           author: { '@id': `${site}/#organization` },
           inLanguage: 'fa-IR',
           ...(ingredients.length > 0 ? { recipeIngredient: ingredients } : {}),
