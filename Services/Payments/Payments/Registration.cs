@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using OnlineShop.Services.Payments.Features.Channels.Commands.CreatePaymentChannel;
 using OnlineShop.Services.Payments.Features.Channels;
 using OnlineShop.Services.Payments.Features.Channels.Queries.GetPaymentChannels;
@@ -33,7 +34,10 @@ public static class Registration
         services.AddScoped<IReturnRefundRequester>(provider => provider.GetRequiredService<ReturnRefundsService>());
         services.AddScoped<IReturnRefundEvidenceReader>(provider => provider.GetRequiredService<ReturnRefundsService>());
         services.AddScoped<IPendingPaymentReader,PendingPaymentReader>();
-        services.Configure<PaymentsOptions>(configuration.GetSection(PaymentsOptions.SectionName));
+        services.AddSingleton<IValidateOptions<PaymentsOptions>, PaymentsOptionsValidator>();
+        services.AddOptions<PaymentsOptions>()
+            .Bind(configuration.GetSection(PaymentsOptions.SectionName))
+            .ValidateOnStart();
         services.AddHostedService<PaymentVerificationWorker>();
         return services;
     }

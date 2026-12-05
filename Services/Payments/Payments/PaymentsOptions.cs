@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+
 namespace OnlineShop.Services.Payments;
 
 /// <summary>
@@ -22,4 +24,20 @@ public sealed class PaymentsOptions
 
     /// <summary>D-09: the cities where cash on delivery is offered. Empty means every city.</summary>
     public string[] CodCities { get; set; } = [];
+}
+
+internal sealed class PaymentsOptionsValidator : IValidateOptions<PaymentsOptions>
+{
+    public ValidateOptionsResult Validate(string? name, PaymentsOptions options)
+    {
+        var failures = new List<string>();
+        if (options.VerifyAfterMinutes < 1)
+            failures.Add("Payments:VerifyAfterMinutes must be at least 1.");
+        if (options.AbandonAfterMinutes < 1)
+            failures.Add("Payments:AbandonAfterMinutes must be at least 1.");
+        if (options.AbandonAfterMinutes <= options.VerifyAfterMinutes)
+            failures.Add("Payments:AbandonAfterMinutes must be greater than Payments:VerifyAfterMinutes.");
+
+        return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
 }
