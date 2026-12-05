@@ -62,11 +62,15 @@ function formatNumber(value) {
   return new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 }).format(value);
 }
 
+const unitPriceFor = (product) => product.quantityPolicy?.byWeight
+  ? product.pricePerKilogram ?? product.price
+  : product.pricePerUnit ?? product.price;
+
 const faqFor = (product) => {
   const policy = product.quantityPolicy;
   const unit = product.unit;
   const currency = currencyTitle(product.currency);
-  const unitPrice = policy?.byWeight ? product.pricePerKilogram ?? product.price : product.pricePerUnit ?? product.price;
+  const unitPrice = unitPriceFor(product);
   return [
     {
       question: `قیمت ${product.name} چقدر است؟`,
@@ -207,7 +211,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   ]);
   for (const product of products) {
     const path = `/products/${encodeURIComponent(product.id)}`;
-    const moneyValue = money(product.price, product.currency);
+    const moneyValue = money(unitPriceFor(product), product.currency);
     const faq = faqFor(product);
     routes.push({
       path,

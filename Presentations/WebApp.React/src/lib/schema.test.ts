@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { StoryDetail } from '../api/types';
-import { recipeSchema } from './schema';
+import type { Product, StoryDetail } from '../api/types';
+import { productSchema, recipeSchema } from './schema';
 
 function storyWithCaptions(captions: Array<string | null | undefined>): StoryDetail {
   return {
@@ -24,6 +24,22 @@ function storyWithCaptions(captions: Array<string | null | undefined>): StoryDet
   };
 }
 
+function productWithUnitPrice(overrides: Partial<Product>): Product {
+  return {
+    id: 'product-1',
+    name: 'محصول آزمایشی',
+    categoryId: 'category-1',
+    unit: 'بسته',
+    price: 100000,
+    currency: 'IRR',
+    imageUrl: '',
+    description: 'توضیح',
+    available: true,
+    quantityPolicy: { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 20 },
+    ...overrides
+  };
+}
+
 describe('recipeSchema', () => {
   it('publishes only captioned steps and omits recipeInstructions when no caption is documented', () => {
     const populated = recipeSchema(storyWithCaptions(['مرحلهٔ اول', '  ', 'مرحلهٔ دوم']), []);
@@ -35,5 +51,46 @@ describe('recipeSchema', () => {
     const empty = recipeSchema(storyWithCaptions([' ', null]), []);
     expect(Object.hasOwn(empty, 'recipeInstructions')).toBe(false);
     expect(empty.name).toBe('دستور آزمایشی');
+  });
+});
+
+describe('productSchema Offer facts', () => {
+  it('uses the displayed unit price before currency conversion and omits an undocumented validity date', () => {
+    const fixtures: Array<{ product: Product; price: number; priceCurrency: string }> = [
+      {
+        product: productWithUnitPrice({ price: 100000, pricePerKilogram: 245000, currency: 'IRR', quantityPolicy: { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 } }),
+        price: 245000,
+        priceCurrency: 'IRR'
+      },
+      {
+        product: productWithUnitPrice({ price: 180000, pricePerKilogram: null, currency: 'IRR', quantityPolicy: { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 } }),
+        price: 180000,
+        priceCurrency: 'IRR'
+      },
+      {
+        product: productWithUnitPrice({ price: 11000, pricePerUnit: 14500, currency: 'IRR' }),
+        price: 14500,
+        priceCurrency: 'IRR'
+      },
+      {
+        product: productWithUnitPrice({ price: 9200, currency: 'IRR' }),
+        price: 9200,
+        priceCurrency: 'IRR'
+      },
+      {
+        product: productWithUnitPrice({ price: 100000, pricePerKilogram: 245000, currency: 'TOM', quantityPolicy: { byWeight: true, minimumQuantity: 100, step: 100, maximumQuantity: 5000 } }),
+        price: 2450000,
+        priceCurrency: 'IRR'
+      }
+    ];
+
+    for (const fixture of fixtures) {
+      const { offers } = productSchema(fixture.product, { path: `/products/${fixture.product.id}` }) as { offers: Record<string, unknown> };
+      expect({ price: offers.price, priceCurrency: offers.priceCurrency, hasPriceValidUntil: Object.hasOwn(offers, 'priceValidUntil') }).toEqual({
+        price: fixture.price,
+        priceCurrency: fixture.priceCurrency,
+        hasPriceValidUntil: false
+      });
+    }
   });
 });

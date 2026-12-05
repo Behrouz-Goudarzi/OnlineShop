@@ -69,8 +69,9 @@ export function breadcrumbSchema(items: Crumb[]): Json {
 
 /** Product + Offer. Only facts the API returns are published; ratings stay out until real reviews exist. */
 export function productSchema(product: Product, options: { path: string; categoryName?: string | null }): Json {
-  const money = schemaMoney(product.price, product.currency);
   const policy = product.quantityPolicy;
+  const unitPrice = policy?.byWeight ? product.pricePerKilogram ?? product.price : product.pricePerUnit ?? product.price;
+  const money = schemaMoney(unitPrice, product.currency);
 
   return {
     '@context': 'https://schema.org',
@@ -107,7 +108,6 @@ export function productSchema(product: Product, options: { path: string; categor
       url: absoluteUrl(options.path),
       price: money.price,
       priceCurrency: money.priceCurrency,
-      priceValidUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
       availability: product.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       itemCondition: 'https://schema.org/NewCondition',
       seller: { '@id': `${absoluteUrl('/')}#organization` }

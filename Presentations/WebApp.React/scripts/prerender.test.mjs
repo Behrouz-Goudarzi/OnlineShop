@@ -188,10 +188,11 @@ test('product price FAQ matches the rendered product answer for explicit and fal
     quantityPolicy: countPolicy, ...overrides
   });
   const fixtures = [
-    { id: 'weighted-explicit', product: productFixture({ id: 'weighted-explicit', name: 'پسته', unit: 'گرم', quantityPolicy: weightPolicy, pricePerKilogram: 245000 }), expected: 'قیمت هر کیلوگرم ۲۴۵٬۰۰۰ ریال است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.' },
-    { id: 'weighted-null', product: productFixture({ id: 'weighted-null', name: 'لوبیا', unit: 'گرم', quantityPolicy: weightPolicy, price: 180000, pricePerKilogram: null }), expected: 'قیمت هر کیلوگرم ۱۸۰٬۰۰۰ ریال است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.' },
-    { id: 'count-explicit', product: productFixture({ id: 'count-explicit', name: 'خرما', price: 11000, pricePerUnit: 14500 }), expected: 'قیمت هر بسته ۱۴٬۵۰۰ ریال است.' },
-    { id: 'count-missing', product: productFixture({ id: 'count-missing', name: 'نخود', price: 9200 }), expected: 'قیمت هر بسته ۹٬۲۰۰ ریال است.' }
+    { id: 'weighted-explicit', product: productFixture({ id: 'weighted-explicit', name: 'پسته', unit: 'گرم', quantityPolicy: weightPolicy, pricePerKilogram: 245000 }), expected: 'قیمت هر کیلوگرم ۲۴۵٬۰۰۰ ریال است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.', offer: { price: 245000, priceCurrency: 'IRR' } },
+    { id: 'weighted-null', product: productFixture({ id: 'weighted-null', name: 'لوبیا', unit: 'گرم', quantityPolicy: weightPolicy, price: 180000, pricePerKilogram: null }), expected: 'قیمت هر کیلوگرم ۱۸۰٬۰۰۰ ریال است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.', offer: { price: 180000, priceCurrency: 'IRR' } },
+    { id: 'count-explicit', product: productFixture({ id: 'count-explicit', name: 'خرما', price: 11000, pricePerUnit: 14500 }), expected: 'قیمت هر بسته ۱۴٬۵۰۰ ریال است.', offer: { price: 14500, priceCurrency: 'IRR' } },
+    { id: 'count-missing', product: productFixture({ id: 'count-missing', name: 'نخود', price: 9200 }), expected: 'قیمت هر بسته ۹٬۲۰۰ ریال است.', offer: { price: 9200, priceCurrency: 'IRR' } },
+    { id: 'weighted-toman', product: productFixture({ id: 'weighted-toman', name: 'زعفران', unit: 'گرم', quantityPolicy: weightPolicy, price: 100000, pricePerKilogram: 245000, currency: 'TOM' }), expected: 'قیمت هر کیلوگرم ۲۴۵٬۰۰۰ تومان است و مبلغ نهایی بر اساس وزن انتخابی محاسبه می‌شود.', offer: { price: 2450000, priceCurrency: 'IRR' } }
   ];
 
   await withFixtureApi(async (api) => {
@@ -210,11 +211,20 @@ test('product price FAQ matches the rendered product answer for explicit and fal
           .map(([, json]) => JSON.parse(json))
           .find((graph) => graph['@type'] === 'FAQPage');
         const structuredAnswer = faq.mainEntity.find((item) => item.name === question)?.acceptedAnswer.text;
+        const product = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+          .map(([, json]) => JSON.parse(json))
+          .find((graph) => graph['@type'] === 'Product');
+        const offer = product.offers;
 
         assert.deepEqual(
           { bodyAnswer, structuredAnswer },
           { bodyAnswer: fixture.expected, structuredAnswer: fixture.expected },
           `${fixture.id}: static page and FAQPage price answers`
+        );
+        assert.deepEqual(
+          { price: offer.price, priceCurrency: offer.priceCurrency, hasPriceValidUntil: Object.hasOwn(offer, 'priceValidUntil') },
+          { ...fixture.offer, hasPriceValidUntil: false },
+          `${fixture.id}: Product.offers facts`
         );
       }
     } finally {
