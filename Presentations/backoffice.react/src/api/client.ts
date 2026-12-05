@@ -181,6 +181,19 @@ export function postWithStatus<T>(
   return requestWithStatus<T>(path, { ...options, method: 'POST', body });
 }
 
+/** A single authenticated POST with status validation; it never refreshes or follows redirects. */
+export function postOnceWithStatus<T>(
+  path: string,
+  body?: unknown,
+  options: Omit<RequestOptions, 'method' | 'body'> = {}
+): Promise<{ status: number; data: T }> {
+  return requestWithStatus<T>(path, { ...options, method: 'POST', body }, {
+    refreshOnUnauthorized: false,
+    requireAccessToken: options.auth === true,
+    redirect: 'error'
+  });
+}
+
 /** A single authenticated GET with its successful HTTP status; it never refreshes or resends on 401. */
 export function getOnceWithStatus<T>(
   path: string,

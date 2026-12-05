@@ -186,7 +186,8 @@ export function prepareCancellationIntent({ getCurrentContext, lines, reason }: 
         request.orderId,
         request.lines,
         request.reason,
-        reference.idempotencyKey
+        reference.idempotencyKey,
+        'prepared'
       )
         .then(sentResult => {
           result = sentResult;

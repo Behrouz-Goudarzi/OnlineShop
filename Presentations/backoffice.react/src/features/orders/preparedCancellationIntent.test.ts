@@ -206,4 +206,59 @@ describe('prepared cancellation intent', () => {
     })).toThrow(/authenticated operator/i);
     expect(randomUUID).not.toHaveBeenCalled();
   });
+
+  it('makes no second POST or refresh when the prepared v2 request receives 401', async () => {
+    const randomUUID = stubUuid(keyA);
+    const refresh = vi.fn(async () => 'refreshed-access-token');
+    configureApiSession({
+      getAccessToken: () => 'initial-access-token',
+      refresh,
+      onSessionExpired: vi.fn()
+    });
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        code: 'confirmed', operationId: keyB, cancellationApplied: true,
+        restockConfirmed: true, status: 'Processing', statusTitle: 'Processing',
+        canceledAmount: 1, totalCanceledAmount: 1, restockedLines: 1
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const prepared = prepareCancellationIntent({
+      getCurrentContext: authenticatedContext,
+      lines: [{ orderLineId: lineA, quantity: 1 }]
+    });
+    prepared.confirmApprovedRetentionLocation(prepared.reference);
+    prepared.confirmManualRecording(prepared.reference);
+
+    const state = await prepared.send();
+    expect(state.reference).toBe(prepared.reference);
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST', redirect: 'error' });
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ 'Idempotency-Key': prepared.reference.idempotencyKey });
+    expect({ fetchCount: fetchMock.mock.calls.length, refreshCount: refresh.mock.calls.length, phase: state.phase })
+      .toEqual({ fetchCount: 1, refreshCount: 0, phase: 'outcome_unknown' });
+    expect((await prepared.send()).phase).toBe('outcome_unknown');
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fetch when the prepared request has no access token', async () => {
+    stubUuid(keyA);
+    const refresh = vi.fn(async () => 'unexpected-refresh-token');
+    configureApiSession({ getAccessToken: () => null, refresh, onSessionExpired: vi.fn() });
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const prepared = prepareCancellationIntent({
+      getCurrentContext: authenticatedContext,
+      lines: [{ orderLineId: lineA, quantity: 1 }]
+    });
+    prepared.confirmApprovedRetentionLocation(prepared.reference);
+    prepared.confirmManualRecording(prepared.reference);
+
+    const state = await prepared.send();
+    const firstCall = fetchMock.mock.calls[0];
+    if (firstCall) expect(firstCall[1]?.headers).not.toHaveProperty('Authorization');
+    expect({ fetchCount: fetchMock.mock.calls.length, refreshCount: refresh.mock.calls.length, phase: state.phase })
+      .toEqual({ fetchCount: 0, refreshCount: 0, phase: 'outcome_unknown' });
+  });
 });

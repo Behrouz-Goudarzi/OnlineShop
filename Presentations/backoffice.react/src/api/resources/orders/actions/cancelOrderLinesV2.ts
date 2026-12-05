@@ -1,4 +1,4 @@
-import { postWithStatus } from '../../../client';
+import { postOnceWithStatus, postWithStatus } from '../../../client';
 import { isApiError } from '../../../errors';
 
 export interface CancelOrderLineV2Input {
@@ -30,6 +30,8 @@ export type CancelOrderLinesV2Result =
       cancellationApplied: false;
       restockConfirmed: false;
     };
+
+export type CancelOrderLinesV2SendMode = 'standard' | 'prepared';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -89,7 +91,8 @@ export async function cancelOrderLinesV2(
   orderId: string,
   lines: readonly CancelOrderLineV2Input[],
   reason: string | null | undefined,
-  idempotencyKey: string
+  idempotencyKey: string,
+  sendMode: CancelOrderLinesV2SendMode = 'standard'
 ): Promise<CancelOrderLinesV2Result> {
   if (!isNonEmptyUuid(idempotencyKey))
     throw new TypeError('A nonempty UUID idempotency key is required.');
@@ -103,7 +106,8 @@ export async function cancelOrderLinesV2(
   };
 
   try {
-    const response = await postWithStatus<unknown>(
+    const post = sendMode === 'prepared' ? postOnceWithStatus : postWithStatus;
+    const response = await post<unknown>(
       `/api/v2/orders/${encodeURIComponent(orderId)}/cancel-lines`,
       requestBody,
       { auth: true, idempotencyKey }
