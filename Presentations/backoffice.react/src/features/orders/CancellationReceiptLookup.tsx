@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { API_BASE_URL } from '../../api/config';
 import { isApiError } from '../../api/errors';
 import { getCancellationReceipt, type CancellationReceiptLookupResult } from '../../api/resources/orders/actions/getCancellationReceipt';
@@ -37,7 +37,6 @@ export function CancellationReceiptLookup({ orderId }: { orderId: string }) {
   }
   const [referenceText, setReferenceText] = useState('');
   const [view, setView] = useState<LookupView | null>(null);
-  const [contextVersion, setContextVersion] = useState('');
   const attempt = useRef(0);
   const pending = useRef(false);
   const controller = useRef<AbortController | null>(null);
@@ -48,22 +47,21 @@ export function CancellationReceiptLookup({ orderId }: { orderId: string }) {
     session: getReceiptLookupSession()
   }), [getReceiptLookupSession, orderId]);
   const currentContextVersion = contextIdentity(getCurrentContext());
+  const referenceOwnerContext = useRef<string | null>(null);
+  if (referenceOwnerContext.current === null) referenceOwnerContext.current = currentContextVersion;
+  const visibleReferenceText = referenceOwnerContext.current === currentContextVersion ? referenceText : '';
 
-  useEffect(() => {
-    if (contextVersion === '') {
-      setContextVersion(currentContextVersion);
-      return;
-    }
-    if (contextVersion === currentContextVersion) return;
+  useLayoutEffect(() => {
+    if (referenceOwnerContext.current === currentContextVersion) return;
 
     attempt.current += 1;
     pending.current = false;
     controller.current?.abort();
     controller.current = null;
+    referenceOwnerContext.current = currentContextVersion;
     setReferenceText('');
     setView(null);
-    setContextVersion(currentContextVersion);
-  }, [contextVersion, currentContextVersion]);
+  }, [currentContextVersion]);
 
   useEffect(() => () => {
     attempt.current += 1;
@@ -72,7 +70,9 @@ export function CancellationReceiptLookup({ orderId }: { orderId: string }) {
   }, []);
 
   const clearForReferenceChange = (value: string) => {
-    setReferenceText(value);
+    const liveContextVersion = contextIdentity(getCurrentContext());
+    referenceOwnerContext.current = liveContextVersion;
+    setReferenceText(liveContextVersion === currentContextVersion ? value : '');
     attempt.current += 1;
     pending.current = false;
     controller.current?.abort();
@@ -82,9 +82,20 @@ export function CancellationReceiptLookup({ orderId }: { orderId: string }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    const liveContextVersion = contextIdentity(getCurrentContext());
+    if (referenceOwnerContext.current !== liveContextVersion || currentContextVersion !== liveContextVersion) {
+      attempt.current += 1;
+      pending.current = false;
+      controller.current?.abort();
+      controller.current = null;
+      referenceOwnerContext.current = liveContextVersion;
+      setReferenceText('');
+      setView(null);
+      return;
+    }
     if (pending.current) return;
 
-    const requestIdentity = JSON.stringify([orderId, currentContextVersion, referenceText]);
+    const requestIdentity = JSON.stringify([orderId, liveContextVersion, visibleReferenceText]);
     const attemptId = ++attempt.current;
     pending.current = true;
     const requestController = new AbortController();
@@ -94,7 +105,7 @@ export function CancellationReceiptLookup({ orderId }: { orderId: string }) {
     try {
       let reference: unknown;
       try {
-        reference = JSON.parse(referenceText);
+        reference = JSON.parse(visibleReferenceText);
       } catch {
         reference = undefined;
       }
@@ -105,11 +116,11 @@ export function CancellationReceiptLookup({ orderId }: { orderId: string }) {
         (lookupOrderId, requestKey, expectedOperationId) =>
           getCancellationReceipt(lookupOrderId, requestKey, expectedOperationId, requestController.signal)
       );
-      if (attempt.current === attemptId && contextIdentity(getCurrentContext()) === currentContextVersion) {
+      if (attempt.current === attemptId && contextIdentity(getCurrentContext()) === liveContextVersion) {
         setView({ kind: 'result', identity: requestIdentity, inspection });
       }
     } catch (cause) {
-      if (attempt.current === attemptId && contextIdentity(getCurrentContext()) === currentContextVersion) {
+      if (attempt.current === attemptId && contextIdentity(getCurrentContext()) === liveContextVersion) {
         setView({
           kind: 'error',
           identity: requestIdentity,
@@ -126,7 +137,7 @@ export function CancellationReceiptLookup({ orderId }: { orderId: string }) {
     }
   };
 
-  const activeView = view?.identity === JSON.stringify([orderId, currentContextVersion, referenceText]) ? view : null;
+  const activeView = view?.identity === JSON.stringify([orderId, currentContextVersion, visibleReferenceText]) ? view : null;
 
   return (
     <section className={styles.inline} aria-labelledby="cancellation-receipt-lookup-title">
@@ -138,7 +149,7 @@ export function CancellationReceiptLookup({ orderId }: { orderId: string }) {
         <label htmlFor="cancellation-receipt-reference">مرجع کامل رسید (JSON نسخه‌دار)</label>
         <textarea
           id="cancellation-receipt-reference"
-          value={referenceText}
+          value={visibleReferenceText}
           onChange={(event) => clearForReferenceChange(event.target.value)}
           rows={4}
           autoComplete="off"

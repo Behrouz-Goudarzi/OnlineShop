@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_BASE_URL } from '../../api/config';
@@ -54,6 +55,15 @@ function renderLookup(orderId = orderA) {
   return render(<CancellationReceiptLookup orderId={orderId} />);
 }
 
+function LayoutCommitProbe({ sessionIdentity, capture }: { sessionIdentity: string; capture: (value: string | null) => void }) {
+  useLayoutEffect(() => {
+    capture(document.getElementById('cancellation-receipt-reference') instanceof HTMLTextAreaElement
+      ? document.getElementById('cancellation-receipt-reference')!.value
+      : null);
+  }, [capture, sessionIdentity]);
+  return <CancellationReceiptLookup orderId={orderA} />;
+}
+
 beforeEach(() => {
   authState.session = {
     status: 'authenticated',
@@ -67,6 +77,55 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe('CancellationReceiptLookup', () => {
+  it('hides the previous session reference in the first layout commit for a fresh same-operator session', async () => {
+    const observedValues: Array<string | null> = [];
+    const capture = (value: string | null) => observedValues.push(value);
+    const view = render(
+      <LayoutCommitProbe sessionIdentity={authState.session.sessionIdentity} capture={capture} />
+    );
+    const reference = JSON.stringify(savedReference());
+    fireEvent.change(screen.getByRole('textbox', { name: 'مرجع کامل رسید (JSON نسخه‌دار)' }), { target: { value: reference } });
+
+    authState.session = { ...authState.session, sessionIdentity: 'session-cccccccc-cccc-4ccc-8ccc-cccccccccccc' };
+    view.rerender(
+      <LayoutCommitProbe sessionIdentity={authState.session.sessionIdentity} capture={capture} />
+    );
+
+    expect(observedValues.at(-1)).toBe('');
+    expect(screen.getByRole('textbox', { name: 'مرجع کامل رسید (JSON نسخه‌دار)' })).toHaveValue('');
+    expect(getCancellationReceipt).not.toHaveBeenCalled();
+
+    authState.session = { ...authState.session, sessionIdentity: 'session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
+    view.rerender(
+      <LayoutCommitProbe sessionIdentity={authState.session.sessionIdentity} capture={capture} />
+    );
+    expect(observedValues.at(-1)).toBe('');
+    expect(screen.getByRole('textbox', { name: 'مرجع کامل رسید (JSON نسخه‌دار)' })).toHaveValue('');
+  });
+
+  it('rejects a stale-context submit before rerender, then permits one explicit lookup after re-entry', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getCancellationReceipt).mockResolvedValue({ kind: 'not_found' });
+    const view = renderLookup();
+    const reference = JSON.stringify(savedReference());
+    const input = screen.getByRole('textbox', { name: 'مرجع کامل رسید (JSON نسخه‌دار)' });
+    fireEvent.change(input, { target: { value: reference } });
+
+    authState.session = { ...authState.session, sessionIdentity: 'session-cccccccc-cccc-4ccc-8ccc-cccccccccccc' };
+    fireEvent.submit(input.closest('form')!);
+    expect(getCancellationReceipt).not.toHaveBeenCalled();
+
+    view.rerender(<CancellationReceiptLookup orderId={orderA} />);
+    const freshInput = screen.getByRole('textbox', { name: 'مرجع کامل رسید (JSON نسخه‌دار)' });
+    expect(freshInput).toHaveValue('');
+    fireEvent.change(freshInput, { target: { value: reference } });
+    await user.click(screen.getByRole('button', { name: 'استعلام رسید' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('رسیدی با این مرجع قابل مشاهده نیست');
+    expect(getCancellationReceipt).toHaveBeenCalledTimes(1);
+    expect(getCancellationReceipt).toHaveBeenCalledWith(orderA, requestKeyA, operationId, expect.any(AbortSignal));
+  });
+
   it('waits for an explicit request and presents cancellation and warehouse evidence separately', async () => {
     const user = userEvent.setup();
     vi.mocked(getCancellationReceipt).mockResolvedValue(receipt('unconfirmed'));
