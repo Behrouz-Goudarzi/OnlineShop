@@ -1481,7 +1481,7 @@ test('explicit catalogue prerender writes dynamic HTML and sitemap entries from 
   });
 });
 
-test('release verifier rejects a missing story page still listed in the sitemap', async () => {
+test('release verifier rejects a public story route missing from the sitemap', async () => {
   const stories = ['A', 'B'].map((slug) => ({
     slug,
     title: `Story ${slug} list title`,
@@ -1510,6 +1510,7 @@ test('release verifier rejects a missing story page still listed in the sitemap'
   await withFixtureApi(async (api, requests) => {
     const { root, guard } = createBuildRoot();
     try {
+      writeFileSync(join(root, 'dist', 'public-routes.json'), '{"version":1,"storyPaths":["/stories/stale"]}', 'utf8');
       const env = testEnv(api, 'true');
       const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
       assert.equal(build.code, 0, build.stderr || build.stdout);
@@ -1519,10 +1520,16 @@ test('release verifier rejects a missing story page still listed in the sitemap'
       const storyAPath = join(dist, 'stories', 'A', 'index.html');
       const storyBPath = join(dist, 'stories', 'B', 'index.html');
       const sitemapPath = join(dist, 'sitemap.xml');
+      const manifestPath = join(dist, 'public-routes.json');
       const sitemapBefore = readFileSync(sitemapPath);
+      const storyAHtmlBefore = readFileSync(storyAPath);
+      const storyBHtmlBefore = readFileSync(storyBPath);
+      const manifestBefore = readFileSync(manifestPath);
       const sitemapUrls = [...sitemapBefore.toString('utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => url);
       assert.equal(existsSync(storyAPath), true);
       assert.equal(existsSync(storyBPath), true);
+      assert.ok(manifestBefore, 'the successful build must write its public story route manifest');
+      assert.deepEqual(JSON.parse(manifestBefore.toString('utf8')), { version: 1, storyPaths: ['/stories/A', '/stories/B'] });
       assert.ok(sitemapUrls.includes('https://storefront.test/stories/A'));
       assert.ok(sitemapUrls.includes('https://storefront.test/stories/B'));
 
@@ -1530,14 +1537,30 @@ test('release verifier rejects a missing story page still listed in the sitemap'
       const controlVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), verifyEnv);
       assert.equal(controlVerify.code, 0, controlVerify.stderr || controlVerify.stdout);
 
-      rmSync(storyAPath);
-      assert.equal(existsSync(storyAPath), false);
-      assert.equal(existsSync(storyBPath), true, 'story B must remain in the incomplete dist');
-      assert.deepEqual(readFileSync(sitemapPath), sitemapBefore, 'only story A HTML is removed; sitemap bytes remain unchanged');
+      const storyAEntry = /  <url>\r?\n    <loc>https:\/\/storefront\.test\/stories\/A<\/loc>[\s\S]*?\r?\n  <\/url>\r?\n?/;
+      const incompleteSitemap = sitemapBefore.toString('utf8').replace(storyAEntry, '');
+      assert.notEqual(incompleteSitemap, sitemapBefore.toString('utf8'), 'the complete A sitemap entry must be removed');
+      writeFileSync(sitemapPath, incompleteSitemap, 'utf8');
+      assert.doesNotMatch(incompleteSitemap, /<loc>https:\/\/storefront\.test\/stories\/A<\/loc>/);
+      assert.match(incompleteSitemap, /<loc>https:\/\/storefront\.test\/stories\/B<\/loc>/);
+      assert.deepEqual(readFileSync(storyAPath), storyAHtmlBefore, 'story A HTML bytes must remain unchanged');
+      assert.deepEqual(readFileSync(storyBPath), storyBHtmlBefore, 'story B HTML bytes must remain unchanged');
+      assert.deepEqual(readFileSync(manifestPath), manifestBefore, 'the build manifest must remain unchanged');
 
       const incompleteVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), verifyEnv);
       assert.equal(incompleteVerify.code, 1, incompleteVerify.stderr || incompleteVerify.stdout);
-      assert.match(incompleteVerify.stderr, /Sitemap route has no prerendered HTML: \/stories\/A/);
+      assert.match(incompleteVerify.stderr, /Public story route is missing from sitemap: \/stories\/A/);
+
+      writeFileSync(sitemapPath, sitemapBefore);
+      rmSync(manifestPath);
+      const missingManifestVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), verifyEnv);
+      assert.equal(missingManifestVerify.code, 1, missingManifestVerify.stderr || missingManifestVerify.stdout);
+      assert.match(missingManifestVerify.stderr, /Public story route manifest is missing/);
+
+      writeFileSync(manifestPath, '{ invalid json', 'utf8');
+      const invalidManifestVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), verifyEnv);
+      assert.equal(invalidManifestVerify.code, 1, invalidManifestVerify.stderr || invalidManifestVerify.stdout);
+      assert.match(invalidManifestVerify.stderr, /Public story route manifest is invalid JSON/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

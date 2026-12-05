@@ -32,6 +32,29 @@ if (process.env.PRERENDER_REQUIRE_CATALOG === 'true' &&
     !urls.some((value) => /^\/(products|categories|stories)\//.test(new URL(value).pathname))) {
   throw new Error('Release verification requires at least one prerendered product, category, or story route.');
 }
+if (process.env.PRERENDER_REQUIRE_CATALOG === 'true') {
+  const manifestPath = join(dist, 'public-routes.json');
+  if (!existsSync(manifestPath)) throw new Error('Public story route manifest is missing: public-routes.json.');
+
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  } catch {
+    throw new Error('Public story route manifest is invalid JSON.');
+  }
+
+  const storyPaths = manifest?.version === 1 ? manifest.storyPaths : null;
+  if (!Array.isArray(storyPaths) ||
+      storyPaths.some((path) => typeof path !== 'string' || !/^\/stories\/[^/]+$/.test(path)) ||
+      new Set(storyPaths).size !== storyPaths.length) {
+    throw new Error('Public story route manifest is invalid: expected unique /stories/<slug> paths in storyPaths.');
+  }
+
+  const sitemapPaths = new Set(urls.map((value) => new URL(value).pathname));
+  for (const path of storyPaths) {
+    if (!sitemapPaths.has(path)) throw new Error(`Public story route is missing from sitemap: ${path}`);
+  }
+}
 const seenTitles = new Set();
 const seenDescriptions = new Set();
 for (const value of urls) {

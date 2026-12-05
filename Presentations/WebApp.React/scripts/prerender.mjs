@@ -307,6 +307,7 @@ function writeRoute(template, route) {
 const template = readFileSync(join(dist, 'index.html'), 'utf8');
 const routes = [];
 const sitemapEntries = [];
+const publicStoryPaths = [];
 
 const staticRoutes = [
   { path: '/', title: DEFAULT_TITLE, description: DEFAULT_DESCRIPTION, h1: 'خوبی‌های هر روز را از ما بگیرید', priority: '1.0', changefreq: 'daily' },
@@ -444,6 +445,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
 
   for (const [storyIndex, story] of (stories ?? []).entries()) {
     const path = `/stories/${encodeURIComponent(story.slug)}`;
+    publicStoryPaths.push(path);
     const detailResult = storyDetails[storyIndex];
     const detail = detailResult?.status === 'fulfilled' ? detailResult.value : null;
     const slides = detail?.slides ?? [];
@@ -660,6 +662,12 @@ Disallow: /search?
 
 Sitemap: ${site}/sitemap.xml
 `,
+  'utf8'
+);
+
+writeFileSync(
+  join(dist, 'public-routes.json'),
+  `${JSON.stringify({ version: 1, storyPaths: publicStoryPaths }, null, 2)}\n`,
   'utf8'
 );
 
