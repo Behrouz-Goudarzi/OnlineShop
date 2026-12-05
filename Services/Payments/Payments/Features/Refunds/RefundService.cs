@@ -33,6 +33,7 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
     RefundCompletionService completion, IRefundResultWriter resultWriter, ILogger<RefundService> logger)
 {
     internal const string AlreadyRefunded = "payment.already_refunded";
+    internal const string ActiveRefundInProgress = "payment.refund_in_progress";
     internal const string NotPaid = "payment.not_paid";
     internal const string AmountInvalid = "payment.refund_amount_invalid";
     internal const string CurrencyUnverifiable = "payment.refund_currency_unverifiable";
@@ -172,6 +173,12 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             return Invalid(AlreadyRefunded, failure.Message);
         }
 
+        var paymentRefundInProgress = await db.Set<Refund>().AnyAsync(existingRefund =>
+            existingRefund.PaymentTransactionId == sourcePayment.Id.Value
+            && existingRefund.Status == RefundStatus.Requested, cancellationToken);
+        if (paymentRefundInProgress)
+            return Invalid(ActiveRefundInProgress, "An active refund is already registered for this payment.");
+
         db.Set<Refund>().Add(refund);
         // This writes within the active transaction. It is a commit only for a direct request that this service owns.
         await db.SaveChangesAsync(cancellationToken);
@@ -247,9 +254,17 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
 
         if (refund.Destination == RefundDestination.Gateway && gatewayResult is null)
         {
-            // Missing payment data is unresolved; never fall back or send a second financial request.
+            // Resolve the persisted row only after acquiring its short result-write lock.
+            return await CompleteGatewayResultAsync(committed, refund, registration.RecipientId, null, effectToken);
         }
-        else
+
+        if (refund.Destination == RefundDestination.Gateway
+            && (gatewayResult!.Status != GatewayRefundStatus.Declined || refund.ReturnRequestId is not null))
+            return await CompleteGatewayResultAsync(committed, refund, registration.RecipientId, gatewayResult,
+                effectToken);
+
+        if (refund.Destination == RefundDestination.Wallet
+            || gatewayResult!.Status == GatewayRefundStatus.Declined)
         {
             await completion.CompleteAsync(refund, registration.RecipientId, gatewayResult, DateTimeOffset.UtcNow,
                 effectToken);
@@ -282,6 +297,79 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             : new RefundOutcome(false, RefundCompletionService.Pending,
                 "بازپرداخت در وضعیت معلق است و نیاز به پیگیری دارد.", refund);
     }
+
+    private async Task<RefundOutcome> CompleteGatewayResultAsync(Refund committedIntent, Refund staleRefund,
+        Guid? recipientId, GatewayRefund? gatewayResult, CancellationToken cancellationToken)
+    {
+        var unresolvedReason = staleRefund.FailureReason;
+        db.Entry(staleRefund).State = EntityState.Detached;
+
+        await using var resultTransaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var current = await db.Set<Refund>()
+            .FromSqlInterpolated($"""
+                SELECT * FROM [Payments].[Refunds] WITH (UPDLOCK, HOLDLOCK)
+                WHERE [Id] = {committedIntent.Id.Value}
+                """)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (current is null || !MatchesRefundIdentity(current, committedIntent))
+        {
+            await resultTransaction.RollbackAsync(cancellationToken);
+            return GatewayResultNoLongerMatches();
+        }
+
+        if (current.Status == RefundStatus.Succeeded)
+        {
+            await resultTransaction.RollbackAsync(cancellationToken);
+            return gatewayResult?.Status == GatewayRefundStatus.Succeeded
+                && current.Reference == gatewayResult.Reference
+                    ? new RefundOutcome(true, null, null, current)
+                    : GatewayResultNoLongerMatches();
+        }
+
+        if (current.Status != RefundStatus.Requested || current.Destination != RefundDestination.Gateway
+            || !MatchesCommittedState(current, committedIntent))
+        {
+            await resultTransaction.RollbackAsync(cancellationToken);
+            return GatewayResultNoLongerMatches();
+        }
+
+        if (gatewayResult is null)
+            current.MarkPending(unresolvedReason ?? "Gateway refund could not be resolved.");
+        else
+            await completion.CompleteAsync(current, recipientId, gatewayResult, DateTimeOffset.UtcNow,
+                cancellationToken);
+
+        await db.SaveChangesAsync(cancellationToken);
+        await resultTransaction.CommitAsync(cancellationToken);
+
+        return current.IsSucceeded
+            ? new RefundOutcome(true, null, null, current)
+            : new RefundOutcome(false, RefundCompletionService.Pending,
+                "Gateway refund remains unresolved and requires follow-up.", current);
+    }
+
+    private static bool MatchesRefundIdentity(Refund current, Refund committed) =>
+        current.Id == committed.Id
+        && current.OrderId == committed.OrderId
+        && current.PaymentTransactionId == committed.PaymentTransactionId
+        && current.ReturnRequestId == committed.ReturnRequestId
+        && current.Amount == committed.Amount
+        && current.Currency == committed.Currency
+        && current.RequestedDestination == committed.RequestedDestination
+        && current.Reason == committed.Reason
+        && current.IdempotencyKey == committed.IdempotencyKey
+        && current.RecipientId == committed.RecipientId;
+
+    private static bool MatchesCommittedState(Refund current, Refund committed) =>
+        current.Destination == committed.Destination
+        && current.Reference == committed.Reference
+        && current.FailureReason == committed.FailureReason
+        && current.CompletedAt == committed.CompletedAt;
+
+    private static RefundOutcome GatewayResultNoLongerMatches() =>
+        new(false, RefundCompletionService.Pending,
+            "The refund changed while the gateway request was in progress; reconciliation is required.", null);
 
     private static RefundRegistration Invalid(string code, string message) =>
         new(new RefundOutcome(false, code, message, null), null, false);

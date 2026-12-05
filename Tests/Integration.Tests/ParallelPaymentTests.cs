@@ -13,6 +13,7 @@ using OnlineShop.Services.Loyalty.Persistence;
 using OnlineShop.Services.Inventory.Persistence;
 using OnlineShop.Services.Payments.Domain.Refunds;
 using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
+using OnlineShop.Services.Payments.Domain.Refunds.StronglyTypeds;
 using OnlineShop.Services.Payments.Domain.Transactions;
 using OnlineShop.Services.Payments.Domain.Transactions.Enumerations;
 using OnlineShop.Services.Payments.Domain.Transactions.StronglyTypeds;
@@ -604,6 +605,97 @@ public sealed class ParallelPaymentTests
         {
             control.ReleaseGateway();
         }
+    }
+
+    [Fact]
+    public async Task A_pending_refund_blocks_a_second_request_for_the_same_payment()
+    {
+        var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var paymentToken = await PaymentTokenForOrderAsync(orderId);
+        var (paymentId, _, currency) = await PaymentDetailsAsync(paymentToken);
+        var customerId = await CustomerIdAsync(customer);
+        var control = new RefundConcurrencyControl();
+        using var factory = new RefundConcurrencyApiFactory(control);
+        using var client = factory.CreateClient();
+        await using var firstScope = factory.Services.CreateAsyncScope();
+        var firstService = firstScope.ServiceProvider.GetRequiredService<RefundService>();
+        var firstKey = $"concurrent-refund-first-{Guid.NewGuid():N}";
+        var firstTask = firstService.RefundAsync(orderId, 1m, RefundDestination.Gateway, "first concurrent refund",
+            currency, firstKey, CancellationToken.None);
+
+        try
+        {
+            await control.GatewayEntered.WaitAsync(TimeSpan.FromSeconds(30));
+            await using var secondScope = factory.Services.CreateAsyncScope();
+            var secondService = secondScope.ServiceProvider.GetRequiredService<RefundService>();
+            var second = await secondService.RegisterAsync(orderId, 1m, RefundDestination.Gateway, currency,
+                "second concurrent refund", $"concurrent-refund-second-{Guid.NewGuid():N}", customerId,
+                paymentId, CancellationToken.None);
+
+            Assert.False(second.IsNew);
+            Assert.Equal("payment.refund_in_progress", second.Outcome.ErrorCode);
+            Assert.Null(second.Outcome.Refund);
+            Assert.Equal(1, control.GatewayRefundCalls);
+        }
+        finally
+        {
+            control.ReleaseGateway();
+            await firstTask;
+        }
+
+        var firstOutcome = await firstTask;
+        Assert.True(firstOutcome.Succeeded);
+        Assert.Equal(1, control.GatewayRefundCalls);
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[Refunds] WHERE [PaymentTransactionId] = @payment",
+            ("@payment", paymentId)));
+    }
+
+    [Fact]
+    public async Task A_late_gateway_result_cannot_overwrite_a_newer_persisted_refund_result()
+    {
+        var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var paymentToken = await PaymentTokenForOrderAsync(orderId);
+        var (_, _, currency) = await PaymentDetailsAsync(paymentToken);
+        var control = new RefundConcurrencyControl();
+        using var factory = new RefundConcurrencyApiFactory(control);
+        using var client = factory.CreateClient();
+        await using var firstScope = factory.Services.CreateAsyncScope();
+        var firstService = firstScope.ServiceProvider.GetRequiredService<RefundService>();
+        var firstTask = firstService.RefundAsync(orderId, 1m, RefundDestination.Gateway,
+            "late result must not overwrite", currency, $"late-refund-{Guid.NewGuid():N}", CancellationToken.None);
+        var competingReference = $"competing-{Guid.NewGuid():N}";
+        var competingCompletedAt = DateTimeOffset.UtcNow;
+
+        try
+        {
+            await control.GatewayEntered.WaitAsync(TimeSpan.FromSeconds(30));
+            var intent = Assert.IsType<RefundIntentSnapshot>(control.GatewayIntentAtEntry);
+            await using var competingScope = factory.Services.CreateAsyncScope();
+            var payments = competingScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var persisted = await payments.Set<Refund>()
+                .SingleAsync(refund => refund.Id == RefundId.From(intent.RefundId));
+            persisted.Complete(competingReference, competingCompletedAt);
+            await payments.SaveChangesAsync();
+        }
+        finally
+        {
+            control.ReleaseGateway();
+        }
+
+        var firstOutcome = await firstTask;
+        Assert.False(firstOutcome.Succeeded);
+        Assert.Equal(RefundCompletionService.Pending, firstOutcome.ErrorCode);
+        Assert.Null(firstOutcome.Refund);
+        Assert.Equal(1, control.GatewayRefundCalls);
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var verifyPayments = verifyScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var finalRefund = await verifyPayments.Set<Refund>().AsNoTracking()
+            .SingleAsync(refund => refund.Id == RefundId.From(control.GatewayIntentAtEntry!.RefundId));
+        Assert.Equal(RefundStatus.Succeeded, finalRefund.Status);
+        Assert.Equal(competingReference, finalRefund.Reference);
+        Assert.Equal(competingCompletedAt, finalRefund.CompletedAt);
     }
 
     [Fact]
@@ -2872,7 +2964,7 @@ public sealed class ParallelPaymentTests
     }
 
     [Fact]
-    public async Task Requested_refund_reserves_exactly_its_amount_from_the_refundable_cap()
+    public async Task An_active_requested_refund_reserves_its_cap_and_blocks_a_second_refund_on_the_same_payment()
     {
         var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
         var profile = await customer.GetAsync("/api/auth/me");
@@ -2934,15 +3026,15 @@ public sealed class ParallelPaymentTests
         var accepted = await _fixture.BackOffice.PostJsonAsync("/api/payments/refunds",
             new { orderId, currency = "IRR", amount = remainingCap, destination = "Wallet", reason = "برابر با سقف باقی‌مانده" },
             acceptedKey);
-        await accepted.ExpectAsync(HttpStatusCode.OK, "accept a refund equal to the remaining cap");
-        var acceptedId = (await accepted.JsonAsync()).GetProperty("id").GetGuid();
-        Assert.Equal(1L, await Sql.CountAsync(
-            "SELECT COUNT(*) FROM [Payments].[Refunds] WHERE [Id] = @id AND [OrderId] = @order AND [IdempotencyKey] = @key AND [Amount] = @amount AND [Status] = 2",
-            ("@id", acceptedId), ("@order", orderId), ("@key", acceptedKey), ("@amount", remainingCap)));
-        var expectedWalletCredit = remainingCap / 10m;
-        Assert.Equal(1L, await Sql.CountAsync(
-            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] wallet INNER JOIN [Orders].[Orders] orders ON orders.[CustomerId] = wallet.[UserId] WHERE orders.[Id] = @order AND wallet.[IdempotencyKey] = @key AND wallet.[Amount] = @amount",
-            ("@order", orderId), ("@key", $"refund:{acceptedKey}"), ("@amount", expectedWalletCredit)));
+        await accepted.ExpectAsync(HttpStatusCode.BadRequest,
+            "block a second refund while one is active on the same payment");
+        Assert.Equal("payment.refund_in_progress", await accepted.ProblemCodeAsync());
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[Refunds] WHERE [OrderId] = @order AND [IdempotencyKey] = @key",
+            ("@order", orderId), ("@key", acceptedKey)));
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [IdempotencyKey] = @key",
+            ("@key", $"refund:{acceptedKey}")));
 
         await using var finalScope = _fixture.Factory.Services.CreateAsyncScope();
         var finalDb = finalScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
