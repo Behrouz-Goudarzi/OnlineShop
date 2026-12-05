@@ -24,6 +24,10 @@ npm run build      # tsc --noEmit && vite build && prerender  →  dist/
 npm run preview
 ```
 
+`npm run prerender` روی `dist` موجود می‌نویسد؛ اگر داستانی از ورودی حذف شود، ممکن است HTML قبلی آن
+روی دیسک بماند، حتی وقتی manifest و sitemap به‌روزند و verifier موفق است. برای تهیهٔ خروجی Storefront،
+workflow انتشار از `npm run build` استفاده می‌کند؛ prerender مستقل جایگزین آن نیست.
+
 `npm run build` بعد از ساخت باندل، اسکریپت `scripts/prerender.mjs` را اجرا می‌کند. به‌صورت پیش‌فرض
 این مرحله آفلاین است و فقط مسیرهای ثابت را می‌سازد؛ برای prerender کاتالوگ واقعی، فقط در build
 انتشار `PRERENDER_CATALOG=true` را صریح تنظیم کنید. این مجوز build با `VITE_API_BASE_URL` که
