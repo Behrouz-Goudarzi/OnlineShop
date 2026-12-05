@@ -183,6 +183,65 @@ public sealed class PaymentVerificationRetryPersistenceTests
         }
     }
 
+    [LocalDbMigrationFact]
+    public async Task A_known_gateway_result_is_committed_after_the_request_cancellation_token_is_cancelled()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var gateway = new CancelAfterKnownVerificationGateway(cancellation);
+        using var factory = new RetryPersistenceApiFactory(gateway);
+        using var client = factory.CreateClient();
+        var channelId = Guid.NewGuid();
+        var firstPaymentId = Guid.NewGuid();
+        var secondPaymentId = Guid.NewGuid();
+        var firstOrderId = Guid.NewGuid();
+        var secondOrderId = Guid.NewGuid();
+        var firstToken = $"cancel-result-{firstPaymentId:N}";
+        var secondToken = $"cancel-result-{secondPaymentId:N}";
+        await using (var seedScope = factory.Services.CreateAsyncScope())
+        {
+            var db = seedScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            foreach (var item in new[]
+            {
+                (PaymentId: firstPaymentId, OrderId: firstOrderId, Token: firstToken,
+                    CreatedAt: DateTimeOffset.UtcNow.AddDays(-2).AddMinutes(-2)),
+                (PaymentId: secondPaymentId, OrderId: secondOrderId, Token: secondToken,
+                    CreatedAt: DateTimeOffset.UtcNow.AddDays(-2).AddMinutes(-1))
+            })
+            {
+                db.Set<PaymentTransaction>().Add(PaymentTransaction.Create(item.PaymentId, item.OrderId,
+                    PaymentChannelId.From(channelId), 100m, "IRR", item.Token, item.CreatedAt));
+                var startedAttempt = PaymentStartAttempt.Create(item.PaymentId, item.OrderId, channelId, 100m,
+                    "IRR", item.CreatedAt);
+                startedAttempt.MarkStarted(item.Token, "https://gateway.invalid/payment");
+                db.Set<PaymentStartAttempt>().Add(startedAttempt);
+            }
+            await db.SaveChangesAsync();
+        }
+
+        await using (var workerScope = factory.Services.CreateAsyncScope())
+        {
+            var services = workerScope.ServiceProvider;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PaymentVerificationWorker.VerifyPendingAsync(
+                services, new PaymentsOptions { VerifyAfterMinutes = 1, AbandonAfterMinutes = 10 }, cancellation.Token));
+        }
+
+        await using var checkScope = factory.Services.CreateAsyncScope();
+        var checkDb = checkScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var transaction = await checkDb.Set<PaymentTransaction>().AsNoTracking()
+            .SingleAsync(item => item.Id == PaymentTransactionId.From(firstPaymentId));
+        var attempt = await checkDb.Set<PaymentStartAttempt>().AsNoTracking().SingleAsync(item => item.Id == firstPaymentId);
+        var untouched = await checkDb.Set<PaymentTransaction>().AsNoTracking()
+            .SingleAsync(item => item.Id == PaymentTransactionId.From(secondPaymentId));
+        var untouchedAttempt = await checkDb.Set<PaymentStartAttempt>().AsNoTracking()
+            .SingleAsync(item => item.Id == secondPaymentId);
+        Assert.True(cancellation.IsCancellationRequested);
+        Assert.Equal(1, gateway.Calls);
+        Assert.Equal(PaymentTransactionStatus.Failed, transaction.Status);
+        Assert.Equal(PaymentStartAttemptStatus.Completed, attempt.Status);
+        Assert.Equal(PaymentTransactionStatus.Pending, untouched.Status);
+        Assert.Equal(PaymentStartAttemptStatus.Started, untouchedAttempt.Status);
+    }
+
     private static async Task<Guid> CreatePendingPaymentAsync(TestApiFactory factory, Guid channelId)
     {
         var paymentId = Guid.NewGuid();
@@ -204,7 +263,7 @@ public sealed class PaymentVerificationRetryPersistenceTests
             CancellationToken.None);
     }
 
-    private sealed class RetryPersistenceApiFactory(TransientVerificationGateway gateway)
+    private sealed class RetryPersistenceApiFactory(IPaymentGateway gateway)
         : TestApiFactory($"OnlineShopRetry_{Guid.NewGuid():N}")
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -216,6 +275,25 @@ public sealed class PaymentVerificationRetryPersistenceTests
                 services.AddSingleton<IPaymentGateway>(gateway);
             });
         }
+    }
+
+    private sealed class CancelAfterKnownVerificationGateway(CancellationTokenSource cancellation) : IPaymentGateway
+    {
+        private int _calls;
+        public int Calls => Volatile.Read(ref _calls);
+        public string Name => "Cancellation result test gateway";
+        public PaymentRedirect Start(decimal amount, string currency) => throw new NotSupportedException();
+        public bool IsSuccessfulCallback(string? status) => false;
+        public bool VerifySignature(string token, string? signature) => false;
+        public Task<GatewayVerification> VerifyAsync(string token, decimal amount,
+            CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _calls);
+            cancellation.Cancel();
+            return Task.FromResult(new GatewayVerification(false, null, "declined"));
+        }
+        public Task<GatewayRefund> RefundAsync(string token, decimal amount,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class TransientVerificationGateway : IPaymentGateway

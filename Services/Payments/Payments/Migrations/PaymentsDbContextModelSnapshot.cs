@@ -95,9 +95,6 @@ namespace OnlineShop.Services.Payments.Migrations
                     b.Property<Guid?>("PaymentTransactionId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid?>("ReturnRequestId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -113,6 +110,9 @@ namespace OnlineShop.Services.Payments.Migrations
                     b.Property<int?>("RequestedDestination")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("ReturnRequestId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -121,11 +121,11 @@ namespace OnlineShop.Services.Payments.Migrations
                     b.HasIndex("IdempotencyKey")
                         .IsUnique();
 
-                    b.HasIndex("OrderId", "Status");
-
                     b.HasIndex("ReturnRequestId")
                         .IsUnique()
                         .HasFilter("[ReturnRequestId] IS NOT NULL");
+
+                    b.HasIndex("OrderId", "Status");
 
                     b.ToTable("Refunds", "Payments");
                 });
@@ -180,17 +180,22 @@ namespace OnlineShop.Services.Payments.Migrations
                     b.Property<Guid>("ChannelId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("nvarchar(3)");
 
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
                     b.Property<string>("GatewayToken")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
@@ -207,6 +212,10 @@ namespace OnlineShop.Services.Payments.Migrations
                     b.HasIndex("OrderId")
                         .IsUnique()
                         .HasFilter("[Status] IN (1, 2, 3)");
+
+                    b.HasIndex("OrderId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
 
                     b.ToTable("PaymentStartAttempts", "Payments");
                 });

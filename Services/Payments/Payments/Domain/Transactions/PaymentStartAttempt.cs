@@ -9,7 +9,7 @@ namespace OnlineShop.Services.Payments.Domain.Transactions;
 internal sealed class PaymentStartAttempt
 {
     private PaymentStartAttempt(Guid id, Guid orderId, Guid channelId, decimal amount, string currency,
-        DateTimeOffset createdAt)
+        DateTimeOffset createdAt, string? idempotencyKey)
     {
         if (id == Guid.Empty) throw new ArgumentException("An attempt ID is required.", nameof(id));
         if (orderId == Guid.Empty) throw new ArgumentException("An order ID is required.", nameof(orderId));
@@ -22,6 +22,9 @@ internal sealed class PaymentStartAttempt
         Currency = string.IsNullOrWhiteSpace(currency)
             ? throw new ArgumentException("A currency is required.", nameof(currency))
             : currency.Trim();
+        IdempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim();
+        if (IdempotencyKey is { Length: > 128 })
+            throw new ArgumentOutOfRangeException(nameof(idempotencyKey), "An idempotency key cannot exceed 128 characters.");
         CreatedAt = createdAt;
         Status = PaymentStartAttemptStatus.InProgress;
     }
@@ -36,6 +39,7 @@ internal sealed class PaymentStartAttempt
     public PaymentStartAttemptStatus Status { get; private set; }
     public string? GatewayToken { get; private set; }
     public string? RedirectUrl { get; private set; }
+    public string? IdempotencyKey { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
     public bool IsActive => Status is PaymentStartAttemptStatus.InProgress
@@ -43,8 +47,8 @@ internal sealed class PaymentStartAttempt
         or PaymentStartAttemptStatus.Started;
 
     public static PaymentStartAttempt Create(Guid id, Guid orderId, Guid channelId, decimal amount,
-        string currency, DateTimeOffset createdAt) =>
-        new(id, orderId, channelId, amount, currency, createdAt);
+        string currency, DateTimeOffset createdAt, string? idempotencyKey = null) =>
+        new(id, orderId, channelId, amount, currency, createdAt, idempotencyKey);
 
     public bool Matches(Guid channelId, decimal amount, string currency) =>
         ChannelId == channelId && Amount == amount

@@ -13,7 +13,7 @@ using OnlineShop.Shared.Contracts;
 namespace OnlineShop.Services.Payments.Features.Checkout.Commands.ConfirmPayment;
 
 internal sealed record ConfirmPaymentRequest(string Token, string? Status, string? Signature);
-internal sealed record ConfirmPaymentResponse(Guid OrderId, string Status, bool AlreadySettled, bool Overpaid = false);
+internal sealed record ConfirmPaymentResponse(Guid OrderId, Guid PaymentId, string Status, bool AlreadySettled, bool Overpaid = false);
 
 internal static class ConfirmPaymentEndpoint
 {
@@ -67,7 +67,7 @@ internal static class ConfirmPaymentEndpoint
             await CompleteStartAttemptAsync(db, transaction.Id.Value, ct);
             Record(db, request.Token, request, rawBody, "failed:gateway-status", receivedAt);
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "failed", false));
+            return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, transaction.Id.Value, "failed", false));
         }
 
         // D-15: a gateway retries a callback, and a buyer double-clicks "pay", so several callbacks for
@@ -89,8 +89,8 @@ internal static class ConfirmPaymentEndpoint
             await db.SaveChangesAsync(ct);
             await settlement.CommitAsync(ct);
             if (unresolved)
-                return Results.Accepted(value: new ConfirmPaymentResponse(transaction.OrderId, "review", true));
-            return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId,
+                return Results.Accepted(value: new ConfirmPaymentResponse(transaction.OrderId, transaction.Id.Value, "review", true));
+            return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, transaction.Id.Value,
                 current?.Status == PaymentTransactionStatus.Succeeded ? "paid" : "failed", true));
         }
 
@@ -117,7 +117,7 @@ internal static class ConfirmPaymentEndpoint
             // The one-use execution claim exists only on a newly inserted row. Replays and conflicts are read-only.
             if (registration.IsNew)
                 await refunds.ExecuteInitialAfterCommitAsync(registration, ct);
-            return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid", false, true));
+            return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, transaction.Id.Value, "paid", false, true));
         }
 
         if (decision == OrderPaymentSettlementResult.LegacyAttributionUnknown)
@@ -130,7 +130,7 @@ internal static class ConfirmPaymentEndpoint
             Record(db, request.Token, request, rawBody, "settlement:attribution-unresolved", receivedAt);
             await db.SaveChangesAsync(ct);
             await settlement.CommitAsync(ct);
-            return Results.Accepted(value: new ConfirmPaymentResponse(transaction.OrderId, "review", false));
+            return Results.Accepted(value: new ConfirmPaymentResponse(transaction.OrderId, transaction.Id.Value, "review", false));
         }
 
         if (decision == OrderPaymentSettlementResult.NotPayable)
@@ -151,7 +151,7 @@ internal static class ConfirmPaymentEndpoint
                 : "settled:recovered-same-payment", receivedAt);
         await db.SaveChangesAsync(ct);
         await settlement.CommitAsync(ct);
-        return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, "paid",
+        return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, transaction.Id.Value, "paid",
             decision == OrderPaymentSettlementResult.AlreadySettledByThisPayment));
     }
 

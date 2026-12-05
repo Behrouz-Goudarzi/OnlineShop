@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
 import { confirmPayment } from '../api/resources/payments/actions/confirmPayment';
+import { clearCompletedPaymentIntent } from '../api/resources/payments/paymentIntent';
 import { Seo } from '../components/ui/Seo';
 import { Spinner } from '../components/ui/Spinner';
 import { useCart } from '../state/CartProvider';
@@ -37,6 +38,8 @@ export function PaymentCallbackPage() {
     confirmPayment(token, status, signature)
       .then(async (result) => {
         setOrderId(result.orderId);
+        if (result.paymentId && (result.status === 'paid' || result.status === 'failed'))
+          clearCompletedPaymentIntent(result.paymentId);
         if (result.status === 'paid') {
           setPhase('paid');
           const refreshed = await refreshAfterSuccessfulPayment();

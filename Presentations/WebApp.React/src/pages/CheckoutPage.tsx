@@ -3,7 +3,7 @@
 // server: the page only chooses. A guest types an address and buys in the same call, and the
 // summary stays in view so the amount being confirmed is never off screen.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { errorMessage, isApiError } from '../api/errors';
 import { listAddresses } from '../api/resources/addresses/actions/listAddresses';
 import { createAddress } from '../api/resources/addresses/actions/createAddress';
@@ -47,6 +47,7 @@ function slotKeyOf(slotId: string, date: string): string {
 }
 
 export function CheckoutPage() {
+  const navigate = useNavigate();
   const { settings } = useSite();
   const { cart, refresh, coupon, setCoupon } = useCart();
   const { isAuthenticated, status } = useAuth();
@@ -233,7 +234,9 @@ export function CheckoutPage() {
     setPaymentStartUnderReview(false);
     try {
       const payment = await startPayment(order.id, channelId);
-      window.location.assign(payment.redirectUrl);
+      if (payment.redirectUrl) window.location.assign(payment.redirectUrl);
+      else if (payment.status === 'paid') navigate('/orders');
+      else setPaymentError('تلاش پرداخت قبلی ناموفق بوده است. برای شروع دوباره اقدام کنید.');
     } catch (failure) {
       // The order exists and stays payable: the customer gets a pay-again button instead of a
       // second order (D-15).

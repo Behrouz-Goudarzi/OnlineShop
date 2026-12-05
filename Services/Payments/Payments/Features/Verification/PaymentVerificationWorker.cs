@@ -75,6 +75,7 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
         var touched = 0;
         foreach (var transaction in pending)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var verificationCall = await CallVerifyAsync(gateway, transaction.Token, transaction.Amount,
                 cancellationToken);
             if (verificationCall.IsTransientFailure)
@@ -83,15 +84,18 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
                 continue;
             }
             var verification = verificationCall.Response!;
+            // Once the provider has returned a definitive result, finish this one payment even
+            // if the HTTP request or worker batch was cancelled while the gateway was responding.
+            var resultCancellationToken = CancellationToken.None;
             // Callback and worker use the same Payments lock and re-read. The worker's initial
             // pending list is only a candidate list and may already be stale by the time it runs.
-            await using var settlement = await db.Database.BeginTransactionAsync(cancellationToken);
-            await AcquireOrderLockAsync(db, transaction.OrderId, cancellationToken);
+            await using var settlement = await db.Database.BeginTransactionAsync(resultCancellationToken);
+            await AcquireOrderLockAsync(db, transaction.OrderId, resultCancellationToken);
             var current = await db.Set<PaymentTransaction>()
-                .FirstOrDefaultAsync(item => item.Id == transaction.Id, cancellationToken);
+                .FirstOrDefaultAsync(item => item.Id == transaction.Id, resultCancellationToken);
             if (current is null || current.Status != PaymentTransactionStatus.Pending)
             {
-                await settlement.RollbackAsync(cancellationToken);
+                await settlement.RollbackAsync(resultCancellationToken);
                 continue;
             }
 
@@ -100,28 +104,29 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
                 if (current.CreatedAt <= abandonBefore)
                 {
                     current.Fail(verification.Error ?? "abandoned", now);
-                    await db.SaveChangesAsync(cancellationToken);
-                    await settlement.CommitAsync(cancellationToken);
+                    await CompleteStartAttemptAsync(db, current.Id.Value, resultCancellationToken);
+                    await db.SaveChangesAsync(resultCancellationToken);
+                    await settlement.CommitAsync(resultCancellationToken);
                     touched++;
                 }
                 else
-                    await settlement.RollbackAsync(cancellationToken);
+                    await settlement.RollbackAsync(resultCancellationToken);
                 continue;
             }
 
             var decision = await settler.MarkPaidAsync(current.OrderId, current.Id.Value, current.Amount,
-                current.Currency, current.Token, cancellationToken);
+                current.Currency, current.Token, resultCancellationToken);
             if (decision == OrderPaymentSettlementResult.AlreadySettledByDifferentPayment)
             {
                 // Only a different, durable Orders attribution is an overpayment. The payment and
                 // refund intent commit together; the external wallet call follows that commit.
-                var currentOrder = await reader.GetAsync(current.OrderId, null, cancellationToken);
+                var currentOrder = await reader.GetAsync(current.OrderId, null, resultCancellationToken);
                 current.Succeed(verification.Reference, now);
-                await CompleteStartAttemptAsync(db, current.Id.Value, cancellationToken);
-                await db.SaveChangesAsync(cancellationToken);
+                await CompleteStartAttemptAsync(db, current.Id.Value, resultCancellationToken);
+                await db.SaveChangesAsync(resultCancellationToken);
                 var registration = await refunds.RegisterAsync(current.OrderId, current.Amount,
                     RefundDestination.Wallet, current.Currency, "پرداخت تکراری؛ بازگشت خودکار",
-                    $"overpay:{current.Token}", currentOrder?.CustomerId, current.Id.Value, cancellationToken);
+                    $"overpay:{current.Token}", currentOrder?.CustomerId, current.Id.Value, resultCancellationToken);
                 var auditOutcome = registration.Outcome.Refund is null
                     ? "verified:overpaid:refund-not-registered"
                     : registration.IsNew
@@ -129,10 +134,10 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
                         : "verified:overpaid:refund-existing";
                 db.Set<GatewayCallback>().Add(GatewayCallback.Record(current.Token, "verified", null,
                     "{\"source\":\"payment-verification-worker\"}", auditOutcome, now));
-                await db.SaveChangesAsync(cancellationToken);
-                await settlement.CommitAsync(cancellationToken);
+                await db.SaveChangesAsync(resultCancellationToken);
+                await settlement.CommitAsync(resultCancellationToken);
                 if (registration.IsNew)
-                    await refunds.ExecuteInitialAfterCommitAsync(registration, cancellationToken);
+                    await refunds.ExecuteInitialAfterCommitAsync(registration, resultCancellationToken);
                 touched++;
                 continue;
             }
@@ -142,12 +147,12 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
                 // Keep the gateway fact, while durably separating it from unknown order settlement.
                 // Succeeded removes this attempt from future sweeps; the outcome remains review-only.
                 current.Succeed(verification.Reference, now);
-                await CompleteStartAttemptAsync(db, current.Id.Value, cancellationToken);
+                await CompleteStartAttemptAsync(db, current.Id.Value, resultCancellationToken);
                 db.Set<GatewayCallback>().Add(GatewayCallback.Record(current.Token, "verified", null,
                     "{\"source\":\"payment-verification-worker\"}",
                     "settlement:attribution-unresolved", now));
-                await db.SaveChangesAsync(cancellationToken);
-                await settlement.CommitAsync(cancellationToken);
+                await db.SaveChangesAsync(resultCancellationToken);
+                await settlement.CommitAsync(resultCancellationToken);
                 touched++;
                 continue;
             }
@@ -156,20 +161,20 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
                 or OrderPaymentSettlementResult.AlreadySettledByThisPayment)
             {
                 current.Succeed(verification.Reference, now);
-                await CompleteStartAttemptAsync(db, current.Id.Value, cancellationToken);
+                await CompleteStartAttemptAsync(db, current.Id.Value, resultCancellationToken);
                 db.Set<GatewayCallback>().Add(GatewayCallback.Record(current.Token, "verified", null,
                     "{\"source\":\"payment-verification-worker\"}",
                     decision == OrderPaymentSettlementResult.SettledByThisPayment
                         ? "settled"
                         : "settled:recovered-same-payment", now));
-                await db.SaveChangesAsync(cancellationToken);
-                await settlement.CommitAsync(cancellationToken);
+                await db.SaveChangesAsync(resultCancellationToken);
+                await settlement.CommitAsync(resultCancellationToken);
                 touched++;
                 continue;
             }
 
             // Invalid amount/currency or a non-payable order is not converted into an overpayment.
-            await settlement.RollbackAsync(cancellationToken);
+            await settlement.RollbackAsync(resultCancellationToken);
         }
 
         return touched;

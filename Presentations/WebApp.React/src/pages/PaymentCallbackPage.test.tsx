@@ -55,7 +55,7 @@ function renderPaymentCallback() {
 
 describe('PaymentCallbackPage cart behavior', () => {
   beforeEach(() => {
-    api.confirmPayment.mockResolvedValue({ orderId: 'order-a', status: 'paid', alreadySettled: false });
+    api.confirmPayment.mockResolvedValue({ orderId: 'order-a', paymentId: 'payment-a', status: 'paid', alreadySettled: false });
     api.removeItem.mockReset();
     queue.countQueuedCartAdds.mockResolvedValue(0);
     queue.enqueueCartAdd.mockResolvedValue(1);
@@ -107,5 +107,19 @@ describe('PaymentCallbackPage cart behavior', () => {
       .toContain('پرداخت موفق بود، اما سبد تازه نشد.');
     expect(screen.queryByRole('heading', { name: 'تأیید پرداخت ممکن نشد' })).toBeNull();
     expect(api.removeItem).not.toHaveBeenCalled();
+  });
+
+  it('does not clear a newer payment intent when an older callback completes', async () => {
+    api.getCart.mockReset().mockResolvedValue(snapshot());
+    window.sessionStorage.setItem('payment-intent:order-a:channel-a',
+      JSON.stringify({ key: 'key-a', paymentId: 'payment-a' }));
+    window.sessionStorage.setItem('payment-intent:order-b:channel-a',
+      JSON.stringify({ key: 'key-b', paymentId: 'payment-b' }));
+
+    renderPaymentCallback();
+
+    expect(await screen.findByRole('heading', { name: 'پرداخت با موفقیت انجام شد' })).toBeTruthy();
+    expect(window.sessionStorage.getItem('payment-intent:order-a:channel-a')).toBeNull();
+    expect(JSON.parse(window.sessionStorage.getItem('payment-intent:order-b:channel-a') ?? '{}').key).toBe('key-b');
   });
 });

@@ -403,7 +403,7 @@ public sealed class ParallelPaymentTests
             using var competing = await StartPaymentWithKeyAsync(customer, orderId, secondChannel,
                 competingIdempotencyKey);
             await competing.ExpectAsync(HttpStatusCode.Conflict, "reject a different channel while the start is in progress");
-            Assert.Equal("payment.start_attempt_conflict", await competing.ProblemCodeAsync());
+            Assert.Equal("PAYMENT_IN_PROGRESS", await competing.ProblemCodeAsync());
         }
         finally
         {
@@ -427,6 +427,175 @@ public sealed class ParallelPaymentTests
         Assert.Equal(PaymentStartAttemptStatus.OutcomeUnknown, attempt.Status);
         Assert.Equal(0L, await payments.Set<PaymentTransaction>().AsNoTracking()
             .LongCountAsync(item => item.OrderId == orderId));
+    }
+
+    [Fact]
+    public async Task A_different_idempotency_key_cannot_replay_an_active_start_attempt()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var entered = _fixture.Factory.BlockNextGatewayStart();
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        var firstKey = $"start-k1-{Guid.NewGuid():N}";
+        var secondKey = $"start-k2-{Guid.NewGuid():N}";
+        var firstTask = StartPaymentWithKeyAsync(customer, orderId, channel, firstKey);
+
+        try
+        {
+            await entered.WaitAsync(TimeSpan.FromSeconds(30));
+            using var secondResponse = await StartPaymentWithKeyAsync(customer, orderId, channel, secondKey);
+            await secondResponse.ExpectAsync(HttpStatusCode.Conflict,
+                "reject a second payment intent while the first key is in progress");
+            Assert.Equal("PAYMENT_IN_PROGRESS", await secondResponse.ProblemCodeAsync());
+            Assert.Equal(gatewayCallsBefore + 1, _fixture.Factory.GatewayStartCalls);
+        }
+        finally
+        {
+            _fixture.Factory.ReleaseBlockedGatewayStart();
+        }
+
+        using var firstResponse = await firstTask;
+        await firstResponse.ExpectAsync(HttpStatusCode.OK, "finish the first payment intent");
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentStartAttempts] WHERE [OrderId] = @order",
+            ("@order", orderId)));
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order",
+            ("@order", orderId)));
+    }
+
+    [Fact]
+    public async Task A_same_key_with_a_different_payment_intent_conflicts_without_aliasing_the_active_attempt()
+    {
+        var (_, customer, orderId, firstChannel) = await PendingBasketAsync(quantity: 1);
+        var secondChannel = await TestData.CreatePaymentChannelAsync(_fixture.BackOffice);
+        var entered = _fixture.Factory.BlockNextGatewayStart();
+        var key = $"same-key-mismatch-{Guid.NewGuid():N}";
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        var firstTask = StartPaymentWithKeyAsync(customer, orderId, firstChannel, key);
+
+        try
+        {
+            await entered.WaitAsync(TimeSpan.FromSeconds(30));
+            using var mismatch = await StartPaymentWithKeyAsync(customer, orderId, secondChannel, key);
+            await mismatch.ExpectAsync(HttpStatusCode.Conflict, "reject reuse of a key for a different channel");
+            Assert.Equal("payment.start_attempt_conflict", await mismatch.ProblemCodeAsync());
+            Assert.Equal(gatewayCallsBefore + 1, _fixture.Factory.GatewayStartCalls);
+        }
+        finally
+        {
+            _fixture.Factory.ReleaseBlockedGatewayStart();
+        }
+
+        using var first = await firstTask;
+        await first.ExpectAsync(HttpStatusCode.OK, "finish the original intent");
+        Assert.Equal(gatewayCallsBefore + 1, _fixture.Factory.GatewayStartCalls);
+    }
+
+    [Fact]
+    public async Task An_invalid_idempotency_key_is_rejected_before_claiming_the_order()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/payments/checkout")
+        {
+            Content = JsonContent.Create(new { orderId, channelId = channel },
+                options: new JsonSerializerOptions(JsonSerializerDefaults.Web))
+        };
+        request.Headers.TryAddWithoutValidation("Idempotency-Key", new string('k', 129));
+
+        using var response = await customer.Client.SendAsync(request);
+
+        await response.ExpectAsync(HttpStatusCode.BadRequest, "reject a key exceeding the documented limit");
+        Assert.Equal("payment.idempotency_key_invalid", await response.ProblemCodeAsync());
+        Assert.Equal(gatewayCallsBefore, _fixture.Factory.GatewayStartCalls);
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentStartAttempts] WHERE [OrderId] = @order",
+            ("@order", orderId)));
+    }
+
+    [Fact]
+    public async Task A_definitively_rejected_start_replays_the_same_key_without_calling_the_gateway_again()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var key = $"start-rejected-{Guid.NewGuid():N}";
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        _fixture.Factory.RejectNextGatewayStart();
+
+        using (var first = await StartPaymentWithKeyAsync(customer, orderId, channel, key))
+        {
+            await first.ExpectAsync(HttpStatusCode.Conflict, "record the gateway's definitive rejection");
+            Assert.Equal("payment.gateway_start_rejected", await first.ProblemCodeAsync());
+        }
+
+        using var replay = await StartPaymentWithKeyAsync(customer, orderId, channel, key);
+        await replay.ExpectAsync(HttpStatusCode.Conflict, "replay the stored definitive rejection");
+        Assert.Equal("payment.gateway_start_rejected", await replay.ProblemCodeAsync());
+        Assert.Equal(gatewayCallsBefore + 1, _fixture.Factory.GatewayStartCalls);
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentStartAttempts] WHERE [OrderId] = @order",
+            ("@order", orderId)));
+
+        using var nextIntent = await StartPaymentWithKeyAsync(customer, orderId, channel, $"start-next-{Guid.NewGuid():N}");
+        await nextIntent.ExpectAsync(HttpStatusCode.OK, "allow a fresh key after the rejected attempt has ended");
+        Assert.Equal(gatewayCallsBefore + 2, _fixture.Factory.GatewayStartCalls);
+        Assert.Equal(2L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentStartAttempts] WHERE [OrderId] = @order", ("@order", orderId)));
+    }
+
+    [Fact]
+    public async Task A_lost_keyed_start_response_replays_the_same_payment_and_redirect()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var key = $"start-lost-{Guid.NewGuid():N}";
+        var gatewayCallsBefore = _fixture.Factory.GatewayStartCalls;
+        using var browserClient = new HttpClient(new DropFirstStartPaymentResponseHandler(
+            _fixture.Factory.Server.CreateHandler())) { BaseAddress = new Uri("http://localhost") };
+        browserClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", customer.AccessToken);
+
+        using var firstRequest = new HttpRequestMessage(HttpMethod.Post, "/api/payments/checkout")
+        {
+            Content = JsonContent.Create(new { orderId, channelId = channel },
+                options: new JsonSerializerOptions(JsonSerializerDefaults.Web))
+        };
+        firstRequest.Headers.TryAddWithoutValidation("Idempotency-Key", key);
+        await Assert.ThrowsAsync<HttpRequestException>(() => browserClient.SendAsync(firstRequest));
+
+        using var replay = await StartPaymentWithKeyAsync(customer, orderId, channel, key);
+        await replay.ExpectAsync(HttpStatusCode.OK, "replay the keyed result after the browser lost its response");
+        using var body = await replay.Content.ReadAsStreamAsync();
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("started", json.RootElement.GetProperty("status").GetString());
+        Assert.NotNull(json.RootElement.GetProperty("redirectUrl").GetString());
+        Assert.Equal(gatewayCallsBefore + 1, _fixture.Factory.GatewayStartCalls);
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentStartAttempts] WHERE [OrderId] = @order AND [IdempotencyKey] = @key",
+            ("@order", orderId), ("@key", key)));
+    }
+
+    [Fact]
+    public async Task A_completed_keyed_payment_replays_its_final_status_without_a_redirect()
+    {
+        var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);
+        var key = $"start-completed-{Guid.NewGuid():N}";
+        using var started = await StartPaymentWithKeyAsync(customer, orderId, channel, key);
+        await started.ExpectAsync(HttpStatusCode.OK, "start a keyed payment");
+        var startedJson = await started.JsonAsync();
+        var paymentId = startedJson.GetProperty("paymentId").GetGuid();
+        var redirect = new Uri(startedJson.GetProperty("redirectUrl").GetString()!);
+        var query = System.Web.HttpUtility.ParseQueryString(redirect.Query);
+        using var callback = await TestData.ConfirmPaymentAsync(customer, query["token"]!, query["sig"]!);
+        await callback.ExpectAsync(HttpStatusCode.OK, "settle the keyed payment callback");
+        Assert.Equal(paymentId, (await callback.JsonAsync()).GetProperty("paymentId").GetGuid());
+
+        using var replay = await StartPaymentWithKeyAsync(customer, orderId, channel, key);
+        await replay.ExpectAsync(HttpStatusCode.OK, "return the completed payment result for its key");
+        var result = await replay.JsonAsync();
+        Assert.Equal(paymentId, result.GetProperty("paymentId").GetGuid());
+        Assert.Equal("paid", result.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("redirectUrl").ValueKind);
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order",
+            ("@order", orderId)));
     }
 
     [Fact]

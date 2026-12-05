@@ -79,7 +79,11 @@ export function OrdersPage() {
         return;
       }
       const payment = await startPayment(orderId, channel.id);
-      window.location.assign(payment.redirectUrl);
+      if (payment.redirectUrl) window.location.assign(payment.redirectUrl);
+      else if (payment.status === 'paid') {
+        setPayError(null);
+        orders.reload();
+      } else setPayError('تلاش پرداخت قبلی ناموفق بوده است. برای شروع دوباره اقدام کنید.');
     } catch (failure) {
       setPayError(errorMessage(failure));
     } finally {

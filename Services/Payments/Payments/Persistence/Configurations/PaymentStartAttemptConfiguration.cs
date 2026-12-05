@@ -18,9 +18,15 @@ internal sealed class PaymentStartAttemptConfiguration : IEntityTypeConfiguratio
         builder.Property(attempt => attempt.Status).HasConversion<int>().IsRequired();
         builder.Property(attempt => attempt.GatewayToken).HasMaxLength(128);
         builder.Property(attempt => attempt.RedirectUrl).HasMaxLength(2048);
+        builder.Property(attempt => attempt.IdempotencyKey)
+            .HasMaxLength(128)
+            .UseCollation("Latin1_General_100_BIN2");
         builder.Property(attempt => attempt.CreatedAt).IsRequired();
         builder.HasIndex(attempt => attempt.OrderId)
             .IsUnique()
             .HasFilter("[Status] IN (1, 2, 3)");
+        builder.HasIndex(attempt => new { attempt.OrderId, attempt.IdempotencyKey })
+            .IsUnique()
+            .HasFilter("[IdempotencyKey] IS NOT NULL");
     }
 }

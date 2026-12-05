@@ -276,11 +276,13 @@ export interface PaymentChannel {
 
 export interface StartedPayment {
   paymentId: string;
-  redirectUrl: string;
+  redirectUrl: string | null;
+  status: 'started' | 'paid' | 'failed';
 }
 
 export interface PaymentCallbackResult {
   orderId: string;
+  paymentId: string;
   status: string;
   alreadySettled: boolean;
 }

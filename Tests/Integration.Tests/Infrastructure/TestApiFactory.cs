@@ -25,6 +25,7 @@ public class TestApiFactory : WebApplicationFactory<Program>
     private int _gatewayRefundCalls;
     private int _walletRefundCreditCalls;
     private int _loseNextGatewayStartResponse;
+    private int _rejectNextGatewayStart;
     private int _blockNextGatewayStart;
     private TaskCompletionSource? _gatewayStartEntered;
     private TaskCompletionSource? _gatewayStartRelease;
@@ -44,6 +45,10 @@ public class TestApiFactory : WebApplicationFactory<Program>
     public IReadOnlyList<PaymentAcceptedStart> AcceptedGatewayStarts => _acceptedGatewayStarts.ToArray();
 
     internal void LoseNextGatewayStartResponse() => Volatile.Write(ref _loseNextGatewayStartResponse, 1);
+
+    internal void RejectNextGatewayStart() => Volatile.Write(ref _rejectNextGatewayStart, 1);
+
+    internal bool ShouldRejectNextGatewayStart() => Interlocked.Exchange(ref _rejectNextGatewayStart, 0) == 1;
 
     internal bool ShouldLoseNextGatewayStartResponse() => Interlocked.Exchange(ref _loseNextGatewayStartResponse, 0) == 1;
 
@@ -230,6 +235,8 @@ internal sealed class StartRecordingPaymentGateway(IPaymentGateway inner, TestAp
     {
         owner.RecordGatewayStart(amount, currency);
         owner.WaitAtGatewayStartBarrier();
+        if (owner.ShouldRejectNextGatewayStart())
+            throw new PaymentGatewayStartRejectedException("Simulated definitive gateway rejection.");
         var accepted = inner.Start(amount, currency);
         owner.RecordAcceptedGatewayStart(amount, currency, accepted.Token);
         if (owner.ShouldLoseNextGatewayStartResponse())
