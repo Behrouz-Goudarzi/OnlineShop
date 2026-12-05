@@ -64,11 +64,16 @@ function createBuildRoot() {
   );
   const guard = join(root, 'scripts', 'deny-non-loopback-fetch.mjs');
   writeFileSync(guard, `
+import { appendFileSync } from 'node:fs';
 const nativeFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input.url);
+  if (process.env.PRERENDER_FETCH_TRACE) appendFileSync(process.env.PRERENDER_FETCH_TRACE, url.pathname + url.search + '\\n', 'utf8');
   if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') {
     throw new Error('Blocked non-loopback fetch in prerender test.');
+  }
+  if (process.env.PRERENDER_FETCH_REJECT_PATH === url.pathname) {
+    return Promise.reject(new TypeError('Mocked network failure from prerender test.'));
   }
   return nativeFetch(input, init);
 };
@@ -926,6 +931,86 @@ test('story prerender publishes the same documented steps in readable HTML and R
         assert.match(routeBody, new RegExp(slug === 'empty' ? 'خوراک بی‌مرحله' : 'داستان در دسترس نیست'));
         assert.match(routeBody, new RegExp(slug === 'empty' ? 'خلاصهٔ بی‌مرحله' : 'خلاصهٔ پایدار'));
       }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
+});
+
+test('story prerender keeps neighboring details attached when a middle detail fetch fails', async () => {
+  const markerBySlug = {
+    A: 'DETAIL_MARKER_ONLY_A',
+    B: 'DETAIL_MARKER_ONLY_B',
+    C: 'DETAIL_MARKER_ONLY_C'
+  };
+  const stories = ['A', 'B', 'C'].map((slug) => ({
+    slug,
+    title: `Story ${slug} from list`,
+    summary: `Summary ${slug} from list`,
+    productIds: []
+  }));
+  const storyFixture = {
+    products: [],
+    totalCount: 0,
+    categories: [],
+    stories,
+    details: Object.fromEntries(stories.map((story) => [story.slug, {
+      slug: story.slug,
+      slides: [{ kind: 'Text', caption: markerBySlug[story.slug] }]
+    }])),
+    strictStoryDetails: true
+  };
+  const expectedFetches = [
+    '/api/catalog/products?page=1&pageSize=100',
+    '/api/catalog/categories',
+    '/api/stories',
+    '/api/stories/A',
+    '/api/stories/B',
+    '/api/stories/C'
+  ];
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const trace = join(root, 'fetch-trace.log');
+      writeFileSync(trace, '', 'utf8');
+      const env = {
+        ...testEnv(api, 'true'),
+        PRERENDER_FETCH_TRACE: trace,
+        PRERENDER_FETCH_REJECT_PATH: '/api/stories/B'
+      };
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      const fetchPaths = readFileSync(trace, 'utf8').trim().split(/\r?\n/).filter(Boolean);
+      assert.deepEqual(fetchPaths.slice().sort(), expectedFetches.slice().sort(), 'every fetch path and count must match the mock, regardless of order');
+      assert.deepEqual(requests.slice().sort(), expectedFetches.filter((path) => path !== '/api/stories/B').sort(), 'the rejected B fetch must not reach the fixture server');
+      for (const slug of ['A', 'B', 'C']) assert.equal(fetchPaths.filter((path) => path === `/api/stories/${slug}`).length, 1);
+
+      const htmlBySlug = Object.fromEntries(stories.map(({ slug }) => [
+        slug,
+        readFileSync(join(root, 'dist', 'stories', slug, 'index.html'), 'utf8')
+      ]));
+      const sitemap = readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8');
+      const sitemapStoryUrls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)]
+        .map(([, url]) => url)
+        .filter((url) => url.startsWith('https://storefront.test/stories/'));
+      const recipeTextsBySlug = Object.fromEntries(['A', 'C'].map((slug) => {
+        const recipe = [...htmlBySlug[slug].matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+          .map(([, json]) => JSON.parse(json))
+          .find((graph) => graph['@type'] === 'Recipe');
+        return [slug, recipe?.recipeInstructions?.map((step) => step.text) ?? []];
+      }));
+
+      assert.deepEqual(sitemapStoryUrls.sort(), ['A', 'B', 'C'].map((slug) => `https://storefront.test/stories/${slug}`));
+      assert.deepEqual(recipeTextsBySlug.A, [markerBySlug.A]);
+      assert.deepEqual(recipeTextsBySlug.C, [markerBySlug.C]);
+      assert.match(htmlBySlug.B, /<h1>Story B from list<\/h1>/);
+      for (const html of Object.values(htmlBySlug)) assert.doesNotMatch(html, new RegExp(markerBySlug.B));
+      assert.doesNotMatch(htmlBySlug.B, new RegExp(markerBySlug.A));
+      assert.doesNotMatch(htmlBySlug.B, new RegExp(markerBySlug.C));
+      assert.doesNotMatch(htmlBySlug.C, new RegExp(markerBySlug.A));
+      assert.doesNotMatch(htmlBySlug.A, new RegExp(markerBySlug.C));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
