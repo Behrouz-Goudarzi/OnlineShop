@@ -17,7 +17,7 @@ public sealed class VerificationCandidateQueryTests
             .Select(index => WithRetryState(Create(verifyBefore.AddMinutes(-index - 1)),
                 nextVerificationAtUtc: now.AddTicks(1)))
             .ToArray();
-        var dueNow = WithRetryState(Create(verifyBefore.AddMinutes(-101)), nextVerificationAtUtc: now);
+        var dueNow = WithRetryState(Create(verifyBefore), nextVerificationAtUtc: now);
 
         var selected = PaymentVerificationWorker.QueryVerificationCandidates(
             blocked.Append(dueNow).AsQueryable(), now, verifyBefore).ToArray();
@@ -51,7 +51,7 @@ public sealed class VerificationCandidateQueryTests
             .ToArray();
 
         var selected = PaymentVerificationWorker.QueryVerificationCandidates(
-            transactions.AsQueryable(), now, verifyBefore).ToArray();
+            transactions.Reverse().AsQueryable(), now, verifyBefore).ToArray();
 
         Assert.Equal(100, selected.Length);
         for (var index = 0; index < 100; index++)
