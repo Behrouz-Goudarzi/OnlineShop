@@ -394,6 +394,7 @@ function storyDetailCapFixture(mismatchStory50 = false) {
 test('catalog prerender validates only the first 50 story details and renders story 51 from its list row', async () => {
   const fixture = storyDetailCapFixture();
   const expectedDetailRequests = fixture.stories.slice(0, 50).map((story) => `/api/stories/${story.slug}`).sort();
+  const expectedStoryPaths = fixture.stories.map((story) => `/stories/${story.slug}`).sort();
   const expectedRequests = [
     '/api/catalog/products?page=1&pageSize=100',
     '/api/catalog/categories',
@@ -408,20 +409,32 @@ test('catalog prerender validates only the first 50 story details and renders st
       assert.equal(build.code, 0, build.stderr || build.stdout);
       const detailRequests = requests.filter((request) => request.startsWith('/api/stories/'));
       assert.deepEqual(detailRequests.slice().sort(), expectedDetailRequests);
+      assert.equal(detailRequests.includes('/api/stories/story-51'), false, 'story 51 must not receive a detail request');
       assert.deepEqual(requests.slice().sort(), expectedRequests, 'unexpected fixture requests must fail this test');
 
       const story50 = readFileSync(join(root, 'dist', 'stories', 'story-50', 'index.html'), 'utf8');
       const story51 = readFileSync(join(root, 'dist', 'stories', 'story-51', 'index.html'), 'utf8');
+      const manifest = JSON.parse(readFileSync(join(root, 'dist', 'public-routes.json'), 'utf8'));
       const recipe50 = [...story50.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
         .map(([, json]) => JSON.parse(json))
         .find((graph) => graph['@type'] === 'Recipe');
       const sitemap = readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8');
+      const sitemapStoryPaths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)]
+        .map(([, url]) => new URL(url).pathname)
+        .filter((path) => path.startsWith('/stories/'))
+        .sort();
 
-      assert.match(sitemap, /<loc>https:\/\/storefront\.test\/stories\/story-50<\/loc>/);
-      assert.match(sitemap, /<loc>https:\/\/storefront\.test\/stories\/story-51<\/loc>/);
+      assert.deepEqual(manifest.storyPaths.slice().sort(), expectedStoryPaths, 'manifest must exactly match all input story paths');
+      assert.deepEqual(sitemapStoryPaths, expectedStoryPaths, 'sitemap story paths must exactly match all input story paths');
       assert.deepEqual(recipe50.recipeInstructions.map((step) => step.text), ['DETAIL_CAP_MARKER_STORY_50']);
       assert.doesNotMatch(story51, /DETAIL_CAP_MARKER_STORY_50/);
       assert.match(story51, /<h1>Story 51 Title<\/h1>/);
+
+      const verify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), {
+        ...testEnv(api, 'true'),
+        PRERENDER_REQUIRE_CATALOG: 'true'
+      });
+      assert.equal(verify.code, 0, verify.stderr || verify.stdout);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
