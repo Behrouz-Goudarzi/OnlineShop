@@ -39,6 +39,8 @@ internal sealed class RefundConcurrencyControl
     private RefundIntentSnapshot? _gatewayIntentAtEntry;
     private int _walletOutcomeUnknown;
     private int _gatewayOutcomeOverride;
+    private string? _gatewaySuccessReferenceOverride;
+    private int _ignoreGatewayCancellation;
     private int _holdVerification;
     private int _holdAfterWalletCommit;
     private readonly ConcurrentQueue<RefundResultWriteStatus> _refundResultWrites = new();
@@ -75,7 +77,10 @@ internal sealed class RefundConcurrencyControl
     public async Task EnterGatewayRefundAsync(CancellationToken cancellationToken)
     {
         if (Interlocked.Increment(ref _gatewayRefundCalls) == 1) _gatewayEntered.TrySetResult();
-        await _releaseGateway.Task.WaitAsync(cancellationToken);
+        if (Volatile.Read(ref _ignoreGatewayCancellation) == 1)
+            await _releaseGateway.Task;
+        else
+            await _releaseGateway.Task.WaitAsync(cancellationToken);
     }
 
     public void RecordGatewayRefund(string token, decimal amount) =>
@@ -105,10 +110,17 @@ internal sealed class RefundConcurrencyControl
     public bool ConsumeWalletOutcomeUnknown() => Interlocked.Exchange(ref _walletOutcomeUnknown, 0) == 1;
     public void MakeGatewayOutcomeUnknown() => Volatile.Write(ref _gatewayOutcomeOverride, 2);
     public void MakeGatewayOutcomeDeclined() => Volatile.Write(ref _gatewayOutcomeOverride, 1);
+    public void MakeGatewayOutcomeSucceeded(string? reference)
+    {
+        Volatile.Write(ref _gatewaySuccessReferenceOverride, reference);
+        Volatile.Write(ref _gatewayOutcomeOverride, 3);
+    }
+    public void IgnoreGatewayCancellation() => Volatile.Write(ref _ignoreGatewayCancellation, 1);
     public GatewayRefund? ConsumeGatewayOutcomeOverride() => Interlocked.Exchange(ref _gatewayOutcomeOverride, 0) switch
     {
         1 => GatewayRefund.Declined("Test gateway conclusively declined the refund."),
         2 => GatewayRefund.Unknown("Test gateway outcome is unknown."),
+        3 => GatewayRefund.Success(Volatile.Read(ref _gatewaySuccessReferenceOverride)),
         _ => null
     };
 

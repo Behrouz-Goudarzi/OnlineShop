@@ -652,6 +652,128 @@ public sealed class ParallelPaymentTests
     }
 
     [Fact]
+    public async Task A_known_gateway_result_is_persisted_after_the_request_is_cancelled()
+    {
+        var (_, _, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var paymentToken = await PaymentTokenForOrderAsync(orderId);
+        var (_, _, currency) = await PaymentDetailsAsync(paymentToken);
+        var control = new RefundConcurrencyControl();
+        control.IgnoreGatewayCancellation();
+        control.MakeGatewayOutcomeSucceeded("confirmed-after-cancel");
+        using var factory = new RefundConcurrencyApiFactory(control);
+        using var client = factory.CreateClient();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<RefundService>();
+        using var cancellation = new CancellationTokenSource();
+        var refundTask = service.RefundAsync(orderId, 1m, RefundDestination.Gateway,
+            "persist known result after cancellation", currency, $"cancelled-refund-{Guid.NewGuid():N}",
+            cancellation.Token);
+
+        await control.GatewayEntered.WaitAsync(TimeSpan.FromSeconds(30));
+        cancellation.Cancel();
+        control.ReleaseGateway();
+
+        var outcome = await refundTask;
+        Assert.True(outcome.Succeeded);
+        Assert.Equal("confirmed-after-cancel", outcome.Refund?.Reference);
+        Assert.Equal(RefundStatus.Succeeded, outcome.Refund?.Status);
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var verifyPayments = verifyScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var persisted = await verifyPayments.Set<Refund>().AsNoTracking()
+            .SingleAsync(refund => refund.Id == outcome.Refund!.Id);
+        Assert.Equal(RefundStatus.Succeeded, persisted.Status);
+        Assert.Equal("confirmed-after-cancel", persisted.Reference);
+    }
+
+    [Fact]
+    public async Task A_matching_gateway_result_does_not_accept_a_success_for_a_different_destination()
+    {
+        var (_, _, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var paymentToken = await PaymentTokenForOrderAsync(orderId);
+        var (_, _, currency) = await PaymentDetailsAsync(paymentToken);
+        var control = new RefundConcurrencyControl();
+        control.MakeGatewayOutcomeSucceeded("shared-reference");
+        using var factory = new RefundConcurrencyApiFactory(control);
+        using var client = factory.CreateClient();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<RefundService>();
+        var refundTask = service.RefundAsync(orderId, 1m, RefundDestination.Gateway,
+            "do not accept wallet completion as gateway result", currency,
+            $"destination-mismatch-refund-{Guid.NewGuid():N}", CancellationToken.None);
+        var completedAt = DateTimeOffset.UtcNow;
+
+        try
+        {
+            await control.GatewayEntered.WaitAsync(TimeSpan.FromSeconds(30));
+            var intent = Assert.IsType<RefundIntentSnapshot>(control.GatewayIntentAtEntry);
+            await using var competingScope = factory.Services.CreateAsyncScope();
+            var payments = competingScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var persisted = await payments.Set<Refund>()
+                .SingleAsync(refund => refund.Id == RefundId.From(intent.RefundId));
+            persisted.RouteToWalletFallback("concurrent wallet completion");
+            persisted.Complete("shared-reference", completedAt);
+            await payments.SaveChangesAsync();
+        }
+        finally
+        {
+            control.ReleaseGateway();
+        }
+
+        var outcome = await refundTask;
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefundCompletionService.Pending, outcome.ErrorCode);
+        Assert.Null(outcome.Refund);
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var verifyPayments = verifyScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var finalRefund = await verifyPayments.Set<Refund>().AsNoTracking()
+            .SingleAsync(refund => refund.Id == RefundId.From(control.GatewayIntentAtEntry!.RefundId));
+        Assert.Equal(RefundStatus.Succeeded, finalRefund.Status);
+        Assert.Equal(RefundDestination.Wallet, finalRefund.Destination);
+        Assert.Equal("shared-reference", finalRefund.Reference);
+        Assert.Equal(completedAt, finalRefund.CompletedAt);
+    }
+
+    [Fact]
+    public async Task A_matching_gateway_result_uses_the_domain_reference_normalization()
+    {
+        var (_, _, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var paymentToken = await PaymentTokenForOrderAsync(orderId);
+        var (_, _, currency) = await PaymentDetailsAsync(paymentToken);
+        var control = new RefundConcurrencyControl();
+        control.MakeGatewayOutcomeSucceeded("  shared-reference  ");
+        using var factory = new RefundConcurrencyApiFactory(control);
+        using var client = factory.CreateClient();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<RefundService>();
+        var refundTask = service.RefundAsync(orderId, 1m, RefundDestination.Gateway,
+            "normalize matching gateway reference", currency,
+            $"normalized-reference-refund-{Guid.NewGuid():N}", CancellationToken.None);
+
+        try
+        {
+            await control.GatewayEntered.WaitAsync(TimeSpan.FromSeconds(30));
+            var intent = Assert.IsType<RefundIntentSnapshot>(control.GatewayIntentAtEntry);
+            await using var competingScope = factory.Services.CreateAsyncScope();
+            var payments = competingScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var persisted = await payments.Set<Refund>()
+                .SingleAsync(refund => refund.Id == RefundId.From(intent.RefundId));
+            persisted.Complete("shared-reference", DateTimeOffset.UtcNow);
+            await payments.SaveChangesAsync();
+        }
+        finally
+        {
+            control.ReleaseGateway();
+        }
+
+        var outcome = await refundTask;
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(RefundStatus.Succeeded, outcome.Refund?.Status);
+        Assert.Equal("shared-reference", outcome.Refund?.Reference);
+    }
+
+    [Fact]
     public async Task A_late_gateway_result_cannot_overwrite_a_newer_persisted_refund_result()
     {
         var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);

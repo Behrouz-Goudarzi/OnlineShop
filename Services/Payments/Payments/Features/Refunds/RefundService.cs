@@ -255,13 +255,12 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
         if (refund.Destination == RefundDestination.Gateway && gatewayResult is null)
         {
             // Resolve the persisted row only after acquiring its short result-write lock.
-            return await CompleteGatewayResultAsync(committed, refund, registration.RecipientId, null, effectToken);
+            return await CompleteGatewayResultAsync(committed, refund, registration.RecipientId, null);
         }
 
         if (refund.Destination == RefundDestination.Gateway
             && (gatewayResult!.Status != GatewayRefundStatus.Declined || refund.ReturnRequestId is not null))
-            return await CompleteGatewayResultAsync(committed, refund, registration.RecipientId, gatewayResult,
-                effectToken);
+            return await CompleteGatewayResultAsync(committed, refund, registration.RecipientId, gatewayResult);
 
         if (refund.Destination == RefundDestination.Wallet
             || gatewayResult!.Status == GatewayRefundStatus.Declined)
@@ -299,30 +298,35 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
     }
 
     private async Task<RefundOutcome> CompleteGatewayResultAsync(Refund committedIntent, Refund staleRefund,
-        Guid? recipientId, GatewayRefund? gatewayResult, CancellationToken cancellationToken)
+        Guid? recipientId, GatewayRefund? gatewayResult)
     {
         var unresolvedReason = staleRefund.FailureReason;
         db.Entry(staleRefund).State = EntityState.Detached;
 
-        await using var resultTransaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Once the external gateway has returned, cancellation must not prevent recording its known result.
+        await using var resultTransaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
         var current = await db.Set<Refund>()
             .FromSqlInterpolated($"""
                 SELECT * FROM [Payments].[Refunds] WITH (UPDLOCK, HOLDLOCK)
                 WHERE [Id] = {committedIntent.Id.Value}
                 """)
-            .SingleOrDefaultAsync(cancellationToken);
+            .SingleOrDefaultAsync(CancellationToken.None);
 
         if (current is null || !MatchesRefundIdentity(current, committedIntent))
         {
-            await resultTransaction.RollbackAsync(cancellationToken);
+            await resultTransaction.RollbackAsync(CancellationToken.None);
             return GatewayResultNoLongerMatches();
         }
 
         if (current.Status == RefundStatus.Succeeded)
         {
-            await resultTransaction.RollbackAsync(cancellationToken);
+            await resultTransaction.RollbackAsync(CancellationToken.None);
+            var normalizedGatewayReference = string.IsNullOrWhiteSpace(gatewayResult?.Reference)
+                ? null
+                : gatewayResult.Reference.Trim();
             return gatewayResult?.Status == GatewayRefundStatus.Succeeded
-                && current.Reference == gatewayResult.Reference
+                && current.Destination == RefundDestination.Gateway
+                && current.Reference == normalizedGatewayReference
                     ? new RefundOutcome(true, null, null, current)
                     : GatewayResultNoLongerMatches();
         }
@@ -330,7 +334,7 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
         if (current.Status != RefundStatus.Requested || current.Destination != RefundDestination.Gateway
             || !MatchesCommittedState(current, committedIntent))
         {
-            await resultTransaction.RollbackAsync(cancellationToken);
+            await resultTransaction.RollbackAsync(CancellationToken.None);
             return GatewayResultNoLongerMatches();
         }
 
@@ -338,10 +342,10 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             current.MarkPending(unresolvedReason ?? "Gateway refund could not be resolved.");
         else
             await completion.CompleteAsync(current, recipientId, gatewayResult, DateTimeOffset.UtcNow,
-                cancellationToken);
+                CancellationToken.None);
 
-        await db.SaveChangesAsync(cancellationToken);
-        await resultTransaction.CommitAsync(cancellationToken);
+        await db.SaveChangesAsync(CancellationToken.None);
+        await resultTransaction.CommitAsync(CancellationToken.None);
 
         return current.IsSucceeded
             ? new RefundOutcome(true, null, null, current)
