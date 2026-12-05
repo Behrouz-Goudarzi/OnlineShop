@@ -77,7 +77,11 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
         {
             var verificationCall = await CallVerifyAsync(gateway, transaction.Token, transaction.Amount,
                 cancellationToken);
-            if (verificationCall.IsTransientFailure) continue;
+            if (verificationCall.IsTransientFailure)
+            {
+                await RecordTransientFailureAsync(db, transaction, DateTimeOffset.UtcNow, cancellationToken);
+                continue;
+            }
             var verification = verificationCall.Response!;
             // Callback and worker use the same Payments lock and re-read. The worker's initial
             // pending list is only a candidate list and may already be stale by the time it runs.
@@ -180,6 +184,29 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
                 && (transaction.NextVerificationAtUtc == null || transaction.NextVerificationAtUtc <= now))
             .OrderBy(transaction => transaction.CreatedAt)
             .Take(100);
+
+    internal static Task<int> RecordTransientFailureAsync(PaymentsDbContext db, PaymentTransaction candidate,
+        DateTimeOffset failureCompletedAtUtc, CancellationToken cancellationToken)
+    {
+        var completedRetries = candidate.CompletedVerificationRetries
+            + (candidate.NextVerificationAtUtc is null ? 0 : 1);
+        var nextVerificationAtUtc = VerificationRetryPolicy.GetNextRetryAtUtc(completedRetries,
+            failureCompletedAtUtc);
+        var requiresManualVerification = VerificationRetryPolicy.DecideAfterTransientFailure(completedRetries)
+            == VerificationRetryDecision.ManualVerification;
+
+        return db.Set<PaymentTransaction>()
+            .Where(transaction => transaction.Id == candidate.Id
+                && transaction.Status == PaymentTransactionStatus.Pending
+                && !transaction.RequiresManualVerification
+                && transaction.CompletedVerificationRetries == candidate.CompletedVerificationRetries
+                && transaction.NextVerificationAtUtc == candidate.NextVerificationAtUtc)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(transaction => transaction.CompletedVerificationRetries, completedRetries)
+                .SetProperty(transaction => transaction.NextVerificationAtUtc, nextVerificationAtUtc)
+                .SetProperty(transaction => transaction.RequiresManualVerification, requiresManualVerification),
+                cancellationToken);
+    }
 
     internal static async Task<VerificationCallResult> CallVerifyAsync(IPaymentGateway gateway, string token,
         decimal amount, CancellationToken cancellationToken)
