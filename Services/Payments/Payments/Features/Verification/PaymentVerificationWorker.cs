@@ -13,6 +13,12 @@ using OnlineShop.Shared.Contracts;
 
 namespace OnlineShop.Services.Payments.Features.Verification;
 
+internal sealed record VerificationCallResult(GatewayVerification? Response, bool IsTransientFailure)
+{
+    internal static VerificationCallResult Received(GatewayVerification response) => new(response, false);
+    internal static VerificationCallResult TransientFailure() => new(null, true);
+}
+
 /// <summary>
 /// A payment whose callback never arrives must not leave a paid order stuck. This job asks the
 /// provider directly after <see cref="PaymentsOptions.VerifyAfterMinutes"/>, settles what the provider
@@ -73,7 +79,10 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
         var touched = 0;
         foreach (var transaction in pending)
         {
-            var verification = await gateway.VerifyAsync(transaction.Token, transaction.Amount, cancellationToken);
+            var verificationCall = await CallVerifyAsync(gateway, transaction.Token, transaction.Amount,
+                cancellationToken);
+            if (verificationCall.IsTransientFailure) continue;
+            var verification = verificationCall.Response!;
             // Callback and worker use the same Payments lock and re-read. The worker's initial
             // pending list is only a candidate list and may already be stale by the time it runs.
             await using var settlement = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -164,6 +173,24 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
         }
 
         return touched;
+    }
+
+    internal static async Task<VerificationCallResult> CallVerifyAsync(IPaymentGateway gateway, string token,
+        decimal amount, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return VerificationCallResult.Received(
+                await gateway.VerifyAsync(token, amount, cancellationToken));
+        }
+        catch (PaymentGatewayUnavailableException)
+        {
+            return VerificationCallResult.TransientFailure();
+        }
+        catch (TimeoutException)
+        {
+            return VerificationCallResult.TransientFailure();
+        }
     }
 
     private static async Task AcquireOrderLockAsync(PaymentsDbContext db, Guid orderId,
