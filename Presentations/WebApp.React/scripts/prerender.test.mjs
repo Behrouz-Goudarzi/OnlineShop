@@ -106,8 +106,11 @@ async function withFixtureApi(run, storyFixture = null) {
     if (request.url.startsWith('/api/catalog/products?')) {
       const page = Number(new URL(request.url, 'http://fixture').searchParams.get('page') ?? 1);
       const products = storyFixture?.productsByPage?.[page] ?? storyFixture?.products ?? [product];
-      const totalCount = storyFixture?.totalCount ?? products.length;
-      response.end(JSON.stringify({ items: products, totalCount }));
+      const pageTotals = storyFixture?.totalCountByPage ?? {};
+      const totalCount = Object.hasOwn(pageTotals, page) ? pageTotals[page] : storyFixture?.totalCount ?? products.length;
+      const responseBody = { items: products };
+      if (!storyFixture?.omitTotalCountPages?.includes(page)) responseBody.totalCount = totalCount;
+      response.end(JSON.stringify(responseBody));
     } else if (request.url === '/api/catalog/categories') {
       response.end(JSON.stringify(storyFixture?.categories ?? []));
     } else if (request.url === '/api/stories') {
@@ -232,7 +235,7 @@ test('catalog prerender rejects a catalogue larger than its page capacity', asyn
     try {
       const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
       assert.notEqual(build.code, 0, 'a partial catalogue must not be reported as a successful prerender');
-      assert.match(build.stderr, /expected 2001 products.*capacity is 2000/i);
+      assert.match(build.stderr, /page 1.*expected 2001 products.*capacity is 2000/i);
       assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
       assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false, 'failure must happen before sitemap output');
     } finally {
@@ -257,7 +260,7 @@ test('catalog prerender rejects a short page before totalCount', async () => {
     try {
       const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
       assert.notEqual(build.code, 0, 'a short page before totalCount must fail the prerender');
-      assert.match(build.stderr, /expected 101 products, received 99/i);
+      assert.match(build.stderr, /page 1.*expected 101 products, received 99/i);
       assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
       assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false, 'failure must happen before sitemap output');
     } finally {
@@ -303,6 +306,120 @@ test('catalog prerender includes product 101 and accepts an empty catalogue', as
       rmSync(root, { recursive: true, force: true });
     }
   }, { totalCount: 0, products: [] });
+});
+
+test('catalog prerender rejects a missing first-page totalCount before output', async () => {
+  const product = (id) => ({
+    id: `missing-total-${id}`,
+    name: `محصول ${id}`,
+    categoryId: 'fixture-category',
+    price: 1000,
+    currency: 'IRR',
+    unit: 'بسته',
+    available: true
+  });
+  const firstPage = Array.from({ length: 100 }, (_, index) => product(index + 1));
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'missing totalCount must not be inferred from the rows in the page');
+      assert.match(build.stderr, /page 1.*invalid totalCount/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+      assert.equal(existsSync(join(root, 'dist', 'products', 'missing-total-1', 'index.html')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, {
+    totalCountByPage: { 1: 101, 2: 101 },
+    omitTotalCountPages: [1],
+    productsByPage: { 1: firstPage, 2: [product(101)] }
+  });
+});
+
+test('catalog prerender rejects a changed totalCount before output or another request', async () => {
+  const product = (id) => ({
+    id: `changed-total-${id}`,
+    name: `محصول ${id}`,
+    categoryId: 'fixture-category',
+    price: 1000,
+    currency: 'IRR',
+    unit: 'بسته',
+    available: true
+  });
+  const firstPage = Array.from({ length: 100 }, (_, index) => product(index + 1));
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'changing totalCount must not permit a partial catalogue');
+      assert.match(build.stderr, /page 2.*changed totalCount from 101 to 100/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 2);
+      assert.equal(existsSync(join(root, 'dist', 'products', 'changed-total-1', 'index.html')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, {
+    totalCountByPage: { 1: 101, 2: 100 },
+    productsByPage: { 1: firstPage, 2: [] }
+  });
+});
+
+test('catalog prerender rejects invalid totalCounts and rows beyond the declared total', async () => {
+  const invalidTotals = [
+    ['negative', -1],
+    ['fractional', 1.5],
+    ['unsafe', Number.MAX_SAFE_INTEGER + 1],
+    ['string', '1'],
+    ['null', null]
+  ];
+  for (const [name, totalCount] of invalidTotals) {
+    const product = {
+      id: `invalid-total-${name}`,
+      name: `محصول ${name}`,
+      categoryId: 'fixture-category',
+      price: 1000,
+      currency: 'IRR',
+      unit: 'بسته',
+      available: true
+    };
+
+    await withFixtureApi(async (api, requests) => {
+      const { root, guard } = createBuildRoot();
+      try {
+        const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+        assert.notEqual(build.code, 0, `${name} totalCount must fail the prerender`);
+        assert.match(build.stderr, /page 1.*invalid totalCount/i);
+        assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+        assert.equal(existsSync(join(root, 'dist', 'products', product.id, 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }, { totalCountByPage: { 1: totalCount }, productsByPage: { 1: [product] } });
+  }
+
+  const products = [
+    { id: 'excess-1', name: 'محصول اول', categoryId: 'fixture-category', price: 1000, currency: 'IRR', unit: 'بسته', available: true },
+    { id: 'excess-2', name: 'محصول دوم', categoryId: 'fixture-category', price: 1000, currency: 'IRR', unit: 'بسته', available: true }
+  ];
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'received rows beyond totalCount must fail the prerender');
+      assert.match(build.stderr, /page 1.*expected 1, received 2/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+      assert.equal(existsSync(join(root, 'dist', 'products', 'excess-1', 'index.html')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 1, products });
 });
 
 test('story prerender publishes the same documented steps in readable HTML and Recipe JSON-LD', async () => {

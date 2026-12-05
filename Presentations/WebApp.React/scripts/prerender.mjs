@@ -44,22 +44,37 @@ async function fetchAllProducts() {
   const maxPages = 20;
   const capacity = pageSize * maxPages;
   const items = [];
-  let expectedTotal = 0;
+  let expectedTotal;
   for (let page = 1; page <= maxPages; page++) {
     const result = await fetchJson(`/api/catalog/products?page=${page}&pageSize=${pageSize}`);
     const batch = result?.items ?? [];
-    expectedTotal = result?.totalCount ?? items.length + batch.length;
-    if (expectedTotal > capacity) {
-      throw new Error(`Product catalogue is incomplete: expected ${expectedTotal} products, capacity is ${capacity}.`);
+    const pageTotal = result?.totalCount;
+    if (!Number.isSafeInteger(pageTotal) || pageTotal < 0) {
+      throw new Error(`Product catalogue page ${page} has invalid totalCount; expected a non-negative safe integer, received ${pageTotal}.`);
     }
+
+    if (expectedTotal === undefined) {
+      expectedTotal = pageTotal;
+      if (expectedTotal > capacity) {
+        throw new Error(`Product catalogue page ${page} is incomplete: expected ${expectedTotal} products, capacity is ${capacity}.`);
+      }
+    } else if (pageTotal !== expectedTotal) {
+      throw new Error(`Product catalogue page ${page} changed totalCount from ${expectedTotal} to ${pageTotal}.`);
+    }
+
+    const receivedTotal = items.length + batch.length;
+    if (receivedTotal > expectedTotal) {
+      throw new Error(`Product catalogue page ${page} returned too many rows: expected ${expectedTotal}, received ${receivedTotal}.`);
+    }
+
     items.push(...batch);
-    if (items.length >= expectedTotal) break;
+    if (items.length === expectedTotal) break;
     if (batch.length < pageSize) {
-      throw new Error(`Product catalogue is incomplete: expected ${expectedTotal} products, received ${items.length}.`);
+      throw new Error(`Product catalogue page ${page} was short: expected ${expectedTotal} products, received ${items.length}.`);
     }
   }
   if (items.length < expectedTotal) {
-    throw new Error(`Product catalogue is incomplete: expected ${expectedTotal} products, capacity is ${capacity}, received ${items.length}.`);
+    throw new Error(`Product catalogue page ${maxPages} is incomplete: expected ${expectedTotal} products, capacity is ${capacity}, received ${items.length}.`);
   }
   return items;
 }
