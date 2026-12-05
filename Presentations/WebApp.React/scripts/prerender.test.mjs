@@ -106,9 +106,13 @@ async function withFixtureApi(run, storyFixture = null) {
     if (request.url.startsWith('/api/catalog/products?')) {
       const page = Number(new URL(request.url, 'http://fixture').searchParams.get('page') ?? 1);
       const products = storyFixture?.productsByPage?.[page] ?? storyFixture?.products ?? [product];
+      const pageItems = storyFixture?.itemsByPage ?? {};
       const pageTotals = storyFixture?.totalCountByPage ?? {};
       const totalCount = Object.hasOwn(pageTotals, page) ? pageTotals[page] : storyFixture?.totalCount ?? products.length;
-      const responseBody = { items: products };
+      const responseBody = {};
+      if (!storyFixture?.omitItemsPages?.includes(page)) {
+        responseBody.items = Object.hasOwn(pageItems, page) ? pageItems[page] : products;
+      }
       if (!storyFixture?.omitTotalCountPages?.includes(page)) responseBody.totalCount = totalCount;
       response.end(JSON.stringify(responseBody));
     } else if (request.url === '/api/catalog/categories') {
@@ -497,6 +501,91 @@ test('catalog prerender rejects an id repeated across pages before output', asyn
     totalCountByPage: { 1: 101, 2: 101 },
     productsByPage: { 1: firstPage, 2: [product(repeatedId)] }
   });
+});
+
+test('catalog prerender rejects missing items instead of treating it as empty', async () => {
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'missing items must not be accepted as an empty catalogue');
+      assert.match(build.stderr, /page 1.*items.*array/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+      assert.equal(existsSync(join(root, 'dist', 'products')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 0, products: [], omitItemsPages: [1] });
+});
+
+test('catalog prerender rejects null items instead of treating it as empty', async () => {
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'null items must not be accepted as an empty catalogue');
+      assert.match(build.stderr, /page 1.*items.*array/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+      assert.equal(existsSync(join(root, 'dist', 'products')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 0, itemsByPage: { 1: null } });
+});
+
+test('catalog prerender rejects non-array items on later pages before output', async () => {
+  const product = (id) => ({
+    id: `items-${id}`,
+    name: `محصول ${id}`,
+    categoryId: 'fixture-category',
+    price: 1000,
+    currency: 'IRR',
+    unit: 'بسته',
+    available: true
+  });
+  const firstPage = Array.from({ length: 100 }, (_, index) => product(index + 1));
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'a non-array items field on page 2 must fail prerender');
+      assert.match(build.stderr, /page 2.*items.*array/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 2);
+      assert.equal(existsSync(join(root, 'dist', 'products')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, {
+    totalCountByPage: { 1: 101, 2: 101 },
+    productsByPage: { 1: firstPage, 2: [product(101)] },
+    itemsByPage: { 2: null }
+  });
+});
+
+test('catalog prerender rejects string and object items on the first page', async () => {
+  const invalidItems = [
+    ['string', 'not-an-array'],
+    ['object', { length: 0 }]
+  ];
+  for (const [name, items] of invalidItems) {
+    await withFixtureApi(async (api, requests) => {
+      const { root, guard } = createBuildRoot();
+      try {
+        const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+        assert.notEqual(build.code, 0, `${name} items must fail prerender`);
+        assert.match(build.stderr, /page 1.*items.*array/i);
+        assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+        assert.equal(existsSync(join(root, 'dist', 'products')), false);
+        assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }, { totalCount: 0, itemsByPage: { 1: items } });
+  }
 });
 
 test('story prerender publishes the same documented steps in readable HTML and Recipe JSON-LD', async () => {

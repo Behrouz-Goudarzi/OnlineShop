@@ -48,7 +48,12 @@ async function fetchAllProducts() {
   let expectedTotal;
   for (let page = 1; page <= maxPages; page++) {
     const result = await fetchJson(`/api/catalog/products?page=${page}&pageSize=${pageSize}`);
-    const batch = result?.items ?? [];
+    const pageItems = result?.items;
+    if (!Array.isArray(pageItems)) {
+      const receivedType = pageItems === null ? 'null' : pageItems === undefined ? 'missing' : typeof pageItems;
+      throw new Error(`Product catalogue page ${page} has invalid items (${receivedType}); expected an array.`);
+    }
+    const batch = pageItems;
     const pageTotal = result?.totalCount;
     if (!Number.isSafeInteger(pageTotal) || pageTotal < 0) {
       throw new Error(`Product catalogue page ${page} has invalid totalCount; expected a non-negative safe integer, received ${pageTotal}.`);
