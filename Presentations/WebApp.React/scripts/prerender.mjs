@@ -54,7 +54,7 @@ function money(amount, currency) {
   return currency === 'TOM' ? { price: Math.round(amount * 10), priceCurrency: 'IRR' } : { price: amount, priceCurrency: currency || 'IRR' };
 }
 
-function storyMediaUrl(url) {
+function apiMediaUrl(url) {
   return url?.startsWith('/') && !url.startsWith('//') ? `${api}${url}` : url;
 }
 
@@ -231,7 +231,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       h1: product.name,
       summary: product.description,
       priceFaq: faq[0],
-      image: product.imageUrl || undefined,
+      image: apiMediaUrl(product.imageUrl) || undefined,
       type: 'product',
       links: [{ href: '/search', label: 'همه محصولات' }],
       jsonLd: [
@@ -242,7 +242,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
           name: product.name,
           description: product.description,
           sku: product.id,
-          image: product.imageUrl ? [product.imageUrl] : [OG_IMAGE],
+          image: product.imageUrl ? [apiMediaUrl(product.imageUrl)] : [OG_IMAGE],
           brand: { '@type': 'Brand', name: SITE_NAME },
           offers: {
             '@type': 'Offer',
@@ -285,7 +285,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       title: `خرید ${category.name} | قیمت و موجودی`,
       description: `خرید ${category.name} تازه از فروشگاه؛ قیمت هر کیلوگرم، موجودی و امکان سفارش گرمی.`,
       h1: category.name,
-      image: category.imageUrl || undefined,
+      image: apiMediaUrl(category.imageUrl) || undefined,
       links: items.slice(0, 40).map((product) => ({ href: `/products/${encodeURIComponent(product.id)}`, label: product.name })),
       jsonLd: [
         {
@@ -331,7 +331,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
         position: index + 1,
         name: slide.caption.trim().slice(0, 90),
         text: slide.caption.trim(),
-        ...(slide.kind === 'Image' ? { image: storyMediaUrl(slide.mediaUrl) } : {})
+        ...(slide.kind === 'Image' ? { image: apiMediaUrl(slide.mediaUrl) } : {})
       }));
     routes.push({
       path,
@@ -340,7 +340,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       h1: story.title,
       summary: story.summary,
       steps: steps.map((step) => step.text),
-      image: storyMediaUrl(story.coverImageUrl) || undefined,
+      image: apiMediaUrl(story.coverImageUrl) || undefined,
       type: 'article',
       links: ingredients.map((name) => ({ href: '/search', label: name })),
       jsonLd: [
@@ -349,7 +349,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
           '@type': 'Recipe',
           name: story.title,
           description: story.summary ?? story.title,
-          image: story.coverImageUrl ? [storyMediaUrl(story.coverImageUrl)] : [OG_IMAGE],
+          image: story.coverImageUrl ? [apiMediaUrl(story.coverImageUrl)] : [OG_IMAGE],
           author: { '@id': `${site}/#organization` },
           inLanguage: 'fa-IR',
           ...(ingredients.length > 0 ? { recipeIngredient: ingredients } : {}),

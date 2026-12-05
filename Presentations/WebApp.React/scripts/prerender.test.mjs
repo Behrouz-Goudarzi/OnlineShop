@@ -65,7 +65,7 @@ async function withFixtureApi(run, storyFixture = null) {
       const products = storyFixture?.products ?? [product];
       response.end(JSON.stringify({ items: products, totalCount: products.length }));
     } else if (request.url === '/api/catalog/categories') {
-      response.end('[]');
+      response.end(JSON.stringify(storyFixture?.categories ?? []));
     } else if (request.url === '/api/stories') {
       response.end(JSON.stringify(storyFixture?.stories ?? []));
     } else if (request.url.startsWith('/api/stories/')) {
@@ -275,6 +275,71 @@ test('story image URLs use the API origin while preserving absolute URLs and sto
       assert.equal(metaContent(defaultHtml, 'property', 'og:image'), storefrontImage);
       assert.equal(metaContent(defaultHtml, 'name', 'twitter:image'), storefrontImage);
       assert.deepEqual(defaultRecipe.image, [storefrontImage]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
+});
+
+test('product and category image URLs use the API origin and keep CDN and storefront defaults', async () => {
+  const storyFixture = {
+    products: [
+      { id: 'api-product', name: 'عدس API', categoryId: 'api-category', price: 1000, currency: 'IRR', unit: 'بسته', available: true, imageUrl: '/Uploads/lentils.jpg' },
+      { id: 'absolute-product', name: 'عدس CDN', categoryId: 'api-category', price: 1000, currency: 'IRR', unit: 'بسته', available: true, imageUrl: 'https://cdn.example/lentils.jpg' },
+      { id: 'default-product', name: 'عدس پیش‌فرض', categoryId: 'api-category', price: 1000, currency: 'IRR', unit: 'بسته', available: true, imageUrl: '' }
+    ],
+    categories: [
+      { id: 'api-category', name: 'حبوبات API', imageUrl: '/Uploads/pulses.jpg' },
+      { id: 'absolute-category', name: 'حبوبات CDN', imageUrl: 'https://cdn.example/pulses.jpg' },
+      { id: 'default-category', name: 'حبوبات پیش‌فرض' }
+    ],
+    stories: []
+  };
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      const htmlFor = (kind, id) => readFileSync(join(root, 'dist', kind, id, 'index.html'), 'utf8');
+      const productFor = (html) => [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+        .map(([, json]) => JSON.parse(json))
+        .find((graph) => graph['@type'] === 'Product');
+      const metaContent = (html, attribute, name) => html.match(new RegExp(`<meta ${attribute}="${name}" content="([^"]+)"`))?.[1];
+      const storefrontImage = 'https://storefront.test/icons/og-cover.png';
+
+      const apiProductHtml = htmlFor('products', 'api-product');
+      const apiProduct = productFor(apiProductHtml);
+      const apiProductImage = `${api}/Uploads/lentils.jpg`;
+      assert.equal(metaContent(apiProductHtml, 'property', 'og:image'), apiProductImage);
+      assert.equal(metaContent(apiProductHtml, 'name', 'twitter:image'), apiProductImage);
+      assert.deepEqual(apiProduct.image, [apiProductImage]);
+
+      const absoluteProductHtml = htmlFor('products', 'absolute-product');
+      const absoluteProduct = productFor(absoluteProductHtml);
+      assert.equal(metaContent(absoluteProductHtml, 'property', 'og:image'), 'https://cdn.example/lentils.jpg');
+      assert.equal(metaContent(absoluteProductHtml, 'name', 'twitter:image'), 'https://cdn.example/lentils.jpg');
+      assert.deepEqual(absoluteProduct.image, ['https://cdn.example/lentils.jpg']);
+
+      const defaultProductHtml = htmlFor('products', 'default-product');
+      const defaultProduct = productFor(defaultProductHtml);
+      assert.equal(metaContent(defaultProductHtml, 'property', 'og:image'), storefrontImage);
+      assert.equal(metaContent(defaultProductHtml, 'name', 'twitter:image'), storefrontImage);
+      assert.deepEqual(defaultProduct.image, [storefrontImage]);
+
+      const apiCategoryHtml = htmlFor('categories', 'api-category');
+      const apiCategoryImage = `${api}/Uploads/pulses.jpg`;
+      assert.equal(metaContent(apiCategoryHtml, 'property', 'og:image'), apiCategoryImage);
+      assert.equal(metaContent(apiCategoryHtml, 'name', 'twitter:image'), apiCategoryImage);
+
+      const absoluteCategoryHtml = htmlFor('categories', 'absolute-category');
+      assert.equal(metaContent(absoluteCategoryHtml, 'property', 'og:image'), 'https://cdn.example/pulses.jpg');
+      assert.equal(metaContent(absoluteCategoryHtml, 'name', 'twitter:image'), 'https://cdn.example/pulses.jpg');
+
+      const defaultCategoryHtml = htmlFor('categories', 'default-category');
+      assert.equal(metaContent(defaultCategoryHtml, 'property', 'og:image'), storefrontImage);
+      assert.equal(metaContent(defaultCategoryHtml, 'name', 'twitter:image'), storefrontImage);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
