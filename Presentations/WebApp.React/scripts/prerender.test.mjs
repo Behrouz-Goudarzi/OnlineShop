@@ -116,9 +116,9 @@ async function withFixtureApi(run, storyFixture = null) {
       if (!storyFixture?.omitTotalCountPages?.includes(page)) responseBody.totalCount = totalCount;
       response.end(JSON.stringify(responseBody));
     } else if (request.url === '/api/catalog/categories') {
-      response.end(JSON.stringify(storyFixture?.categories ?? []));
+      response.end(JSON.stringify(storyFixture && Object.hasOwn(storyFixture, 'categories') ? storyFixture.categories : []));
     } else if (request.url === '/api/stories') {
-      response.end(JSON.stringify(storyFixture?.stories ?? []));
+      response.end(JSON.stringify(storyFixture && Object.hasOwn(storyFixture, 'stories') ? storyFixture.stories : []));
     } else if (request.url.startsWith('/api/stories/')) {
       const slug = decodeURIComponent(request.url.slice('/api/stories/'.length));
       if (storyFixture?.failedSlug === slug) {
@@ -144,6 +144,37 @@ function testEnv(api, catalogMode) {
     SITE_URL: 'https://storefront.test',
     PRERENDER_CATALOG: catalogMode
   };
+}
+
+for (const endpointCase of [
+  { endpoint: 'categories', path: '/api/catalog/categories', value: null, received: 'null' },
+  { endpoint: 'categories', path: '/api/catalog/categories', value: 'invalid', received: 'string' },
+  { endpoint: 'categories', path: '/api/catalog/categories', value: { items: [] }, received: 'object' },
+  { endpoint: 'stories', path: '/api/stories', value: null, received: 'null' },
+  { endpoint: 'stories', path: '/api/stories', value: 'invalid', received: 'string' },
+  { endpoint: 'stories', path: '/api/stories', value: { items: [] }, received: 'object' }
+]) {
+  test(`catalog prerender rejects ${endpointCase.received} ${endpointCase.path} response before writing dynamic output`, async () => {
+    const fixture = endpointCase.endpoint === 'categories'
+      ? { categories: endpointCase.value, stories: [{ slug: 'valid-story', title: 'Valid story' }] }
+      : { categories: [], stories: endpointCase.value };
+
+    await withFixtureApi(async (api, requests) => {
+      const { root, guard } = createBuildRoot();
+      try {
+        const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+        assert.notEqual(build.code, 0, 'malformed list must fail the prerender command');
+        assert.match(build.stderr, new RegExp(`${endpointCase.path.replaceAll('/', '\\/')}.*${endpointCase.received}.*array`, 'i'));
+        assert.equal(existsSync(join(root, 'dist', 'products', 'fixture-product', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'categories', 'category-fixture', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'stories', 'valid-story', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+        assert.equal(requests.some((request) => request.startsWith('/api/stories/')), false, 'no story details fetched for invalid list response');
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }, fixture);
+  });
 }
 
 test('fixture listener closes blocked port 6667 and runs the body once on an allowed port', async () => {

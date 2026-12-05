@@ -38,6 +38,14 @@ async function fetchJson(path) {
   }
 }
 
+function requireArray(value, path) {
+  if (!Array.isArray(value)) {
+    const receivedType = value === null ? 'null' : typeof value;
+    throw new Error(`${path} returned ${receivedType}; expected an array.`);
+  }
+  return value;
+}
+
 /** The public list caps pageSize at 100, so the snapshot walks the pages. */
 async function fetchAllProducts() {
   const pageSize = 100;
@@ -274,11 +282,13 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   // API access at build time is opt-in. Runtime API configuration remains independent.
   // Production builds fail closed when a catalogue source is unavailable instead of silently
   // publishing static fallback pages as if they represented the live catalogue.
-  const [products, categories, stories] = await Promise.all([
+  const [products, categoriesResponse, storiesResponse] = await Promise.all([
     fetchAllProducts(),
     fetchJson('/api/catalog/categories'),
     fetchJson('/api/stories')
   ]);
+  const categories = requireArray(categoriesResponse, '/api/catalog/categories');
+  const stories = requireArray(storiesResponse, '/api/stories');
   for (const product of products) {
     const path = `/products/${encodeURIComponent(product.id)}`;
     const moneyValue = money(unitPriceFor(product), product.currency);
