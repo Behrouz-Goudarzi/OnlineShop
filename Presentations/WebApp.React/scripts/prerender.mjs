@@ -46,6 +46,25 @@ function requireArray(value, path) {
   return value;
 }
 
+function validateRouteKeys(items, path, key) {
+  const firstRowByKey = new Map();
+  for (const [index, item] of items.entries()) {
+    const row = index + 1;
+    const value = item?.[key];
+    let reason;
+
+    if (!Object.hasOwn(item ?? {}, key)) reason = 'is missing';
+    else if (value === null) reason = 'is null';
+    else if (typeof value !== 'string') reason = `must be a string; received ${typeof value}`;
+    else if (value.length === 0) reason = 'must not be empty';
+    else if (value.trim().length === 0) reason = 'must not be blank';
+    else if (firstRowByKey.has(value)) reason = `duplicates row ${firstRowByKey.get(value)}`;
+
+    if (reason) throw new Error(`${path} row ${row} ${key} ${reason}.`);
+    firstRowByKey.set(value, row);
+  }
+}
+
 /** The public list caps pageSize at 100, so the snapshot walks the pages. */
 async function fetchAllProducts() {
   const pageSize = 100;
@@ -289,6 +308,8 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   ]);
   const categories = requireArray(categoriesResponse, '/api/catalog/categories');
   const stories = requireArray(storiesResponse, '/api/stories');
+  validateRouteKeys(categories, '/api/catalog/categories', 'id');
+  validateRouteKeys(stories, '/api/stories', 'slug');
   for (const product of products) {
     const path = `/products/${encodeURIComponent(product.id)}`;
     const moneyValue = money(unitPriceFor(product), product.currency);

@@ -177,6 +177,66 @@ for (const endpointCase of [
   });
 }
 
+for (const keyCase of [
+  { endpoint: 'categories', path: '/api/catalog/categories', key: 'id', label: 'missing id', rows: [{}], row: 1, reason: 'is missing' },
+  { endpoint: 'categories', path: '/api/catalog/categories', key: 'id', label: 'null id', rows: [{ id: null }], row: 1, reason: 'is null' },
+  { endpoint: 'categories', path: '/api/catalog/categories', key: 'id', label: 'non-string id', rows: [{ id: 17 }], row: 1, reason: 'must be a string; received number' },
+  { endpoint: 'categories', path: '/api/catalog/categories', key: 'id', label: 'empty id', rows: [{ id: '' }], row: 1, reason: 'must not be empty' },
+  { endpoint: 'categories', path: '/api/catalog/categories', key: 'id', label: 'whitespace id', rows: [{ id: '  ' }], row: 1, reason: 'must not be blank' },
+  { endpoint: 'categories', path: '/api/catalog/categories', key: 'id', label: 'duplicate id', rows: [{ id: 'same' }, { id: 'same' }], row: 2, reason: 'duplicates row 1' },
+  { endpoint: 'stories', path: '/api/stories', key: 'slug', label: 'missing slug', rows: [{ slug: 'valid-story' }, {}], row: 2, reason: 'is missing' },
+  { endpoint: 'stories', path: '/api/stories', key: 'slug', label: 'null slug', rows: [{ slug: 'valid-story' }, { slug: null }], row: 2, reason: 'is null' },
+  { endpoint: 'stories', path: '/api/stories', key: 'slug', label: 'non-string slug', rows: [{ slug: 'valid-story' }, { slug: 17 }], row: 2, reason: 'must be a string; received number' },
+  { endpoint: 'stories', path: '/api/stories', key: 'slug', label: 'empty slug', rows: [{ slug: 'valid-story' }, { slug: '' }], row: 2, reason: 'must not be empty' },
+  { endpoint: 'stories', path: '/api/stories', key: 'slug', label: 'whitespace slug', rows: [{ slug: 'valid-story' }, { slug: '  ' }], row: 2, reason: 'must not be blank' },
+  { endpoint: 'stories', path: '/api/stories', key: 'slug', label: 'duplicate slug', rows: [{ slug: 'valid-story' }, { slug: 'same' }, { slug: 'same' }], row: 3, reason: 'duplicates row 2' }
+]) {
+  test(`catalog prerender rejects ${keyCase.label} before writing routes or fetching story details`, async () => {
+    const fixture = keyCase.endpoint === 'categories'
+      ? { categories: keyCase.rows, stories: [{ slug: 'valid-story', title: 'Valid story' }] }
+      : { categories: [], stories: keyCase.rows };
+    const expectedMessage = `${keyCase.path} row ${keyCase.row} ${keyCase.key} ${keyCase.reason}`;
+
+    await withFixtureApi(async (api, requests) => {
+      const { root, guard } = createBuildRoot();
+      try {
+        const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+        const storyDetailRequests = requests.filter((request) => request.startsWith('/api/stories/'));
+        assert.notEqual(build.code, 0, `invalid route keys must fail prerender; exit=${build.code}, story-detail requests=${storyDetailRequests.join(', ') || 'none'}`);
+        assert.ok(build.stderr.includes(expectedMessage), `expected diagnostic containing ${expectedMessage}, got: ${build.stderr}`);
+        assert.equal(existsSync(join(root, 'dist', 'products', 'fixture-product', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'categories', 'undefined', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'categories', 'same', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'stories', 'undefined', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'stories', 'same', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'stories', 'valid-story', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+        assert.equal(requests.filter((request) => request.startsWith('/api/stories/')).length, 0, 'no story details may be requested before all keys are validated');
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }, fixture);
+  });
+}
+
+test('catalog and story route keys may match across their separate lists', async () => {
+  const sharedKey = 'shared-route-key';
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+      assert.equal(existsSync(join(root, 'dist', 'categories', sharedKey, 'index.html')), true);
+      assert.equal(existsSync(join(root, 'dist', 'stories', sharedKey, 'index.html')), true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, {
+    categories: [{ id: sharedKey, name: 'Shared key category' }],
+    stories: [{ slug: sharedKey, title: 'Shared key story' }]
+  });
+});
+
 test('fixture listener closes blocked port 6667 and runs the body once on an allowed port', async () => {
   const selectedPorts = [6667, 41000];
   const events = [];
