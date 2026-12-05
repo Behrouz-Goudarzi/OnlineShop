@@ -124,6 +124,9 @@ async function withFixtureApi(run, storyFixture = null) {
       if (storyFixture?.failedSlug === slug) {
         response.statusCode = 503;
         response.end('{}');
+      } else if (storyFixture?.strictStoryDetails && !Object.hasOwn(storyFixture.details ?? {}, slug)) {
+        response.statusCode = 500;
+        response.end(JSON.stringify({ error: 'Unexpected story detail request', slug }));
       } else {
         response.end(JSON.stringify(storyFixture?.details?.[slug] ?? { slides: [] }));
       }
@@ -233,7 +236,8 @@ test('catalog and story route keys may match across their separate lists', async
     }
   }, {
     categories: [{ id: sharedKey, name: 'Shared key category' }],
-    stories: [{ slug: sharedKey, title: 'Shared key story' }]
+    stories: [{ slug: sharedKey, title: 'Shared key story' }],
+    details: { [sharedKey]: { slug: sharedKey, slides: [] } }
   });
 });
 
@@ -287,6 +291,53 @@ test('fixture listener closes blocked port 6667 and runs the body once on an all
   ]);
 });
 
+for (const detailCase of [
+  {
+    label: 'mismatched slug',
+    detail: { slug: 'B', slides: [{ kind: 'Text', caption: 'MISMATCHED_DETAIL_MARKER' }] },
+    diagnostic: /\/api\/stories\/A expected slug "A"; received slug "B"/i
+  },
+  {
+    label: 'missing slug',
+    detail: { slides: [{ kind: 'Text', caption: 'MISSING_SLUG_DETAIL_MARKER' }] },
+    diagnostic: /\/api\/stories\/A expected slug "A"; received slug is missing/i
+  },
+  {
+    label: 'non-string slug',
+    detail: { slug: 17, slides: [{ kind: 'Text', caption: 'WRONG_TYPE_DETAIL_MARKER' }] },
+    diagnostic: /\/api\/stories\/A expected slug "A"; received slug type number/i
+  },
+  {
+    label: 'null slug',
+    detail: { slug: null, slides: [{ kind: 'Text', caption: 'NULL_SLUG_DETAIL_MARKER' }] },
+    diagnostic: /\/api\/stories\/A expected slug "A"; received slug type null/i
+  }
+]) {
+  test(`catalog prerender rejects a story detail with ${detailCase.label} before writing dynamic output`, async () => {
+    const fixture = {
+      categories: [],
+      stories: [{ slug: 'A', title: 'Story A', summary: 'List summary A', productIds: [] }],
+      details: { A: detailCase.detail },
+      strictStoryDetails: true
+    };
+
+    await withFixtureApi(async (api, requests) => {
+      const { root, guard } = createBuildRoot();
+      try {
+        const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+        assert.notEqual(build.code, 0, 'invalid story detail identity must fail catalog prerender');
+        assert.match(build.stderr, detailCase.diagnostic);
+        assert.deepEqual(requests.filter((request) => request.startsWith('/api/stories/')), ['/api/stories/A']);
+        assert.equal(existsSync(join(root, 'dist', 'stories', 'A', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'stories', 'B', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }, fixture);
+  });
+}
+
 test('default prerender is offline and does not call the configured API', async () => {
   await withFixtureApi(async (api, requests) => {
     const { root, guard } = createBuildRoot();
@@ -297,7 +348,10 @@ test('default prerender is offline and does not call the configured API', async 
       const verify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), testEnv(api, 'false'));
       assert.equal(verify.code, 0, verify.stderr || verify.stdout);
       assert.match(verify.stdout, /Verified \d+ prerendered routes/);
-      assert.doesNotMatch(readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8'), /fixture-product/);
+      const sitemap = readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8');
+      assert.doesNotMatch(sitemap, /fixture-product|\/stories\/A/);
+      assert.equal(existsSync(join(root, 'dist', 'stories', 'A', 'index.html')), false);
+      assert.doesNotMatch(readFileSync(join(root, 'dist', 'index.html'), 'utf8'), /OPTIONAL_MISMATCH_MARKER/);
 
       const releaseVerify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), {
         ...testEnv(api, 'false'),
@@ -308,6 +362,11 @@ test('default prerender is offline and does not call the configured API', async 
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  }, {
+    categories: [],
+    stories: [{ slug: 'A', title: 'Optional story A', summary: 'Fallback summary', productIds: [] }],
+    details: { A: { slug: 'B', slides: [{ kind: 'Text', caption: 'OPTIONAL_MISMATCH_MARKER' }] } },
+    strictStoryDetails: true
   });
 });
 
@@ -745,13 +804,14 @@ test('story prerender publishes the same documented steps in readable HTML and R
     ],
     details: {
       documented: {
+        slug: 'documented',
         slides: [
           { kind: 'Image', mediaUrl: '/one.jpg', caption: 'حبوبات را بشویید.' },
           { kind: 'Video', mediaUrl: '/two.mp4', caption: '   ' },
           { kind: 'Image', mediaUrl: '/three.jpg', caption: 'آب را بجوشانید.' }
         ]
       },
-      empty: { slides: [{ kind: 'Image', mediaUrl: '/empty.jpg', caption: '  ' }] }
+      empty: { slug: 'empty', slides: [{ kind: 'Image', mediaUrl: '/empty.jpg', caption: '  ' }] }
     },
     failedSlug: 'unavailable'
   };
@@ -798,8 +858,8 @@ test('Persian story slugs keep encoded public URLs and decoded single-segment fi
       { slug: 'lentil-soup', title: 'Lentil soup', summary: 'Lentil soup story', productIds: [] }
     ],
     details: {
-      'سوپ-عدس': { slides: [] },
-      'lentil-soup': { slides: [] }
+      'سوپ-عدس': { slug: 'سوپ-عدس', slides: [] },
+      'lentil-soup': { slug: 'lentil-soup', slides: [] }
     }
   };
 
@@ -847,9 +907,9 @@ test('story image URLs use the API origin while preserving absolute URLs and sto
       { slug: 'default-image', title: 'داستان بدون جلد', summary: 'تصویر پیش‌فرض فروشگاه', productIds: [] }
     ],
     details: {
-      'api-images': { slides: [{ kind: 'Image', mediaUrl: '/Uploads/step.jpg', caption: 'مرحلهٔ آزمایشی.' }] },
-      'absolute-images': { slides: [{ kind: 'Image', mediaUrl: 'https://cdn.example/step.jpg', caption: 'Absolute step.' }] },
-      'default-image': { slides: [] }
+      'api-images': { slug: 'api-images', slides: [{ kind: 'Image', mediaUrl: '/Uploads/step.jpg', caption: 'مرحلهٔ آزمایشی.' }] },
+      'absolute-images': { slug: 'absolute-images', slides: [{ kind: 'Image', mediaUrl: 'https://cdn.example/step.jpg', caption: 'Absolute step.' }] },
+      'default-image': { slug: 'default-image', slides: [] }
     }
   };
 

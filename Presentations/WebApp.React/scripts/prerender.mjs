@@ -65,6 +65,22 @@ function validateRouteKeys(items, path, key) {
   }
 }
 
+function validateStoryDetailSlug(detail, path, expectedSlug) {
+  const hasSlug = detail !== null && typeof detail === 'object' && Object.hasOwn(detail, 'slug');
+  if (!hasSlug) {
+    throw new Error(`${path} expected slug ${JSON.stringify(expectedSlug)}; received slug is missing.`);
+  }
+
+  const receivedSlug = detail.slug;
+  if (typeof receivedSlug !== 'string') {
+    const receivedType = receivedSlug === null ? 'null' : typeof receivedSlug;
+    throw new Error(`${path} expected slug ${JSON.stringify(expectedSlug)}; received slug type ${receivedType}.`);
+  }
+  if (receivedSlug !== expectedSlug) {
+    throw new Error(`${path} expected slug ${JSON.stringify(expectedSlug)}; received slug ${JSON.stringify(receivedSlug)}.`);
+  }
+}
+
 /** The public list caps pageSize at 100, so the snapshot walks the pages. */
 async function fetchAllProducts() {
   const pageSize = 100;
@@ -408,6 +424,13 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   const storyDetails = await Promise.allSettled(
     (stories ?? []).slice(0, 50).map((story) => fetchJson(`/api/stories/${encodeURIComponent(story.slug)}`))
   );
+
+  for (const [storyIndex, story] of (stories ?? []).slice(0, 50).entries()) {
+    const detailResult = storyDetails[storyIndex];
+    if (detailResult?.status === 'fulfilled') {
+      validateStoryDetailSlug(detailResult.value, `/api/stories/${encodeURIComponent(story.slug)}`, story.slug);
+    }
+  }
 
   for (const [storyIndex, story] of (stories ?? []).entries()) {
     const path = `/stories/${encodeURIComponent(story.slug)}`;
