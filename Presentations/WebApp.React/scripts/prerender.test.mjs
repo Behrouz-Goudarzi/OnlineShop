@@ -441,6 +441,61 @@ test('catalog prerender validates only the first 50 story details and renders st
   }, fixture);
 });
 
+test('catalog prerender refreshes story manifest and sitemap on successive builds in one dist', async () => {
+  const story = (slug) => ({ slug, title: `Story ${slug}`, summary: `Summary ${slug}`, productIds: [] });
+  const detail = (slug) => ({ slug, slides: [] });
+  const fixture = {
+    products: [],
+    totalCount: 0,
+    categories: [],
+    stories: [story('A'), story('B')],
+    details: { A: detail('A'), B: detail('B') },
+    strictStoryDetails: true
+  };
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const env = testEnv(api, 'true');
+      const buildFirst = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(buildFirst.code, 0, buildFirst.stderr || buildFirst.stdout);
+
+      const assertStoryOutputs = (inputStories, stage) => {
+        const expectedPaths = inputStories.map((story) => `/stories/${story.slug}`).sort();
+        const manifest = JSON.parse(readFileSync(join(root, 'dist', 'public-routes.json'), 'utf8'));
+        const sitemap = readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8');
+        const sitemapPaths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)]
+          .map(([, url]) => new URL(url).pathname)
+          .filter((path) => path.startsWith('/stories/'))
+          .sort();
+        assert.deepEqual(manifest.storyPaths.slice().sort(), expectedPaths, `${stage}: manifest story paths must match its input`);
+        assert.deepEqual(sitemapPaths, expectedPaths, `${stage}: sitemap story paths must match its input exactly once`);
+      };
+
+      assertStoryOutputs(fixture.stories, 'first build');
+      const verifyFirst = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), {
+        ...env,
+        PRERENDER_REQUIRE_CATALOG: 'true'
+      });
+      assert.equal(verifyFirst.code, 0, verifyFirst.stderr || verifyFirst.stdout);
+
+      fixture.stories = [story('B'), story('C')];
+      fixture.details = { B: detail('B'), C: detail('C') };
+      const buildSecond = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(buildSecond.code, 0, buildSecond.stderr || buildSecond.stdout);
+
+      assertStoryOutputs(fixture.stories, 'second build');
+      const verifySecond = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), {
+        ...env,
+        PRERENDER_REQUIRE_CATALOG: 'true'
+      });
+      assert.equal(verifySecond.code, 0, verifySecond.stderr || verifySecond.stdout);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, fixture);
+});
+
 test('catalog prerender rejects a story-50 detail slug mismatch before writing story HTML or sitemap', async () => {
   const fixture = storyDetailCapFixture(true);
   const expectedDetailRequests = fixture.stories.slice(0, 50).map((story) => `/api/stories/${story.slug}`).sort();
