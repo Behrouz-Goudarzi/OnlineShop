@@ -1,10 +1,11 @@
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CurrentUser, TokenResponse } from '../../api/types';
 import { API_BASE_URL } from '../../api/config';
 import { ApiError } from '../../api/errors';
 import { getCancellationReceipt, type CancellationReceiptLookupResult } from '../../api/resources/orders/actions/getCancellationReceipt';
 import { AuthProvider, useAuth } from '../../auth/AuthProvider';
+import { CancellationReceiptLookup } from './CancellationReceiptLookup';
 import { createCancellationReceiptReference, inspectCancellationReceiptReference } from './cancellationReceiptReference';
 
 const authMocks = vi.hoisted(() => ({
@@ -80,6 +81,10 @@ function mountAuthProvider() {
   return render(<AuthProvider><AuthProbe /></AuthProvider>);
 }
 
+function mountAuthProviderWithLookup() {
+  return render(<AuthProvider><><AuthProbe /><CancellationReceiptLookup orderId={orderId} /></></AuthProvider>);
+}
+
 async function signIn(tokenLabel: string) {
   authMocks.getMe.mockResolvedValueOnce(adminUser);
   authMocks.loginBackOffice.mockResolvedValueOnce(tokens(tokenLabel));
@@ -133,6 +138,42 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('cancellation receipt lookup through AuthProvider and the real HTTP client', () => {
+  it('clears the visible receipt when a failed impersonation creates a fresh same-operator session', async () => {
+    const view = mountAuthProviderWithLookup();
+    await signIn('sample-a');
+    const sessionA = currentAuth.getReceiptLookupSession();
+    const reference = savedReference(sessionA.operatorId!);
+    const textarea = view.container.querySelector('#cancellation-receipt-reference') as HTMLTextAreaElement;
+    const submit = view.container.querySelector('button[type="submit"]') as HTMLButtonElement;
+    fireEvent.change(textarea, { target: { value: JSON.stringify(reference) } });
+    fetchMock.mockResolvedValueOnce(receiptResponse());
+    fireEvent.click(submit);
+
+    expect(await screen.findByText('رسید ثبت لغو را تأیید می‌کند.')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(textarea).toHaveValue(JSON.stringify(reference));
+
+    authMocks.startImpersonation.mockRejectedValueOnce(new Error('impersonation unavailable'));
+    await act(async () => {
+      await expect(currentAuth.startImpersonation(impersonatedUser.id)).rejects.toThrow('impersonation unavailable');
+    });
+
+    const sessionB = currentAuth.getReceiptLookupSession();
+    expect(sessionB).toMatchObject({ status: 'authenticated', operatorId: sessionA.operatorId, impersonating: false });
+    expect(sessionB.sessionIdentity).not.toBe(sessionA.sessionIdentity);
+    expect(textarea).toHaveValue('');
+    expect(screen.queryByText('رسید ثبت لغو را تأیید می‌کند.')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(textarea, { target: { value: JSON.stringify(reference) } });
+    fetchMock.mockResolvedValueOnce(receiptResponse());
+    fireEvent.click(submit);
+    expect(await screen.findByText('رسید ثبت لغو را تأیید می‌کند.')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const request = fetchMock.mock.calls[1] as [RequestInfo | URL, RequestInit];
+    expect(request[1].headers).toMatchObject({ 'Idempotency-Key': requestKey });
+  });
+
   it('uses the saved reference for one explicit GET from a fresh same-operator session', async () => {
     const sampleA = mountAuthProvider();
     await signIn('sample-a');

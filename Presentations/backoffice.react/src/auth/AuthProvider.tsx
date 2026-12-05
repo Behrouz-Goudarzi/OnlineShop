@@ -78,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [impersonating, setImpersonating] = useState(false);
+  const [receiptLookupRevision, setReceiptLookupRevision] = useState(0);
   const accessToken = useRef<string | null>(null);
   const refreshToken = useRef<string | null>(null);
   const originalSession = useRef<{ accessToken: string; refreshToken: string; user: CurrentUser } | null>(null);
@@ -95,12 +96,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const invalidateReceiptLookupSession = useCallback((nextStatus: Status, nextImpersonating = false) => {
     authGeneration.current += 1;
-    receiptLookupSession.current = Object.freeze({
+    const nextSession = Object.freeze({
       status: nextStatus,
       sessionIdentity: null,
       operatorId: null,
       impersonating: nextImpersonating
     });
+    const currentSession = receiptLookupSession.current;
+    if (currentSession.status !== nextSession.status
+        || currentSession.sessionIdentity !== nextSession.sessionIdentity
+        || currentSession.operatorId !== nextSession.operatorId
+        || currentSession.impersonating !== nextSession.impersonating) {
+      receiptLookupSession.current = nextSession;
+      setReceiptLookupRevision((revision) => revision + 1);
+    } else {
+      receiptLookupSession.current = nextSession;
+    }
     return authGeneration.current;
   }, []);
 
@@ -115,12 +126,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         && current.operatorId?.toLowerCase() === nextUser.id.toLowerCase())
       return;
 
-    receiptLookupSession.current = Object.freeze({
+    const nextSession = Object.freeze({
       status: 'authenticated',
       sessionIdentity: validOperator ? createSessionIdentity() : null,
       operatorId: validOperator ? nextUser.id : null,
       impersonating: remainsImpersonating
     });
+    const sessionChanged = current.status !== nextSession.status
+        || current.sessionIdentity !== nextSession.sessionIdentity
+        || current.operatorId !== nextSession.operatorId
+        || current.impersonating !== nextSession.impersonating;
+    receiptLookupSession.current = nextSession;
+    if (sessionChanged) setReceiptLookupRevision((revision) => revision + 1);
   }, []);
 
   const clearSession = useCallback((reason?: string, expectedGeneration?: number) => {
@@ -417,6 +434,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user,
     authError,
     impersonating,
+    receiptLookupRevision,
     getReceiptLookupSession,
     login,
     requestOtp,
