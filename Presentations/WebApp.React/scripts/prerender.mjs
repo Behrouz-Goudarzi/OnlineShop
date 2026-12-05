@@ -144,10 +144,12 @@ ${graphs
 
 function bodyFallback(route) {
   const links = (route.links ?? []).map((link) => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`).join('');
+  const steps = (route.steps ?? []).map((step) => `<li>${escapeHtml(step)}</li>`).join('');
   return `<div id="root">
       <main style="max-width:760px;margin:32px auto;padding:0 20px;font-family:Vazirmatn,Tahoma,sans-serif;line-height:2">
         <h1>${escapeHtml(route.h1 ?? route.title)}</h1>
         <p>${escapeHtml(route.summary ?? route.description)}</p>
+        ${steps ? `<section><h2>مراحل پخت</h2><ol>${steps}</ol></section>` : ''}
         ${links ? `<ul>${links}</ul>` : ''}
         <p><a href="/categories">دسته‌بندی‌ها</a> · <a href="/search">جست‌وجوی محصولات</a> · <a href="/stories">دستور پخت‌ها</a></p>
       </main>
@@ -314,6 +316,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       description: story.summary ?? `${story.title} — دستور پخت گام‌به‌گام با مواد اولیهٔ فروشگاه.`,
       h1: story.title,
       summary: story.summary,
+      steps: steps.map((step) => step.text),
       image: story.coverImageUrl || undefined,
       type: 'article',
       links: ingredients.map((name) => ({ href: '/search', label: name })),
@@ -327,7 +330,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
           author: { '@id': `${site}/#organization` },
           inLanguage: 'fa-IR',
           ...(ingredients.length > 0 ? { recipeIngredient: ingredients } : {}),
-          recipeInstructions: steps.length > 0 ? steps : [{ '@type': 'HowToStep', position: 1, text: story.title }]
+          ...(steps.length > 0 ? { recipeInstructions: steps } : {})
         }
       ]
     });

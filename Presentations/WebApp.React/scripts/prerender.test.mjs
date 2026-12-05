@@ -46,7 +46,7 @@ function runNode(root, guard, script, env) {
   });
 }
 
-async function withFixtureApi(run) {
+async function withFixtureApi(run, storyFixture = null) {
   const requests = [];
   const product = {
     id: 'fixture-product',
@@ -63,8 +63,18 @@ async function withFixtureApi(run) {
     response.setHeader('content-type', 'application/json; charset=utf-8');
     if (request.url.startsWith('/api/catalog/products?')) {
       response.end(JSON.stringify({ items: [product], totalCount: 1 }));
-    } else if (request.url === '/api/catalog/categories' || request.url === '/api/stories') {
+    } else if (request.url === '/api/catalog/categories') {
       response.end('[]');
+    } else if (request.url === '/api/stories') {
+      response.end(JSON.stringify(storyFixture?.stories ?? []));
+    } else if (request.url.startsWith('/api/stories/')) {
+      const slug = decodeURIComponent(request.url.slice('/api/stories/'.length));
+      if (storyFixture?.failedSlug === slug) {
+        response.statusCode = 503;
+        response.end('{}');
+      } else {
+        response.end(JSON.stringify(storyFixture?.details?.[slug] ?? { slides: [] }));
+      }
     } else {
       response.statusCode = 404;
       response.end('{}');
@@ -111,6 +121,61 @@ test('default prerender is offline and does not call the configured API', async 
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+test('story prerender publishes the same documented steps in readable HTML and Recipe JSON-LD', async () => {
+  const storyFixture = {
+    stories: [
+      { slug: 'documented', title: 'آش آزمایشی', summary: 'خلاصهٔ داستان', productIds: [] },
+      { slug: 'empty', title: 'خوراک بی‌مرحله', summary: 'خلاصهٔ بی‌مرحله', productIds: [] },
+      { slug: 'unavailable', title: 'داستان در دسترس نیست', summary: 'خلاصهٔ پایدار', productIds: [] }
+    ],
+    details: {
+      documented: {
+        slides: [
+          { kind: 'Image', mediaUrl: '/one.jpg', caption: 'حبوبات را بشویید.' },
+          { kind: 'Video', mediaUrl: '/two.mp4', caption: '   ' },
+          { kind: 'Image', mediaUrl: '/three.jpg', caption: 'آب را بجوشانید.' }
+        ]
+      },
+      empty: { slides: [{ kind: 'Image', mediaUrl: '/empty.jpg', caption: '  ' }] }
+    },
+    failedSlug: 'unavailable'
+  };
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const env = testEnv(api, 'true');
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      const storyHtml = readFileSync(join(root, 'dist', 'stories', 'documented', 'index.html'), 'utf8');
+      const body = storyHtml.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
+      const visibleSteps = [...body.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(([, step]) => step.replace(/<[^>]+>/g, '').trim());
+      const recipe = [...storyHtml.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+        .map(([, json]) => JSON.parse(json))
+        .find((graph) => graph['@type'] === 'Recipe');
+      const schemaSteps = recipe.recipeInstructions.map((step) => step.text);
+      assert.deepEqual(visibleSteps, ['حبوبات را بشویید.', 'آب را بجوشانید.']);
+      assert.deepEqual(visibleSteps, schemaSteps);
+      assert.deepEqual(recipe.recipeInstructions.map((step) => step.position), [1, 2]);
+
+      for (const slug of ['empty', 'unavailable']) {
+        const html = readFileSync(join(root, 'dist', 'stories', slug, 'index.html'), 'utf8');
+        const routeRecipe = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+          .map(([, json]) => JSON.parse(json))
+          .find((graph) => graph['@type'] === 'Recipe');
+        const routeBody = html.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
+        assert.equal(Object.hasOwn(routeRecipe, 'recipeInstructions'), false, `${slug} must not publish fabricated steps`);
+        assert.doesNotMatch(routeBody, /<ol\b|<li\b/, `${slug} must not render fabricated steps`);
+        assert.match(routeBody, new RegExp(slug === 'empty' ? 'خوراک بی‌مرحله' : 'داستان در دسترس نیست'));
+        assert.match(routeBody, new RegExp(slug === 'empty' ? 'خلاصهٔ بی‌مرحله' : 'خلاصهٔ پایدار'));
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
 });
 
 test('explicit catalogue prerender writes dynamic HTML and sitemap entries from a local fixture', async () => {

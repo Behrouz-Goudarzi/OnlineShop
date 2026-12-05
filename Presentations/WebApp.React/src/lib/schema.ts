@@ -207,6 +207,6 @@ export function recipeSchema(story: StoryDetail, products: Product[]): Json {
     author: { '@id': `${absoluteUrl('/')}#organization` },
     inLanguage: SITE.language,
     ...(products.length > 0 ? { recipeIngredient: products.map((product) => product.name) } : {}),
-    recipeInstructions: steps.length > 0 ? steps : [{ '@type': 'HowToStep', position: 1, text: story.title }]
+    ...(steps.length > 0 ? { recipeInstructions: steps } : {})
   };
 }
