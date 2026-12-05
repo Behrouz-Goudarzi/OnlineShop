@@ -44,6 +44,7 @@ async function fetchAllProducts() {
   const maxPages = 20;
   const capacity = pageSize * maxPages;
   const items = [];
+  const seenIds = new Set();
   let expectedTotal;
   for (let page = 1; page <= maxPages; page++) {
     const result = await fetchJson(`/api/catalog/products?page=${page}&pageSize=${pageSize}`);
@@ -65,6 +66,17 @@ async function fetchAllProducts() {
     const receivedTotal = items.length + batch.length;
     if (receivedTotal > expectedTotal) {
       throw new Error(`Product catalogue page ${page} returned too many rows: expected ${expectedTotal}, received ${receivedTotal}.`);
+    }
+
+    for (const [rowIndex, product] of batch.entries()) {
+      const id = product?.id;
+      if (typeof id !== 'string' || id.trim().length === 0) {
+        throw new Error(`Product catalogue page ${page} row ${rowIndex + 1} has an invalid id; expected a non-empty string.`);
+      }
+      if (seenIds.has(id)) {
+        throw new Error(`Product catalogue page ${page} row ${rowIndex + 1} has a duplicate id.`);
+      }
+      seenIds.add(id);
     }
 
     items.push(...batch);

@@ -422,6 +422,83 @@ test('catalog prerender rejects invalid totalCounts and rows beyond the declared
   }, { totalCount: 1, products });
 });
 
+test('catalog prerender rejects missing, non-string, empty, or whitespace product ids before output', async () => {
+  const invalidProducts = [
+    ['missing', { name: 'شناسه مفقود' }],
+    ['non-string', { id: 42, name: 'شناسه غیررشته‌ای' }],
+    ['empty', { id: '', name: 'شناسه خالی' }],
+    ['whitespace', { id: '   ', name: 'شناسه فاصله‌ای' }]
+  ];
+
+  for (const [name, product] of invalidProducts) {
+    await withFixtureApi(async (api, requests) => {
+      const { root, guard } = createBuildRoot();
+      try {
+        const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+        assert.notEqual(build.code, 0, `${name} product id must fail prerender`);
+        assert.match(build.stderr, /page 1 row 1.*id/i);
+        assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+        assert.equal(existsSync(join(root, 'dist', 'products')), false);
+        assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }, { totalCount: 1, products: [product] });
+  }
+});
+
+test('catalog prerender rejects duplicate ids within one page before output', async () => {
+  const products = [
+    { id: 'duplicate-in-page', name: 'محصول اول', categoryId: 'fixture-category', price: 1000, currency: 'IRR', unit: 'بسته', available: true },
+    { id: 'duplicate-in-page', name: 'محصول دوم', categoryId: 'fixture-category', price: 1000, currency: 'IRR', unit: 'بسته', available: true }
+  ];
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'a repeated id within one page must fail prerender');
+      assert.match(build.stderr, /page 1 row 2.*duplicate id/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+      assert.equal(existsSync(join(root, 'dist', 'products')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 2, products });
+});
+
+test('catalog prerender rejects an id repeated across pages before output', async () => {
+  const product = (id) => ({
+    id,
+    name: `محصول ${id}`,
+    categoryId: 'fixture-category',
+    price: 1000,
+    currency: 'IRR',
+    unit: 'بسته',
+    available: true
+  });
+  const firstPage = Array.from({ length: 100 }, (_, index) => product(`catalog-${index + 1}`));
+  const repeatedId = firstPage[99].id;
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'an id repeated across pages must fail prerender');
+      assert.match(build.stderr, /page 2 row 1.*duplicate id/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 2);
+      assert.equal(existsSync(join(root, 'dist', 'products')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, {
+    totalCountByPage: { 1: 101, 2: 101 },
+    productsByPage: { 1: firstPage, 2: [product(repeatedId)] }
+  });
+});
+
 test('story prerender publishes the same documented steps in readable HTML and Recipe JSON-LD', async () => {
   const storyFixture = {
     stories: [
