@@ -80,6 +80,9 @@ async function fetchAllProducts() {
       const receivedType = pageItems === null ? 'null' : pageItems === undefined ? 'missing' : typeof pageItems;
       throw new Error(`Product catalogue page ${page} has invalid items (${receivedType}); expected an array.`);
     }
+    if (pageItems.length > pageSize) {
+      throw new Error(`Product catalogue page ${page} returned too many rows: requested ${pageSize}, received ${pageItems.length}.`);
+    }
     const batch = pageItems;
     const pageTotal = result?.totalCount;
     if (!Number.isSafeInteger(pageTotal) || pageTotal < 0) {

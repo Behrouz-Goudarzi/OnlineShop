@@ -364,6 +364,63 @@ test('catalog prerender rejects a short page before totalCount', async () => {
   }, { totalCount: 101, products });
 });
 
+test('catalog prerender rejects 101 rows on page 1 before output or requesting page 2', async () => {
+  const product = (id) => ({
+    id: `overfull-first-${id}`,
+    name: `Ù…Ø­ØµÙˆÙ„ ${id}`,
+    categoryId: 'fixture-category',
+    price: 1000,
+    currency: 'IRR',
+    unit: 'Ø¨Ø³ØªÙ‡',
+    available: true
+  });
+  const firstPage = Array.from({ length: 101 }, (_, index) => product(index + 1));
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'page 1 must not exceed its requested page size');
+      assert.match(build.stderr, /page 1.*requested 100.*received 101/i);
+      assert.equal(existsSync(join(root, 'dist', 'products', 'overfull-first-1', 'index.html')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+      const productRequests = requests.filter((request) => request.startsWith('/api/catalog/products?'));
+      assert.deepEqual(productRequests.map((request) => Number(new URL(request, 'http://fixture').searchParams.get('page'))), [1]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 101, productsByPage: { 1: firstPage } });
+});
+
+test('catalog prerender rejects 101 rows on page 2 before output or requesting page 3', async () => {
+  const product = (id) => ({
+    id: `overfull-second-${id}`,
+    name: `Ù…Ø­ØµÙˆÙ„ ${id}`,
+    categoryId: 'fixture-category',
+    price: 1000,
+    currency: 'IRR',
+    unit: 'Ø¨Ø³ØªÙ‡',
+    available: true
+  });
+  const firstPage = Array.from({ length: 100 }, (_, index) => product(index + 1));
+  const secondPage = Array.from({ length: 101 }, (_, index) => product(index + 101));
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'page 2 must not exceed its requested page size');
+      assert.match(build.stderr, /page 2.*requested 100.*received 101/i);
+      assert.equal(existsSync(join(root, 'dist', 'products', 'overfull-second-1', 'index.html')), false);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false);
+      const productRequests = requests.filter((request) => request.startsWith('/api/catalog/products?'));
+      assert.deepEqual(productRequests.map((request) => Number(new URL(request, 'http://fixture').searchParams.get('page'))), [1, 2]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 201, productsByPage: { 1: firstPage, 2: secondPage } });
+});
+
 test('catalog prerender includes product 101 and accepts an empty catalogue', async () => {
   const product = (id) => ({
     id: `catalog-${id}`,
