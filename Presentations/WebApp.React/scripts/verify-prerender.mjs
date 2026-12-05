@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -36,9 +36,14 @@ const seenTitles = new Set();
 const seenDescriptions = new Set();
 for (const value of urls) {
   const url = new URL(value);
-  const relativePath = decodeURIComponent(url.pathname).replace(/^\/+|\/+$/g, '');
-  const htmlPath = join(dist, relativePath, 'index.html');
-  const file = relativePath ? htmlPath : join(dist, 'index.html');
+  const segments = url.pathname.split('/').filter(Boolean).map((segment) => {
+    const decoded = decodeURIComponent(segment);
+    return decoded.includes('/') || decoded.includes('\\') || decoded === '.' || decoded === '..'
+      ? segment
+      : decoded;
+  });
+  const file = resolve(dist, ...segments, 'index.html');
+  if (!file.startsWith(`${resolve(dist)}${sep}`)) throw new Error(`Sitemap route escapes dist: ${url.pathname}`);
   if (!existsSync(file)) throw new Error(`Sitemap route has no prerendered HTML: ${url.pathname}`);
   const html = readFileSync(file, 'utf8');
   const title = html.match(/<title>([^<]+)<\/title>/i)?.[1]?.trim();

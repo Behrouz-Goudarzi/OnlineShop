@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -173,6 +173,54 @@ test('story prerender publishes the same documented steps in readable HTML and R
         assert.match(routeBody, new RegExp(slug === 'empty' ? 'خوراک بی‌مرحله' : 'داستان در دسترس نیست'));
         assert.match(routeBody, new RegExp(slug === 'empty' ? 'خلاصهٔ بی‌مرحله' : 'خلاصهٔ پایدار'));
       }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
+});
+
+test('Persian story slugs keep encoded public URLs and decoded single-segment files', async () => {
+  const storyFixture = {
+    stories: [
+      { slug: 'سوپ-عدس', title: 'سوپ عدس', summary: 'داستان سوپ عدس', productIds: [] },
+      { slug: 'lentil-soup', title: 'Lentil soup', summary: 'Lentil soup story', productIds: [] }
+    ],
+    details: {
+      'سوپ-عدس': { slides: [] },
+      'lentil-soup': { slides: [] }
+    }
+  };
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const env = testEnv(api, 'true');
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), env);
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      const sitemap = readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8');
+      const storyUrl = 'https://storefront.test/stories/%D8%B3%D9%88%D9%BE-%D8%B9%D8%AF%D8%B3';
+      const sitemapUrls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => url);
+      assert.ok(sitemapUrls.includes(storyUrl));
+      assert.ok(sitemapUrls.includes('https://storefront.test/stories/lentil-soup'));
+      const persianHtml = readFileSync(join(root, 'dist', 'stories', 'سوپ-عدس', 'index.html'), 'utf8');
+      const asciiHtml = readFileSync(join(root, 'dist', 'stories', 'lentil-soup', 'index.html'), 'utf8');
+      for (const [html, title, canonical] of [
+        [persianHtml, 'سوپ عدس', storyUrl],
+        [asciiHtml, 'Lentil soup', 'https://storefront.test/stories/lentil-soup']
+      ]) {
+        assert.match(html, new RegExp(`<h1>${title}</h1>`));
+        assert.ok(html.includes(`<link rel="canonical" href="${canonical}" />`));
+      }
+      assert.equal(existsSync(join(root, 'dist', 'stories', 'سوپ-عدس')), true);
+      assert.equal(existsSync(join(root, 'dist', 'stories', '%D8%B3%D9%88%D9%BE-%D8%B9%D8%AF%D8%B3')), false);
+
+      const verify = await runNode(root, guard, join(root, 'scripts', 'verify-prerender.mjs'), {
+        ...env,
+        PRERENDER_REQUIRE_CATALOG: 'true'
+      });
+      assert.equal(verify.code, 0, verify.stderr || verify.stdout);
+      assert.match(verify.stdout, /Verified \d+ prerendered routes/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

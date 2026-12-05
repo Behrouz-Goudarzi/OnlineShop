@@ -2,7 +2,7 @@
 // JavaScript still get the title, description, canonical, Open Graph, JSON-LD and a readable body.
 // It also writes dist/sitemap.xml and dist/robots.txt from the same catalogue snapshot.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -173,7 +173,14 @@ function render(template, route) {
 }
 
 function writeRoute(template, route) {
-  const target = route.path === '/' ? join(dist, 'index.html') : join(dist, route.path.replace(/^\//, ''), 'index.html');
+  const segments = route.path.split('/').filter(Boolean).map((segment) => {
+    const decoded = decodeURIComponent(segment);
+    return decoded.includes('/') || decoded.includes('\\') || decoded === '.' || decoded === '..'
+      ? segment
+      : decoded;
+  });
+  const target = resolve(dist, ...segments, 'index.html');
+  if (!target.startsWith(`${resolve(dist)}${sep}`)) throw new Error(`Route path escapes dist: ${route.path}`);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, render(template, route), 'utf8');
 }
