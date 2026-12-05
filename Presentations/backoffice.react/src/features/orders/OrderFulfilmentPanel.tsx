@@ -11,6 +11,7 @@ import type { OrderDetail, OrderTimelineEntryItem } from '../../api/resources/or
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatAmount, formatDateTime, formatNumber, toLatinDigits } from '../../lib/format';
 import { orderStatusLabel } from '../../lib/orderStatus';
+import { CancellationReceiptLookup } from './CancellationReceiptLookup';
 import styles from './OrderFulfilmentPanel.module.css';
 
 const shippableStatuses = new Set(['Paid', 'Processing', 'PartiallyShipped']);
@@ -322,6 +323,8 @@ function OrderFulfilmentPanelForOrder({ orderId, onChanged }: { orderId: string;
           </form>
         </div>
       )}
+
+      <CancellationReceiptLookup orderId={orderId} />
 
       <h3 className={styles.title}>یادداشت</h3>
       <form className={styles.inline} onSubmit={submitNote}>

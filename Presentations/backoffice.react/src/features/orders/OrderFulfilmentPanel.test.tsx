@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../components/ui/ToastProvider';
 import { getOrderDetail } from '../../api/resources/orders/actions/getOrderDetail';
@@ -9,6 +9,7 @@ import { cancelOrderLines } from '../../api/resources/orders/actions/cancelOrder
 import { addOrderNote } from '../../api/resources/orders/actions/addOrderNote';
 import { listRefunds } from '../../api/resources/payments/actions/listRefunds';
 import { createRefund } from '../../api/resources/payments/actions/createRefund';
+import { getCancellationReceipt } from '../../api/resources/orders/actions/getCancellationReceipt';
 import type { OrderDetail, OrderTimelineEntryItem } from '../../api/resources/orders/types';
 import type { RefundItem } from '../../api/resources/payments/types';
 import { OrderFulfilmentPanel } from './OrderFulfilmentPanel';
@@ -22,6 +23,19 @@ vi.mock('../../api/resources/orders/actions/cancelOrderLines', () => ({ cancelOr
 vi.mock('../../api/resources/orders/actions/addOrderNote', () => ({ addOrderNote: vi.fn() }));
 vi.mock('../../api/resources/payments/actions/listRefunds', () => ({ listRefunds: vi.fn() }));
 vi.mock('../../api/resources/payments/actions/createRefund', () => ({ createRefund: vi.fn() }));
+vi.mock('../../api/resources/orders/actions/getCancellationReceipt', () => ({ getCancellationReceipt: vi.fn() }));
+
+const receiptLookupSession = vi.hoisted(() => ({
+  current: {
+    status: 'authenticated' as const,
+    sessionIdentity: 'session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    operatorId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    impersonating: false
+  }
+}));
+vi.mock('../../auth/AuthProvider', () => ({
+  useAuth: () => ({ getReceiptLookupSession: () => receiptLookupSession.current })
+}));
 
 const detail = (id: string): OrderDetail => ({
   id,
@@ -97,9 +111,61 @@ describe('OrderFulfilmentPanel refund history', () => {
     vi.mocked(addOrderNote).mockResolvedValue({
       id: 'note-b', text: 'یادداشت B', author: 'admin', createdAt: '2026-12-01T10:00:00Z'
     });
+    vi.mocked(getCancellationReceipt).mockResolvedValue({ kind: 'not_found' });
   });
 
   afterEach(() => vi.clearAllMocks());
+
+  it('keeps the read-only receipt inquiry separate from cancellation, side effects and order refresh', async () => {
+    const user = userEvent.setup();
+    const orderId = '11111111-1111-4111-8111-111111111111';
+    const onChanged = vi.fn();
+    const reference = {
+      version: 1,
+      apiBaseUrl: 'https://localhost:7126',
+      operatorId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      orderId,
+      idempotencyKey: '22222222-2222-4222-8222-222222222222',
+      expectedOperationId: '33333333-3333-4333-8333-333333333333'
+    };
+    renderPanel(orderId, onChanged);
+
+    await screen.findByText(`کالای ${orderId}`);
+    const referenceField = screen.getByRole('textbox', { name: 'مرجع کامل رسید (JSON نسخه‌دار)' });
+    expect(getCancellationReceipt).not.toHaveBeenCalled();
+    fireEvent.change(referenceField, { target: { value: JSON.stringify(reference) } });
+    expect(getCancellationReceipt).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'استعلام رسید' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('این پاسخ ثابت نمی‌کند لغو انجام نشده است');
+    expect(getCancellationReceipt).toHaveBeenCalledTimes(1);
+    expect(getCancellationReceipt).toHaveBeenCalledWith(
+      orderId,
+      reference.idempotencyKey,
+      reference.expectedOperationId,
+      expect.any(AbortSignal)
+    );
+    expect(cancelOrderLines).not.toHaveBeenCalled();
+    expect(shipOrder).not.toHaveBeenCalled();
+    expect(createRefund).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(getOrderDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps receipt inquiry available when the order cannot be cancelled', async () => {
+    const user = userEvent.setup();
+    const orderId = '11111111-1111-4111-8111-111111111111';
+    vi.mocked(getOrderDetail).mockResolvedValue({ ...detail(orderId), status: 'Cancelled' });
+    renderPanel(orderId);
+
+    await screen.findByText(`کالای ${orderId}`);
+    expect(screen.getByRole('region', { name: 'استعلام رسید لغو' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'لغو اقلام انتخاب‌شده' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'استعلام رسید' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('بررسی دستی لازم است');
+    expect(getCancellationReceipt).not.toHaveBeenCalled();
+    expect(cancelOrderLines).not.toHaveBeenCalled();
+  });
 
   it('shows only server amount, currency and status for Requested, Succeeded and Failed records', async () => {
     vi.mocked(listRefunds).mockResolvedValue([
