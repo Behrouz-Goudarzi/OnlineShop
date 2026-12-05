@@ -33,6 +33,9 @@ workflow انتشار از `npm run build` استفاده می‌کند؛ preren
 انتشار `PRERENDER_CATALOG=true` را صریح تنظیم کنید. این مجوز build با `VITE_API_BASE_URL` که
 آدرس API زمان اجرای فروشگاه را تعیین می‌کند مستقل است. workflow انتشار علاوه بر آن verifier را
 با `PRERENDER_REQUIRE_CATALOG=true` اجرا می‌کند تا خروجی fallback برای انتشار پذیرفته نشود.
+در این حالت، مسیرهای جزئیات داستان (`/stories/<slug>`) در sitemap باید دقیقاً با
+`public-routes.json.storyPaths` همان ساخت برابر باشند؛ مسیر کم یا اضافه خطاست. باقی‌ماندن HTML
+قدیمی در `dist` به‌تنهایی خطا نیست و URL آن را وارد sitemap نمی‌کند.
 
 در حالت انتشار، اسکریپت برای هر محصول،
 دسته و استوری یک `index.html` واقعی با عنوان، توضیح، canonical و JSON-LD می‌سازد و
