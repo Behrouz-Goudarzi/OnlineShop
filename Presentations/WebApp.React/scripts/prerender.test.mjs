@@ -104,8 +104,10 @@ async function withFixtureApi(run, storyFixture = null) {
     requests.push(request.url);
     response.setHeader('content-type', 'application/json; charset=utf-8');
     if (request.url.startsWith('/api/catalog/products?')) {
-      const products = storyFixture?.products ?? [product];
-      response.end(JSON.stringify({ items: products, totalCount: products.length }));
+      const page = Number(new URL(request.url, 'http://fixture').searchParams.get('page') ?? 1);
+      const products = storyFixture?.productsByPage?.[page] ?? storyFixture?.products ?? [product];
+      const totalCount = storyFixture?.totalCount ?? products.length;
+      response.end(JSON.stringify({ items: products, totalCount }));
     } else if (request.url === '/api/catalog/categories') {
       response.end(JSON.stringify(storyFixture?.categories ?? []));
     } else if (request.url === '/api/stories') {
@@ -209,6 +211,98 @@ test('default prerender is offline and does not call the configured API', async 
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+test('catalog prerender rejects a catalogue larger than its page capacity', async () => {
+  const productsByPage = Object.fromEntries(Array.from({ length: 20 }, (_, pageIndex) => {
+    const page = pageIndex + 1;
+    return [page, Array.from({ length: 100 }, (_, itemIndex) => ({
+      id: `overflow-${page}-${itemIndex + 1}`,
+      name: `محصول ${page}-${itemIndex + 1}`,
+      categoryId: 'fixture-category',
+      price: 1000,
+      currency: 'IRR',
+      unit: 'بسته',
+      available: true
+    }))];
+  }));
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'a partial catalogue must not be reported as a successful prerender');
+      assert.match(build.stderr, /expected 2001 products.*capacity is 2000/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false, 'failure must happen before sitemap output');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 2001, productsByPage });
+});
+
+test('catalog prerender rejects a short page before totalCount', async () => {
+  const products = Array.from({ length: 99 }, (_, index) => ({
+    id: `short-${index + 1}`,
+    name: `محصول ${index + 1}`,
+    categoryId: 'fixture-category',
+    price: 1000,
+    currency: 'IRR',
+    unit: 'بسته',
+    available: true
+  }));
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0, 'a short page before totalCount must fail the prerender');
+      assert.match(build.stderr, /expected 101 products, received 99/i);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+      assert.equal(existsSync(join(root, 'dist', 'sitemap.xml')), false, 'failure must happen before sitemap output');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 101, products });
+});
+
+test('catalog prerender includes product 101 and accepts an empty catalogue', async () => {
+  const product = (id) => ({
+    id: `catalog-${id}`,
+    name: `محصول ${id}`,
+    categoryId: 'fixture-category',
+    price: 1000,
+    currency: 'IRR',
+    unit: 'بسته',
+    available: true
+  });
+  const firstPage = Array.from({ length: 100 }, (_, index) => product(index + 1));
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+      const productRequests = requests.filter((request) => request.startsWith('/api/catalog/products?'));
+      assert.deepEqual(productRequests.map((request) => Number(new URL(request, 'http://fixture').searchParams.get('page'))), [1, 2]);
+      assert.equal(existsSync(join(root, 'dist', 'products', 'catalog-101', 'index.html')), true);
+      assert.match(readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8'), /https:\/\/storefront\.test\/products\/catalog-101/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 101, productsByPage: { 1: firstPage, 2: [product(101)] } });
+
+  await withFixtureApi(async (api, requests) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+      assert.equal(requests.filter((request) => request.startsWith('/api/catalog/products?')).length, 1);
+      assert.doesNotMatch(readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8'), /\/products\//);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 0, products: [] });
 });
 
 test('story prerender publishes the same documented steps in readable HTML and Recipe JSON-LD', async () => {

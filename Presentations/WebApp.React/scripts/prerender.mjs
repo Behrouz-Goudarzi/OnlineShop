@@ -40,12 +40,26 @@ async function fetchJson(path) {
 
 /** The public list caps pageSize at 100, so the snapshot walks the pages. */
 async function fetchAllProducts() {
+  const pageSize = 100;
+  const maxPages = 20;
+  const capacity = pageSize * maxPages;
   const items = [];
-  for (let page = 1; page <= 20; page++) {
-    const result = await fetchJson(`/api/catalog/products?page=${page}&pageSize=100`);
+  let expectedTotal = 0;
+  for (let page = 1; page <= maxPages; page++) {
+    const result = await fetchJson(`/api/catalog/products?page=${page}&pageSize=${pageSize}`);
     const batch = result?.items ?? [];
+    expectedTotal = result?.totalCount ?? items.length + batch.length;
+    if (expectedTotal > capacity) {
+      throw new Error(`Product catalogue is incomplete: expected ${expectedTotal} products, capacity is ${capacity}.`);
+    }
     items.push(...batch);
-    if (batch.length < 100 || items.length >= (result?.totalCount ?? 0)) break;
+    if (items.length >= expectedTotal) break;
+    if (batch.length < pageSize) {
+      throw new Error(`Product catalogue is incomplete: expected ${expectedTotal} products, received ${items.length}.`);
+    }
+  }
+  if (items.length < expectedTotal) {
+    throw new Error(`Product catalogue is incomplete: expected ${expectedTotal} products, capacity is ${capacity}, received ${items.length}.`);
   }
   return items;
 }
