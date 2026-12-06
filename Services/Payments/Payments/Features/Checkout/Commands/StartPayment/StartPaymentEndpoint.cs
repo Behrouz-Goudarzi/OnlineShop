@@ -115,6 +115,12 @@ internal static class StartPaymentEndpoint
             transaction.OrderId == order.OrderId && transaction.Status == PaymentTransactionStatus.Pending, ct);
         if (legacyPending) return StartUnderReview();
 
+        if (channel.UsesSepProvider)
+            return Results.Problem(title: "SEP payment channel is not ready.",
+                detail: "SEP configuration and verification are incomplete.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = "payment.channel_not_ready" });
+
         if (!channel.IsActive)
             return Results.Problem("روش پرداخت انتخاب‌شده فعال نیست.", statusCode: StatusCodes.Status400BadRequest);
 

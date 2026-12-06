@@ -122,6 +122,7 @@ export function PaymentsPage() {
           <div className="field">
             <label htmlFor="channel-provider">درگاه / ارائه‌دهنده</label>
             <input id="channel-provider" value={provider} onChange={(event) => setProvider(event.target.value)} disabled={busy} dir="ltr" />
+            <p className={styles.hint}>کانال SEP تا تکمیل راستی‌آزمایی غیرفعال می‌ماند.</p>
           </div>
           <div className="field">
             <label htmlFor="channel-terminal">نام پایانه</label>
@@ -164,6 +165,7 @@ export function PaymentsPage() {
                 <th>ارائه‌دهنده</th>
                 <th>پایانه</th>
                 <th>سرفصل</th>
+                <th>وضعیت</th>
               </tr>
             </thead>
             <tbody>
@@ -181,6 +183,7 @@ export function PaymentsPage() {
                   <td data-label="سرفصل">
                     {accounts.find((account) => account.id === channel.accountingAccountId)?.name ?? '—'}
                   </td>
+                  <td data-label="وضعیت">{channel.isActive ? 'فعال' : 'غیرفعال'}</td>
                 </tr>
               ))}
             </tbody>

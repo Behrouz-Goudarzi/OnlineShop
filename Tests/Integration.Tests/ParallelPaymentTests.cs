@@ -44,6 +44,45 @@ public sealed class ParallelPaymentTests
     public ParallelPaymentTests(ApiFixture fixture) => _fixture = fixture;
 
     [Fact]
+    public async Task Sep_channel_is_visible_to_backoffice_but_not_checkout_and_cannot_start_the_simulator()
+    {
+        var (_, customer, orderId, _) = await PendingBasketAsync(quantity: 1);
+        var name = $"SEP {Guid.NewGuid():N}"[..20];
+        using var created = await _fixture.BackOffice.PostJsonAsync("/api/payments/channels", new
+        {
+            name,
+            kind = 1,
+            provider = "sep",
+            terminalName = (string?)null,
+            accountingAccountId = Guid.NewGuid()
+        });
+        await created.ExpectAsync(HttpStatusCode.Created, "create a disabled SEP channel");
+        var sepId = (await created.JsonAsync()).GetProperty("id").GetGuid();
+
+        using var adminList = await _fixture.BackOffice.GetAsync("/api/payments/channels");
+        await adminList.ExpectAsync(HttpStatusCode.OK, "list payment channels in BackOffice");
+        var sep = (await adminList.JsonAsync()).EnumerateArray()
+            .Single(channel => channel.GetProperty("id").GetGuid() == sepId);
+        Assert.False(sep.GetProperty("isActive").GetBoolean());
+
+        using var checkoutList = await _fixture.Anonymous.GetAsync("/api/payments/channels/active");
+        await checkoutList.ExpectAsync(HttpStatusCode.OK, "list channels offered to checkout");
+        Assert.DoesNotContain((await checkoutList.JsonAsync()).EnumerateArray(),
+            channel => channel.GetProperty("id").GetGuid() == sepId);
+
+        var gatewayStarts = _fixture.Factory.GatewayStartCalls;
+        using var start = await customer.PostJsonAsync("/api/payments/checkout",
+            new { orderId, channelId = sepId });
+        await start.ExpectAsync(HttpStatusCode.Conflict, "refuse to start an unverified SEP channel");
+        Assert.Equal("payment.channel_not_ready", await start.ProblemCodeAsync());
+        Assert.Equal(gatewayStarts, _fixture.Factory.GatewayStartCalls);
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentStartAttempts] WHERE [OrderId] = @order", ("@order", orderId)));
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] WHERE [OrderId] = @order", ("@order", orderId)));
+    }
+
+    [Fact]
     public async Task An_unsupported_stored_order_currency_is_rejected_before_a_payment_transaction_is_created()
     {
         var (_, customer, orderId, channel) = await PendingBasketAsync(quantity: 1);

@@ -17,7 +17,8 @@ internal static class GetActivePaymentChannelsEndpoint
         endpoints.MapGet("/api/payments/channels/active", async (IPaymentsDbContext db, CancellationToken ct) =>
         {
             var rows = await db.Query<PaymentChannel>()
-                .Where(channel => channel.IsActive)
+                .Where(channel => channel.IsActive
+                    && (channel.Provider == null || channel.Provider.ToUpper() != PaymentChannel.SepProvider))
                 .OrderBy(channel => channel.Name)
                 .Select(channel => new { channel.Id, channel.Name, channel.Kind, channel.Provider })
                 .ToListAsync(ct);

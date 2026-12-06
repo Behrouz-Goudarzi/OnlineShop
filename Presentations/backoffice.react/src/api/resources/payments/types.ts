@@ -5,6 +5,7 @@ export interface PaymentChannelItem {
   provider?: string | null;
   terminalName?: string | null;
   accountingAccountId: string;
+  isActive: boolean;
 }
 
 /** One money movement back to the customer (D-07/D-15). */
