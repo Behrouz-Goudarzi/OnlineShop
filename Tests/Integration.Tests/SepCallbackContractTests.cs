@@ -90,6 +90,17 @@ public sealed class SepCallbackContractTests
     }
 
     [Fact]
+    public void Empty_callback_reference_is_never_eligible_even_when_expected_reference_is_empty()
+    {
+        var fields = ValidFields();
+        fields["ResNum"] = "";
+        var callback = SepCallbackContract.Parse(fields);
+
+        Assert.False(SepCallbackContract.IsEligibleOffline(callback, "attempt-42", new BigInteger(150_000)));
+        Assert.False(SepCallbackContract.IsEligibleOffline(callback, "", new BigInteger(150_000)));
+    }
+
+    [Fact]
     public void Status_and_wage_do_not_change_offline_eligibility()
     {
         var firstFields = ValidFields();
