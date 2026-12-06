@@ -7,6 +7,8 @@ namespace OnlineShop.Integration.Tests;
 
 public sealed class SepVerifyClientTests
 {
+    private const string ExpectedVerifyEndpoint = "https://sep.shaparak.ir/verifyTxnRandomSessionkey/ipg/VerifyTransaction";
+
     [Fact]
     public async Task Sends_one_request_through_the_injected_mock_handler_and_returns_received_evidence()
     {
@@ -26,7 +28,7 @@ public sealed class SepVerifyClientTests
 
         Assert.Equal(1, handler.CallCount);
         Assert.Equal(HttpMethod.Post, method);
-        Assert.Equal(SepVerifyContract.VerifyEndpoint, uri?.AbsoluteUri);
+        Assert.Equal(ExpectedVerifyEndpoint, uri?.AbsoluteUri);
         Assert.Contains("\"RefNum\":\"provider-ref-42\"", body, StringComparison.Ordinal);
         Assert.Contains("\"TerminalNumber\":2147483648", body, StringComparison.Ordinal);
         Assert.Equal(SepVerifyAttemptOutcome.ResponseReceived, result.Outcome);
@@ -52,6 +54,8 @@ public sealed class SepVerifyClientTests
     [Theory]
     [InlineData("not-json", "InvalidJson")]
     [InlineData("{}", "Incomplete")]
+    [InlineData("{\"Success\":true,\"ResultCode\":\"0\"}", "InvalidValue")]
+    [InlineData("{\"Success\":true,\"ResultCode\":null}", "InvalidValue")]
     public async Task Unreadable_or_incomplete_http_response_is_not_no_response(string json, string expectedError)
     {
         var handler = new StubHandler((_, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, json)));
@@ -61,6 +65,7 @@ public sealed class SepVerifyClientTests
 
         Assert.Equal(1, handler.CallCount);
         Assert.Equal(SepVerifyAttemptOutcome.UnreadableResponse, result.Outcome);
+        Assert.Equal(HttpStatusCode.OK, result.HttpStatusCode);
         Assert.Equal(expectedError, result.ParseError?.ToString());
         Assert.False(SepVerifyRetryPolicy.IsRetryEligible(result, StartedAt, StartedAt.AddMinutes(1)));
     }
@@ -93,6 +98,22 @@ public sealed class SepVerifyClientTests
         Assert.Equal(1, handler.CallCount);
         Assert.Equal(SepVerifyAttemptOutcome.NoResponse, result.Outcome);
         Assert.Equal(SepVerifyNoResponseReason.TransportFailure, result.NoResponseReason);
+    }
+
+    [Fact]
+    public async Task Http_request_exception_with_status_preserves_response_evidence_and_is_not_retryable()
+    {
+        var handler = new StubHandler((_, _) => throw new HttpRequestException(
+            "synthetic HTTP failure", null, HttpStatusCode.BadGateway));
+        using var client = new HttpClient(handler);
+
+        var result = await SepVerifyClient.SendAsync(client, "provider-ref-42", 2015);
+
+        Assert.Equal(1, handler.CallCount);
+        Assert.Equal(SepVerifyAttemptOutcome.UnreadableResponse, result.Outcome);
+        Assert.Equal(HttpStatusCode.BadGateway, result.HttpStatusCode);
+        Assert.Equal(SepVerifyResponseParseError.UnreadableBody, result.ParseError);
+        Assert.False(SepVerifyRetryPolicy.IsRetryEligible(result, StartedAt, StartedAt.AddMinutes(1)));
     }
 
     [Fact]

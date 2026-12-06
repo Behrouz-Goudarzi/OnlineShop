@@ -79,6 +79,7 @@ internal static class SepVerifyContract
             }
 
             if (successElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                resultCodeElement.ValueKind != JsonValueKind.Number ||
                 !resultCodeElement.TryGetInt32(out var resultCode))
             {
                 throw new SepVerifyResponseParseException(SepVerifyResponseParseError.InvalidValue);

@@ -51,6 +51,13 @@ internal static class SepVerifyClient
                 SepVerifyAttemptOutcome.NoResponse,
                 NoResponseReason: SepVerifyNoResponseReason.TimedOut);
         }
+        catch (HttpRequestException exception) when (exception.StatusCode is { } statusCode)
+        {
+            return new SepVerifyAttemptResult(
+                SepVerifyAttemptOutcome.UnreadableResponse,
+                HttpStatusCode: statusCode,
+                ParseError: SepVerifyResponseParseError.UnreadableBody);
+        }
         catch (HttpRequestException)
         {
             return new SepVerifyAttemptResult(

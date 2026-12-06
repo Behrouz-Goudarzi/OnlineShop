@@ -6,6 +6,8 @@ namespace OnlineShop.Integration.Tests;
 
 public sealed class SepVerifyContractTests
 {
+    private const string ExpectedVerifyEndpoint = "https://sep.shaparak.ir/verifyTxnRandomSessionkey/ipg/VerifyTransaction";
+
     [Fact]
     public async Task Builds_one_post_contract_with_string_refnum_and_int64_terminal_number()
     {
@@ -13,7 +15,7 @@ public sealed class SepVerifyContractTests
         using var request = SepVerifyContract.BuildRequest("provider-ref-42", terminalNumber);
 
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal(SepVerifyContract.VerifyEndpoint, request.RequestUri?.AbsoluteUri);
+        Assert.Equal(ExpectedVerifyEndpoint, request.RequestUri?.AbsoluteUri);
         Assert.Equal("application/json", request.Content?.Headers.ContentType?.MediaType);
 
         using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
@@ -79,6 +81,8 @@ public sealed class SepVerifyContractTests
     [InlineData("{}", "Incomplete")]
     [InlineData("{\"Success\":true}", "Incomplete")]
     [InlineData("{\"Success\":\"true\",\"ResultCode\":0}", "InvalidValue")]
+    [InlineData("{\"Success\":true,\"ResultCode\":\"0\"}", "InvalidValue")]
+    [InlineData("{\"Success\":true,\"ResultCode\":null}", "InvalidValue")]
     [InlineData("[]", "UnexpectedShape")]
     [InlineData("not-json", "InvalidJson")]
     public void Distinguishes_incomplete_unexpected_and_unreadable_responses(string json, string expectedError)
