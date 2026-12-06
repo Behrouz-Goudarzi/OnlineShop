@@ -339,7 +339,7 @@ public sealed class ParallelPaymentTests
         await using var independentScope = _fixture.Factory.Services.CreateAsyncScope();
         var payments = independentScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
         var attempt = await payments.Set<PaymentStartAttempt>().AsNoTracking().SingleAsync(item => item.OrderId == orderId);
-        Assert.Equal(PaymentStartAttemptStatus.InProgress, attempt.Status);
+        Assert.Equal(PaymentStartAttemptStatus.OutcomeUnknown, attempt.Status);
         Assert.Equal(channel, attempt.ChannelId);
         Assert.Null(attempt.GatewayToken);
     }
@@ -439,6 +439,14 @@ public sealed class ParallelPaymentTests
         try
         {
             await entered.WaitAsync(TimeSpan.FromSeconds(30));
+            await using (var claimScope = _fixture.Factory.Services.CreateAsyncScope())
+            {
+                var claimDb = claimScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+                var claimedAttempt = await claimDb.Set<PaymentStartAttempt>().AsNoTracking()
+                    .SingleAsync(item => item.OrderId == orderId);
+                Assert.Equal(PaymentStartAttemptStatus.OutcomeUnknown, claimedAttempt.Status);
+            }
+
             using var competing = await StartPaymentWithKeyAsync(customer, orderId, secondChannel,
                 competingIdempotencyKey);
             await competing.ExpectAsync(HttpStatusCode.Conflict, "reject a different channel while the start is in progress");

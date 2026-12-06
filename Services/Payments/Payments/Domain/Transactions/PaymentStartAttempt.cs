@@ -26,7 +26,9 @@ internal sealed class PaymentStartAttempt
         if (IdempotencyKey is { Length: > 128 })
             throw new ArgumentOutOfRangeException(nameof(idempotencyKey), "An idempotency key cannot exceed 128 characters.");
         CreatedAt = createdAt;
-        Status = PaymentStartAttemptStatus.InProgress;
+        // Until this request receives and persists a definitive gateway result, the claim's
+        // outcome is unknown. Persist that conservative state before the network call begins.
+        Status = PaymentStartAttemptStatus.OutcomeUnknown;
     }
 
     private PaymentStartAttempt() { Currency = string.Empty; }
@@ -56,8 +58,8 @@ internal sealed class PaymentStartAttempt
 
     public void MarkStarted(string token, string redirectUrl)
     {
-        if (Status != PaymentStartAttemptStatus.InProgress)
-            throw new InvalidOperationException("Only an in-progress start attempt can receive a gateway result.");
+        if (Status != PaymentStartAttemptStatus.OutcomeUnknown)
+            throw new InvalidOperationException("Only an unresolved start attempt can receive a gateway result.");
         if (string.IsNullOrWhiteSpace(token)) throw new ArgumentException("A gateway token is required.", nameof(token));
         if (string.IsNullOrWhiteSpace(redirectUrl)) throw new ArgumentException("A redirect URL is required.", nameof(redirectUrl));
         GatewayToken = token;
@@ -73,7 +75,7 @@ internal sealed class PaymentStartAttempt
 
     public void MarkRejected()
     {
-        if (Status == PaymentStartAttemptStatus.InProgress)
+        if (Status == PaymentStartAttemptStatus.OutcomeUnknown)
             Status = PaymentStartAttemptStatus.Rejected;
     }
 

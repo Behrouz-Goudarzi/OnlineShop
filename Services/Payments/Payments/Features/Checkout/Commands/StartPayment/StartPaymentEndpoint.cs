@@ -174,9 +174,8 @@ internal static class StartPaymentEndpoint
 
         catch (Exception)
         {
-            // A transport failure can happen after the PSP accepted the request. Persist the
-            // conservative state best-effort; the already-committed InProgress row blocks retries
-            // even if this second write also fails.
+            // The committed OutcomeUnknown claim blocks retries even if this request failed before
+            // reaching the PSP or persisting this best-effort confirmation also fails.
             attempt.MarkOutcomeUnknown();
             try
             {
@@ -197,7 +196,7 @@ internal static class StartPaymentEndpoint
                 Currency.IranRial, redirect.Token, DateTimeOffset.UtcNow);
             db.Set<PaymentTransaction>().Add(transaction);
             // Store the reusable redirect and callback transaction atomically. If commit outcome is
-            // unclear, a fresh request will either replay Started or remain blocked by InProgress.
+            // unclear, a fresh request will either replay Started or remain blocked by OutcomeUnknown.
             await db.SaveChangesAsync(CancellationToken.None);
         }
         catch (Exception)
