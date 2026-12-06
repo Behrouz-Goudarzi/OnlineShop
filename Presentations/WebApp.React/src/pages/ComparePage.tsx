@@ -1,16 +1,29 @@
 import { Link } from 'react-router-dom';
 import { getProduct } from '../api/resources/catalog/actions/getProduct';
+import { errorMessage } from '../api/errors';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { formatMoney } from '../components/ui/Price';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
 import { useCompare } from '../state/CompareProvider';
+import type { Product } from '../api/types';
+
+type CompareProductResult = { id: string; product: Product | null; error?: string };
 
 export function ComparePage() {
   const { ids, remove, clear } = useCompare();
   const products = useAsync(
-    (signal) => (ids.length === 0 ? Promise.resolve([]) : Promise.all(ids.map((id) => getProduct(id, signal)))),
+    async (signal): Promise<CompareProductResult[]> => {
+      if (ids.length === 0) return [];
+      const results = await Promise.allSettled(ids.map((id) => getProduct(id, signal)));
+      return results.map((result, index) => {
+        const id = ids[index]!;
+        return result.status === 'fulfilled'
+          ? { id, product: result.value }
+          : { id, product: null, error: errorMessage(result.reason) };
+      });
+    },
     [ids.join(',')]
   );
 
@@ -35,35 +48,40 @@ export function ComparePage() {
               <thead>
                 <tr>
                   <th>ویژگی</th>
-                  {products.data.map((product) => (
-                    <th key={product.id}>{product.name}</th>
+                  {products.data.map(({ id, product, error }) => (
+                    <th key={id}>
+                      {product ? product.name : <div role="alert">
+                        <p>بارگیری کالای {id} برای مقایسه ناموفق بود.</p>
+                        {error ? <p>{error}</p> : null}
+                      </div>}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <th>قیمت</th>
-                  {products.data.map((product) => (
-                    <td key={product.id}>{formatMoney(product.price, product.currency)}</td>
+                  {products.data.map(({ id, product }) => (
+                    <td key={id}>{product ? formatMoney(product.price, product.currency) : '—'}</td>
                   ))}
                 </tr>
                 <tr>
                   <th>واحد</th>
-                  {products.data.map((product) => (
-                    <td key={product.id}>{product.unit}</td>
+                  {products.data.map(({ id, product }) => (
+                    <td key={id}>{product?.unit ?? '—'}</td>
                   ))}
                 </tr>
                 <tr>
                   <th>موجودی</th>
-                  {products.data.map((product) => (
-                    <td key={product.id}>{product.available ? 'موجود' : 'ناموجود'}</td>
+                  {products.data.map(({ id, product }) => (
+                    <td key={id}>{product ? (product.available ? 'موجود' : 'ناموجود') : '—'}</td>
                   ))}
                 </tr>
                 <tr>
                   <th>حذف</th>
-                  {products.data.map((product) => (
-                    <td key={product.id}>
-                      <button type="button" className="text-button" onClick={() => remove(product.id)}>حذف</button>
+                  {products.data.map(({ id }) => (
+                    <td key={id}>
+                      <button type="button" className="text-button" onClick={() => remove(id)}>حذف</button>
                     </td>
                   ))}
                 </tr>
