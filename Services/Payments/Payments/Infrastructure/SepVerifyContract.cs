@@ -17,6 +17,18 @@ internal enum SepVerifyResultCodeKind
     Unknown
 }
 
+internal enum SepVerifyProviderReportedLabel
+{
+    ProviderReportedSuccess,
+    ProviderReportedDuplicateRequest,
+    ProviderReportedReversed,
+    ProviderReportedTransactionNotFound,
+    ProviderReportedExecutionTimeExpired,
+    ProviderReportedTerminalInactive,
+    ProviderReportedTerminalNotFound,
+    ProviderReportedIpNotAllowed
+}
+
 internal enum SepVerifyResponseParseError
 {
     InvalidJson,
@@ -38,6 +50,19 @@ internal sealed record SepVerifyResponse(bool ProviderSuccess, int ResultCode, S
 internal static class SepVerifyContract
 {
     internal const string VerifyEndpoint = "https://sep.shaparak.ir/verifyTxnRandomSessionkey/ipg/VerifyTransaction";
+
+    internal static SepVerifyProviderReportedLabel? ToProviderReportedLabel(int resultCode) => resultCode switch
+    {
+        0 => SepVerifyProviderReportedLabel.ProviderReportedSuccess,
+        2 => SepVerifyProviderReportedLabel.ProviderReportedDuplicateRequest,
+        5 => SepVerifyProviderReportedLabel.ProviderReportedReversed,
+        -2 => SepVerifyProviderReportedLabel.ProviderReportedTransactionNotFound,
+        -6 => SepVerifyProviderReportedLabel.ProviderReportedExecutionTimeExpired,
+        -104 => SepVerifyProviderReportedLabel.ProviderReportedTerminalInactive,
+        -105 => SepVerifyProviderReportedLabel.ProviderReportedTerminalNotFound,
+        -106 => SepVerifyProviderReportedLabel.ProviderReportedIpNotAllowed,
+        _ => null
+    };
 
     internal static HttpRequestMessage BuildRequest(string refNum, long terminalNumber)
     {

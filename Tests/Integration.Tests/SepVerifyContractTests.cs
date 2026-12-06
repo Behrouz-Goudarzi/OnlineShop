@@ -52,6 +52,34 @@ public sealed class SepVerifyContractTests
         Assert.True(response.ProviderSuccess);
     }
 
+    [Theory]
+    [InlineData(0, nameof(SepVerifyProviderReportedLabel.ProviderReportedSuccess))]
+    [InlineData(2, nameof(SepVerifyProviderReportedLabel.ProviderReportedDuplicateRequest))]
+    [InlineData(5, nameof(SepVerifyProviderReportedLabel.ProviderReportedReversed))]
+    [InlineData(-2, nameof(SepVerifyProviderReportedLabel.ProviderReportedTransactionNotFound))]
+    [InlineData(-6, nameof(SepVerifyProviderReportedLabel.ProviderReportedExecutionTimeExpired))]
+    [InlineData(-104, nameof(SepVerifyProviderReportedLabel.ProviderReportedTerminalInactive))]
+    [InlineData(-105, nameof(SepVerifyProviderReportedLabel.ProviderReportedTerminalNotFound))]
+    [InlineData(-106, nameof(SepVerifyProviderReportedLabel.ProviderReportedIpNotAllowed))]
+    public void Maps_known_result_codes_to_provider_reported_labels(
+        int resultCode,
+        string expectedLabel)
+    {
+        Assert.Equal(expectedLabel, SepVerifyContract.ToProviderReportedLabel(resultCode)?.ToString());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    [InlineData(-107)]
+    [InlineData(-116)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    public void Returns_null_label_for_result_codes_outside_the_approved_matrix(int resultCode)
+    {
+        Assert.Null(SepVerifyContract.ToProviderReportedLabel(resultCode));
+    }
+
     [Fact]
     public void Preserves_unknown_result_code_as_unknown_without_final_payment_state()
     {
