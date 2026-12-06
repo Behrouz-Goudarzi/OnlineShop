@@ -45,7 +45,21 @@ internal sealed class SepVerifyResponseParseException(SepVerifyResponseParseErro
 }
 
 // Provider fields are evidence only; they do not represent a final payment state.
-internal sealed record SepVerifyResponse(bool ProviderSuccess, int ResultCode, SepVerifyResultCodeKind ResultCodeKind);
+internal enum SepVerifyAmountEvidenceKind
+{
+    Unavailable,
+    Available,
+    Conflicting,
+    Invalid
+}
+
+internal sealed record SepVerifyAmountEvidence(SepVerifyAmountEvidenceKind Kind, long? Value = null);
+
+internal sealed record SepVerifyResponse(
+    bool ProviderSuccess,
+    int ResultCode,
+    SepVerifyResultCodeKind ResultCodeKind,
+    SepVerifyAmountEvidence AmountEvidence);
 
 internal static class SepVerifyContract
 {
@@ -110,8 +124,54 @@ internal static class SepVerifyContract
                 throw new SepVerifyResponseParseException(SepVerifyResponseParseError.InvalidValue);
             }
 
-            return new SepVerifyResponse(successElement.GetBoolean(), resultCode, ClassifyResultCode(resultCode));
+            return new SepVerifyResponse(
+                successElement.GetBoolean(),
+                resultCode,
+                ClassifyResultCode(resultCode),
+                ParseAmountEvidence(root));
         }
+    }
+
+    private static SepVerifyAmountEvidence ParseAmountEvidence(JsonElement root)
+    {
+        if (!root.TryGetProperty("TransactionDetail", out var transactionDetail) ||
+            transactionDetail.ValueKind == JsonValueKind.Null)
+        {
+            return new SepVerifyAmountEvidence(SepVerifyAmountEvidenceKind.Unavailable);
+        }
+
+        if (transactionDetail.ValueKind != JsonValueKind.Object)
+            return new SepVerifyAmountEvidence(SepVerifyAmountEvidenceKind.Invalid);
+
+        var hasOrginalAmount = transactionDetail.TryGetProperty("OrginalAmount", out var orginalAmountElement);
+        var hasOriginalAmount = transactionDetail.TryGetProperty("OriginalAmount", out var originalAmountElement);
+        if (!hasOrginalAmount && !hasOriginalAmount)
+            return new SepVerifyAmountEvidence(SepVerifyAmountEvidenceKind.Unavailable);
+
+        long orginalAmount = default;
+        long originalAmount = default;
+        var hasValidOrginalAmount = hasOrginalAmount &&
+            orginalAmountElement.ValueKind == JsonValueKind.Number &&
+            orginalAmountElement.TryGetInt64(out orginalAmount);
+        var hasValidOriginalAmount = hasOriginalAmount &&
+            originalAmountElement.ValueKind == JsonValueKind.Number &&
+            originalAmountElement.TryGetInt64(out originalAmount);
+
+        if ((hasOrginalAmount && !hasValidOrginalAmount) ||
+            (hasOriginalAmount && !hasValidOriginalAmount))
+        {
+            return new SepVerifyAmountEvidence(SepVerifyAmountEvidenceKind.Invalid);
+        }
+
+        if (hasValidOrginalAmount && hasValidOriginalAmount)
+        {
+            return orginalAmount == originalAmount
+                ? new SepVerifyAmountEvidence(SepVerifyAmountEvidenceKind.Available, orginalAmount)
+                : new SepVerifyAmountEvidence(SepVerifyAmountEvidenceKind.Conflicting);
+        }
+
+        var value = hasValidOrginalAmount ? orginalAmount : originalAmount;
+        return new SepVerifyAmountEvidence(SepVerifyAmountEvidenceKind.Available, value);
     }
 
     private static SepVerifyResultCodeKind ClassifyResultCode(int resultCode) => resultCode switch

@@ -101,8 +101,83 @@ public sealed class SepVerifyContractTests
 
         Assert.True(response.ProviderSuccess);
         Assert.Equal(0, response.ResultCode);
+        Assert.Equal(SepVerifyAmountEvidenceKind.Conflicting, response.AmountEvidence.Kind);
+        Assert.Null(response.AmountEvidence.Value);
         Assert.DoesNotContain(typeof(SepVerifyResponse).GetProperties(), property =>
             property.Name is "OrginalAmount" or "OriginalAmount" or "RefNum" or "TerminalNumber");
+    }
+
+    [Theory]
+    [InlineData("OrginalAmount")]
+    [InlineData("OriginalAmount")]
+    public void Reads_a_single_supported_amount_spelling_as_evidence(string amountField)
+    {
+        var json = "{\"Success\":true,\"ResultCode\":0,\"TransactionDetail\":{\"" + amountField + "\":12345}}";
+        var response = SepVerifyContract.ParseResponse(json);
+
+        Assert.Equal(SepVerifyAmountEvidenceKind.Available, response.AmountEvidence.Kind);
+        Assert.Equal(12345, response.AmountEvidence.Value);
+        Assert.Equal(0, response.ResultCode);
+        Assert.True(response.ProviderSuccess);
+    }
+
+    [Fact]
+    public void Equal_amount_spellings_report_the_shared_value()
+    {
+        var response = SepVerifyContract.ParseResponse(
+            """{"Success":true,"ResultCode":0,"TransactionDetail":{"OrginalAmount":12345,"OriginalAmount":12345}}""");
+
+        Assert.Equal(SepVerifyAmountEvidenceKind.Available, response.AmountEvidence.Kind);
+        Assert.Equal(12345, response.AmountEvidence.Value);
+    }
+
+    [Fact]
+    public void Invalid_present_spelling_is_not_hidden_by_a_valid_alternate()
+    {
+        var response = SepVerifyContract.ParseResponse(
+            """{"Success":true,"ResultCode":0,"TransactionDetail":{"OrginalAmount":"bad","OriginalAmount":12345}}""");
+
+        Assert.Equal(SepVerifyAmountEvidenceKind.Invalid, response.AmountEvidence.Kind);
+        Assert.Null(response.AmountEvidence.Value);
+        Assert.Equal(0, response.ResultCode);
+        Assert.True(response.ProviderSuccess);
+    }
+
+    [Theory]
+    [InlineData("{\"Success\":true,\"ResultCode\":0}")]
+    [InlineData("{\"Success\":true,\"ResultCode\":0,\"TransactionDetail\":null}")]
+    [InlineData("{\"Success\":true,\"ResultCode\":0,\"TransactionDetail\":{}}")]
+    public void Missing_amount_evidence_does_not_remove_readable_provider_fields(string json)
+    {
+        var response = SepVerifyContract.ParseResponse(json);
+
+        Assert.Equal(SepVerifyAmountEvidenceKind.Unavailable, response.AmountEvidence.Kind);
+        Assert.Null(response.AmountEvidence.Value);
+        Assert.True(response.ProviderSuccess);
+        Assert.Equal(0, response.ResultCode);
+    }
+
+    [Fact]
+    public void Zero_is_preserved_as_an_available_amount_value()
+    {
+        var response = SepVerifyContract.ParseResponse(
+            """{"Success":true,"ResultCode":0,"TransactionDetail":{"OriginalAmount":0}}""");
+
+        Assert.Equal(SepVerifyAmountEvidenceKind.Available, response.AmountEvidence.Kind);
+        Assert.Equal(0, response.AmountEvidence.Value);
+    }
+
+    [Fact]
+    public void Missing_amount_does_not_prevent_reading_another_result_code_or_provider_label()
+    {
+        var response = SepVerifyContract.ParseResponse("""{"Success":false,"ResultCode":-106}""");
+
+        Assert.Equal(SepVerifyAmountEvidenceKind.Unavailable, response.AmountEvidence.Kind);
+        Assert.False(response.ProviderSuccess);
+        Assert.Equal(-106, response.ResultCode);
+        Assert.Equal(
+            SepVerifyProviderReportedLabel.ProviderReportedIpNotAllowed,
+            SepVerifyContract.ToProviderReportedLabel(response.ResultCode));
     }
 
     [Theory]
