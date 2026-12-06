@@ -22,6 +22,8 @@ public sealed class SepTokenContractTests
         Assert.Equal(JsonValueKind.Number, root.GetProperty("Amount").ValueKind);
         Assert.Equal(150_000L, root.GetProperty("Amount").GetInt64());
         Assert.Equal("order-ref-42", root.GetProperty("ResNum").GetString());
+        // The JSON example on p. 8 spells this RedirectUrl; the annex table on p. 23 spells it RedirectURL.
+        // This offline fixture follows the example spelling and does not establish PSP acceptance.
         Assert.Equal("https://merchant.example/receipt", root.GetProperty("RedirectUrl").GetString());
         Assert.False(root.TryGetProperty("CellNumber", out _));
         Assert.False(root.TryGetProperty("TokenExpiryInMin", out _));
