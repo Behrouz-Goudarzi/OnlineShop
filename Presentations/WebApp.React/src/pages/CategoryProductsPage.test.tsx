@@ -141,4 +141,21 @@ describe('CategoryProductsPage category availability', () => {
       .every(([query]) => query?.page !== 2)).toBe(true);
     expect(await screen.findByText('Product B first page')).toBeTruthy();
   });
+
+  it('uses links for breadcrumb ancestors and plain current-page text for the active category', async () => {
+    listCategoriesMock.mockResolvedValue([{ id: 'cat-b', name: 'بتا', icon: '' }]);
+    listProductsMock.mockResolvedValue({ items: [], totalCount: 0 });
+    renderCategory('cat-b');
+
+    expect(await screen.findByRole('heading', { name: 'بتا' })).toBeTruthy();
+    const breadcrumb = screen.getByRole('navigation', { name: 'مسیر صفحه' });
+    expect(breadcrumb.querySelector('a[href="/"]')?.textContent).toBe('خانه');
+    expect(breadcrumb.querySelector('a[href="/categories"]')?.textContent).toBe('دسته‌بندی‌ها');
+    const currentPage = breadcrumb.querySelector('[aria-current="page"]');
+    expect(currentPage?.textContent).toBe('بتا');
+    expect(breadcrumb.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(currentPage?.tagName).toBe('SPAN');
+    expect(currentPage?.closest('a')).toBeNull();
+    expect(breadcrumb.querySelector('a[href="/categories/cat-b"]')).toBeNull();
+  });
 });
