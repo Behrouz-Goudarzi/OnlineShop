@@ -183,6 +183,34 @@ describe('PWA prompts', () => {
     expect(activateWaitingWorker).not.toHaveBeenCalled();
   });
 
+  it('keeps the focused draft input active when an update toast appears', async () => {
+    vi.useFakeTimers();
+    let announceUpdateReady: ((revision: string | null) => void) | undefined;
+    pwaMocks.registerServiceWorker.mockImplementation((onUpdateReady) => {
+      announceUpdateReady = onUpdateReady;
+    });
+    const container = mount(<><LocalDraftForm /><PwaLayer /></>);
+    const draft = container.querySelector('input');
+    if (!draft) throw new Error('Local draft input not found');
+    fireEvent.change(draft, { target: { value: 'unsent form draft' } });
+    draft.focus();
+    expect(document.activeElement).toBe(draft);
+
+    act(() => announceUpdateReady?.(null));
+    await act(async () => { await Promise.resolve(); });
+
+    expect(container.querySelector('.pwa-toast-primary')).not.toBeNull();
+    expect(document.activeElement).toBe(draft);
+
+    const keydown = new KeyboardEvent('keydown', { key: 'x', bubbles: true });
+    draft.dispatchEvent(keydown);
+    expect(keydown.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(draft);
+    fireEvent.input(draft, { target: { value: 'unsent form draftx' }, inputType: 'insertText', data: 'x' });
+    expect(draft.value).toBe('unsent form draftx');
+    expect(document.activeElement).toBe(draft);
+  });
+
   it('stores a dismissed install prompt and provides a close control', () => {
     const container = mount(<InstallPrompt />);
     const installEvent = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
