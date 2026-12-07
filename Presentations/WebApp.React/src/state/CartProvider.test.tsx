@@ -60,6 +60,43 @@ async function deleteCartQueueDatabase(name: string): Promise<void> {
   });
 }
 
+async function putRawAccountCartQueueRow(row: Record<string, unknown>): Promise<void> {
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('onlineshop-account-cart-data', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('pending-account-cart-adds', { keyPath: 'id' });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    const transaction = database.transaction('pending-account-cart-adds', 'readwrite');
+    transaction.objectStore('pending-account-cart-adds').put(row);
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    database.close();
+  }
+}
+
+async function readRawAccountCartQueueRow(id: string): Promise<Record<string, unknown> | undefined> {
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('onlineshop-account-cart-data', 1);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    return await new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
+      const request = database.transaction('pending-account-cart-adds', 'readonly').objectStore('pending-account-cart-adds').get(id);
+      request.onsuccess = () => resolve(request.result as Record<string, unknown> | undefined);
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    database.close();
+  }
+}
+
 async function connectQueueMocksToStorage() {
   const realQueue = await vi.importActual<typeof import('../pwa/cartQueue')>('../pwa/cartQueue');
   queue.countQueuedCartAdds.mockImplementation((...args) => realQueue.countQueuedCartAdds(...args));
@@ -371,6 +408,56 @@ describe('CartProvider offline additions', () => {
       window.dispatchEvent(new Event('online'));
       await waitFor(() => expect(queue.listQueuedCartAdds).toHaveBeenCalledTimes(replayReadCount + 1));
       expect(requests).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+      await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    }
+  });
+
+  it('skips a malformed queued row and continues replaying the next valid add', async () => {
+    const actualQueue = await connectQueueMocksToStorage();
+    const databaseNames = ['onlineshop-private-browser-data', 'onlineshop-account-cart-data'];
+    await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    const requests: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ input, init });
+      return new Response(JSON.stringify(emptyCart), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    try {
+      const actualAddItem = await vi.importActual<typeof import('../api/resources/cart/actions/addItem')>('../api/resources/cart/actions/addItem');
+      vi.stubGlobal('fetch', fetchMock);
+      actions.addItem.mockImplementation(actualAddItem.addItem);
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+      cartIdentity.getCartId.mockReturnValue('active-cart');
+      authState.status = 'authenticated';
+      authState.user = { id: 'account-A' };
+      await actualQueue.enqueueCartAdd({
+        id: 'healthy-operation', cartId: 'active-cart', productId: 'product-healthy', quantity: 2,
+        owner: { kind: 'account', userId: 'account-A' }
+      });
+      await putRawAccountCartQueueRow({
+        id: 'malformed-operation', cartId: 'active-cart', quantity: 1, apiBaseUrl: 'https://api.test',
+        addedAt: 1, owner: { kind: 'account', userId: 'account-A' }
+      });
+      render(<CartProvider><CartAddHarness /></CartProvider>);
+      await waitFor(() => expect(actions.getCart).toHaveBeenCalled());
+
+      window.dispatchEvent(new Event('online'));
+
+      await waitFor(() => expect(requests).toHaveLength(1));
+      const request = requests[0]!;
+      expect(new Headers(request.init?.headers).get('Idempotency-Key')).toBe('healthy-operation');
+      expect(JSON.parse(String(request.init?.body))).toEqual({ productId: 'product-healthy', quantity: 2 });
+      await waitFor(async () => expect(await actualQueue.listQueuedCartAdds()).toEqual([
+        expect.objectContaining({ id: 'malformed-operation', failure: 'invalid' })
+      ]));
+      const rawMalformedRow = await readRawAccountCartQueueRow('malformed-operation');
+      expect(rawMalformedRow).toEqual(expect.objectContaining({
+        id: 'malformed-operation', cartId: 'active-cart', quantity: 1
+      }));
+      expect(rawMalformedRow).not.toHaveProperty('failure');
+      expect(requests.map(({ init }) => new Headers(init?.headers).get('Idempotency-Key'))).toEqual(['healthy-operation']);
     } finally {
       vi.unstubAllGlobals();
       await Promise.all(databaseNames.map(deleteCartQueueDatabase));

@@ -19,7 +19,7 @@ export interface QueuedCartAdd {
   apiBaseUrl: string;
   addedAt: number;
   owner?: CartQueueOwner;
-  failure?: 'rejected';
+  failure?: 'rejected' | 'invalid';
 }
 
 type NewQueuedCartAdd = Omit<QueuedCartAdd, 'apiBaseUrl' | 'addedAt' | 'owner' | 'failure'> & { owner: CartQueueOwner };
@@ -52,9 +52,38 @@ async function withQueueDatabases<T>(operation: (guestDatabase: IDBDatabase, acc
 function readStore(database: IDBDatabase, storeName: string): Promise<QueuedCartAdd[]> {
   return new Promise((resolve, reject) => {
     const request = database.transaction(storeName, 'readonly').objectStore(storeName).getAll();
-    request.onsuccess = () => resolve((request.result as QueuedCartAdd[]).sort((left, right) => left.addedAt - right.addedAt));
+    request.onsuccess = () => resolve((request.result as unknown[])
+      .map((item) => hasReplayableCartAddShape(item) ? item : markQueueItemForReview(item))
+      .sort((left, right) => left.addedAt - right.addedAt));
     request.onerror = () => reject(request.error ?? new Error('Could not read queued cart updates.'));
   });
+}
+
+function isCartQueueOwner(owner: unknown): owner is CartQueueOwner | undefined {
+  if (owner === undefined) return true;
+  if (!owner || typeof owner !== 'object') return false;
+  const candidate = owner as Partial<CartQueueOwner>;
+  return candidate.kind === 'guest'
+    || candidate.kind === 'unassigned'
+    || (candidate.kind === 'account' && typeof candidate.userId === 'string');
+}
+
+function markQueueItemForReview(item: unknown): QueuedCartAdd {
+  const row = item && typeof item === 'object' ? { ...(item as Record<string, unknown>) } : {};
+  if (!isCartQueueOwner(row.owner)) delete row.owner;
+  return { ...row, failure: 'invalid' } as unknown as QueuedCartAdd;
+}
+
+function hasReplayableCartAddShape(item: unknown): item is QueuedCartAdd {
+  if (!item || typeof item !== 'object') return false;
+  const candidate = item as Partial<QueuedCartAdd>;
+  return typeof candidate.id === 'string'
+    && typeof candidate.cartId === 'string'
+    && typeof candidate.productId === 'string'
+    && typeof candidate.quantity === 'number'
+    && typeof candidate.apiBaseUrl === 'string'
+    && typeof candidate.addedAt === 'number'
+    && isCartQueueOwner(candidate.owner);
 }
 
 function waitForTransaction(transaction: IDBTransaction, failureMessage: string): Promise<void> {
