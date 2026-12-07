@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, Route, Routes, RouterProvider, useLocation } from 'react-router-dom';
 import { ContentPage } from './ContentPage';
 
 vi.mock('../components/ui/Seo', () => ({ Seo: () => null }));
@@ -78,5 +78,60 @@ describe('ContentPage request failures', () => {
     expect(requestedUrls[0]).toContain('/pages/missing-slug');
     expect(requestedUrls[1]).toContain('/pages/missing-slug');
     expect(screen.queryByRole('button', { name: 'تلاش دوباره' })).toBeNull();
+  });
+
+  it('keeps page B visible when the previous slug A request resolves late', async () => {
+    let resolveA!: (response: Response) => void;
+    let resolveB!: (response: Response) => void;
+    const requestA = new Promise<Response>((resolve) => { resolveA = resolve; });
+    const requestB = new Promise<Response>((resolve) => { resolveB = resolve; });
+    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
+      const url = String(input);
+      if (url.includes('/pages/slug-a')) return requestA;
+      if (url.includes('/pages/slug-b')) return requestB;
+      throw new Error(`Unexpected content request: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const router = createMemoryRouter([
+      { path: '/pages/:slug', element: <><CurrentPath /><ContentPage /></> }
+    ], { initialEntries: ['/pages/slug-a'] });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/pages/slug-a');
+    const signalA = (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.signal;
+
+    await router.navigate('/pages/slug-b');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/pages/slug-b');
+    expect(signalA?.aborted).toBe(true);
+
+    const responseFor = (slug: string, title: string) => new Response(JSON.stringify({
+      id: `page-${slug}`,
+      title,
+      slug,
+      kind: 1,
+      body: `<p>${title} body</p>`,
+      summary: `${title} summary`,
+      status: 2,
+      updatedAt: '2026-12-08T00:00:00Z',
+      placement: 0,
+      isFeatured: false,
+      sortOrder: 0
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+    await act(async () => {
+      resolveB(responseFor('slug-b', 'Page B unique title'));
+    });
+    expect(await screen.findByRole('heading', { name: 'Page B unique title' })).toBeTruthy();
+
+    await act(async () => {
+      resolveA(responseFor('slug-a', 'Page A late title'));
+    });
+
+    expect(screen.getByTestId('current-path').textContent).toBe('/pages/slug-b');
+    expect(screen.getByRole('heading', { name: 'Page B unique title' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Page A late title' })).toBeNull();
   });
 });
