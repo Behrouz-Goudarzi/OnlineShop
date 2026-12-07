@@ -40,7 +40,10 @@ export function CartPage() {
 
       {error ? <ErrorState message={error} onRetry={() => void refresh()} /> : null}
       {cart.items.length === 0 ? (
-        <EmptyState title="سبد خرید شما خالی است." description="از فروشگاه محصولی انتخاب کنید." />
+        <>
+          <EmptyState title="سبد خرید شما خالی است." description="از فروشگاه محصولی انتخاب کنید." />
+          <Link className="button button-primary" to="/search">ادامه خرید</Link>
+        </>
       ) : (
         <div className="cart-layout">
           <ul className="cart-lines">
