@@ -15,37 +15,39 @@ const crumbs = [
 ];
 
 /** The crawlable index of every published recipe story. */
-export function StoriesPage() {
+export function StoriesPage({ includeSeo = true }: { includeSeo?: boolean } = {}) {
   const stories = useAsync((signal) => listStories(signal), []);
   const viewer = useStoryViewer();
   const items = stories.data ?? [];
 
   return (
     <>
-      <Seo
-        title="داستان‌های آشپزی و دستور پخت | فروشگاه"
-        description="دستور پخت گام‌به‌گام غذاهای ایرانی با تصویر و ویدئو؛ در پایان هر داستان، پکیج مواد اولیه را یک‌جا به سبد خرید اضافه کنید."
-        canonicalPath="/stories"
-        jsonLd={[
-          collectionPageSchema({
-            name: 'داستان‌های آشپزی',
-            description: 'دستور پخت گام‌به‌گام همراه با پکیج مواد اولیه.',
-            path: '/stories'
-          }),
-          breadcrumbSchema(crumbs),
-          {
-            '@context': 'https://schema.org',
-            '@type': 'ItemList',
-            name: 'داستان‌های آشپزی',
-            itemListElement: items.map((story, index) => ({
-              '@type': 'ListItem',
-              position: index + 1,
-              name: story.title,
-              url: storyPath(story.slug)
-            }))
-          }
-        ]}
-      />
+      {includeSeo ? (
+        <Seo
+          title="داستان‌های آشپزی و دستور پخت | فروشگاه"
+          description="دستور پخت گام‌به‌گام غذاهای ایرانی با تصویر و ویدئو؛ در پایان هر داستان، پکیج مواد اولیه را یک‌جا به سبد خرید اضافه کنید."
+          canonicalPath="/stories"
+          jsonLd={[
+            collectionPageSchema({
+              name: 'داستان‌های آشپزی',
+              description: 'دستور پخت گام‌به‌گام همراه با پکیج مواد اولیه.',
+              path: '/stories'
+            }),
+            breadcrumbSchema(crumbs),
+            {
+              '@context': 'https://schema.org',
+              '@type': 'ItemList',
+              name: 'داستان‌های آشپزی',
+              itemListElement: items.map((story, index) => ({
+                '@type': 'ListItem',
+                position: index + 1,
+                name: story.title,
+                url: storyPath(story.slug)
+              }))
+            }
+          ]}
+        />
+      ) : null}
 
       <Breadcrumbs items={crumbs} />
 
