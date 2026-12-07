@@ -153,4 +153,63 @@ describe('ComparePage product detail failures', () => {
     expect(featureRows[1]?.querySelectorAll(':scope > td')[0]?.textContent).toBe('same unit');
     expect(featureRows[1]?.querySelectorAll(':scope > td')[1]?.textContent).toBe('same unit');
   });
+
+  it('moves focus to product C when the focused middle-column remove button removes product B', async () => {
+    getProduct.mockImplementation((id: string) => Promise.resolve(product(id, `Product ${id}`, `unit-${id}`)));
+
+    render(
+      <MemoryRouter>
+        <CompareProvider>
+          <ImageActions productId="product-a" productName="Product A" />
+          <ImageActions productId="product-b" productName="Product B" />
+          <ImageActions productId="product-c" productName="Product C" />
+          <ComparePage />
+        </CompareProvider>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /افزودن Product A به مقایسه/ }));
+    fireEvent.click(screen.getByRole('button', { name: /افزودن Product B به مقایسه/ }));
+    fireEvent.click(screen.getByRole('button', { name: /افزودن Product C به مقایسه/ }));
+    const table = await screen.findByRole('table');
+    await screen.findByText('unit-product-c');
+
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    const bColumn = headers.findIndex((header) => header.textContent === 'Product product-b');
+    const cColumn = headers.findIndex((header) => header.textContent === 'Product product-c');
+    const removeRow = within(table).getByRole('row', { name: /حذف/ });
+    const cells = within(removeRow).getAllByRole('cell');
+    const removeB = within(cells[bColumn - 1]!).getByRole('button', { name: 'حذف' });
+    const removeC = within(cells[cColumn - 1]!).getByRole('button', { name: 'حذف' });
+
+    removeB.focus();
+    expect(document.activeElement).toBe(removeB);
+    fireEvent.click(removeB);
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(removeC));
+  });
+
+  it('moves focus to the empty-state title when the focused only-column remove button is activated', async () => {
+    getProduct.mockImplementation((id: string) => Promise.resolve(product(id, 'Product A', 'unit-A')));
+
+    render(
+      <MemoryRouter>
+        <CompareProvider>
+          <ImageActions productId="product-a" productName="Product A" />
+          <ComparePage />
+        </CompareProvider>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /افزودن Product A به مقایسه/ }));
+    const table = await screen.findByRole('table');
+    await screen.findByText('unit-A');
+    const remove = within(within(table).getByRole('row', { name: /حذف/ })).getByRole('button', { name: 'حذف' });
+    remove.focus();
+    expect(document.activeElement).toBe(remove);
+    fireEvent.click(remove);
+
+    const emptyTitle = await screen.findByRole('heading', { name: 'محصولی برای مقایسه انتخاب نشده است.' });
+    await vi.waitFor(() => expect(document.activeElement).toBe(emptyTitle));
+  });
 });

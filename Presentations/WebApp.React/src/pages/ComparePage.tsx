@@ -1,8 +1,8 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { getProduct } from '../api/resources/catalog/actions/getProduct';
 import { errorMessage } from '../api/errors';
-import { EmptyState, ErrorState } from '../components/ui/ErrorState';
+import { ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { formatMoney } from '../components/ui/Price';
 import { Seo } from '../components/ui/Seo';
@@ -15,6 +15,9 @@ type CompareProductResult = { id: string; product: Product | null; error?: strin
 export function ComparePage() {
   const { ids, remove, clear } = useCompare();
   const loadedProducts = useRef(new Map<string, Product>());
+  const removeButtons = useRef(new Map<string, HTMLButtonElement>());
+  const emptyStateTitle = useRef<HTMLHeadingElement>(null);
+  const focusAfterRemove = useRef<string | null | undefined>(undefined);
   const products = useAsync(
     async (signal): Promise<CompareProductResult[]> => {
       if (ids.length === 0) {
@@ -39,6 +42,34 @@ export function ComparePage() {
     [ids.join(',')]
   );
 
+  useEffect(() => {
+    const targetId = focusAfterRemove.current;
+    if (targetId === undefined) return;
+
+    if (targetId && ids.includes(targetId)) {
+      focusAfterRemove.current = undefined;
+      removeButtons.current.get(targetId)?.focus();
+      return;
+    }
+
+    if (ids.length === 0) {
+      if (products.loading) return;
+      const title = emptyStateTitle.current;
+      if (title) {
+        title.tabIndex = -1;
+        title.focus();
+      }
+      return;
+    }
+    focusAfterRemove.current = undefined;
+  }, [ids, products.loading]);
+
+  function removeProduct(id: string) {
+    const index = ids.indexOf(id);
+    focusAfterRemove.current = ids[index + 1] ?? ids[index - 1] ?? null;
+    remove(id);
+  }
+
   return (
     <>
       <Seo title="مقایسه محصولات | فروشگاه" noIndex />
@@ -51,7 +82,20 @@ export function ComparePage() {
       {products.loading ? <PageSkeleton rows={3} /> : null}
       {products.error ? <ErrorState message={products.error} onRetry={products.reload} /> : null}
       {!products.loading && ids.length === 0 ? (
-        <EmptyState title="محصولی برای مقایسه انتخاب نشده است." description="از کارت محصول، آیکن مقایسه را بزنید." />
+        <div className="state-panel state-panel-empty">
+          <h2
+            ref={(heading) => {
+              emptyStateTitle.current = heading;
+              if (heading && focusAfterRemove.current === null) {
+                heading.tabIndex = -1;
+                heading.focus();
+              }
+            }}
+          >
+            محصولی برای مقایسه انتخاب نشده است.
+          </h2>
+          <p>از کارت محصول، آیکن مقایسه را بزنید.</p>
+        </div>
       ) : null}
       {products.data && products.data.length > 0 ? (
         <>
@@ -93,7 +137,17 @@ export function ComparePage() {
                   <th scope="row">حذف</th>
                   {products.data.map(({ id }) => (
                     <td key={id}>
-                      <button type="button" className="text-button" onClick={() => remove(id)}>حذف</button>
+                      <button
+                        ref={(button) => {
+                          if (button) removeButtons.current.set(id, button);
+                          else removeButtons.current.delete(id);
+                        }}
+                        type="button"
+                        className="text-button"
+                        onClick={() => removeProduct(id)}
+                      >
+                        حذف
+                      </button>
                     </td>
                   ))}
                 </tr>
