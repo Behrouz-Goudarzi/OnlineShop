@@ -179,7 +179,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [isCurrentCart]);
 
   const queueAdd = useCallback(async (productId: string, quantity: number, idempotencyKey: string, cartId: string, owner: CartQueueOwner) => {
-    await enqueueCartAdd({ id: idempotencyKey, cartId, productId, quantity, owner });
+    try {
+      await enqueueCartAdd({ id: idempotencyKey, cartId, productId, quantity, owner });
+    } catch (failure) {
+      if (failure instanceof DOMException && failure.name === 'QuotaExceededError') {
+        if (isCurrentCart(cartId) && cartOwnerMatchesSession(owner, authIdentityRef.current)) {
+          setError('فضای ذخیره‌سازی کافی نیست؛ این کالا برای ارسال بعدی ذخیره نشد.');
+        }
+        return false as const;
+      }
+      throw failure;
+    }
     await refreshPendingCount(cartId, owner);
     if (isCurrentCart(cartId) && cartOwnerMatchesSession(owner, authIdentityRef.current)) setSyncNotice('افزودن به سبد پس از اتصال انجام می‌شود.');
     const delegated = owner.kind === 'guest' ? await requestCartQueueSync() : false;

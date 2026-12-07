@@ -40,6 +40,18 @@ function CartAddHarness() {
   </>;
 }
 
+function CartQuotaHarness() {
+  const cart = useCart();
+  return <>
+    {cart.error ? <p role="alert">{cart.error}</p> : null}
+    <output data-testid="quota-sync-notice">{cart.syncNotice ?? ''}</output>
+    <button onClick={() => void cart.add(product).then(
+      (result) => document.body.setAttribute('data-quota-add-result', String(result)),
+      (failure: unknown) => document.body.setAttribute('data-quota-add-error', failure instanceof Error ? failure.name : String(failure))
+    )}>Attempt offline add</button>
+  </>;
+}
+
 function makeCart(name: string, amount: number): CartSnapshot {
   const line = { id: `line-${name}`, product: { id: name, name } as Product, quantity: 1, lineTotal: amount } as CartLine;
   return { items: [line], subtotal: amount, deliveryFee: 0, discount: 0, total: amount, currency: 'IRR' };
@@ -129,6 +141,8 @@ describe('CartProvider offline additions', () => {
   afterEach(() => {
     cleanup();
     document.body.removeAttribute('data-add-result');
+    document.body.removeAttribute('data-quota-add-result');
+    document.body.removeAttribute('data-quota-add-error');
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   });
 
@@ -460,6 +474,49 @@ describe('CartProvider offline additions', () => {
       expect(requests.map(({ init }) => new Headers(init?.headers).get('Idempotency-Key'))).toEqual(['healthy-operation']);
     } finally {
       vi.unstubAllGlobals();
+      await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    }
+  });
+
+  it('shows a clear unsaved message when the offline queue exceeds its storage quota', async () => {
+    const actualQueue = await connectQueueMocksToStorage();
+    const databaseNames = ['onlineshop-private-browser-data', 'onlineshop-account-cart-data'];
+    await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    const generatedKeys: string[] = [];
+    const originalRandomUUID = crypto.randomUUID.bind(crypto);
+
+    try {
+      await actualQueue.enqueueCartAdd({
+        id: 'existing-healthy', cartId: 'cart-A', productId: 'existing-product', quantity: 3,
+        owner: { kind: 'account', userId: 'account-A' }
+      });
+      authState.status = 'authenticated';
+      authState.user = { id: 'account-A' };
+      vi.spyOn(crypto, 'randomUUID').mockImplementation(() => {
+        const key = originalRandomUUID();
+        generatedKeys.push(key);
+        return key;
+      });
+      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => {
+        throw new DOMException('Storage quota exceeded.', 'QuotaExceededError');
+      });
+      render(<CartProvider><CartQuotaHarness /></CartProvider>);
+      await waitFor(() => expect(actions.getCart).toHaveBeenCalled());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Attempt offline add' }));
+
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('فضای ذخیره‌سازی کافی نیست؛ این کالا برای ارسال بعدی ذخیره نشد.'));
+      expect(generatedKeys).toHaveLength(1);
+      expect(document.body.getAttribute('data-quota-add-result')).toBe('false');
+      expect(document.body.getAttribute('data-quota-add-error')).toBeNull();
+      expect(screen.getByTestId('quota-sync-notice').textContent).toBe('');
+      expect(await readRawAccountCartQueueRow(generatedKeys[0]!)).toBeUndefined();
+      expect(await readRawAccountCartQueueRow('existing-healthy')).toEqual(expect.objectContaining({
+        id: 'existing-healthy', productId: 'existing-product', quantity: 3
+      }));
+      expect(actions.addItem).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
       await Promise.all(databaseNames.map(deleteCartQueueDatabase));
     }
   });
