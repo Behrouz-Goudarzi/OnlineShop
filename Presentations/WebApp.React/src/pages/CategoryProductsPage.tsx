@@ -1,4 +1,4 @@
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
@@ -26,6 +26,8 @@ export function CategoryProductsPage() {
   );
 
   const category = categories.data?.find((item) => item.id === categoryId);
+  const categoryUnavailable = categories.data !== null && !categories.error && !category;
+  const activeCategoryLoaded = categories.data !== null && !categories.error && Boolean(category);
   const categoryPath = `/categories/${encodeURIComponent(categoryId)}`;
   const crumbs = [
     { name: 'خانه', path: '/' },
@@ -58,6 +60,15 @@ export function CategoryProductsPage() {
         <h1>{category?.name ?? 'محصولات دسته'}</h1>
       </header>
 
+      {categories.error ? <ErrorState message="بارگیری فهرست دسته‌بندی‌ها ناموفق بود." onRetry={categories.reload} /> : null}
+
+      {categoryUnavailable ? (
+        <div className="state-panel state-panel-empty">
+          <h2>این دسته‌بندی در دسترس نیست</h2>
+          <Link to="/categories">رفتن به دسته‌بندی‌ها</Link>
+        </div>
+      ) : null}
+
       <div className="filter-bar">
         {/* skill: glass-select - no native select in the visible UI. */}
         <GlassSelect
@@ -79,7 +90,9 @@ export function CategoryProductsPage() {
 
       {products.loading ? <PageSkeleton rows={3} /> : null}
       {products.error ? <ErrorState message={products.error} onRetry={products.reload} /> : null}
-      {products.data && products.data.items.length === 0 ? <EmptyState title="در این دسته محصولی موجود نیست." /> : null}
+      {activeCategoryLoaded && products.data && !products.loading && !products.error && products.data.items.length === 0 ? (
+        <EmptyState title="در این دسته محصولی موجود نیست." />
+      ) : null}
       {products.data && products.data.items.length > 0 ? (
         <>
           <ProductGrid products={products.data.items} />
