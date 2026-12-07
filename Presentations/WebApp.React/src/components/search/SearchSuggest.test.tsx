@@ -50,4 +50,63 @@ describe('SearchSuggest request cadence', () => {
     expect(countAfterLastCharacter).toBe(0);
     expect(countAfterDebounce).toBe(1);
   });
+
+  it('keeps final-query suggestions when the previous query resolves late', async () => {
+    vi.useFakeTimers();
+    let resolveShort!: (response: Response) => void;
+    let resolveFinal!: (response: Response) => void;
+    const shortResponse = new Promise<Response>((resolve) => { resolveShort = resolve; });
+    const finalResponse = new Promise<Response>((resolve) => { resolveFinal = resolve; });
+    let productRequestCount = 0;
+    const productSearchTerms: string[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL): Promise<Response> => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/api/catalog/categories')) {
+        return Promise.resolve(new Response('[]', { status: 200 }));
+      }
+      if (url.pathname.endsWith('/api/catalog/products')) {
+        productRequestCount += 1;
+        productSearchTerms.push(url.searchParams.get('search') ?? '');
+        return productRequestCount === 1 ? shortResponse : finalResponse;
+      }
+      throw new Error(`Unexpected request: ${url.pathname}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<MemoryRouter><SearchSuggest /></MemoryRouter>);
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'ri' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(220); });
+    expect(productRequestCount).toBe(1);
+    expect(productSearchTerms[0]).toBe('ri');
+
+    fireEvent.change(input, { target: { value: 'rice' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(220); });
+    expect(productRequestCount).toBe(2);
+    expect(productSearchTerms[1]).toBe('rice');
+
+    const productResponse = (id: string, name: string) => new Response(JSON.stringify({
+      items: [{ id, name, available: true, unit: 'kg' }],
+      totalCount: 1
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+    await act(async () => {
+      resolveFinal(productResponse('final', 'Final query product'));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('option', { name: /Final query product/ })).toBeTruthy();
+
+    await act(async () => {
+      resolveShort(productResponse('short', 'Short query product'));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('option', { name: /Final query product/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Short query product/ })).toBeNull();
+  });
 });

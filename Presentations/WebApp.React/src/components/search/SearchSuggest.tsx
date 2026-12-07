@@ -81,12 +81,18 @@ export function SearchSuggest({ variant = 'header', initialValue = '', onSearch,
       return;
     }
     const controller = new AbortController();
+    let isCurrent = true;
     const timer = window.setTimeout(() => {
       listProducts({ search: query, pageSize: 6 }, controller.signal)
-        .then((page) => setProducts(page.items))
-        .catch(() => setProducts([]));
+        .then((page) => {
+          if (isCurrent) setProducts(page.items);
+        })
+        .catch(() => {
+          if (isCurrent) setProducts([]);
+        });
     }, 220);
     return () => {
+      isCurrent = false;
       window.clearTimeout(timer);
       controller.abort();
     };
