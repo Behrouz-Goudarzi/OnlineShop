@@ -109,6 +109,29 @@ describe('PaymentCallbackPage cart behavior', () => {
     expect(api.removeItem).not.toHaveBeenCalled();
   });
 
+  it('reports an unknown payment outcome when the callback request times out', async () => {
+    api.getCart.mockReset().mockResolvedValue(snapshot());
+    api.confirmPayment.mockRejectedValueOnce(new TypeError('network timeout'));
+
+    renderPaymentCallback();
+
+    expect(await screen.findByText('نتیجهٔ پرداخت هنوز مشخص نیست. برای اطلاع از وضعیت، سفارش‌های خود را بررسی کنید.')).toBeTruthy();
+    expect(screen.queryByText(/پرداخت با موفقیت انجام شد/)).toBeNull();
+    expect(screen.queryByText(/پرداخت انجام نشد/)).toBeNull();
+    expect(screen.queryByText(/در حال تأیید پرداخت/)).toBeNull();
+    expect(api.confirmPayment).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an explicit failed callback result distinct from a timeout', async () => {
+    api.getCart.mockReset().mockResolvedValue(snapshot());
+    api.confirmPayment.mockResolvedValue({ orderId: 'order-a', paymentId: 'payment-a', status: 'failed', alreadySettled: false });
+
+    renderPaymentCallback();
+
+    expect(await screen.findByRole('heading', { name: 'پرداخت انجام نشد' })).toBeTruthy();
+    expect(screen.queryByText('نتیجهٔ پرداخت هنوز مشخص نیست. برای اطلاع از وضعیت، سفارش‌های خود را بررسی کنید.')).toBeNull();
+  });
+
   it('does not clear a newer payment intent when an older callback completes', async () => {
     api.getCart.mockReset().mockResolvedValue(snapshot());
     window.sessionStorage.setItem('payment-intent:order-a:channel-a',

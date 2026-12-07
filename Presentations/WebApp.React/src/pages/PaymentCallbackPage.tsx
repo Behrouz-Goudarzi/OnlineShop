@@ -50,7 +50,9 @@ export function PaymentCallbackPage() {
       })
       .catch((failure) => {
         setPhase('error');
-        setMessage(errorMessage(failure));
+        setMessage(failure instanceof TypeError
+          ? 'نتیجهٔ پرداخت هنوز مشخص نیست. برای اطلاع از وضعیت، سفارش‌های خود را بررسی کنید.'
+          : errorMessage(failure));
       });
   }, [token, status, signature, refreshAfterSuccessfulPayment]);
 
