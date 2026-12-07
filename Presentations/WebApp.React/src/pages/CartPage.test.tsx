@@ -114,4 +114,46 @@ describe('CartPage empty-cart continuation', () => {
     expect(within(rowB).queryByText('تغییر مقدار انجام نشد؛ دوباره تلاش کنید.')).toBeNull();
     expect(within(within(rowB).getByRole('group', { name: 'مقدار چای B' })).getByText('۱ بسته')).toBeTruthy();
   });
+
+  it('shows the requested quantity while pending and then the accepted cart quantity', async () => {
+    actions.getCart.mockReset().mockResolvedValue(twoItemCart);
+    let resolveUpdate!: (snapshot: CartSnapshot) => void;
+    actions.setQuantity.mockReturnValueOnce(new Promise<CartSnapshot>((resolve) => { resolveUpdate = resolve; }));
+    const router = createMemoryRouter([{ path: '/cart', element: <CartPage /> }], { initialEntries: ['/cart'] });
+
+    render(<CartProvider><RouterProvider router={router} /></CartProvider>);
+
+    expect(await screen.findByRole('link', { name: 'برنج A' })).toBeTruthy();
+    const rowA = screen.getByRole('link', { name: 'برنج A' }).closest('li');
+    const rowB = screen.getByRole('link', { name: 'چای B' }).closest('li');
+    if (!rowA || !rowB) throw new Error('Both cart item rows must be rendered.');
+    const rowActions = within(rowA);
+    const increaseA = rowActions.getByRole('button', { name: 'افزایش برنج A' });
+
+    fireEvent.click(increaseA);
+    await waitFor(() => expect(actions.setQuantity).toHaveBeenCalledWith('line-rice-A', 2, 'cart-empty-transition'));
+
+    expect(await rowActions.findByText(/۲.*در انتظار تأیید/)).toBeTruthy();
+    expect(within(rowB).queryByText(/در انتظار تأیید/)).toBeNull();
+    expect(increaseA.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(increaseA);
+    expect(actions.setQuantity).toHaveBeenCalledTimes(1);
+
+    const acceptedCart: CartSnapshot = {
+      ...twoItemCart,
+      items: [
+        { ...twoItemCart.items[0]!, quantity: 3, lineTotal: 135000 },
+        twoItemCart.items[1]!,
+      ],
+      subtotal: 147000,
+      total: 147000,
+    };
+    resolveUpdate(acceptedCart);
+
+    await waitFor(() => expect(rowActions.getByRole('button', { name: 'افزایش برنج A' }).hasAttribute('disabled')).toBe(false));
+    expect(rowActions.queryByText(/در انتظار تأیید/)).toBeNull();
+    expect(within(rowActions.getByRole('group', { name: 'مقدار برنج A' })).getByText('۳ بسته')).toBeTruthy();
+    expect(within(rowB).getByRole('group', { name: 'مقدار چای B' })).toBeTruthy();
+    expect(within(within(rowB).getByRole('group', { name: 'مقدار چای B' })).getByText('۱ بسته')).toBeTruthy();
+  });
 });

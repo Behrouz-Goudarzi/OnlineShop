@@ -12,6 +12,7 @@ import styles from './CartLineRow.module.css';
 export function CartLineRow({ line, compact = false }: { line: CartLine; compact?: boolean }) {
   const { busy, setQuantity, remove, cart } = useCart();
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [pendingQuantity, setPendingQuantity] = useState<number | null>(null);
   const timer = useRef<number | null>(null);
   const policy = line.product.quantityPolicy ?? { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 999 };
   const minimum = Math.max(1, Math.round(policy.minimumQuantity || 1));
@@ -25,7 +26,9 @@ export function CartLineRow({ line, compact = false }: { line: CartLine; compact
   async function change(next: number) {
     if (busy || next < minimum || next > maximum || next === line.quantity) return;
     setFeedback(null);
+    setPendingQuantity(next);
     const ok = await setQuantity(line.id, next);
+    setPendingQuantity(null);
     setFeedback(ok ? `مقدار به ${formatQuantity(next, policy, line.product.unit)} تغییر کرد.` : 'تغییر مقدار انجام نشد؛ دوباره تلاش کنید.');
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setFeedback(null), 2400);
@@ -49,6 +52,7 @@ export function CartLineRow({ line, compact = false }: { line: CartLine; compact
       <Price amount={line.lineTotal} currency={cart.currency} />
       {line.discount > 0 && !compact ? <small className={styles.meta}>تخفیف {formatMoney(line.discount, cart.currency)}</small> : null}
       {!compact && presets.length ? <div className={styles.presets} aria-label="افزایش سریع مقدار">{presets.map((amount) => <button key={amount} type="button" disabled={busy || line.quantity + amount > maximum} onClick={() => void change(line.quantity + amount)}>+{formatQuantity(amount, policy, line.product.unit)}</button>)}</div> : null}
+      {pendingQuantity !== null ? <span className={styles.feedback} role="status" aria-live="polite">مقدار درخواستی {formatQuantity(pendingQuantity, policy, line.product.unit)}؛ در انتظار تأیید</span> : null}
       {feedback ? <span className={styles.feedback} role="status" aria-live="polite">{feedback}</span> : null}
     </div>
     <div className={styles.controls}>

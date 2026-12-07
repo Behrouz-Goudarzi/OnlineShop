@@ -31,7 +31,7 @@ describe('CartLineRow', () => {
     render(<MemoryRouter><CartLineRow line={sampleLine} /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'کاهش برنج هاشمی' }));
     expect(cartMock.setQuantity).toHaveBeenCalledWith('line-1', 750);
-    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(await screen.findByText('مقدار به ۷۵۰ گرم تغییر کرد.', { selector: '[role="status"]' })).toBeTruthy();
   });
 
   it('routes removal through the shared cart command', () => {
