@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/errors';
@@ -5,11 +6,16 @@ import type { CartLine, CartSnapshot, Product } from '../api/types';
 
 const actions = vi.hoisted(() => ({ getCart: vi.fn(), addItem: vi.fn(), setQuantity: vi.fn(), removeItem: vi.fn() }));
 const cartIdentity = vi.hoisted(() => ({ getCartId: vi.fn() }));
+const authState = vi.hoisted(() => ({
+  status: 'anonymous' as 'loading' | 'anonymous' | 'authenticated',
+  user: null as { id: string } | null
+}));
 const queue = vi.hoisted(() => ({
   countQueuedCartAdds: vi.fn(), enqueueCartAdd: vi.fn(), listQueuedCartAdds: vi.fn(),
   markQueuedCartAddRejected: vi.fn(), removeQueuedCartAdd: vi.fn(), requestCartQueueSync: vi.fn()
 }));
 
+vi.mock('../auth/AuthProvider', () => ({ useAuth: () => authState }));
 vi.mock('../api/resources/cart/actions/getCart', () => ({ getCart: actions.getCart }));
 vi.mock('../api/resources/cart/actions/addItem', () => ({ addItem: actions.addItem }));
 vi.mock('../api/cartId', () => ({ getCartId: cartIdentity.getCartId }));
@@ -45,8 +51,29 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function deleteCartQueueDatabase(name: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Cart queue database is still open.'));
+  });
+}
+
+async function connectQueueMocksToStorage() {
+  const realQueue = await vi.importActual<typeof import('../pwa/cartQueue')>('../pwa/cartQueue');
+  queue.countQueuedCartAdds.mockImplementation((...args) => realQueue.countQueuedCartAdds(...args));
+  queue.enqueueCartAdd.mockImplementation((item) => realQueue.enqueueCartAdd(item));
+  queue.listQueuedCartAdds.mockImplementation(() => realQueue.listQueuedCartAdds());
+  queue.markQueuedCartAddRejected.mockImplementation((id) => realQueue.markQueuedCartAddRejected(id));
+  queue.removeQueuedCartAdd.mockImplementation((id) => realQueue.removeQueuedCartAdd(id));
+  return realQueue;
+}
+
 describe('CartProvider offline additions', () => {
   beforeEach(() => {
+    authState.status = 'anonymous';
+    authState.user = null;
     actions.getCart.mockResolvedValue(emptyCart);
     actions.addItem.mockReset();
     actions.setQuantity.mockReset();
@@ -75,7 +102,7 @@ describe('CartProvider offline additions', () => {
 
     await waitFor(() => expect(document.body.getAttribute('data-add-result')).toBe('queued'));
     expect(queue.enqueueCartAdd).toHaveBeenCalledWith(expect.objectContaining({
-      id: expect.any(String), productId: 'product-1', quantity: 1
+      id: expect.any(String), productId: 'product-1', quantity: 1, owner: { kind: 'guest' }
     }));
     expect(actions.addItem).not.toHaveBeenCalled();
   });
@@ -92,7 +119,7 @@ describe('CartProvider offline additions', () => {
 
     await waitFor(() => expect(document.body.getAttribute('data-add-result')).toBe('queued'));
     expect(queue.enqueueCartAdd).toHaveBeenCalledWith(expect.objectContaining({
-      id: expect.any(String), cartId: 'cart-A', productId: 'product-1', quantity: 1
+      id: expect.any(String), cartId: 'cart-A', productId: 'product-1', quantity: 1, owner: { kind: 'guest' }
     }));
   });
 
@@ -112,7 +139,7 @@ describe('CartProvider offline additions', () => {
     expect(firstCall).toHaveLength(4);
     expect(firstCall?.[3]).toBe('cart-A');
     expect(queue.enqueueCartAdd).toHaveBeenCalledWith({
-      id: firstCall?.[2], cartId: 'cart-A', productId: 'product-1', quantity: 1
+      id: firstCall?.[2], cartId: 'cart-A', productId: 'product-1', quantity: 1, owner: { kind: 'guest' }
     });
     expect(actions.addItem).toHaveBeenNthCalledWith(2, 'product-1', 1, firstCall?.[2], 'cart-A');
   });
@@ -134,7 +161,7 @@ describe('CartProvider offline additions', () => {
     cartIdentity.getCartId.mockReturnValue('cart-Y');
     fireEvent.click(screen.getByRole('button', { name: 'بازخوانی سبد' }));
     expect(screen.getByTestId('cart-state').textContent).toBe('|0|0');
-    await waitFor(() => expect(queue.countQueuedCartAdds).toHaveBeenCalledWith('cart-Y'));
+    await waitFor(() => expect(queue.countQueuedCartAdds).toHaveBeenCalledWith('cart-Y', { kind: 'guest' }));
 
     addResponse.resolve(cartX);
     await waitFor(() => expect(document.body.getAttribute('data-add-result')).toBe('added'));
@@ -214,11 +241,131 @@ describe('CartProvider offline additions', () => {
     await waitFor(() => expect(screen.getByTestId('cart-state').textContent).toBe('cart-Y-product|250|250'));
   });
 
+  it('does not send account A work when account B is current', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    authState.status = 'authenticated';
+    authState.user = { id: 'account-B' };
+    queue.listQueuedCartAdds.mockResolvedValueOnce([
+      { id: 'operation-A', cartId: 'shared-cart', productId: 'product-A', quantity: 1, owner: { kind: 'account', userId: 'account-A' }, apiBaseUrl: 'https://api.test', addedAt: 1 },
+      { id: 'operation-B', cartId: 'shared-cart', productId: 'product-B', quantity: 1, owner: { kind: 'account', userId: 'account-B' }, apiBaseUrl: 'https://api.test', addedAt: 2 }
+    ]);
+    actions.addItem.mockResolvedValue(emptyCart);
+    render(<CartProvider><CartAddHarness /></CartProvider>);
+
+    window.dispatchEvent(new Event('online'));
+
+    await waitFor(() => expect(actions.addItem).toHaveBeenCalledWith('product-B', 1, 'operation-B', 'shared-cart'));
+    expect(actions.addItem).not.toHaveBeenCalledWith('product-A', 1, 'operation-A', 'shared-cart');
+  });
+
+  it('keeps legacy queue rows without an owner out of page transport', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    authState.status = 'authenticated';
+    authState.user = { id: 'account-A' };
+    queue.listQueuedCartAdds.mockResolvedValueOnce([
+      { id: 'legacy-operation', cartId: 'shared-cart', productId: 'legacy-product', quantity: 1, apiBaseUrl: 'https://api.test', addedAt: 1 }
+    ]);
+    actions.addItem.mockResolvedValue(emptyCart);
+    render(<CartProvider><CartAddHarness /></CartProvider>);
+
+    window.dispatchEvent(new Event('online'));
+
+    await waitFor(() => expect(queue.listQueuedCartAdds).toHaveBeenCalled());
+    expect(actions.addItem).not.toHaveBeenCalled();
+    expect(queue.removeQueuedCartAdd).not.toHaveBeenCalledWith('legacy-operation');
+  });
+
+  it('replays actual queued adds only for their authenticated owner', async () => {
+    const actualQueue = await connectQueueMocksToStorage();
+    const databaseNames = ['onlineshop-private-browser-data', 'onlineshop-account-cart-data'];
+    await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    try {
+      const randomUUID = vi.spyOn(crypto, 'randomUUID')
+        .mockReturnValueOnce('00000000-0000-4000-8000-00000000000a')
+        .mockReturnValueOnce('00000000-0000-4000-8000-00000000000b');
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+      cartIdentity.getCartId.mockReturnValue('shared-cart');
+      authState.status = 'authenticated';
+      authState.user = { id: 'account-A' };
+      actions.addItem.mockResolvedValue(emptyCart);
+      const view = render(<CartProvider><CartAddHarness /></CartProvider>);
+      await waitFor(() => expect(actions.getCart).toHaveBeenCalled());
+
+      fireEvent.click(screen.getAllByRole('button')[0]!);
+      await waitFor(async () => expect((await actualQueue.listQueuedCartAdds()).filter((item) => item.owner?.kind === 'account').length).toBe(1));
+      const operationA = (await actualQueue.listQueuedCartAdds()).find((item) => item.owner?.kind === 'account' && item.owner.userId === 'account-A');
+      if (!operationA) throw new Error('Account A operation was not enqueued');
+
+      authState.user = { id: 'account-B' };
+      view.rerender(<CartProvider><CartAddHarness /></CartProvider>);
+      fireEvent.click(screen.getAllByRole('button')[0]!);
+      await waitFor(async () => expect((await actualQueue.listQueuedCartAdds()).filter((item) => item.owner?.kind === 'account').length).toBe(2));
+      const operationB = (await actualQueue.listQueuedCartAdds()).find((item) => item.owner?.kind === 'account' && item.owner.userId === 'account-B');
+      if (!operationB) throw new Error('Account B operation was not enqueued');
+
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+      window.dispatchEvent(new Event('online'));
+      await waitFor(() => expect(actions.addItem).toHaveBeenCalledWith('product-1', 1, operationB.id, 'shared-cart'));
+      await waitFor(async () => expect((await actualQueue.listQueuedCartAdds()).map((item) => item.id)).toEqual([operationA.id]));
+      await waitFor(() => expect(actions.getCart).toHaveBeenCalledTimes(2));
+      expect(actions.addItem.mock.calls.map((call) => call[2])).toEqual([operationB.id]);
+
+      authState.user = { id: 'account-A' };
+      view.rerender(<CartProvider><CartAddHarness /></CartProvider>);
+      window.dispatchEvent(new Event('online'));
+      await waitFor(() => expect(actions.addItem.mock.calls.map((call) => call[2])).toEqual([operationB.id, operationA.id]));
+      await waitFor(async () => expect(await actualQueue.listQueuedCartAdds()).toHaveLength(0));
+      randomUUID.mockRestore();
+    } finally {
+      vi.restoreAllMocks();
+      await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    }
+  });
+
+  it('stops sending account A rows when the account changes during page replay', async () => {
+    const actualQueue = await connectQueueMocksToStorage();
+    const databaseNames = ['onlineshop-private-browser-data', 'onlineshop-account-cart-data'];
+    await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    try {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1);
+      await actualQueue.enqueueCartAdd({ id: 'operation-A1', cartId: 'shared-cart', productId: 'product-A1', quantity: 1, owner: { kind: 'account', userId: 'account-A' } });
+      await actualQueue.enqueueCartAdd({ id: 'operation-A2', cartId: 'shared-cart', productId: 'product-A2', quantity: 1, owner: { kind: 'account', userId: 'account-A' } });
+      await actualQueue.enqueueCartAdd({ id: 'operation-B1', cartId: 'shared-cart', productId: 'product-B1', quantity: 1, owner: { kind: 'account', userId: 'account-B' } });
+      now.mockRestore();
+
+      authState.status = 'authenticated';
+      authState.user = { id: 'account-A' };
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+      const firstARequest = deferred<CartSnapshot>();
+      actions.addItem.mockImplementation((_productId, _quantity, idempotencyKey) =>
+        idempotencyKey === 'operation-A1' ? firstARequest.promise : Promise.resolve(emptyCart));
+      const view = render(<CartProvider><CartAddHarness /></CartProvider>);
+      await waitFor(() => expect(actions.getCart).toHaveBeenCalled());
+      window.dispatchEvent(new Event('online'));
+      await waitFor(() => expect(actions.addItem).toHaveBeenCalledWith('product-A1', 1, 'operation-A1', 'shared-cart'));
+
+      authState.user = { id: 'account-B' };
+      view.rerender(<CartProvider><CartAddHarness /></CartProvider>);
+      firstARequest.resolve(emptyCart);
+      await waitFor(() => expect(actions.addItem).toHaveBeenCalledWith('product-B1', 1, 'operation-B1', 'shared-cart'));
+      expect(actions.addItem).not.toHaveBeenCalledWith('product-A2', 1, 'operation-A2', 'shared-cart');
+      await waitFor(async () => expect((await actualQueue.listQueuedCartAdds()).map((item) => item.id)).toEqual(['operation-A2']));
+
+      authState.user = { id: 'account-A' };
+      view.rerender(<CartProvider><CartAddHarness /></CartProvider>);
+      window.dispatchEvent(new Event('online'));
+      await waitFor(() => expect(actions.addItem).toHaveBeenCalledWith('product-A2', 1, 'operation-A2', 'shared-cart'));
+      await waitFor(async () => expect(await actualQueue.listQueuedCartAdds()).toHaveLength(0));
+    } finally {
+      await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    }
+  });
+
   it('keeps queued page-flush requests on their stored cart and idempotency key', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     const yRead = deferred<CartSnapshot>();
     queue.listQueuedCartAdds.mockResolvedValueOnce([{
-      id: 'saved-operation-key', cartId: 'cart-X', productId: 'product-1', quantity: 2,
+      id: 'saved-operation-key', cartId: 'cart-X', productId: 'product-1', quantity: 2, owner: { kind: 'guest' },
       apiBaseUrl: 'https://api.test', addedAt: 1
     }]);
     actions.getCart.mockReturnValueOnce(yRead.promise);
@@ -240,7 +387,7 @@ describe('CartProvider offline additions', () => {
   it('keeps a permanently rejected queue row and reports it as needing review, not synced', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     queue.listQueuedCartAdds.mockResolvedValueOnce([{
-      id: 'rejected-operation', cartId: 'cart-A', productId: 'product-1', quantity: 1,
+      id: 'rejected-operation', cartId: 'cart-A', productId: 'product-1', quantity: 1, owner: { kind: 'guest' },
       apiBaseUrl: 'https://api.test', addedAt: 1
     }]);
     queue.countQueuedCartAdds.mockResolvedValue(1);

@@ -2,7 +2,14 @@ import { API_BASE_URL } from '../api/config';
 
 const DATABASE = 'onlineshop-private-browser-data';
 const STORE = 'pending-cart-adds';
+const ACCOUNT_DATABASE = 'onlineshop-account-cart-data';
+const ACCOUNT_STORE = 'pending-account-cart-adds';
 const VERSION = 1;
+
+export type CartQueueOwner =
+  | { kind: 'guest' }
+  | { kind: 'account'; userId: string }
+  | { kind: 'unassigned' };
 
 export interface QueuedCartAdd {
   id: string;
@@ -11,31 +18,61 @@ export interface QueuedCartAdd {
   quantity: number;
   apiBaseUrl: string;
   addedAt: number;
+  owner?: CartQueueOwner;
   failure?: 'rejected';
 }
 
-function openDatabase(): Promise<IDBDatabase> {
+type NewQueuedCartAdd = Omit<QueuedCartAdd, 'apiBaseUrl' | 'addedAt' | 'owner' | 'failure'> & { owner: CartQueueOwner };
+
+function openDatabase(databaseName = DATABASE, storeName = STORE): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, VERSION);
+    const request = indexedDB.open(databaseName, VERSION);
     request.onupgradeneeded = () => {
       const database = request.result;
-      if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath: 'id' });
+      if (!database.objectStoreNames.contains(storeName)) database.createObjectStore(storeName, { keyPath: 'id' });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('Could not open offline cart storage.'));
   });
 }
 
-export async function enqueueCartAdd(item: Omit<QueuedCartAdd, 'apiBaseUrl' | 'addedAt'>): Promise<number> {
-  const database = await openDatabase();
+async function withQueueDatabases<T>(operation: (guestDatabase: IDBDatabase, accountDatabase: IDBDatabase) => Promise<T>): Promise<T> {
+  const databases: IDBDatabase[] = [];
   try {
-    const transaction = database.transaction(STORE, 'readwrite');
-    transaction.objectStore(STORE).put({ ...item, apiBaseUrl: API_BASE_URL, addedAt: Date.now() } satisfies QueuedCartAdd);
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error('Could not queue the cart update.'));
-      transaction.onabort = () => reject(transaction.error ?? new Error('Could not queue the cart update.'));
-    });
+    const guestDatabase = await openDatabase();
+    databases.push(guestDatabase);
+    const accountDatabase = await openDatabase(ACCOUNT_DATABASE, ACCOUNT_STORE);
+    databases.push(accountDatabase);
+    return await operation(guestDatabase, accountDatabase);
+  } finally {
+    databases.forEach((database) => database.close());
+  }
+}
+
+function readStore(database: IDBDatabase, storeName: string): Promise<QueuedCartAdd[]> {
+  return new Promise((resolve, reject) => {
+    const request = database.transaction(storeName, 'readonly').objectStore(storeName).getAll();
+    request.onsuccess = () => resolve((request.result as QueuedCartAdd[]).sort((left, right) => left.addedAt - right.addedAt));
+    request.onerror = () => reject(request.error ?? new Error('Could not read queued cart updates.'));
+  });
+}
+
+function waitForTransaction(transaction: IDBTransaction, failureMessage: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error(failureMessage));
+    transaction.onabort = () => reject(transaction.error ?? new Error(failureMessage));
+  });
+}
+
+export async function enqueueCartAdd(item: NewQueuedCartAdd): Promise<number> {
+  const isGuest = item.owner.kind === 'guest';
+  const database = isGuest ? await openDatabase() : await openDatabase(ACCOUNT_DATABASE, ACCOUNT_STORE);
+  try {
+    const storeName = isGuest ? STORE : ACCOUNT_STORE;
+    const transaction = database.transaction(storeName, 'readwrite');
+    transaction.objectStore(storeName).put({ ...item, apiBaseUrl: API_BASE_URL, addedAt: Date.now() } satisfies QueuedCartAdd);
+    await waitForTransaction(transaction, 'Could not queue the cart update.');
   } finally {
     database.close();
   }
@@ -43,67 +80,57 @@ export async function enqueueCartAdd(item: Omit<QueuedCartAdd, 'apiBaseUrl' | 'a
 }
 
 export async function listQueuedCartAdds(): Promise<QueuedCartAdd[]> {
-  const database = await openDatabase();
-  try {
-    const items = await new Promise<QueuedCartAdd[]>((resolve, reject) => {
-      const request = database.transaction(STORE, 'readonly').objectStore(STORE).getAll();
-      request.onsuccess = () => resolve((request.result as QueuedCartAdd[]).sort((left, right) => left.addedAt - right.addedAt));
-      request.onerror = () => reject(request.error ?? new Error('Could not read queued cart updates.'));
-    });
-    return items;
-  } finally {
-    database.close();
-  }
+  return withQueueDatabases(async (guestDatabase, accountDatabase) => {
+    const [guestAdds, accountAdds] = await Promise.all([
+      readStore(guestDatabase, STORE),
+      readStore(accountDatabase, ACCOUNT_STORE)
+    ]);
+    return [...guestAdds, ...accountAdds].sort((left, right) => left.addedAt - right.addedAt);
+  });
 }
 
-export async function countQueuedCartAdds(cartId?: string): Promise<number> {
-  const database = await openDatabase();
-  try {
-    return await new Promise<number>((resolve, reject) => {
-      const store = database.transaction(STORE, 'readonly').objectStore(STORE);
-      const request = cartId ? store.getAll() : store.count();
-      request.onsuccess = () => resolve(cartId
-        ? (request.result as QueuedCartAdd[]).filter((item) => item.cartId === cartId).length
-        : request.result as number);
-      request.onerror = () => reject(request.error ?? new Error('Could not count queued cart updates.'));
-    });
-  } finally {
-    database.close();
-  }
+function ownersMatch(left: CartQueueOwner | undefined, right: CartQueueOwner): boolean {
+  if (!left || left.kind !== right.kind) return false;
+  return left.kind !== 'account' || (right.kind === 'account' && left.userId === right.userId);
+}
+
+export async function countQueuedCartAdds(cartId?: string, owner?: CartQueueOwner): Promise<number> {
+  const items = await listQueuedCartAdds();
+  return items.filter((item) => (!cartId || item.cartId === cartId) && (!owner || ownersMatch(item.owner, owner))).length;
+}
+
+async function deleteFromStore(database: IDBDatabase, storeName: string, id: string): Promise<void> {
+  const transaction = database.transaction(storeName, 'readwrite');
+  transaction.objectStore(storeName).delete(id);
+  await waitForTransaction(transaction, 'Could not update queued cart data.');
 }
 
 export async function removeQueuedCartAdd(id: string): Promise<void> {
-  const database = await openDatabase();
-  try {
-    const transaction = database.transaction(STORE, 'readwrite');
-    transaction.objectStore(STORE).delete(id);
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error('Could not update queued cart data.'));
-      transaction.onabort = () => reject(transaction.error ?? new Error('Could not update queued cart data.'));
-    });
-  } finally {
-    database.close();
-  }
+  await withQueueDatabases(async (guestDatabase, accountDatabase) => {
+    await Promise.all([
+      deleteFromStore(guestDatabase, STORE, id),
+      deleteFromStore(accountDatabase, ACCOUNT_STORE, id)
+    ]);
+  });
+}
+
+async function markRejectedInStore(database: IDBDatabase, storeName: string, id: string): Promise<void> {
+  const transaction = database.transaction(storeName, 'readwrite');
+  const store = transaction.objectStore(storeName);
+  const request = store.get(id);
+  request.onsuccess = () => {
+    if (request.result) store.put({ ...request.result, failure: 'rejected' } satisfies QueuedCartAdd);
+  };
+  await waitForTransaction(transaction, 'Could not record the cart update status.');
 }
 
 export async function markQueuedCartAddRejected(id: string): Promise<void> {
-  const database = await openDatabase();
-  try {
-    const transaction = database.transaction(STORE, 'readwrite');
-    const store = transaction.objectStore(STORE);
-    const request = store.get(id);
-    request.onsuccess = () => {
-      if (request.result) store.put({ ...request.result, failure: 'rejected' } satisfies QueuedCartAdd);
-    };
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error('Could not record the cart update status.'));
-      transaction.onabort = () => reject(transaction.error ?? new Error('Could not record the cart update status.'));
-    });
-  } finally {
-    database.close();
-  }
+  await withQueueDatabases(async (guestDatabase, accountDatabase) => {
+    await Promise.all([
+      markRejectedInStore(guestDatabase, STORE, id),
+      markRejectedInStore(accountDatabase, ACCOUNT_STORE, id)
+    ]);
+  });
 }
 
 export async function requestCartQueueSync(): Promise<boolean> {

@@ -63,6 +63,7 @@ async function syncQueuedCartAdds() {
     const queue = await readCartQueue(database);
     remaining = queue.length;
     for (const item of queue) {
+      if (item.owner?.kind !== 'guest') continue;
       if (item.failure) { rejected++; rejectedCartIds.add(item.cartId); continue; }
       const response = await fetch(new URL('/api/cart/items', item.apiBaseUrl), {
         method: 'POST',

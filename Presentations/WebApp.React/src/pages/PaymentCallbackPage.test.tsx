@@ -7,6 +7,7 @@ const queue = vi.hoisted(() => ({
   countQueuedCartAdds: vi.fn(), enqueueCartAdd: vi.fn(), listQueuedCartAdds: vi.fn(),
   markQueuedCartAddRejected: vi.fn(), removeQueuedCartAdd: vi.fn(), requestCartQueueSync: vi.fn()
 }));
+const tokenStorage = vi.hoisted(() => ({ readSession: vi.fn(() => null), writeSession: vi.fn() }));
 
 vi.mock('../api/resources/cart/actions/getCart', () => ({ getCart: api.getCart }));
 vi.mock('../api/resources/cart/actions/removeItem', () => ({ removeItem: api.removeItem }));
@@ -14,10 +15,16 @@ vi.mock('../api/resources/cart/actions/addItem', () => ({ addItem: vi.fn() }));
 vi.mock('../api/resources/cart/actions/setQuantity', () => ({ setQuantity: vi.fn() }));
 vi.mock('../api/resources/payments/actions/confirmPayment', () => ({ confirmPayment: api.confirmPayment }));
 vi.mock('../pwa/cartQueue', () => queue);
+vi.mock('../auth/tokenStorage', () => tokenStorage);
 
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { PaymentCallbackPage } from './PaymentCallbackPage';
 import { CartProvider, useCart } from '../state/CartProvider';
+import { AuthProvider } from '../auth/AuthProvider';
+
+function CartTestProviders({ children }: { children: React.ReactNode }) {
+  return <AuthProvider><CartProvider>{children}</CartProvider></AuthProvider>;
+}
 
 function snapshot(...lines: Array<{ productId: string; quantity: number }>): CartSnapshot {
   return {
@@ -73,10 +80,10 @@ function deferred<T>() {
 function renderPaymentCallback() {
   return render(
     <MemoryRouter initialEntries={['/payment/callback?token=payment-a&status=ok&sig=signed']}>
-      <CartProvider>
+      <CartTestProviders>
         <CartProbe />
         <Routes><Route path="/payment/callback" element={<PaymentCallbackPage />} /></Routes>
-      </CartProvider>
+      </CartTestProviders>
     </MemoryRouter>
   );
 }
@@ -123,10 +130,10 @@ describe('PaymentCallbackPage cart behavior', () => {
 
     render(
       <MemoryRouter initialEntries={['/payment/callback?token=payment-a&status=ok&sig=signed']}>
-        <CartProvider>
+        <CartTestProviders>
           <CartProbe />
           <Routes><Route path="/payment/callback" element={<PaymentCallbackPage />} /></Routes>
-        </CartProvider>
+        </CartTestProviders>
       </MemoryRouter>
     );
 
@@ -166,9 +173,9 @@ describe('PaymentCallbackPage cart behavior', () => {
     api.confirmPayment.mockReturnValue(confirmation.promise);
     render(
       <MemoryRouter initialEntries={['/payment/callback?token=payment-a&status=ok&sig=signed']}>
-        <CartProvider>
+        <CartTestProviders>
           <CallbackNavigation />
-        </CartProvider>
+        </CartTestProviders>
       </MemoryRouter>
     );
 
@@ -196,10 +203,10 @@ describe('PaymentCallbackPage cart behavior', () => {
     api.confirmPayment.mockReturnValue(confirmation.promise);
     render(
       <MemoryRouter initialEntries={['/orders']}>
-        <CartProvider>
+        <CartTestProviders>
           <CartProbe />
           <CallbackNavigation />
-        </CartProvider>
+        </CartTestProviders>
       </MemoryRouter>
     );
 
@@ -221,13 +228,13 @@ describe('PaymentCallbackPage cart behavior', () => {
     } as PaymentCallbackResult);
     render(
       <MemoryRouter initialEntries={['/payment/callback?token=payment-a&status=ok&sig=signed']}>
-        <CartProvider>
+        <CartTestProviders>
           <CartProbe />
           <Routes>
             <Route path="/payment/callback" element={<PaymentCallbackPage />} />
             <Route path="/orders" element={<p>Orders list route</p>} />
           </Routes>
-        </CartProvider>
+        </CartTestProviders>
       </MemoryRouter>
     );
 

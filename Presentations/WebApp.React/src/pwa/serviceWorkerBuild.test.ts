@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -6,6 +7,41 @@ import { MessageChannel as NodeMessageChannel } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBuildRevision, renderVersionedServiceWorker } from '../../scripts/revision-sw.mjs';
 import { observeRegistrationUpdates, readWorkerRevision } from './register';
+import { enqueueCartAdd, listQueuedCartAdds } from './cartQueue';
+
+
+async function deleteQueueDatabase(name: string): Promise<void> {
+  await new Promise<void>((resolveDelete, reject) => {
+    const request = indexedDB.deleteDatabase(name);
+    request.onsuccess = () => resolveDelete();
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Database delete blocked: ' + name));
+  });
+}
+
+async function addLegacyQueueRecord(record: Record<string, unknown>): Promise<void> {
+  const database = await new Promise<IDBDatabase>((resolveDatabase, reject) => {
+    const request = indexedDB.open('onlineshop-private-browser-data', 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('pending-cart-adds')) {
+        request.result.createObjectStore('pending-cart-adds', { keyPath: 'id' });
+      }
+    };
+    request.onsuccess = () => resolveDatabase(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    await new Promise<void>((resolveWrite, reject) => {
+      const transaction = database.transaction('pending-cart-adds', 'readwrite');
+      transaction.objectStore('pending-cart-adds').put(record);
+      transaction.oncomplete = () => resolveWrite();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    database.close();
+  }
+}
 
 async function createCandidate(indexHtml: string) {
   const distDirectory = await mkdtemp(join(tmpdir(), 'shop-sw-candidate-'));
@@ -130,6 +166,40 @@ describe('storefront service worker build revision', () => {
     expect(worker).toContain('rejectedCartIds: [...rejectedCartIds]');
     expect(worker).toContain('syncedCartIds.add(item.cartId)');
     expect(worker).toContain('rejectedCartIds.add(item.cartId)');
+  });
+
+  it('keeps account and legacy rows out of worker transport while syncing explicit guest adds', async () => {
+    const legacyDatabase = 'onlineshop-private-browser-data';
+    const accountDatabase = 'onlineshop-account-cart-data';
+    await Promise.all([deleteQueueDatabase(legacyDatabase), deleteQueueDatabase(accountDatabase)]);
+    try {
+      await enqueueCartAdd({ id: 'operation-A', cartId: 'shared-cart', productId: 'product-A', quantity: 1, owner: { kind: 'account', userId: 'account-A' } });
+      await enqueueCartAdd({ id: 'operation-B', cartId: 'shared-cart', productId: 'product-B', quantity: 1, owner: { kind: 'account', userId: 'account-B' } } as never);
+      await enqueueCartAdd({ id: 'operation-guest', cartId: 'guest-cart', productId: 'product-guest', quantity: 1, owner: { kind: 'guest' } } as never);
+      await addLegacyQueueRecord({ id: 'legacy-ownerless', cartId: 'old-cart', productId: 'old-product', quantity: 1, apiBaseUrl: 'https://api.test', addedAt: 0 });
+
+      const listeners = new Map<string, (event: { tag: string; waitUntil: (promise: Promise<unknown>) => void }) => void>();
+      const localFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+      const workerScope = {
+        addEventListener: (type: string, listener: (event: { tag: string; waitUntil: (promise: Promise<unknown>) => void }) => void) => listeners.set(type, listener),
+        clients: { matchAll: vi.fn().mockResolvedValue([]) },
+        location: { origin: 'https://shop.test' }
+      };
+      const worker = await readFile(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+      runInNewContext(worker, { self: workerScope, indexedDB, fetch: localFetch, URL });
+      let syncCompletion: Promise<unknown> | undefined;
+      listeners.get('sync')?.({ tag: 'shop-cart-adds', waitUntil: (promise) => { syncCompletion = promise; } });
+      if (!syncCompletion) throw new Error('Worker did not start the cart sync event');
+      await syncCompletion;
+
+      expect(localFetch).toHaveBeenCalledOnce();
+      expect(localFetch.mock.calls[0]?.[1]?.headers['Idempotency-Key']).toBe('operation-guest');
+      expect((await listQueuedCartAdds()).map((item) => item.id).sort()).toEqual([
+        'legacy-ownerless', 'operation-A', 'operation-B'
+      ]);
+    } finally {
+      await Promise.all([deleteQueueDatabase(legacyDatabase), deleteQueueDatabase(accountDatabase)]);
+    }
   });
 
   it('uses a separate size-limited LRU cache for same-origin product images', async () => {
