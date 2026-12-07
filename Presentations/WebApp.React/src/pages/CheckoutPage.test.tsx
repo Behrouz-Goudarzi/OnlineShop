@@ -1,32 +1,42 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ShippingOptionsSnapshot } from '../api/types';
 
 const state = vi.hoisted(() => ({
   asyncCall: 0,
+  useRealAsync: false,
   authenticated: false,
   createAddress: vi.fn(),
   placeGuestOrder: vi.fn(),
   startPayment: vi.fn(),
-  refreshCart: vi.fn()
+  refreshCart: vi.fn(),
+  listShippingOptions: vi.fn(),
+  quoteCheckout: vi.fn(),
+  listPaymentChannels: vi.fn()
 }));
 
-vi.mock('../hooks/useAsync', () => ({
-  useAsync: () => {
-    const index = state.asyncCall++ % 5;
-    const reload = vi.fn();
-    const delivery = {
-      zoneId: 'zone-1',
-      methods: [{ id: 'method-1', name: 'ارسال عادی', fee: 0 }],
-      slots: [{ id: 'slot-1', name: 'بازهٔ فردا', date: '2026-12-04', remaining: 4 }]
-    };
-    if (index === 0) return { data: [{ id: 'channel-1', kind: 'OnlineGateway', name: 'درگاه', kindTitle: 'آنلاین' }], loading: false, error: null, reload };
-    if (index === 1) return { data: [], loading: false, error: null, reload };
-    if (index === 2) return { data: { delivery }, loading: false, error: null, reload };
-    if (index === 3) return { data: delivery, loading: false, error: null, reload };
-    return { data: { subtotal: 1000, discount: 0, tax: 0, shipping: 0, total: 1000, warnings: [] }, loading: false, error: null, reload };
-  }
-}));
+vi.mock('../hooks/useAsync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks/useAsync')>();
+  return {
+    ...actual,
+    useAsync: (...args: Parameters<typeof actual.useAsync>) => {
+      if (state.useRealAsync) return actual.useAsync(...args);
+      const index = state.asyncCall++ % 5;
+      const reload = vi.fn();
+      const delivery = {
+        zoneId: 'zone-1',
+        methods: [{ id: 'method-1', name: 'ارسال عادی', fee: 0 }],
+        slots: [{ id: 'slot-1', name: 'بازهٔ فردا', date: '2026-12-04', remaining: 4 }]
+      };
+      if (index === 0) return { data: [{ id: 'channel-1', kind: 'OnlineGateway', name: 'درگاه', kindTitle: 'آنلاین' }], loading: false, error: null, reload };
+      if (index === 1) return { data: [], loading: false, error: null, reload };
+      if (index === 2) return { data: { delivery }, loading: false, error: null, reload };
+      if (index === 3) return { data: delivery, loading: false, error: null, reload };
+      return { data: { subtotal: 1000, discount: 0, tax: 0, shipping: 0, total: 1000, warnings: [] }, loading: false, error: null, reload };
+    }
+  };
+});
 vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ isAuthenticated: state.authenticated, status: 'authenticated' }) }));
 vi.mock('../state/CartProvider', () => ({
   useCart: () => ({
@@ -43,6 +53,9 @@ vi.mock('../state/SiteProvider', () => ({ useSite: () => ({ settings: {} }) }));
 vi.mock('../api/resources/addresses/actions/createAddress', () => ({ createAddress: state.createAddress }));
 vi.mock('../api/resources/checkout/actions/placeGuestOrder', () => ({ placeGuestOrder: state.placeGuestOrder }));
 vi.mock('../api/resources/payments/actions/startPayment', () => ({ startPayment: state.startPayment }));
+vi.mock('../api/resources/shipping/actions/listShippingOptions', () => ({ listShippingOptions: state.listShippingOptions }));
+vi.mock('../api/resources/checkout/actions/quoteCheckout', () => ({ quoteCheckout: state.quoteCheckout }));
+vi.mock('../api/resources/payments/actions/listPaymentChannels', () => ({ listPaymentChannels: state.listPaymentChannels }));
 
 import { CheckoutPage } from './CheckoutPage';
 
@@ -56,11 +69,15 @@ function deferred<T>() {
 describe('CheckoutPage write actions', () => {
   beforeEach(() => {
     state.asyncCall = 0;
+    state.useRealAsync = false;
     state.authenticated = false;
     state.createAddress.mockReset();
     state.placeGuestOrder.mockReset();
     state.startPayment.mockReset();
     state.refreshCart.mockReset().mockResolvedValue(undefined);
+    state.listShippingOptions.mockReset();
+    state.quoteCheckout.mockReset().mockResolvedValue({ subtotal: 1000, discount: 0, tax: 0, shipping: 0, total: 1000, warnings: [] });
+    state.listPaymentChannels.mockReset().mockResolvedValue([{ id: 'channel-1', kind: 'OnlineGateway', name: 'درگاه', kindTitle: 'آنلاین' }]);
   });
   afterEach(cleanup);
 
@@ -146,6 +163,43 @@ describe('CheckoutPage write actions', () => {
     await waitFor(() => expect(document.activeElement).toBe(phone));
     expect(phone.getAttribute('aria-describedby')).toContain(phone.id + '-error');
     expect(phone.closest('.field')?.querySelector('[role="alert"]')?.textContent).toBe('این فیلد الزامی است.');
+    expect(state.placeGuestOrder).not.toHaveBeenCalled();
+  });
+
+  it('keeps the new destination options after an older shipping response arrives late', async () => {
+    state.useRealAsync = true;
+    const responseA = deferred<ShippingOptionsSnapshot>();
+    const responseB = deferred<ShippingOptionsSnapshot>();
+    state.listShippingOptions.mockImplementation((city: string) => city === 'تهران A' ? responseA.promise : responseB.promise);
+    state.quoteCheckout.mockResolvedValue({
+      subtotal: 1000, discount: 0, tax: 0, shipping: 0, total: 1000, warnings: [],
+      shippingMethods: [], deliverySlots: [], lines: []
+    });
+    render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+
+    const city = screen.getByLabelText('شهر');
+    fireEvent.change(city, { target: { value: 'تهران A' } });
+    await waitFor(() => expect(state.listShippingOptions).toHaveBeenCalledWith('تهران A', 1000, expect.any(AbortSignal)));
+    fireEvent.change(city, { target: { value: 'تهران B' } });
+    await waitFor(() => expect(state.listShippingOptions).toHaveBeenCalledWith('تهران B', 1000, expect.any(AbortSignal)));
+
+    await act(async () => responseB.resolve({
+      zoneId: 'zone-B',
+      methods: [{ id: 'method-B', name: 'ارسال ویژهٔ مقصد B', fee: 0 }],
+      slots: [{ id: 'slot-B', name: 'بازهٔ B', date: '2026-12-12', remaining: 4 }]
+    }));
+    const optionB = await screen.findByRole('radio', { name: /ارسال ویژهٔ مقصد B/ });
+    fireEvent.click(optionB);
+    expect((optionB as HTMLInputElement).checked).toBe(true);
+
+    await act(async () => responseA.resolve({
+      zoneId: 'zone-A',
+      methods: [{ id: 'method-A', name: 'ارسال ویژهٔ مقصد A', fee: 0 }],
+      slots: [{ id: 'slot-A', name: 'بازهٔ A', date: '2026-12-11', remaining: 4 }]
+    }));
+
+    expect((await screen.findByRole('radio', { name: /ارسال ویژهٔ مقصد B/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole('radio', { name: /ارسال ویژهٔ مقصد A/ })).toBeNull();
     expect(state.placeGuestOrder).not.toHaveBeenCalled();
   });
 
