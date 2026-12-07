@@ -34,15 +34,21 @@ jobs:
       # Windows, so the Linux job runs the same engine in a container; TestApiFactory picks it up
       # from ONLINESHOP_TEST_SQL and still creates a throw-away database per run.
       - name: Start SQL Server
+        id: sql
         shell: bash
         run: |
           set -euo pipefail
-          docker run -d --name onlineshop-sql \
+          container_id="$(docker run -d --name onlineshop-sql \
             -e ACCEPT_EULA=Y \
             -e MSSQL_SA_PASSWORD="$TEST_SQL_PASSWORD" \
             -e MSSQL_PID=Developer \
             -p 1433:1433 \
-            mcr.microsoft.com/mssql/server:2022-latest
+            mcr.microsoft.com/mssql/server:2022-latest)"
+          if [[ ! "$container_id" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::docker run did not return a valid full container ID."
+            exit 1
+          fi
+          printf 'container_id=%s\n' "$container_id" >> "$GITHUB_OUTPUT"
 
           for attempt in $(seq 1 90); do
             if docker exec -e PW="$TEST_SQL_PASSWORD" onlineshop-sql sh -c '
@@ -63,6 +69,19 @@ jobs:
         env:
           ONLINESHOP_TEST_SQL: Server=localhost,1433;User Id=sa;Password=${{ env.TEST_SQL_PASSWORD }};TrustServerCertificate=True;Encrypt=False
         run: dotnet test OnlineShop.slnx -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Remove SQL container
+        if: ${{ always() && steps.sql.outputs.container_id != '' }}
+        env:
+          SQL_CONTAINER_ID: ${{ steps.sql.outputs.container_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$SQL_CONTAINER_ID" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Refusing cleanup because the container ID is invalid."
+            exit 1
+          fi
+          docker rm -f "$SQL_CONTAINER_ID"
 
   storefront:
     name: Storefront typecheck & build
