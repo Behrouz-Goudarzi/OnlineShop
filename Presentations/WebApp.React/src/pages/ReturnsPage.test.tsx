@@ -173,4 +173,30 @@ describe('Storefront ReturnsPage', () => {
       photoUrls: []
     });
   });
+
+  it('keeps the return reason note after a failed submission so it can be retried unchanged', async () => {
+    getOrderMock.mockResolvedValue(orderDetail('order-B', 'sku-B', 'محصول B'));
+    createReturnMock
+      .mockRejectedValueOnce(new Error('ثبت درخواست ناموفق بود'))
+      .mockResolvedValueOnce(returnItem('Requested', 'درخواست ثبت شد'));
+    renderReturns();
+
+    fireEvent.change(screen.getByLabelText('شمارهٔ سفارش'), { target: { value: 'order-B' } });
+    expect(await screen.findByText('محصول B')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('مقدار مرجوعی'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('توضیح (اختیاری)'), { target: { value: 'بسته هنگام تحویل آسیب دیده بود' } });
+
+    const submitButton = screen.getByRole('button', { name: 'ثبت درخواست مرجوعی' });
+    fireEvent.click(submitButton);
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect((screen.getByLabelText('توضیح (اختیاری)') as HTMLInputElement).value).toBe('بسته هنگام تحویل آسیب دیده بود');
+
+    fireEvent.click(submitButton);
+    await waitFor(() => expect(createReturnMock).toHaveBeenCalledTimes(2));
+    expect(createReturnMock.mock.calls[1]?.[0]).toMatchObject({
+      orderId: 'order-B',
+      reasonNote: 'بسته هنگام تحویل آسیب دیده بود',
+      lines: [{ productId: 'sku-B', quantity: 1 }]
+    });
+  });
 });
