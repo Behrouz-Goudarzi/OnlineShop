@@ -151,4 +151,48 @@ describe('BrowsePage page query', () => {
     expect(screen.queryByText('دسته‌بندی‌ها بارگیری نشدند')).toBeNull();
     expect(screen.queryByRole('button', { name: 'تلاش دوباره برای دسته‌بندی‌ها' })).toBeNull();
   });
+
+  it('announces the completed filtered total without repeating the previous count while loading', async () => {
+    const fixture = {
+      id: 'product-1', name: 'Fixture rice', categoryId: 'cat-1', unit: 'bag', price: 1000,
+      currency: 'IRR', imageUrl: '', description: '', available: true
+    } satisfies Product;
+    const filteredResults = deferred<Awaited<ReturnType<typeof listProducts>>>();
+    listCategoriesMock.mockResolvedValue([{ id: 'cat-1', name: 'غلات', icon: '' }]);
+    listProductsMock.mockResolvedValueOnce({ items: [fixture], totalCount: 2 })
+      .mockReturnValueOnce(filteredResults.promise);
+    render(<MemoryRouter initialEntries={['/search']}><BrowsePage /></MemoryRouter>);
+
+    await waitFor(() => expect(document.querySelector('[role="status"][aria-atomic="true"]')).not.toBeNull());
+    const status = document.querySelector('[role="status"][aria-atomic="true"]') as HTMLElement;
+    await waitFor(() => expect(status.textContent).toContain('۲ محصول پیدا شد'));
+    fireEvent.click(screen.getByRole('button', { name: 'دسته' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'غلات' }));
+    await waitFor(() => expect(listProductsMock).toHaveBeenCalledTimes(2));
+
+    expect(status.textContent).toBe('');
+    filteredResults.resolve({ items: [fixture], totalCount: 23 });
+    await waitFor(() => expect(status.textContent).toContain('۲۳ محصول پیدا شد'));
+    expect(screen.getAllByRole('status', { name: '' }).filter((element) => element.hasAttribute('aria-atomic'))).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'Fixture rice' })).toHaveLength(2);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'دسته' }));
+  });
+
+  it('announces zero results after a successful empty response', async () => {
+    listProductsMock.mockResolvedValue({ items: [], totalCount: 0 });
+    render(<MemoryRouter initialEntries={['/search']}><BrowsePage /></MemoryRouter>);
+
+    await waitFor(() => expect(document.querySelector('[role="status"][aria-atomic="true"]')).not.toBeNull());
+    const status = document.querySelector('[role="status"][aria-atomic="true"]') as HTMLElement;
+    await waitFor(() => expect(status.textContent).toContain('۰ محصول پیدا شد'));
+  });
+
+  it('does not announce zero results when the products request fails', async () => {
+    listProductsMock.mockRejectedValue(new Error('products unavailable'));
+    render(<MemoryRouter initialEntries={['/search']}><BrowsePage /></MemoryRouter>);
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    const resultStatus = document.querySelector('[role="status"][aria-atomic="true"]');
+    expect(resultStatus?.textContent).toBe('');
+  });
 });

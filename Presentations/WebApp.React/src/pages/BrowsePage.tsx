@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
@@ -29,6 +30,15 @@ export function BrowsePage() {
     (signal) => listProducts({ search, categoryId, sort, page, pageSize: PAGE_SIZE }, signal),
     [search, categoryId, sort, page]
   );
+  const productQueryKey = JSON.stringify([search, categoryId, sort, page]);
+  const [announcedResult, setAnnouncedResult] = useState<{ queryKey: string; totalCount: number } | null>(null);
+
+  useEffect(() => {
+    if (products.data && !products.loading && !products.error) {
+      setAnnouncedResult({ queryKey: productQueryKey, totalCount: products.data.totalCount });
+    }
+  }, [productQueryKey, products.data, products.error, products.loading]);
+
   const crumbs = [{ name: 'خانه', path: '/' }, { name: 'جست‌وجو', path: '/search' }];
 
   function update(next: Record<string, string>) {
@@ -98,6 +108,12 @@ export function BrowsePage() {
             { value: 'price-desc', label: 'گران‌ترین' }
           ]}
         />
+      </div>
+
+      <div role="status" aria-live="polite" aria-atomic="true" className="visually-hidden">
+        {announcedResult?.queryKey === productQueryKey && !products.loading && !products.error
+          ? `${new Intl.NumberFormat('fa-IR').format(announcedResult.totalCount)} محصول پیدا شد`
+          : ''}
       </div>
 
       {products.loading ? <PageSkeleton rows={3} /> : null}
