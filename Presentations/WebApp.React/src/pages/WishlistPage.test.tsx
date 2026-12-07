@@ -43,4 +43,24 @@ describe('Storefront WishlistPage', () => {
     expect(screen.getByText('لیست ذخیره‌شده‌ها خالی است.')).toBeTruthy();
     expect(screen.getByText('روی قلب کنار هر محصول بزنید تا اینجا ذخیره شود.')).toBeTruthy();
   });
+
+  it('shows the load error instead of the empty wishlist message', () => {
+    const errorMessage = 'دریافت فهرست ذخیره‌شده‌ها انجام نشد.';
+    const ids = new Set<string>();
+
+    useWishlistMock.mockReturnValue({
+      ids,
+      products: [],
+      loading: false,
+      error: errorMessage,
+      has: (productId: string) => ids.has(productId),
+      toggle: vi.fn(async (_productId: string) => {}),
+      reload: vi.fn(async () => {})
+    });
+
+    renderWishlist();
+
+    expect(screen.getByText(errorMessage)).toBeTruthy();
+    expect(screen.queryByText('لیست ذخیره‌شده‌ها خالی است.')).toBeNull();
+  });
 });
