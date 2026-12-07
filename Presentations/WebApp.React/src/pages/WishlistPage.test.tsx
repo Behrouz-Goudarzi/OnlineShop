@@ -63,4 +63,23 @@ describe('Storefront WishlistPage', () => {
     expect(screen.getByText(errorMessage)).toBeTruthy();
     expect(screen.queryByText('لیست ذخیره‌شده‌ها خالی است.')).toBeNull();
   });
+
+  it('shows the loading indicator instead of the empty wishlist message', () => {
+    const ids = new Set<string>();
+
+    useWishlistMock.mockReturnValue({
+      ids,
+      products: [],
+      loading: true,
+      error: null,
+      has: (productId: string) => ids.has(productId),
+      toggle: vi.fn(async (_productId: string) => {}),
+      reload: vi.fn(async () => {})
+    });
+
+    const { container } = renderWishlist();
+
+    expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(screen.queryByText('لیست ذخیره‌شده‌ها خالی است.')).toBeNull();
+  });
 });
