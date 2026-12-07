@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -24,9 +24,7 @@ vi.mock('../components/ui/AdBanner', () => ({ AdBanner: () => null }));
 vi.mock('../components/ui/ErrorState', () => ({ ErrorState: ({ message, onRetry }: any) =>
   <div role="alert"><span>{message}</span><button onClick={onRetry}>retry</button></div> }));
 vi.mock('../components/ui/PageSkeleton', () => ({ PageSkeleton: () => <p>loading</p> }));
-vi.mock('../components/ui/Price', () => ({ Price: () => null }));
 vi.mock('../components/shop/ImageGallery', () => ({ ImageGallery: () => null }));
-vi.mock('../components/shop/WeightSelector', () => ({ WeightSelector: () => null }));
 vi.mock('../components/catalog/BackInStockForm', () => ({ BackInStockForm: () => null }));
 vi.mock('../components/catalog/ProductCommentForm', () => ({ ProductCommentForm: () => null }));
 vi.mock('../components/story/StoryRail', () => ({ StoryRail: () => null }));
@@ -100,5 +98,43 @@ describe('ProductDetailsPage comment pagination', () => {
       expect(await screen.findByText(expected, { exact: true })).toBeTruthy();
       cleanup();
     }
+  });
+
+  it('keeps the per-kilogram rate separate from the selected-weight amount', async () => {
+    getProduct.mockResolvedValue({
+      id: 'weighted-product',
+      categoryId: 'category-1',
+      name: 'کالای وزنی',
+      description: '',
+      available: true,
+      price: 100000,
+      pricePerKilogram: 100000,
+      currency: 'IRR',
+      unit: 'گرم',
+      quantityPolicy: { byWeight: true, minimumQuantity: 250, step: 250, maximumQuantity: 2000 },
+      images: [],
+      specs: []
+    });
+    listComments.mockResolvedValue([]);
+    render(<MemoryRouter initialEntries={['/products/weighted-product']}><Routes>
+      <Route path="/products/:productId" element={<ProductDetailsPage />} />
+    </Routes></MemoryRouter>);
+
+    expect(await screen.findByRole('heading', { name: 'کالای وزنی' })).toBeTruthy();
+    const unitPrice = screen.getByText('قیمت هر کیلوگرم').parentElement;
+    if (!unitPrice) throw new Error('The per-kilogram price section was not rendered.');
+    expect(within(unitPrice).getByText('۱۰۰٬۰۰۰ ریال', { exact: true })).toBeTruthy();
+
+    const quantityGroup = screen.getByRole('group', { name: 'مقدار سفارش' });
+    expect(within(quantityGroup).getByLabelText('مقدار سفارش به گرم').textContent).toBe('۲۵۰');
+    const selectedAmount = screen.getByText('مبلغ این مقدار').parentElement;
+    if (!selectedAmount) throw new Error('The selected-weight amount section was not rendered.');
+    expect(within(selectedAmount).getByText('۲۵٬۰۰۰ ریال', { exact: true })).toBeTruthy();
+
+    fireEvent.click(within(quantityGroup).getByRole('button', { name: 'افزایش مقدار' }));
+
+    expect(within(quantityGroup).getByLabelText('مقدار سفارش به گرم').textContent).toBe('۵۰۰');
+    expect(await within(selectedAmount).findByText('۵۰٬۰۰۰ ریال', { exact: true })).toBeTruthy();
+    expect(within(unitPrice).getByText('۱۰۰٬۰۰۰ ریال', { exact: true })).toBeTruthy();
   });
 });
