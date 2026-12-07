@@ -80,6 +80,14 @@ export function BrowsePage() {
             ...(categories.data ?? []).map((category) => ({ value: category.id, label: category.name }))
           ]}
         />
+        {categories.error ? (
+          <div role="alert" className="text-sm text-danger">
+            <p>دسته‌بندی‌ها بارگیری نشدند</p>
+            <button type="button" className="button button-secondary" onClick={categories.reload}>
+              تلاش دوباره برای دسته‌بندی‌ها
+            </button>
+          </div>
+        ) : null}
         <GlassSelect
           label="ترتیب"
           value={sort}

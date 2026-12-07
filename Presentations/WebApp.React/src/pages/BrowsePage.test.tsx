@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
+import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
-import type { Product } from '../api/types';
+import type { Category, Product } from '../api/types';
 import { BrowsePage } from './BrowsePage';
 
 const { cartActions } = vi.hoisted(() => ({
@@ -19,6 +20,15 @@ vi.mock('../hooks/useProductStories', () => ({ useProductStories: () => [] }));
 vi.mock('../components/story/StoryViewerProvider', () => ({ useStoryViewer: () => ({ open: vi.fn() }) }));
 
 const listProductsMock = vi.mocked(listProducts);
+const listCategoriesMock = vi.mocked(listCategories);
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
 
 function RouteLocation() {
   return <output data-testid="route-location">{useLocation().pathname}</output>;
@@ -28,6 +38,10 @@ describe('BrowsePage page query', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  beforeEach(() => {
+    listCategoriesMock.mockResolvedValue([]);
   });
 
   it.each([
@@ -93,5 +107,48 @@ describe('BrowsePage page query', () => {
       sort: 'price',
       page: 2
     });
+  });
+
+  it('retries only failed categories while keeping product results usable', async () => {
+    const fixture = {
+      id: 'product-1', name: 'Fixture rice', categoryId: 'cat-1', unit: 'bag', price: 1000,
+      currency: 'IRR', imageUrl: '', description: '', available: true
+    } satisfies Product;
+    const categoryRetry = deferred<Category[]>();
+    listCategoriesMock.mockRejectedValueOnce(new Error('categories unavailable'))
+      .mockReturnValueOnce(categoryRetry.promise);
+    listProductsMock.mockResolvedValue({ items: [fixture], totalCount: 1 });
+    const initialSearch = '/search?q=%D8%A8%D8%B1%D9%86%D8%AC&sort=price&page=2';
+    const router = createMemoryRouter([{ path: '/search', element: <BrowsePage /> }], { initialEntries: [initialSearch] });
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText('دسته‌بندی‌ها بارگیری نشدند')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'تلاش دوباره برای دسته‌بندی‌ها' })).toBeTruthy();
+    expect(await screen.findAllByRole('link', { name: 'Fixture rice' })).toHaveLength(2);
+    expect(screen.queryByText('محصولی پیدا نشد.')).toBeNull();
+    expect(listProductsMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'تلاش دوباره برای دسته‌بندی‌ها' }));
+    await waitFor(() => expect(listCategoriesMock).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByRole('link', { name: 'Fixture rice' })).toHaveLength(2);
+    expect(listProductsMock).toHaveBeenCalledTimes(1);
+    expect(router.state.location.search).toBe(initialSearch.slice('/search'.length));
+
+    categoryRetry.resolve([{ id: 'cat-1', name: 'غلات', icon: '' }]);
+    await waitFor(() => expect(screen.queryByText('دسته‌بندی‌ها بارگیری نشدند')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'دسته' }));
+    expect(await screen.findByRole('option', { name: 'غلات' })).toBeTruthy();
+    expect(listProductsMock).toHaveBeenCalledTimes(1);
+    expect(router.state.location.search).toBe(initialSearch.slice('/search'.length));
+  });
+
+  it('treats an empty categories response as a successful empty result', async () => {
+    listCategoriesMock.mockResolvedValue([]);
+    listProductsMock.mockResolvedValue({ items: [], totalCount: 0 });
+    render(<MemoryRouter initialEntries={['/search']}><BrowsePage /></MemoryRouter>);
+
+    await waitFor(() => expect(listCategoriesMock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('دسته‌بندی‌ها بارگیری نشدند')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'تلاش دوباره برای دسته‌بندی‌ها' })).toBeNull();
   });
 });
