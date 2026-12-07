@@ -1,10 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import type { Product } from '../api/types';
 import { useWishlist } from '../state/WishlistProvider';
 import { WishlistPage } from './WishlistPage';
 
 vi.mock('../state/WishlistProvider', () => ({ useWishlist: vi.fn() }));
+vi.mock('../hooks/useProductStories', () => ({ useProductStories: () => [] }));
+vi.mock('../state/CartProvider', () => ({
+  useCart: vi.fn(() => ({
+    add: vi.fn(),
+    busy: false,
+    cart: { items: [] },
+    setQuantity: vi.fn(),
+    remove: vi.fn()
+  }))
+}));
+vi.mock('../components/story/StoryViewerProvider', () => ({
+  useStoryViewer: vi.fn(() => ({ activeSlug: null, open: vi.fn(), close: vi.fn() }))
+}));
+vi.mock('../state/CompareProvider', () => ({
+  useCompare: vi.fn(() => ({
+    ids: [],
+    has: vi.fn(() => false),
+    toggle: vi.fn(),
+    remove: vi.fn(),
+    clear: vi.fn()
+  }))
+}));
+vi.mock('../components/ui/ToastProvider', () => ({ useToast: vi.fn(() => ({ push: vi.fn() })) }));
 
 const useWishlistMock = vi.mocked(useWishlist);
 
@@ -102,5 +126,34 @@ describe('Storefront WishlistPage', () => {
       screen.getByText('کالایی در فهرست شما ذخیره شده است، اما جزئیات آن برای نمایش در دسترس نیست.')
     ).toBeTruthy();
     expect(screen.queryByText('لیست ذخیره‌شده‌ها خالی است.')).toBeNull();
+  });
+
+  it('shows the product title for a saved wishlist item', () => {
+    const product: Product = {
+      id: 'wishlist-fixture-id',
+      name: 'عنوان ساختگی یکتا',
+      categoryId: 'fixture-category',
+      unit: 'عدد',
+      price: 1000,
+      currency: 'TOM',
+      imageUrl: '',
+      description: '',
+      available: true
+    };
+    const ids = new Set([product.id]);
+
+    useWishlistMock.mockReturnValue({
+      ids,
+      products: [product],
+      loading: false,
+      error: null,
+      has: (productId: string) => ids.has(productId),
+      toggle: vi.fn(async (_productId: string) => {}),
+      reload: vi.fn(async () => {})
+    });
+
+    renderWishlist();
+
+    expect(screen.getByText(product.name, { exact: true })).toBeTruthy();
   });
 });
