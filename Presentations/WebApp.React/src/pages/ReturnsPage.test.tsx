@@ -144,4 +144,33 @@ describe('Storefront ReturnsPage', () => {
     });
     expect(screen.queryByText('محصول A')).toBeNull();
   });
+
+  it('sends one return request when the submit button is clicked twice while pending', async () => {
+    const pendingReturn = deferred<CustomerReturn>();
+    getOrderMock.mockResolvedValue(orderDetail('order-B', 'sku-B', 'محصول B'));
+    createReturnMock.mockReturnValueOnce(pendingReturn.promise);
+    renderReturns();
+
+    fireEvent.change(screen.getByLabelText('شمارهٔ سفارش'), { target: { value: 'order-B' } });
+    expect(await screen.findByText('محصول B')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('مقدار مرجوعی'), { target: { value: '1' } });
+
+    const submitButton = screen.getByRole('button', { name: 'ثبت درخواست مرجوعی' });
+    fireEvent.click(submitButton);
+    await waitFor(() => expect(createReturnMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(submitButton);
+    expect(createReturnMock).toHaveBeenCalledTimes(1);
+
+    pendingReturn.resolve(returnItem('Requested', 'درخواست ثبت شد'));
+    expect((await screen.findByRole('status')).textContent).toContain('درخواست مرجوعی ثبت شد');
+    expect(createReturnMock).toHaveBeenCalledTimes(1);
+    expect(createReturnMock).toHaveBeenCalledWith({
+      orderId: 'order-B',
+      reason: 'CustomerChangedMind',
+      reasonNote: null,
+      destination: 'Wallet',
+      lines: [{ productId: 'sku-B', quantity: 1 }],
+      photoUrls: []
+    });
+  });
 });
