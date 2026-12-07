@@ -1,7 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { SearchSuggest } from './SearchSuggest';
+
+function CurrentPath() {
+  return <output data-testid="current-path">{useLocation().pathname}</output>;
+}
 
 describe('SearchSuggest request cadence', () => {
   afterEach(() => {
@@ -108,5 +112,53 @@ describe('SearchSuggest request cadence', () => {
 
     expect(screen.getByRole('option', { name: /Final query product/ })).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Short query product/ })).toBeNull();
+  });
+
+  it('navigates to the keyboard-active suggestion instead of the first option', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn((input: RequestInfo | URL): Promise<Response> => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/api/catalog/categories')) {
+        return Promise.resolve(new Response('[]', { status: 200 }));
+      }
+      if (url.pathname.endsWith('/api/catalog/products')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          items: [
+            { id: 'sku-first', name: 'First rice product', available: true, unit: 'kg' },
+            { id: 'sku-second', name: 'Second rice product', available: true, unit: 'kg' }
+          ],
+          totalCount: 2
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      throw new Error(`Unexpected request: ${url.pathname}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <SearchSuggest />
+        <CurrentPath />
+      </MemoryRouter>
+    );
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'rice' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(220);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const firstOption = screen.getByRole('option', { name: /First rice product/ });
+    const secondOption = screen.getByRole('option', { name: /Second rice product/ });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(secondOption.getAttribute('aria-selected')).toBe('true');
+    expect(firstOption.getAttribute('aria-selected')).toBe('false');
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(screen.getByTestId('current-path').textContent).toBe('/products/sku-second');
   });
 });
