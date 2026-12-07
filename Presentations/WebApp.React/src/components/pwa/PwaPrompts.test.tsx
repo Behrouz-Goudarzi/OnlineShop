@@ -13,6 +13,8 @@ import { activateWaitingWorker } from '../../pwa/register';
 import { INSTALL_DISMISS_KEY, UPDATE_DISMISS_KEY } from './promptPreferences';
 import { createBuildRevision } from '../../../scripts/revision-sw.mjs';
 
+const originalServiceWorker = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+
 const pwaMocks = vi.hoisted(() => ({
   activateWaitingWorker: vi.fn(),
   registerServiceWorker: vi.fn<(onUpdateReady: (revision: string | null) => void) => void>()
@@ -74,14 +76,18 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
   pwaMocks.registerServiceWorker.mockReset();
+  pwaMocks.activateWaitingWorker.mockReset();
+  if (originalServiceWorker) Object.defineProperty(navigator, 'serviceWorker', originalServiceWorker);
+  else Reflect.deleteProperty(navigator, 'serviceWorker');
 });
 
 describe('PWA prompts', () => {
-  it('lets the shopper close an update prompt and activates immediately on request', () => {
+  it('lets the shopper close an update prompt and activates immediately on request', async () => {
+    pwaMocks.activateWaitingWorker.mockResolvedValue('requested');
     const onDismiss = vi.fn();
     const container = mount(<UpdateToast onDismiss={onDismiss} />);
     const update = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('همین حالا'));
-    act(() => update?.click());
+    await act(async () => { update?.click(); await Promise.resolve(); });
     expect(activateWaitingWorker).toHaveBeenCalledOnce();
 
     const close = container.querySelector<HTMLButtonElement>('[aria-label="بستن پیام به‌روزرسانی"]');
@@ -125,6 +131,49 @@ describe('PWA prompts', () => {
 
     expect(activateWaitingWorker).toHaveBeenCalledOnce();
     expect(draft.value).toBe('unsent form draft');
+  });
+
+  it('continues with the current version when the waiting worker is gone', async () => {
+    vi.useFakeTimers();
+    const registrationApi = await vi.importActual<typeof import('../../pwa/register')>('../../pwa/register');
+    const workerContainer = {
+      getRegistration: vi.fn().mockResolvedValue({ waiting: null }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn()
+    };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: workerContainer });
+    let announceUpdateReady: ((revision: string | null) => void) | undefined;
+    pwaMocks.registerServiceWorker.mockImplementation((onUpdateReady) => { announceUpdateReady = onUpdateReady; });
+    pwaMocks.activateWaitingWorker.mockImplementation(() => registrationApi.activateWaitingWorker());
+    const container = mount(<><LocalDraftForm /><PwaLayer /></>);
+    const draft = container.querySelector('input');
+    if (!draft) throw new Error('Local draft input not found');
+    fireEvent.change(draft, { target: { value: 'unsent form draft' } });
+    act(() => announceUpdateReady?.(null));
+    await act(async () => { await Promise.resolve(); });
+
+    const applyUpdate = container.querySelector<HTMLButtonElement>('.pwa-toast-primary');
+    if (!applyUpdate) throw new Error('Apply update button not found');
+    await act(async () => { applyUpdate.click(); await Promise.resolve(); });
+
+    expect(activateWaitingWorker).toHaveBeenCalledOnce();
+    expect(workerContainer.addEventListener).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('به‌روزرسانی اعمال نشد.');
+    expect(container.textContent).toContain('ادامه با نسخهٔ فعلی');
+    expect(draft.value).toBe('unsent form draft');
+
+    const continueWithCurrentVersion = [...container.querySelectorAll('button')]
+      .find((button) => button.textContent?.includes('ادامه با نسخهٔ فعلی'));
+    if (!continueWithCurrentVersion) throw new Error('Continue with current version button not found');
+    act(() => continueWithCurrentVersion.click());
+    expect(container.querySelector('.pwa-toast-primary')).toBeNull();
+    expect(draft.value).toBe('unsent form draft');
+
+    draft.focus();
+    fireEvent.change(draft, { target: { value: 'unsent form draft continued' } });
+    expect(draft.value).toBe('unsent form draft continued');
+    expect(document.activeElement).toBe(draft);
+    expect(activateWaitingWorker).toHaveBeenCalledOnce();
   });
 
   it('dismisses only the same worker revision for the current session', async () => {

@@ -1,6 +1,7 @@
 /** Registers the storefront service worker and reports when a new build is waiting. */
 export type WorkerRevision = string | null;
 export type UpdateReadyHandler = (revision: WorkerRevision) => void;
+export type WorkerActivationResult = 'requested' | 'failed';
 
 const revisionPattern = /^[a-f0-9]{12}$/;
 const revisionMessageTimeoutMs = 1_000;
@@ -72,10 +73,29 @@ export function registerServiceWorker(onUpdateReady: UpdateReadyHandler): void {
   });
 }
 
-/** Tells the waiting worker to take over, then reloads once it controls the page. */
-export function activateWaitingWorker(): void {
-  navigator.serviceWorker?.getRegistration().then((registration) => {
-    registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
-  });
-  navigator.serviceWorker?.addEventListener('controllerchange', () => window.location.reload(), { once: true });
+/** Requests takeover from the waiting worker and reloads only after it controls the page. */
+export async function activateWaitingWorker(): Promise<WorkerActivationResult> {
+  const serviceWorker = 'serviceWorker' in navigator ? navigator.serviceWorker : undefined;
+  if (!serviceWorker) return 'failed';
+
+  let registration: ServiceWorkerRegistration | undefined;
+  try {
+    registration = await serviceWorker.getRegistration();
+  } catch {
+    return 'failed';
+  }
+
+  const waiting = registration?.waiting;
+  if (!waiting) return 'failed';
+
+  const reloadOnControllerChange = () => window.location.reload();
+  try {
+    serviceWorker.addEventListener('controllerchange', reloadOnControllerChange, { once: true });
+    waiting.postMessage({ type: 'SKIP_WAITING' });
+  } catch {
+    serviceWorker.removeEventListener('controllerchange', reloadOnControllerChange);
+    return 'failed';
+  }
+
+  return 'requested';
 }
