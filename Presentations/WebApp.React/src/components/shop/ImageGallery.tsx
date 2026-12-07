@@ -317,7 +317,7 @@ export function ImageGallery({ images, fallbackUrl, alt, ratio = 'four-three' }:
               key={item.id}
               type="button"
               className={`${styles.thumb} ${itemIndex === index ? styles.thumbActive : ''}`.trim()}
-              aria-label={`نمایش تصویر ${itemIndex + 1}`}
+              aria-label={`نمایش تصویر ${itemIndex + 1}: ${item.alt}`}
               aria-current={itemIndex === index}
               data-gallery-index={itemIndex}
               onClick={() => select(itemIndex)}
