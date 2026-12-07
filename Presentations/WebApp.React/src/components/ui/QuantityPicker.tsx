@@ -97,6 +97,12 @@ export function QuantityPicker({ value, onChange, policy, unitTitle, busy = fals
           حداقل {formatNumber(min)} گرم · هر گام {formatNumber(step)} گرم
         </p>
       ) : null}
+
+      {value >= max ? (
+        <p className="quantity-hint muted" role="status">
+          به حداکثر مقدار مجاز رسیده‌اید: {formatNumber(fromGrams(max, unit))} {unitLabel}
+        </p>
+      ) : null}
     </div>
   );
 }
