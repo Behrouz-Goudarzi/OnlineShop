@@ -6,7 +6,7 @@ import { Seo } from '../components/ui/Seo';
 import { useWishlist } from '../state/WishlistProvider';
 
 export function WishlistPage() {
-  const { products, loading, error, reload } = useWishlist();
+  const { ids, products, loading, error, reload } = useWishlist();
 
   return (
     <>
@@ -20,10 +20,14 @@ export function WishlistPage() {
       {loading ? <PageSkeleton rows={3} /> : null}
       {error ? <ErrorState message={error} onRetry={() => void reload()} /> : null}
       {!loading && !error && products.length === 0 ? (
-        <EmptyState
-          title="لیست ذخیره‌شده‌ها خالی است."
-          description="روی قلب کنار هر محصول بزنید تا اینجا ذخیره شود."
-        />
+        ids.size === 0 ? (
+          <EmptyState
+            title="لیست ذخیره‌شده‌ها خالی است."
+            description="روی قلب کنار هر محصول بزنید تا اینجا ذخیره شود."
+          />
+        ) : (
+          <p>کالایی در فهرست شما ذخیره شده است، اما جزئیات آن برای نمایش در دسترس نیست.</p>
+        )
       ) : null}
       {products.length > 0 ? <ProductGrid products={products} /> : null}
       <p className="muted">
