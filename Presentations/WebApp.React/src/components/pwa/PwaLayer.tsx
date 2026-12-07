@@ -4,18 +4,37 @@ import { InstallPrompt } from './InstallPrompt';
 import { UpdateToast } from './UpdateToast';
 import { useTheme } from '../../state/ThemeProvider';
 import { useCart } from '../../state/CartProvider';
-import { UPDATE_DISMISS_KEY, wasPromptDismissedRecently } from './promptPreferences';
+
+const UPDATE_DISMISSED_PREFIX = 'shop:update-dismissed:';
+
+function wasUpdateDismissed(revision: string | null): boolean {
+  if (!revision) return false;
+  try {
+    return window.sessionStorage.getItem(`${UPDATE_DISMISSED_PREFIX}${revision}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberUpdateDismissal(revision: string | null): void {
+  if (!revision) return;
+  try {
+    window.sessionStorage.setItem(`${UPDATE_DISMISSED_PREFIX}${revision}`, '1');
+  } catch {
+    // If session storage is unavailable, keep offering the update rather than hiding later builds.
+  }
+}
 
 /** Mounts the service worker lifecycle UI: install offer and new-version notice. */
 export function PwaLayer() {
-  const [updateReady, setUpdateReady] = useState(false);
+  const [pendingUpdate, setPendingUpdate] = useState<{ revision: string | null } | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   const { theme } = useTheme();
   const { itemCount, pendingSyncCount, syncNotice } = useCart();
 
   useEffect(() => {
-    registerServiceWorker(() => {
-      if (!wasPromptDismissedRecently(UPDATE_DISMISS_KEY)) setUpdateReady(true);
+    registerServiceWorker((revision) => {
+      if (!wasUpdateDismissed(revision)) setPendingUpdate({ revision });
     });
   }, []);
 
@@ -50,7 +69,15 @@ export function PwaLayer() {
             : 'اتصال اینترنت برقرار نیست؛ برخی اطلاعات ممکن است قدیمی باشند.'}
         </div>
       ) : null}
-      {updateReady ? <UpdateToast onDismiss={() => setUpdateReady(false)} /> : null}
+      {pendingUpdate ? (
+        <UpdateToast
+          key={pendingUpdate.revision ?? 'unknown'}
+          onDismiss={() => {
+            rememberUpdateDismissal(pendingUpdate.revision);
+            setPendingUpdate(null);
+          }}
+        />
+      ) : null}
     </>
   );
 }

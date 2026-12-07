@@ -125,6 +125,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'GET_BUILD_REVISION') {
+    event.ports?.[0]?.postMessage({ type: 'BUILD_REVISION', revision: CACHE_REVISION });
+  }
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
   if (event.data && event.data.type === 'SYNC_CART_ADDS') event.waitUntil(syncQueuedCartAdds());
 });

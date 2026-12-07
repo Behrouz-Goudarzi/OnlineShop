@@ -1,8 +1,44 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { runInNewContext } from 'node:vm';
+import { MessageChannel as NodeMessageChannel } from 'node:worker_threads';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBuildRevision, renderVersionedServiceWorker } from '../../scripts/revision-sw.mjs';
+import { observeRegistrationUpdates, readWorkerRevision } from './register';
+
+async function createCandidate(indexHtml: string) {
+  const distDirectory = await mkdtemp(join(tmpdir(), 'shop-sw-candidate-'));
+  const source = await readFile(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+  await Promise.all([
+    writeFile(join(distDirectory, 'index.html'), indexHtml),
+    writeFile(join(distDirectory, 'manifest.webmanifest'), '{"name":"shop"}'),
+    writeFile(join(distDirectory, 'sw.js'), source)
+  ]);
+  const revision = await createBuildRevision(distDirectory);
+  const artifact = renderVersionedServiceWorker(source, revision);
+  const listeners = new Map<string, (event: { data: unknown; ports: MessagePort[] }) => void>();
+  const workerScope = {
+    addEventListener: (type: string, listener: (event: { data: unknown; ports: MessagePort[] }) => void) => {
+      listeners.set(type, listener);
+    },
+    location: { origin: 'https://shop.test' }
+  };
+  runInNewContext(artifact, { self: workerScope });
+  const candidate = Object.assign(new EventTarget(), {
+    state: 'installed' as ServiceWorkerState,
+    postMessage: (data: unknown, transfer?: Transferable[]) => {
+      listeners.get('message')?.({ data, ports: (transfer ?? []) as MessagePort[] });
+    }
+  }) as unknown as ServiceWorker;
+
+  return { revision, candidate, distDirectory };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe('storefront service worker build revision', () => {
   it('replaces the worker cache token with a stable build revision', async () => {
@@ -24,6 +60,50 @@ describe('storefront service worker build revision', () => {
     } finally {
       await rm(distDirectory, { recursive: true, force: true });
     }
+  });
+
+  it('reads revisions from waiting and newly installed candidate worker artifacts', async () => {
+    vi.stubGlobal('MessageChannel', NodeMessageChannel);
+    const candidateA = await createCandidate('<script src="/assets/app-a.js"></script>');
+    const candidateB = await createCandidate('<script src="/assets/app-b.js"></script>');
+    try {
+      expect(candidateB.revision).not.toBe(candidateA.revision);
+      expect(await readWorkerRevision(candidateA.candidate)).toBe(candidateA.revision);
+
+      const waitingRegistration = Object.assign(new EventTarget(), {
+        waiting: candidateA.candidate,
+        installing: null
+      }) as EventTarget & ServiceWorkerRegistration;
+      const waitingRevision = new Promise<string | null>((resolveRevision) => {
+        observeRegistrationUpdates(waitingRegistration, resolveRevision, () => true);
+      });
+      expect(await waitingRevision).toBe(candidateA.revision);
+
+      const installingRegistration = Object.assign(new EventTarget(), {
+        waiting: null,
+        installing: candidateB.candidate
+      }) as EventTarget & ServiceWorkerRegistration;
+      const installedRevision = new Promise<string | null>((resolveRevision) => {
+        observeRegistrationUpdates(installingRegistration, resolveRevision, () => true);
+      });
+      installingRegistration.dispatchEvent(new Event('updatefound'));
+      candidateB.candidate.dispatchEvent(new Event('statechange'));
+      expect(await installedRevision).toBe(candidateB.revision);
+    } finally {
+      await Promise.all([
+        rm(candidateA.distDirectory, { recursive: true, force: true }),
+        rm(candidateB.distDirectory, { recursive: true, force: true })
+      ]);
+    }
+  });
+
+  it('treats a worker that cannot report its revision as unknown', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('MessageChannel', NodeMessageChannel);
+    const oldWorker = { postMessage: vi.fn() } as unknown as ServiceWorker;
+    const revision = readWorkerRevision(oldWorker);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await revision).toBeNull();
   });
 
   it('keeps cart, identity, order and payment endpoints out of every cache strategy', async () => {

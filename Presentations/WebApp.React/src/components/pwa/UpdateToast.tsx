@@ -1,18 +1,16 @@
 import { useEffect } from 'react';
 import { activateWaitingWorker } from '../../pwa/register';
-import { PROMPT_AUTO_DISMISS_MS, UPDATE_DISMISS_KEY, rememberPromptDismissal } from './promptPreferences';
+import { PROMPT_AUTO_DISMISS_MS } from './promptPreferences';
 
 export function UpdateToast({ onDismiss }: { onDismiss: () => void }) {
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      rememberPromptDismissal(UPDATE_DISMISS_KEY);
       onDismiss();
     }, PROMPT_AUTO_DISMISS_MS);
     return () => window.clearTimeout(timer);
   }, [onDismiss]);
 
   function dismiss() {
-    rememberPromptDismissal(UPDATE_DISMISS_KEY);
     onDismiss();
   }
 
