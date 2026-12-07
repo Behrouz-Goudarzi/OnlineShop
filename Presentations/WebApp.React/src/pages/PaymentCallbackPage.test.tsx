@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { CartSnapshot, Product } from '../api/types';
 
 const api = vi.hoisted(() => ({ getCart: vi.fn(), removeItem: vi.fn(), confirmPayment: vi.fn() }));
@@ -15,7 +15,7 @@ vi.mock('../api/resources/cart/actions/setQuantity', () => ({ setQuantity: vi.fn
 vi.mock('../api/resources/payments/actions/confirmPayment', () => ({ confirmPayment: api.confirmPayment }));
 vi.mock('../pwa/cartQueue', () => queue);
 
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { PaymentCallbackPage } from './PaymentCallbackPage';
 import { CartProvider, useCart } from '../state/CartProvider';
 
@@ -40,6 +40,27 @@ function snapshot(...lines: Array<{ productId: string; quantity: number }>): Car
 function CartProbe() {
   const { cart } = useCart();
   return <output aria-label="cart-lines">{cart.items.map((line) => `${line.product.id}:${line.quantity}`).join(',')}</output>;
+}
+
+function CallbackNavigation() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button type="button" onClick={() => navigate('/orders')}>Leave callback</button>
+      <button type="button" onClick={() => navigate('/payment/callback?token=payment-a&status=ok&sig=signed')}>Reopen callback</button>
+      <Routes>
+        <Route path="/payment/callback" element={<PaymentCallbackPage />} />
+        <Route path="/orders" element={<p>Other page</p>} />
+      </Routes>
+    </>
+  );
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((complete, fail) => { resolve = complete; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 function renderPaymentCallback() {
@@ -130,6 +151,33 @@ describe('PaymentCallbackPage cart behavior', () => {
 
     expect(await screen.findByRole('heading', { name: 'پرداخت انجام نشد' })).toBeTruthy();
     expect(screen.queryByText('نتیجهٔ پرداخت هنوز مشخص نیست. برای اطلاع از وضعیت، سفارش‌های خود را بررسی کنید.')).toBeNull();
+  });
+
+  it('does not show payment success while the same callback is reopened before its response', async () => {
+    api.getCart.mockReset().mockResolvedValue(snapshot());
+    const confirmation = deferred<{ orderId: string; paymentId: string; status: string; alreadySettled: boolean }>();
+    api.confirmPayment.mockReturnValue(confirmation.promise);
+    render(
+      <MemoryRouter initialEntries={['/payment/callback?token=payment-a&status=ok&sig=signed']}>
+        <CartProvider>
+          <CallbackNavigation />
+        </CartProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('heading', { name: 'در حال تأیید پرداخت' })).toBeTruthy();
+    expect(screen.queryByText(/پرداخت با موفقیت انجام شد/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Leave callback' }));
+    expect(await screen.findByText('Other page')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen callback' }));
+    expect(await screen.findByRole('heading', { name: 'در حال تأیید پرداخت' })).toBeTruthy();
+    expect(screen.queryByText(/پرداخت با موفقیت انجام شد/)).toBeNull();
+
+    await act(async () => confirmation.reject(new TypeError('network timeout')));
+
+    expect(await screen.findByText('نتیجهٔ پرداخت هنوز مشخص نیست. برای اطلاع از وضعیت، سفارش‌های خود را بررسی کنید.')).toBeTruthy();
+    expect(screen.queryByText(/پرداخت با موفقیت انجام شد/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'در حال تأیید پرداخت' })).toBeNull();
   });
 
   it('does not clear a newer payment intent when an older callback completes', async () => {
