@@ -83,4 +83,25 @@ describe('AccountPage form isolation', () => {
     expect(currentPasswordField.getAttribute('aria-describedby')).toBe(currentPasswordError.id);
     expect(currentPasswordField.getAttribute('aria-invalid')).toBe('true');
   });
+
+  it('does not present a failed loyalty request as zero points', async () => {
+    getMyLoyaltyMock.mockRejectedValueOnce(new Error('loyalty unavailable'));
+    renderAccount();
+
+    const loyaltySection = document.getElementById('account-loyalty');
+    expect(await screen.findByText('loyalty unavailable')).toBeTruthy();
+    expect(loyaltySection?.textContent).not.toContain('امتیاز قابل استفاده');
+    expect(loyaltySection?.textContent).not.toContain('۰');
+  });
+
+  it('shows zero points when the successful loyalty response reports zero', async () => {
+    getMyLoyaltyMock.mockResolvedValueOnce({
+      points: 0, tier: 'Bronze', windowSpend: 0, nextTierThreshold: 0, nextTier: null, recent: []
+    });
+    renderAccount();
+
+    const loyaltySection = document.getElementById('account-loyalty');
+    expect(await screen.findByText('امتیاز قابل استفاده')).toBeTruthy();
+    expect(loyaltySection?.textContent).toContain('۰');
+  });
 });
