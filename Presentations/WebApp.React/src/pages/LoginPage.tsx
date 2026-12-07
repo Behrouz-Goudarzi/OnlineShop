@@ -140,6 +140,7 @@ export function LoginPage() {
 
             {hint ? <p className="inline-note" role="status">{hint}</p> : null}
             {error ? <p className="inline-error" role="alert">{error}</p> : null}
+            {busy ? <p className="visually-hidden" role="status" aria-live="polite">در حال انجام…</p> : null}
 
             {/* skill: button-system - one primary action with a real loading state. */}
             <Button type="submit" block loading={busy} disabled={mode === 'otp' && otpSent && code.length < 6}>
