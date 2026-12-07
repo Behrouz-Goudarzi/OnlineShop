@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom';
 
 const listComments = vi.hoisted(() => vi.fn());
 const getProduct = vi.hoisted(() => vi.fn());
@@ -138,5 +138,60 @@ describe('ProductDetailsPage comment pagination', () => {
     expect(within(quantityGroup).getByLabelText('مقدار سفارش به گرم').textContent).toBe('۵۰۰');
     expect(await within(selectedAmount).findByText('۵۰٬۰۰۰ ریال', { exact: true })).toBeTruthy();
     expect(within(unitPrice).getByText('۱۰۰٬۰۰۰ ریال', { exact: true })).toBeTruthy();
+  });
+
+  it('does not show a late comment response from product A under product B', async () => {
+    let resolveA!: (comments: { id: string; productId: string; displayName: string; text: string; createdAt: string; isApproved: boolean }[]) => void;
+    let signalA: AbortSignal | undefined;
+    const responseA = new Promise<{ id: string; productId: string; displayName: string; text: string; createdAt: string; isApproved: boolean }[]>((resolve) => {
+      resolveA = resolve;
+    });
+    const commentB = {
+      id: 'comment-B', productId: 'product-B', displayName: 'مشتری B',
+      text: 'نظر مخصوص B', createdAt: new Date().toISOString(), isApproved: true,
+    };
+    const commentA = {
+      id: 'comment-A', productId: 'product-A', displayName: 'مشتری A',
+      text: 'نظر مخصوص A', createdAt: new Date().toISOString(), isApproved: true,
+    };
+
+    getProduct.mockImplementation((productId: string) => Promise.resolve({
+      id: productId, name: productId === 'product-A' ? 'کالای A' : 'کالای B',
+      description: '', available: true, price: 100, currency: 'IRR', unit: 'عدد',
+      quantityPolicy: { byWeight: false, minimumQuantity: 1, step: 1, maximumQuantity: 10 },
+      images: [], specs: [],
+    }));
+    listComments.mockImplementation((productId: string, signal: AbortSignal) => {
+      if (productId === 'product-A') {
+        signalA = signal;
+        return responseA;
+      }
+      return Promise.resolve([commentB]);
+    });
+
+    const router = createMemoryRouter([{
+      path: '/products/:productId',
+      element: <ProductDetailsPage />,
+    }], { initialEntries: ['/products/product-A'] });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() => expect(listComments).toHaveBeenCalledWith('product-A', expect.any(AbortSignal)));
+    expect(signalA).toBeDefined();
+    await router.navigate('/products/product-B');
+    expect(await screen.findByRole('heading', { name: 'کالای B' })).toBeTruthy();
+    await waitFor(() => expect(listComments).toHaveBeenCalledWith('product-B', expect.any(AbortSignal)));
+    expect(signalA?.aborted).toBe(true);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'نظر خریداران' }));
+    const reviewsPanel = screen.getByRole('tabpanel', { name: 'نظر خریداران' });
+    expect(await within(reviewsPanel).findByText('نظر مخصوص B')).toBeTruthy();
+
+    await act(async () => {
+      resolveA([commentA]);
+      await responseA;
+    });
+
+    expect(within(reviewsPanel).getByText('نظر مخصوص B')).toBeTruthy();
+    expect(within(reviewsPanel).queryByText('نظر مخصوص A')).toBeNull();
   });
 });
