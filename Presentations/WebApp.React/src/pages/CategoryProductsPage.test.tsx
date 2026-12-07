@@ -1,16 +1,21 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, Route, Routes, RouterProvider } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
 import type { Category } from '../api/types';
+import type { Product } from '../api/types';
 import { CategoryProductsPage } from './CategoryProductsPage';
+import { CategoriesPage } from './CategoriesPage';
 
 vi.mock('../api/resources/catalog/actions/listCategories', () => ({ listCategories: vi.fn() }));
 vi.mock('../api/resources/catalog/actions/listProducts', () => ({ listProducts: vi.fn() }));
-vi.mock('../components/ui/Breadcrumbs', () => ({ Breadcrumbs: () => null }));
 vi.mock('../components/ui/Seo', () => ({ Seo: () => null }));
-vi.mock('../components/product/ProductGrid', () => ({ ProductGrid: () => null }));
+vi.mock('../components/product/ProductGrid', () => ({
+  ProductGrid: ({ products }: { products: Array<{ id: string; name: string }> }) => (
+    <div>{products.map((product) => <span key={product.id}>{product.name}</span>)}</div>
+  )
+}));
 
 const listCategoriesMock = vi.mocked(listCategories);
 const listProductsMock = vi.mocked(listProducts);
@@ -94,5 +99,46 @@ describe('CategoryProductsPage category availability', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.queryByText('در این دسته محصولی موجود نیست.')).toBeNull();
     expect(screen.queryByText('این دسته‌بندی در دسترس نیست')).toBeNull();
+  });
+
+  it('requests page one on the first real navigation from category A page two to category B', async () => {
+    const categories: Category[] = [
+      { id: 'cat-a', name: 'آلفا', icon: '' },
+      { id: 'cat-b', name: 'بتا', icon: '' }
+    ];
+    const productA = {
+      id: 'product-a', name: 'Product A page two', categoryId: 'cat-a', unit: 'bag', price: 1000,
+      currency: 'IRR', imageUrl: '', description: '', available: true
+    } satisfies Product;
+    const productB = {
+      id: 'product-b', name: 'Product B first page', categoryId: 'cat-b', unit: 'bag', price: 1000,
+      currency: 'IRR', imageUrl: '', description: '', available: true
+    } satisfies Product;
+    listCategoriesMock.mockResolvedValue(categories);
+    listProductsMock.mockResolvedValueOnce({ items: [productA], totalCount: 25 })
+      .mockResolvedValueOnce({ items: [productB], totalCount: 1 });
+    const router = createMemoryRouter([
+      { path: '/categories', element: <CategoriesPage /> },
+      { path: '/categories/:categoryId', element: <CategoryProductsPage /> }
+    ], { initialEntries: ['/categories/cat-a?page=2'] });
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText('Product A page two')).toBeTruthy();
+    expect(router.state.location.search).toBe('?page=2');
+    expect(listProductsMock.mock.calls[0]?.[0]).toMatchObject({ categoryId: 'cat-a', page: 2 });
+
+    fireEvent.click(screen.getByRole('link', { name: 'دسته‌بندی‌ها' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/categories'));
+    const categoryBLink = document.querySelector<HTMLAnchorElement>('a[href="/categories/cat-b"]');
+    if (!categoryBLink) throw new Error('The actual category B link was not rendered.');
+    fireEvent.click(categoryBLink);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/categories/cat-b'));
+    expect(router.state.location.search).toBe('');
+    await waitFor(() => expect(listProductsMock).toHaveBeenCalledTimes(2));
+    expect(listProductsMock.mock.calls[1]?.[0]).toMatchObject({ categoryId: 'cat-b', page: 1 });
+    expect(listProductsMock.mock.calls.filter(([query]) => query?.categoryId === 'cat-b')
+      .every(([query]) => query?.page !== 2)).toBe(true);
+    expect(await screen.findByText('Product B first page')).toBeTruthy();
   });
 });
