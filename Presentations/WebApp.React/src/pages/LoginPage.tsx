@@ -13,7 +13,9 @@ export function LoginPage() {
   const { login, registerAndLogin, requestOtp, verifyOtp, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? '/';
+  const from = (location.state as { from?: string } | null)?.from
+    ?? new URLSearchParams(location.search).get('returnTo')
+    ?? '/';
 
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
