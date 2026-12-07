@@ -67,4 +67,49 @@ describe('ComparePage product detail failures', () => {
     const unitCells = within(unitRow).getAllByRole('cell');
     expect(unitCells[aColumn - 1]?.textContent).toBe('unit-A-detail');
   });
+
+  it('does not reload the other product details when one comparison column is removed', async () => {
+    getProduct.mockImplementation((id: string) => Promise.resolve(product(id, `Product ${id}`, `unit-${id}`)));
+
+    render(
+      <MemoryRouter>
+        <CompareProvider>
+          <ImageActions productId="product-a" productName="Product A" />
+          <ImageActions productId="product-b" productName="Product B" />
+          <ImageActions productId="product-c" productName="Product C" />
+          <ComparePage />
+        </CompareProvider>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /افزودن Product A به مقایسه/ }));
+    fireEvent.click(screen.getByRole('button', { name: /افزودن Product B به مقایسه/ }));
+    fireEvent.click(screen.getByRole('button', { name: /افزودن Product C به مقایسه/ }));
+
+    const table = await screen.findByRole('table');
+    await screen.findByText('unit-product-a');
+    await screen.findByText('unit-product-b');
+    await screen.findByText('unit-product-c');
+    const countFor = (id: string) => getProduct.mock.calls.filter(([requestedId]) => requestedId === id).length;
+    const beforeA = countFor('product-a');
+    const beforeC = countFor('product-c');
+
+    const headerRow = table.querySelector('thead tr');
+    if (!(headerRow instanceof HTMLElement)) throw new Error('Compare table header row is missing.');
+    const headers = within(headerRow).getAllByRole('columnheader');
+    const bColumn = headers.findIndex((header) => header.textContent === 'Product product-b');
+    expect(bColumn).toBeGreaterThan(0);
+
+    const removeRow = within(table).getByRole('row', { name: /حذف/ });
+    const removeCells = within(removeRow).getAllByRole('cell');
+    const bCell = removeCells[bColumn - 1];
+    if (!bCell) throw new Error('Remove cell for product B is missing.');
+    fireEvent.click(within(bCell).getByRole('button'));
+
+    await vi.waitFor(() => expect(within(table).queryByRole('columnheader', { name: 'Product product-b' })).toBeNull());
+    expect(within(table).getByText('unit-product-a')).toBeTruthy();
+    expect(within(table).getByText('unit-product-c')).toBeTruthy();
+    expect(countFor('product-a')).toBe(beforeA);
+    expect(countFor('product-c')).toBe(beforeC);
+  });
 });

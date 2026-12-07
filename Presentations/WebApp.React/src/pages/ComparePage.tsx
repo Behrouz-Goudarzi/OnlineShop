@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { getProduct } from '../api/resources/catalog/actions/getProduct';
 import { errorMessage } from '../api/errors';
@@ -13,15 +14,26 @@ type CompareProductResult = { id: string; product: Product | null; error?: strin
 
 export function ComparePage() {
   const { ids, remove, clear } = useCompare();
+  const loadedProducts = useRef(new Map<string, Product>());
   const products = useAsync(
     async (signal): Promise<CompareProductResult[]> => {
-      if (ids.length === 0) return [];
-      const results = await Promise.allSettled(ids.map((id) => getProduct(id, signal)));
+      if (ids.length === 0) {
+        loadedProducts.current.clear();
+        return [];
+      }
+      for (const id of loadedProducts.current.keys()) {
+        if (!ids.includes(id)) loadedProducts.current.delete(id);
+      }
+      const results = await Promise.allSettled(ids.map((id) =>
+        loadedProducts.current.has(id)
+          ? Promise.resolve(loadedProducts.current.get(id)!)
+          : getProduct(id, signal)
+      ));
       return results.map((result, index) => {
         const id = ids[index]!;
-        return result.status === 'fulfilled'
-          ? { id, product: result.value }
-          : { id, product: null, error: errorMessage(result.reason) };
+        if (result.status === 'rejected') return { id, product: null, error: errorMessage(result.reason) };
+        if (!signal.aborted) loadedProducts.current.set(id, result.value);
+        return { id, product: result.value };
       });
     },
     [ids.join(',')]
