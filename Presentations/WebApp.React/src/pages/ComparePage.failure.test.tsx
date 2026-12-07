@@ -112,4 +112,45 @@ describe('ComparePage product detail failures', () => {
     expect(countFor('product-a')).toBe(beforeA);
     expect(countFor('product-c')).toBe(beforeC);
   });
+
+  it('associates each comparison value with its product and feature headers', async () => {
+    const first = { ...product('product-a', 'Product A', 'same unit'), price: 1250 };
+    const second = { ...product('product-b', 'Product B', 'same unit'), price: 1250 };
+    getProduct.mockImplementation((id: string) => Promise.resolve(id === 'product-a' ? first : second));
+
+    render(
+      <MemoryRouter>
+        <CompareProvider>
+          <ImageActions productId="product-a" productName="Product A" />
+          <ImageActions productId="product-b" productName="Product B" />
+          <ComparePage />
+        </CompareProvider>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /افزودن Product A به مقایسه/ }));
+    fireEvent.click(screen.getByRole('button', { name: /افزودن Product B به مقایسه/ }));
+    const table = await screen.findByRole('table');
+    await screen.findAllByText('same unit');
+
+    const productHeaders = Array.from(table.querySelectorAll('thead th')).slice(1);
+    expect(productHeaders.map((header) => header.textContent)).toEqual(['Product A', 'Product B']);
+    expect(productHeaders.every((header) => header.getAttribute('scope') === 'col')).toBe(true);
+
+    const featureRows = Array.from(table.querySelectorAll('tbody tr')).slice(0, 2);
+    expect(featureRows).toHaveLength(2);
+    for (const row of featureRows) {
+      const featureHeader = row.querySelector(':scope > th');
+      const values = Array.from(row.querySelectorAll(':scope > td'));
+      expect(featureHeader?.getAttribute('scope')).toBe('row');
+      expect(values).toHaveLength(2);
+      for (let index = 0; index < values.length; index += 1) {
+        expect(productHeaders[index]?.getAttribute('scope')).toBe('col');
+        expect(featureHeader?.textContent).toBeTruthy();
+        expect(values[index]?.textContent).toBeTruthy();
+      }
+    }
+    expect(featureRows[1]?.querySelectorAll(':scope > td')[0]?.textContent).toBe('same unit');
+    expect(featureRows[1]?.querySelectorAll(':scope > td')[1]?.textContent).toBe('same unit');
+  });
 });

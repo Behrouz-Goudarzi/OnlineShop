@@ -59,9 +59,9 @@ export function ComparePage() {
             <table className="data-table compare-table">
               <thead>
                 <tr>
-                  <th>ویژگی</th>
+                  <th scope="col">ویژگی</th>
                   {products.data.map(({ id, product, error }) => (
-                    <th key={id}>
+                    <th key={id} scope="col">
                       {product ? product.name : <div role="alert">
                         <p>بارگیری کالای {id} برای مقایسه ناموفق بود.</p>
                         {error ? <p>{error}</p> : null}
@@ -72,25 +72,25 @@ export function ComparePage() {
               </thead>
               <tbody>
                 <tr>
-                  <th>قیمت</th>
+                  <th scope="row">قیمت</th>
                   {products.data.map(({ id, product }) => (
                     <td key={id}>{product ? formatMoney(product.price, product.currency) : '—'}</td>
                   ))}
                 </tr>
                 <tr>
-                  <th>واحد</th>
+                  <th scope="row">واحد</th>
                   {products.data.map(({ id, product }) => (
                     <td key={id}>{product?.unit ?? '—'}</td>
                   ))}
                 </tr>
                 <tr>
-                  <th>موجودی</th>
+                  <th scope="row">موجودی</th>
                   {products.data.map(({ id, product }) => (
                     <td key={id}>{product ? (product.available ? 'موجود' : 'ناموجود') : '—'}</td>
                   ))}
                 </tr>
                 <tr>
-                  <th>حذف</th>
+                  <th scope="row">حذف</th>
                   {products.data.map(({ id }) => (
                     <td key={id}>
                       <button type="button" className="text-button" onClick={() => remove(id)}>حذف</button>
