@@ -298,8 +298,10 @@ describe('CartProvider offline additions', () => {
 
       authState.user = { id: 'account-B' };
       view.rerender(<CartProvider><CartAddHarness /></CartProvider>);
+      document.body.removeAttribute('data-add-result');
       fireEvent.click(screen.getAllByRole('button')[0]!);
       await waitFor(async () => expect((await actualQueue.listQueuedCartAdds()).filter((item) => item.owner?.kind === 'account').length).toBe(2));
+      await waitFor(() => expect(document.body.getAttribute('data-add-result')).toBe('queued'));
       const operationB = (await actualQueue.listQueuedCartAdds()).find((item) => item.owner?.kind === 'account' && item.owner.userId === 'account-B');
       if (!operationB) throw new Error('Account B operation was not enqueued');
 
@@ -318,6 +320,59 @@ describe('CartProvider offline additions', () => {
       randomUUID.mockRestore();
     } finally {
       vi.restoreAllMocks();
+      await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    }
+  });
+
+  it('reuses the original HTTP idempotency key when replaying an add after a network failure', async () => {
+    const actualQueue = await connectQueueMocksToStorage();
+    const databaseNames = ['onlineshop-private-browser-data', 'onlineshop-account-cart-data'];
+    await Promise.all(databaseNames.map(deleteCartQueueDatabase));
+    const requests: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ input, init });
+      if (requests.length === 1) {
+        Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+        throw new TypeError('Network connection was lost.');
+      }
+      return new Response(JSON.stringify(emptyCart), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    try {
+      const actualAddItem = await vi.importActual<typeof import('../api/resources/cart/actions/addItem')>('../api/resources/cart/actions/addItem');
+      vi.stubGlobal('fetch', fetchMock);
+      actions.addItem.mockImplementation(actualAddItem.addItem);
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+      cartIdentity.getCartId.mockReturnValue('stable-cart');
+      render(<CartProvider><CartAddHarness /></CartProvider>);
+
+      fireEvent.click(screen.getAllByRole('button')[0]!);
+      await waitFor(() => expect(document.body.getAttribute('data-add-result')).toBe('queued'));
+      expect(requests).toHaveLength(1);
+      expect(await actualQueue.listQueuedCartAdds()).toHaveLength(1);
+
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+      window.dispatchEvent(new Event('online'));
+      await waitFor(() => expect(requests).toHaveLength(2));
+      await waitFor(async () => expect(await actualQueue.listQueuedCartAdds()).toHaveLength(0));
+
+      const firstRequest = requests[0]!;
+      const replayRequest = requests[1]!;
+      const firstKey = new Headers(firstRequest.init?.headers).get('Idempotency-Key');
+      const replayKey = new Headers(replayRequest.init?.headers).get('Idempotency-Key');
+      expect(firstKey).toBeTruthy();
+      expect(replayKey).toBe(firstKey);
+      expect(new URL(String(firstRequest.input)).pathname).toBe('/api/cart/items');
+      expect(new URL(String(replayRequest.input)).pathname).toBe('/api/cart/items');
+      expect(JSON.parse(String(firstRequest.init?.body))).toEqual({ productId: 'product-1', quantity: 1 });
+      expect(JSON.parse(String(replayRequest.init?.body))).toEqual({ productId: 'product-1', quantity: 1 });
+
+      const replayReadCount = queue.listQueuedCartAdds.mock.calls.length;
+      window.dispatchEvent(new Event('online'));
+      await waitFor(() => expect(queue.listQueuedCartAdds).toHaveBeenCalledTimes(replayReadCount + 1));
+      expect(requests).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
       await Promise.all(databaseNames.map(deleteCartQueueDatabase));
     }
   });
