@@ -39,7 +39,14 @@ function snapshot(...lines: Array<{ productId: string; quantity: number }>): Car
 
 function CartProbe() {
   const { cart } = useCart();
-  return <output aria-label="cart-lines">{cart.items.map((line) => `${line.product.id}:${line.quantity}`).join(',')}</output>;
+  return (
+    <>
+      <output aria-label="cart-lines">{cart.items.map((line) => `${line.product.id}:${line.quantity}`).join(',')}</output>
+      <output aria-label="cart-line-identities">
+        {cart.items.map((line) => `${line.id}:${line.product.id}:${line.quantity}`).join(',')}
+      </output>
+    </>
+  );
 }
 
 function CallbackNavigation() {
@@ -178,6 +185,33 @@ describe('PaymentCallbackPage cart behavior', () => {
     expect(await screen.findByText('نتیجهٔ پرداخت هنوز مشخص نیست. برای اطلاع از وضعیت، سفارش‌های خود را بررسی کنید.')).toBeTruthy();
     expect(screen.queryByText(/پرداخت با موفقیت انجام شد/)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'در حال تأیید پرداخت' })).toBeNull();
+  });
+
+  it('preserves the loaded cart contents when payment confirmation times out', async () => {
+    api.getCart.mockReset().mockResolvedValue(snapshot(
+      { productId: 'product-rice', quantity: 3 },
+      { productId: 'product-tea', quantity: 1 }
+    ));
+    const confirmation = deferred<{ orderId: string; paymentId: string; status: string; alreadySettled: boolean }>();
+    api.confirmPayment.mockReturnValue(confirmation.promise);
+    render(
+      <MemoryRouter initialEntries={['/orders']}>
+        <CartProvider>
+          <CartProbe />
+          <CallbackNavigation />
+        </CartProvider>
+      </MemoryRouter>
+    );
+
+    const originalCart = 'line-product-rice:product-rice:3,line-product-tea:product-tea:1';
+    expect((await screen.findByLabelText('cart-line-identities')).textContent).toBe(originalCart);
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen callback' }));
+    expect(await screen.findByRole('heading', { name: 'در حال تأیید پرداخت' })).toBeTruthy();
+
+    await act(async () => confirmation.reject(new TypeError('network timeout')));
+
+    expect(await screen.findByText('نتیجهٔ پرداخت هنوز مشخص نیست. برای اطلاع از وضعیت، سفارش‌های خود را بررسی کنید.')).toBeTruthy();
+    expect(screen.getByLabelText('cart-line-identities').textContent).toBe(originalCart);
   });
 
   it('does not clear a newer payment intent when an older callback completes', async () => {
