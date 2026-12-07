@@ -39,7 +39,7 @@ describe('ComparePage', () => {
 
     const table = await screen.findByRole('table');
     const headerRow = table.querySelector('thead tr');
-    if (!headerRow) throw new Error('Compare table header row is missing.');
+    if (!(headerRow instanceof HTMLElement)) throw new Error('Compare table header row is missing.');
     const headers = within(headerRow).getAllByRole('columnheader');
     expect(headers).toHaveLength(4);
     expect(headers.at(0)!.textContent).toBe('ویژگی');
@@ -66,7 +66,7 @@ describe('ComparePage', () => {
     const table = await screen.findByRole('table');
     await screen.findByRole('alert');
     const headerRow = table.querySelector('thead tr');
-    if (!headerRow) throw new Error('Compare table header row is missing.');
+    if (!(headerRow instanceof HTMLElement)) throw new Error('Compare table header row is missing.');
     const headers = within(headerRow).getAllByRole('columnheader');
     const failedColumnIndex = headers.findIndex((header) => header.textContent?.includes('product-offline'));
     expect(failedColumnIndex).toBe(2);

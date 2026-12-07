@@ -18,13 +18,18 @@ function renderWishlist() {
 
 describe('Storefront WishlistPage', () => {
   beforeEach(() => {
-    useWishlistMock.mockReturnValue({
-      ids: new Set<string>(),
+    const ids = new Set<string>();
+    const emptyWishlist = {
+      ids,
       products: [],
       loading: false,
       error: null,
-      reload: vi.fn()
-    } as ReturnType<typeof useWishlist>);
+      has: (productId: string) => ids.has(productId),
+      toggle: vi.fn(async (_productId: string) => {}),
+      reload: vi.fn(async () => {})
+    } satisfies ReturnType<typeof useWishlist>;
+
+    useWishlistMock.mockReturnValue(emptyWishlist);
   });
 
   afterEach(() => {

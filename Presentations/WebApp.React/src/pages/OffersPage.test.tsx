@@ -18,7 +18,12 @@ function renderOffers() {
 
 describe('Storefront OffersPage', () => {
   beforeEach(() => {
-    listProductsMock.mockResolvedValue({ items: [] } as Awaited<ReturnType<typeof listProducts>>);
+    const emptyProductPage = {
+      items: [],
+      totalCount: 0
+    } satisfies Awaited<ReturnType<typeof listProducts>>;
+
+    listProductsMock.mockResolvedValue(emptyProductPage);
   });
 
   afterEach(() => {
