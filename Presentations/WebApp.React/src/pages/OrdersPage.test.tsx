@@ -145,4 +145,22 @@ describe('OrdersPage payment action', () => {
       else Reflect.deleteProperty(URL, 'revokeObjectURL');
     }
   });
+
+  it('shows each order status in its own row without relying on color', async () => {
+    actions.listOrders.mockReset().mockResolvedValueOnce({
+      items: [
+        { id: 'order-paid', status: 'Paid', createdAt: '2026-12-04T10:00:00Z', lineCount: 1, total: 2500, currency: 'IRR' },
+        { id: 'order-pending', status: 'PendingPayment', createdAt: '2026-12-03T10:00:00Z', lineCount: 2, total: 5000, currency: 'IRR' }
+      ], page: 1, pageSize: 10, totalCount: 2
+    });
+    actions.listInvoices.mockResolvedValueOnce([]);
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>);
+
+    const paidRow = (await screen.findByText('order-paid')).closest('tr') as HTMLElement;
+    const pendingRow = (await screen.findByText('order-pending')).closest('tr') as HTMLElement;
+    expect(within(paidRow).getByText('پرداخت‌شده')).toBeTruthy();
+    expect(within(pendingRow).getByText('در انتظار پرداخت')).toBeTruthy();
+    expect(within(paidRow).queryByText('در انتظار پرداخت')).toBeNull();
+    expect(within(pendingRow).queryByText('پرداخت‌شده')).toBeNull();
+  });
 });
