@@ -126,7 +126,9 @@ describe('ProductDetailsPage comment pagination', () => {
     expect(within(unitPrice).getByText('۱۰۰٬۰۰۰ ریال', { exact: true })).toBeTruthy();
 
     const quantityGroup = screen.getByRole('group', { name: 'مقدار سفارش' });
-    expect(within(quantityGroup).getByLabelText('مقدار سفارش به گرم').textContent).toBe('۲۵۰');
+    await waitFor(() => {
+      expect(within(quantityGroup).getByLabelText('مقدار سفارش به گرم').textContent).toBe('۲۵۰');
+    });
     const selectedAmount = screen.getByText('مبلغ این مقدار').parentElement;
     if (!selectedAmount) throw new Error('The selected-weight amount section was not rendered.');
     expect(within(selectedAmount).getByText('۲۵٬۰۰۰ ریال', { exact: true })).toBeTruthy();
