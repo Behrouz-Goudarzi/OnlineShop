@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { CartSnapshot, Product } from '../api/types';
+import type { CartSnapshot, PaymentCallbackResult, Product } from '../api/types';
 
 const api = vi.hoisted(() => ({ getCart: vi.fn(), removeItem: vi.fn(), confirmPayment: vi.fn() }));
 const queue = vi.hoisted(() => ({
@@ -212,6 +212,31 @@ describe('PaymentCallbackPage cart behavior', () => {
 
     expect(await screen.findByText('نتیجهٔ پرداخت هنوز مشخص نیست. برای اطلاع از وضعیت، سفارش‌های خود را بررسی کنید.')).toBeTruthy();
     expect(screen.getByLabelText('cart-line-identities').textContent).toBe(originalCart);
+  });
+
+  it('returns to the orders list without exposing a detail link when the callback has no order id', async () => {
+    api.getCart.mockReset().mockResolvedValue(snapshot());
+    api.confirmPayment.mockResolvedValue({
+      paymentId: 'payment-a', status: 'paid', alreadySettled: false
+    } as PaymentCallbackResult);
+    render(
+      <MemoryRouter initialEntries={['/payment/callback?token=payment-a&status=ok&sig=signed']}>
+        <CartProvider>
+          <CartProbe />
+          <Routes>
+            <Route path="/payment/callback" element={<PaymentCallbackPage />} />
+            <Route path="/orders" element={<p>Orders list route</p>} />
+          </Routes>
+        </CartProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('heading', { name: 'پرداخت با موفقیت انجام شد' })).toBeTruthy();
+    expect(screen.queryByText(/شماره سفارش/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /جزئیات سفارش/ })).toBeNull();
+    const ordersLink = screen.getByRole('link', { name: 'پیگیری سفارش‌ها' });
+    fireEvent.click(ordersLink);
+    expect(await screen.findByText('Orders list route')).toBeTruthy();
   });
 
   it('does not clear a newer payment intent when an older callback completes', async () => {
