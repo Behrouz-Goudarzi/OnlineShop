@@ -41,7 +41,7 @@ export function OffersPage() {
       {products.loading ? <PageSkeleton rows={3} /> : null}
       {products.error ? <ErrorState message={products.error} onRetry={products.reload} /> : null}
       {products.data && discounted.length === 0 ? (
-        <EmptyState title="در حال حاضر پیشنهاد ویژه‌ای فعال نیست." description="به‌زودی تخفیف‌های تازه اضافه می‌شود." />
+        <EmptyState title="در میان کالاهای بررسی‌شده، پیشنهاد ویژه‌ای پیدا نشد" description="به‌زودی تخفیف‌های تازه اضافه می‌شود." />
       ) : null}
       {discounted.length > 0 ? <ProductGrid products={discounted} /> : null}
     </>
