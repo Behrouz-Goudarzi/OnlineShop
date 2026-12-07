@@ -82,4 +82,25 @@ describe('Storefront WishlistPage', () => {
     expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
     expect(screen.queryByText('لیست ذخیره‌شده‌ها خالی است.')).toBeNull();
   });
+
+  it('shows the unavailable-details message when saved IDs have no products', () => {
+    const ids = new Set(['missing-product-id']);
+
+    useWishlistMock.mockReturnValue({
+      ids,
+      products: [],
+      loading: false,
+      error: null,
+      has: (productId: string) => ids.has(productId),
+      toggle: vi.fn(async (_productId: string) => {}),
+      reload: vi.fn(async () => {})
+    });
+
+    renderWishlist();
+
+    expect(
+      screen.getByText('کالایی در فهرست شما ذخیره شده است، اما جزئیات آن برای نمایش در دسترس نیست.')
+    ).toBeTruthy();
+    expect(screen.queryByText('لیست ذخیره‌شده‌ها خالی است.')).toBeNull();
+  });
 });
