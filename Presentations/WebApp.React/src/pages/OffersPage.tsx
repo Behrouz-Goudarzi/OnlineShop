@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
@@ -41,7 +42,12 @@ export function OffersPage() {
       {products.loading ? <PageSkeleton rows={3} /> : null}
       {products.error ? <ErrorState message={products.error} onRetry={products.reload} /> : null}
       {products.data && discounted.length === 0 ? (
-        <EmptyState title="در میان کالاهای بررسی‌شده، پیشنهاد ویژه‌ای پیدا نشد" description="به‌زودی تخفیف‌های تازه اضافه می‌شود." />
+        <>
+          <EmptyState title="در میان کالاهای بررسی‌شده، پیشنهاد ویژه‌ای پیدا نشد" description="به‌زودی تخفیف‌های تازه اضافه می‌شود." />
+          <div className="hero-actions">
+            <Link className="button button-primary" to="/search">مرور محصولات</Link>
+          </div>
+        </>
       ) : null}
       {discounted.length > 0 ? <ProductGrid products={discounted} /> : null}
     </>
