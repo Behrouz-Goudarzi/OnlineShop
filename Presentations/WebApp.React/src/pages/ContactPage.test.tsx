@@ -51,4 +51,28 @@ describe('ContactPage message retry', () => {
       text: message
     });
   });
+
+  it('announces a successful submission only after the request resolves', async () => {
+    getPlacementMock.mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 24 });
+    let resolveSend!: (receipt: { id: string; createdAt: string }) => void;
+    const pendingSend = new Promise<{ id: string; createdAt: string }>((resolve) => {
+      resolveSend = resolve;
+    });
+    sendContactMessageMock.mockReturnValue(pendingSend);
+    render(<MemoryRouter><SiteProvider><ContactPage /></SiteProvider></MemoryRouter>);
+
+    fireEvent.change(screen.getByLabelText('نام و نام خانوادگی'), { target: { value: 'Fixture Name' } });
+    fireEvent.change(screen.getByLabelText('شمارهٔ تماس'), { target: { value: '09120000000' } });
+    fireEvent.change(screen.getByLabelText('متن پیام'), { target: { value: 'Distinctive successful fixture message' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ارسال پیام' }));
+
+    await waitFor(() => expect(sendContactMessageMock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText('پیام شما ثبت شد. در اولین فرصت کاری پاسخ می‌دهیم.')).toBeNull();
+
+    resolveSend({ id: 'local-success-receipt', createdAt: '2026-12-08T00:00:00Z' });
+
+    const status = await screen.findByRole('status');
+    expect(within(status).getByText('پیام شما ثبت شد. در اولین فرصت کاری پاسخ می‌دهیم.')).toBeTruthy();
+  });
 });
