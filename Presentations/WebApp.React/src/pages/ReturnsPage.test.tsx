@@ -1,13 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { createReturn } from '../api/resources/returns/actions/createReturn';
 import { listMyReturns } from '../api/resources/returns/actions/listReturns';
+import { getOrder, type OrderDetail } from '../api/resources/orders/actions/getOrder';
 import type { CustomerReturn } from '../api/resources/returns/types';
 import { ReturnsPage } from './ReturnsPage';
 
 vi.mock('../api/resources/returns/actions/listReturns', () => ({ listMyReturns: vi.fn() }));
+vi.mock('../api/resources/orders/actions/getOrder', () => ({ getOrder: vi.fn() }));
+vi.mock('../api/resources/returns/actions/createReturn', () => ({ createReturn: vi.fn() }));
 
 const listMyReturnsMock = vi.mocked(listMyReturns);
+const getOrderMock = vi.mocked(getOrder);
+const createReturnMock = vi.mocked(createReturn);
 
 const returnItem = (status: CustomerReturn['status'], statusTitle: string): CustomerReturn => ({
   id: 'return-1',
@@ -35,8 +41,31 @@ function renderReturns() {
   );
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((complete) => { resolve = complete; });
+  return { promise, resolve };
+}
+
+function orderDetail(id: string, productId: string, productName: string): OrderDetail {
+  return {
+    id,
+    status: 'Delivered',
+    statusTitle: 'تحویل‌شده',
+    createdAt: '2026-12-04T10:00:00Z',
+    deliveredAt: '2026-12-05T10:00:00Z',
+    total: 5000,
+    shippingFee: 0,
+    currency: 'IRR',
+    lineCount: 1,
+    lines: [{ productId, productName, unitPrice: 5000, quantity: 1, discountPercent: 0, total: 5000, nonReturnable: false }]
+  };
+}
+
 describe('Storefront ReturnsPage', () => {
   beforeEach(() => {
+    getOrderMock.mockReset();
+    createReturnMock.mockReset().mockResolvedValue(returnItem('Requested', 'درخواست ثبت شد'));
     listMyReturnsMock.mockResolvedValue({
       items: [returnItem('Refunded', 'بازپرداخت‌شده')],
       page: 1,
@@ -72,5 +101,47 @@ describe('Storefront ReturnsPage', () => {
     expect(returnsList.textContent).toContain('بازرسی‌شده');
     expect(returnsList.textContent).toContain('بازپرداخت');
     expect(screen.queryByText(/واریز وجه را تأیید نمی‌کند/)).toBeNull();
+  });
+
+  it('submits only the selected B order line after the late A details response', async () => {
+    const pendingA = deferred<OrderDetail>();
+    const pendingB = deferred<OrderDetail>();
+    getOrderMock.mockImplementation((id) => id === 'order-A' ? pendingA.promise : pendingB.promise);
+    renderReturns();
+
+    const orderField = screen.getByLabelText('شمارهٔ سفارش');
+    fireEvent.change(orderField, { target: { value: 'order-A' } });
+    await waitFor(() => expect(getOrderMock).toHaveBeenCalledTimes(1));
+    expect(getOrderMock.mock.calls[0]?.[0]).toBe('order-A');
+
+    fireEvent.change(orderField, { target: { value: 'order-B' } });
+    await waitFor(() => expect(getOrderMock).toHaveBeenCalledTimes(2));
+    expect(getOrderMock.mock.calls[1]?.[0]).toBe('order-B');
+
+    await act(async () => {
+      pendingB.resolve(orderDetail('order-B', 'sku-B', 'محصول B'));
+      await pendingB.promise;
+    });
+    expect(await screen.findByText('محصول B')).toBeTruthy();
+
+    await act(async () => {
+      pendingA.resolve(orderDetail('order-A', 'sku-A', 'محصول A'));
+      await pendingA.promise;
+    });
+    expect(screen.getByText('محصول B')).toBeTruthy();
+    expect(screen.queryByText('محصول A')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('مقدار مرجوعی'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت درخواست مرجوعی' }));
+    await waitFor(() => expect(createReturnMock).toHaveBeenCalledTimes(1));
+    expect(createReturnMock).toHaveBeenCalledWith({
+      orderId: 'order-B',
+      reason: 'CustomerChangedMind',
+      reasonNote: null,
+      destination: 'Wallet',
+      lines: [{ productId: 'sku-B', quantity: 1 }],
+      photoUrls: []
+    });
+    expect(screen.queryByText('محصول A')).toBeNull();
   });
 });
