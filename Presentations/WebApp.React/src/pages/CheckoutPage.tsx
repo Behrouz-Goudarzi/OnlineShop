@@ -357,7 +357,14 @@ export function CheckoutPage() {
       </header>
 
       <div className="checkout-layout checkout-page-layout">
-        <section className="checkout-panel">
+        <form
+          id="checkout-order-form"
+          className="checkout-panel"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
           <h2>آدرس تحویل</h2>
           {isAuthenticated ? (
             <>
@@ -510,7 +517,7 @@ export function CheckoutPage() {
           </div>
 
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
-        </section>
+        </form>
 
         <aside className="cart-summary">
           <h2>خلاصهٔ پرداخت</h2>
@@ -547,7 +554,7 @@ export function CheckoutPage() {
             </ul>
           ) : null}
           {/* skill: button-system - the one primary action, with a real loading state. */}
-          <Button className="checkout-submit" variant="glass" block loading={placing} disabled={!canSubmit} onClick={submit}>
+          <Button className="checkout-submit" variant="glass" block type="submit" form="checkout-order-form" loading={placing} disabled={!canSubmit}>
             {placing ? 'در حال ثبت سفارش…' : 'ثبت نهایی سفارش'}
           </Button>
           <ul className="checkout-trust">

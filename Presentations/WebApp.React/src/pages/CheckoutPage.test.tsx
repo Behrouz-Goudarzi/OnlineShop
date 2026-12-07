@@ -87,6 +87,39 @@ describe('CheckoutPage write actions', () => {
     expect((submit as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('keeps Enter from creating a second order while the first checkout submit is pending', async () => {
+    const created = deferred<{ id: string; status: string; total: number; currency: string }>();
+    state.placeGuestOrder.mockReturnValue(created.promise);
+    state.startPayment.mockRejectedValueOnce(new Error('Local payment mock failure.'));
+    render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+    const fields: Record<string, string> = {
+      'نام تحویل‌گیرنده': 'خریدار آزمایشی',
+      'شمارهٔ تماس': '09120000000',
+      'استان': 'تهران',
+      'شهر': 'تهران',
+      'کد پستی': '1234567890',
+      'نشانی کامل': 'نشانی آزمایشی'
+    };
+    for (const [label, value] of Object.entries(fields))
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+    const focusedField = screen.getByLabelText('نام تحویل‌گیرنده') as HTMLInputElement;
+    focusedField.focus();
+    const form = focusedField.form;
+    expect(form).toBeTruthy();
+    fireEvent.keyDown(focusedField, { key: 'Enter', code: 'Enter', charCode: 13 });
+    form!.requestSubmit();
+    await waitFor(() => expect(state.placeGuestOrder).toHaveBeenCalledTimes(1));
+
+    fireEvent.keyDown(focusedField, { key: 'Enter', code: 'Enter', charCode: 13 });
+    form!.requestSubmit();
+    expect(state.placeGuestOrder).toHaveBeenCalledTimes(1);
+
+    created.resolve({ id: 'order-enter-1', status: 'PendingPayment', total: 1000, currency: 'IRR' });
+    expect(await screen.findByText(/order-enter-1/)).toBeTruthy();
+    expect(state.placeGuestOrder).toHaveBeenCalledTimes(1);
+  });
+
   it('does not create the same address twice while its save request is pending', async () => {
     state.authenticated = true;
     const saved = deferred<{ id: string }>();
