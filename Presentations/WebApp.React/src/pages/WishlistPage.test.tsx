@@ -128,7 +128,7 @@ describe('Storefront WishlistPage', () => {
     expect(screen.queryByText('لیست ذخیره‌شده‌ها خالی است.')).toBeNull();
   });
 
-  it('shows the product title for a saved wishlist item', () => {
+  it('includes the exact product name text in the DOM when the wishlist has a product', () => {
     const product: Product = {
       id: 'wishlist-fixture-id',
       name: 'عنوان ساختگی یکتا',
