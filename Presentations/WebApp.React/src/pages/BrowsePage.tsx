@@ -21,7 +21,8 @@ export function BrowsePage() {
   const search = params.get('q') ?? '';
   const categoryId = params.get('category') ?? '';
   const sort = params.get('sort') ?? 'name';
-  const page = Math.max(1, Number(params.get('page') ?? '1') || 1);
+  const requestedPage = Number(params.get('page') ?? '1');
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 
   const categories = useAsync((signal) => listCategories(signal), []);
   const products = useAsync(
