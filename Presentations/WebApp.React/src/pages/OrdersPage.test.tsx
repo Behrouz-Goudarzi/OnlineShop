@@ -30,7 +30,10 @@ describe('OrdersPage payment action', () => {
     actions.listPaymentChannels.mockReset().mockResolvedValue([{ id: 'channel-1', kind: 'OnlineGateway' }]);
     actions.startPayment.mockReset();
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   it('permits one manual retry after an error and suppresses overlapping starts for the same order', async () => {
     const pendingRetry = deferred<never>();
@@ -81,5 +84,65 @@ describe('OrdersPage payment action', () => {
     await waitFor(() => expect(within(rowB as HTMLElement).queryByRole('button', { name: 'پرداخت' })).toBeNull());
     expect(actions.startPayment).toHaveBeenCalledWith('order-B', 'channel-1');
     expect(within(rowB as HTMLElement).getByText('پرداخت‌شده')).toBeTruthy();
+  });
+
+  it('downloads and revokes each invoice Blob URL independently', async () => {
+    const orders = {
+      items: [
+        { id: 'order-A', status: 'Paid', createdAt: '2026-12-04T10:00:00Z', lineCount: 1, total: 2500, currency: 'IRR' },
+        { id: 'order-B', status: 'Paid', createdAt: '2026-12-03T10:00:00Z', lineCount: 2, total: 5000, currency: 'IRR' }
+      ], page: 1, pageSize: 10, totalCount: 2
+    };
+    const invoiceRows = [
+      { id: 'invoice-A', number: 'INV-A', fiscalYear: 2026, orderId: 'order-A', customerName: 'Customer', total: 2500, currency: 'IRR', issuedAt: '2026-12-04T10:00:00Z' },
+      { id: 'invoice-B', number: 'INV-B', fiscalYear: 2026, orderId: 'order-B', customerName: 'Customer', total: 5000, currency: 'IRR', issuedAt: '2026-12-03T10:00:00Z' }
+    ];
+    const invoiceBlobs = [new Blob(['invoice A']), new Blob(['invoice B'])];
+    const blobUrls = ['blob:invoice-A', 'blob:invoice-B'];
+    const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    const lifecycle: Array<{ action: 'download' | 'revoke'; url: string }> = [];
+    const createObjectURL = vi.fn().mockReturnValueOnce(blobUrls[0]).mockReturnValueOnce(blobUrls[1]);
+    const revokeObjectURL = vi.fn((url: string) => lifecycle.push({ action: 'revoke', url }));
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
+    const downloadedAnchors: Array<{ href: string; filename: string }> = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloadedAnchors.push({ href: this.href, filename: this.download });
+      lifecycle.push({ action: 'download', url: this.href });
+    });
+
+    try {
+      actions.listOrders.mockReset().mockResolvedValueOnce(orders);
+      actions.listInvoices.mockResolvedValueOnce(invoiceRows);
+      actions.downloadInvoicePdf.mockResolvedValueOnce(invoiceBlobs[0]).mockResolvedValueOnce(invoiceBlobs[1]);
+      render(<MemoryRouter><OrdersPage /></MemoryRouter>);
+
+      const rowA = (await screen.findByText('order-A')).closest('tr') as HTMLElement;
+      const rowB = (await screen.findByText('order-B')).closest('tr') as HTMLElement;
+      fireEvent.click(await within(rowA).findByRole('button', { name: 'دریافت PDF' }));
+      await waitFor(() => expect(actions.downloadInvoicePdf).toHaveBeenCalledTimes(1));
+      fireEvent.click(await within(rowB).findByRole('button', { name: 'دریافت PDF' }));
+      await waitFor(() => expect(actions.downloadInvoicePdf).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledTimes(2));
+
+      expect(createObjectURL).toHaveBeenNthCalledWith(1, invoiceBlobs[0]);
+      expect(createObjectURL).toHaveBeenNthCalledWith(2, invoiceBlobs[1]);
+      expect(downloadedAnchors).toEqual([
+        { href: blobUrls[0], filename: 'invoice-INV-A.pdf' },
+        { href: blobUrls[1], filename: 'invoice-INV-B.pdf' }
+      ]);
+      for (const blobUrl of blobUrls) {
+        expect(downloadedAnchors.filter((anchor) => anchor.href === blobUrl)).toHaveLength(1);
+        expect(revokeObjectURL.mock.calls.filter(([revokedUrl]) => revokedUrl === blobUrl)).toHaveLength(1);
+        expect(lifecycle.findIndex((event) => event.action === 'download' && event.url === blobUrl))
+          .toBeLessThan(lifecycle.findIndex((event) => event.action === 'revoke' && event.url === blobUrl));
+      }
+    } finally {
+      if (originalCreateObjectURL) Object.defineProperty(URL, 'createObjectURL', originalCreateObjectURL);
+      else Reflect.deleteProperty(URL, 'createObjectURL');
+      if (originalRevokeObjectURL) Object.defineProperty(URL, 'revokeObjectURL', originalRevokeObjectURL);
+      else Reflect.deleteProperty(URL, 'revokeObjectURL');
+    }
   });
 });
