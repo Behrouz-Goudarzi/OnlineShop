@@ -4,7 +4,8 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { SearchSuggest } from './SearchSuggest';
 
 function CurrentPath() {
-  return <output data-testid="current-path">{useLocation().pathname}</output>;
+  const location = useLocation();
+  return <output data-testid="current-path">{location.pathname}{location.search}</output>;
 }
 
 describe('SearchSuggest request cadence', () => {
@@ -160,5 +161,61 @@ describe('SearchSuggest request cadence', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(screen.getByTestId('current-path').textContent).toBe('/products/sku-second');
+  });
+
+  it('does not submit a search while an IME composition is active', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn((input: RequestInfo | URL): Promise<Response> => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/api/catalog/categories')) {
+        return Promise.resolve(new Response('[]', { status: 200 }));
+      }
+      if (url.pathname.endsWith('/api/catalog/products')) {
+        return Promise.resolve(new Response(JSON.stringify({ items: [], totalCount: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        }));
+      }
+      throw new Error(`Unexpected request: ${url.pathname}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <SearchSuggest />
+        <CurrentPath />
+      </MemoryRouter>
+    );
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'rice' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(220);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getAllByRole('option').every((option) => option.getAttribute('aria-selected') === 'false')).toBe(true);
+
+    const form = input.closest('form');
+    if (!form) throw new Error('SearchSuggest form not found');
+    const submitSpy = vi.fn();
+    form.addEventListener('submit', submitSpy);
+    const pressEnter = (isComposing: boolean) => {
+      const notCanceled = fireEvent.keyDown(input, { key: 'Enter', isComposing });
+      // jsdom does not perform a browser's implicit Enter submission; model that default only when keydown permits it.
+      if (notCanceled) fireEvent.submit(form);
+    };
+
+    fireEvent.compositionStart(input);
+    pressEnter(true);
+    expect(submitSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId('current-path').textContent).toBe('/');
+
+    fireEvent.compositionEnd(input);
+    pressEnter(false);
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('current-path').textContent).toBe('/search?q=rice');
   });
 });

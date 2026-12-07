@@ -163,6 +163,11 @@ export function SearchSuggest({ variant = 'header', initialValue = '', onSearch,
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter' && event.nativeEvent.isComposing) {
+      event.preventDefault();
+      return;
+    }
+
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setOpen(true);
