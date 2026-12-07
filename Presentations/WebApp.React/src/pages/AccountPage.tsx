@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Award, CircleUserRound, Clock3, KeyRound, LogOut, ShoppingBag, Sparkles } from 'lucide-react';
-import { errorMessage } from '../api/errors';
+import { ApiError, errorMessage } from '../api/errors';
 import { changePassword } from '../api/resources/auth/actions/changePassword';
 import { updateProfile } from '../api/resources/auth/actions/updateProfile';
 import { getMyLoyalty, type LoyaltySummary } from '../api/resources/loyalty/actions/getMyLoyalty';
@@ -18,6 +18,7 @@ export function AccountPage() {
   const [newPassword, setNewPassword] = useState('');
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [currentPasswordError, setCurrentPasswordError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loyalty, setLoyalty] = useState<LoyaltySummary | null>(null);
   const [loyaltyError, setLoyaltyError] = useState<string | null>(null);
@@ -54,6 +55,7 @@ export function AccountPage() {
   async function savePassword() {
     setSaving(true);
     setPasswordError(null);
+    setCurrentPasswordError(null);
     setPasswordMessage(null);
     try {
       await changePassword(currentPassword, newPassword);
@@ -61,7 +63,12 @@ export function AccountPage() {
       setNewPassword('');
       setPasswordMessage('رمز عبور تغییر کرد.');
     } catch (failure) {
-      setPasswordError(errorMessage(failure));
+      const errors = failure instanceof ApiError && failure.details && typeof failure.details === 'object'
+        ? (failure.details as { errors?: Record<string, unknown> }).errors
+        : undefined;
+      const mismatch = errors?.PasswordMismatch;
+      if (Array.isArray(mismatch) && typeof mismatch[0] === 'string') setCurrentPasswordError(mismatch[0]);
+      else setPasswordError(errorMessage(failure));
     } finally {
       setSaving(false);
     }
@@ -126,7 +133,8 @@ export function AccountPage() {
         <section id="account-security" className="account-card glass" aria-labelledby="account-security-title">
           <h2 id="account-security-title">تغییر رمز عبور</h2>
           <label htmlFor="currentPassword">رمز فعلی</label>
-          <input id="currentPassword" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
+          <input id="currentPassword" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} aria-invalid={currentPasswordError ? true : undefined} aria-describedby={currentPasswordError ? 'currentPassword-error' : undefined} />
+          {currentPasswordError ? <p id="currentPassword-error" className="inline-error" role="alert">{currentPasswordError}</p> : null}
           <label htmlFor="newPassword">رمز جدید</label>
           <input id="newPassword" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
           {passwordError ? <p className="inline-error" role="alert">{passwordError}</p> : null}

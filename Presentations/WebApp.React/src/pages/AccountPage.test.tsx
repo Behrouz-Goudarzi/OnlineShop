@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { changePassword } from '../api/resources/auth/actions/changePassword';
 import { updateProfile } from '../api/resources/auth/actions/updateProfile';
 import { getMyLoyalty } from '../api/resources/loyalty/actions/getMyLoyalty';
+import { ApiError } from '../api/errors';
 import { AccountPage } from './AccountPage';
 
 const auth = vi.hoisted(() => ({
@@ -65,5 +66,21 @@ describe('AccountPage form isolation', () => {
 
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(displayNameField.value).toBe('ویرایش ذخیره‌نشده');
+  });
+
+  it('associates the existing current-password mismatch with the current-password input', async () => {
+    changePasswordMock.mockRejectedValueOnce(new ApiError('رمز فعلی نادرست است.', 400, {
+      errors: { PasswordMismatch: ['رمز فعلی نادرست است.'] }
+    }));
+    renderAccount();
+
+    fireEvent.change(screen.getByLabelText('رمز فعلی'), { target: { value: 'wrong-test-password' } });
+    fireEvent.change(screen.getByLabelText('رمز جدید'), { target: { value: 'new-test-password' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تغییر رمز' }));
+
+    const currentPasswordField = await screen.findByLabelText('رمز فعلی');
+    const currentPasswordError = await screen.findByText('رمز فعلی نادرست است.');
+    expect(currentPasswordField.getAttribute('aria-describedby')).toBe(currentPasswordError.id);
+    expect(currentPasswordField.getAttribute('aria-invalid')).toBe('true');
   });
 });
