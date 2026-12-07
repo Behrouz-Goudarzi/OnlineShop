@@ -60,6 +60,7 @@ export function CheckoutPage() {
   const [addressError, setAddressError] = useState<string | null>(null);
   const [guestDraft, setGuestDraft] = useState<AddressDraft>(emptyDraft);
   const [guestError, setGuestError] = useState<string | null>(null);
+  const [guestFieldErrors, setGuestFieldErrors] = useState<Record<string, string>>({});
 
   const [methodId, setMethodId] = useState('');
   const [slotChoice, setSlotChoice] = useState('');
@@ -364,6 +365,13 @@ export function CheckoutPage() {
             event.preventDefault();
             void submit();
           }}
+          onInvalidCapture={(event) => {
+            const field = event.target;
+            if (field instanceof HTMLInputElement && field.name) {
+              setGuestFieldErrors((current) => ({ ...current, [field.name]: 'این فیلد الزامی است.' }));
+              if (field.form?.querySelector(':invalid') === field) field.focus();
+            }
+          }}
         >
           <h2>آدرس تحویل</h2>
           {isAuthenticated ? (
@@ -424,10 +432,10 @@ export function CheckoutPage() {
             </>
           ) : (
             <div className="checkout-address-form">
-              <FloatingField label="نام تحویل‌گیرنده" value={guestDraft.receiverName} autoComplete="name" enterKeyHint="next"
-                onChange={(next) => setGuestDraft((current) => ({ ...current, receiverName: next }))} required />
-              <FloatingField label="شمارهٔ تماس" value={guestDraft.phone} inputMode="tel" autoComplete="tel" enterKeyHint="next" dir="ltr"
-                onChange={(next) => setGuestDraft((current) => ({ ...current, phone: next }))}
+              <FloatingField label="نام تحویل‌گیرنده" name="receiverName" value={guestDraft.receiverName} error={guestFieldErrors.receiverName} autoComplete="name" enterKeyHint="next"
+                onChange={(next) => { setGuestFieldErrors((current) => ({ ...current, receiverName: '' })); setGuestDraft((current) => ({ ...current, receiverName: next })); }} required />
+              <FloatingField label="شمارهٔ تماس" name="phone" value={guestDraft.phone} error={guestFieldErrors.phone} inputMode="tel" autoComplete="tel" enterKeyHint="next" dir="ltr"
+                onChange={(next) => { setGuestFieldErrors((current) => ({ ...current, phone: '' })); setGuestDraft((current) => ({ ...current, phone: next })); }}
                 hint="۱۱ رقم، با ۰۹ شروع شود." required />
               <FloatingField label="استان" value={guestDraft.province} autoComplete="address-level1" enterKeyHint="next"
                 onChange={(next) => setGuestDraft((current) => ({ ...current, province: next }))} required />

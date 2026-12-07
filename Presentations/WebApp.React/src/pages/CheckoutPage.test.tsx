@@ -120,6 +120,35 @@ describe('CheckoutPage write actions', () => {
     expect(state.placeGuestOrder).toHaveBeenCalledTimes(1);
   });
 
+  it('focuses each missing address field in order and associates its required-field error', async () => {
+    render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
+    for (const [label, value] of Object.entries({
+      'استان': 'تهران',
+      'شهر': 'تهران',
+      'کد پستی': '1234567890',
+      'نشانی کامل': 'نشانی آزمایشی'
+    })) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+
+    const name = screen.getByLabelText('نام تحویل‌گیرنده') as HTMLInputElement;
+    const phone = screen.getByLabelText('شمارهٔ تماس') as HTMLInputElement;
+    fireEvent.click(await screen.findByRole('button', { name: 'ثبت نهایی سفارش' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(name.getAttribute('aria-describedby')).toContain(name.id + '-error');
+    expect(name.closest('.field')?.querySelector('[role="alert"]')?.textContent).toBe('این فیلد الزامی است.');
+    expect(state.placeGuestOrder).not.toHaveBeenCalled();
+
+    fireEvent.change(name, { target: { value: 'خریدار آزمایشی' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت نهایی سفارش' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(phone));
+    expect(phone.getAttribute('aria-describedby')).toContain(phone.id + '-error');
+    expect(phone.closest('.field')?.querySelector('[role="alert"]')?.textContent).toBe('این فیلد الزامی است.');
+    expect(state.placeGuestOrder).not.toHaveBeenCalled();
+  });
+
   it('does not create the same address twice while its save request is pending', async () => {
     state.authenticated = true;
     const saved = deferred<{ id: string }>();
