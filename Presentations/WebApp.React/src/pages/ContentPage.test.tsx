@@ -135,3 +135,39 @@ describe('ContentPage request failures', () => {
     expect(screen.queryByRole('heading', { name: 'Page A late title' })).toBeNull();
   });
 });
+
+describe('ContentPage published heading', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders exactly one level-one heading with the published page title', async () => {
+    const fixture = {
+      id: 'page-heading',
+      title: 'Published pantry guide',
+      slug: 'pantry-guide',
+      kind: 1,
+      body: '<p>Page content</p>',
+      summary: 'A useful guide',
+      status: 2,
+      updatedAt: '2026-12-08T00:00:00Z',
+      placement: 0,
+      isFeatured: false,
+      sortOrder: 0
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(fixture), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    })));
+    renderContentPage();
+
+    const levelOneHeadings = await screen.findAllByRole('heading', { level: 1 });
+    expect(levelOneHeadings).toHaveLength(1);
+    const pageTitle = screen.getByRole('heading', { level: 1, name: fixture.title });
+    expect(pageTitle.hidden).toBe(false);
+    expect(getComputedStyle(pageTitle).display).not.toBe('none');
+    expect(getComputedStyle(pageTitle).visibility).not.toBe('hidden');
+    expect(levelOneHeadings[0]?.textContent).toBe(fixture.title);
+  });
+});
