@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { sendContactMessage } from '../api/resources/contact/actions/sendContactMessage';
@@ -74,5 +74,33 @@ describe('ContactPage message retry', () => {
 
     const status = await screen.findByRole('status');
     expect(within(status).getByText('پیام شما ثبت شد. در اولین فرصت کاری پاسخ می‌دهیم.')).toBeTruthy();
+  });
+
+  it('keeps the contact form usable after its auxiliary placement request fails', async () => {
+    let rejectPlacement!: (failure: Error) => void;
+    const failedPlacement = new Promise<never>((_resolve, reject) => {
+      rejectPlacement = reject;
+    });
+    getPlacementMock.mockReturnValue(failedPlacement);
+    sendContactMessageMock.mockResolvedValue({ id: 'local-contact-receipt', createdAt: '2026-12-08T00:00:00Z' });
+    render(<MemoryRouter><SiteProvider><ContactPage /></SiteProvider></MemoryRouter>);
+
+    await waitFor(() => expect(getPlacementMock).toHaveBeenCalledWith('Contact', undefined, expect.any(AbortSignal)));
+    await act(async () => {
+      rejectPlacement(new Error('temporary placement failure'));
+      await failedPlacement.catch(() => undefined);
+    });
+
+    expect(screen.getByRole('heading', { name: 'پیام بفرستید' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('نام و نام خانوادگی'), { target: { value: 'Fixture Name' } });
+    fireEvent.change(screen.getByLabelText('شمارهٔ تماس'), { target: { value: '09120000000' } });
+    const message = 'Message after auxiliary placement failure';
+    fireEvent.change(screen.getByLabelText('متن پیام'), { target: { value: message } });
+    fireEvent.click(screen.getByRole('button', { name: 'ارسال پیام' }));
+
+    await waitFor(() => expect(sendContactMessageMock).toHaveBeenCalledTimes(1));
+    expect(sendContactMessageMock).toHaveBeenCalledWith({ name: 'Fixture Name', phone: '09120000000', text: message });
+    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(screen.getByText('پیام شما ثبت شد. در اولین فرصت کاری پاسخ می‌دهیم.')).toBeTruthy();
   });
 });
