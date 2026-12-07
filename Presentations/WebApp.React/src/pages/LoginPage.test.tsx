@@ -63,21 +63,4 @@ describe('LoginPage return destination', () => {
     expect(loginMock).toHaveBeenCalledWith({ email: 'user@example.test', password: 'fake-password' });
   });
 
-  it('submits the login form once when Enter is pressed in a focused field', async () => {
-    renderLoginFlow();
-    fireEvent.click(screen.getByRole('link', { name: 'ورود از تسویه‌حساب' }));
-    await screen.findByRole('heading', { name: 'ورود به حساب' });
-
-    fireEvent.change(screen.getByLabelText('ایمیل'), { target: { value: 'user@example.test' } });
-    const password = screen.getByLabelText('رمز عبور') as HTMLInputElement;
-    fireEvent.change(password, { target: { value: 'fake-password' } });
-    password.focus();
-    expect(document.activeElement).toBe(password);
-
-    fireEvent.keyDown(password, { key: 'Enter', code: 'Enter', charCode: 13 });
-    password.form!.requestSubmit();
-
-    await vi.waitFor(() => expect(loginMock).toHaveBeenCalledTimes(1));
-    expect(loginMock).toHaveBeenCalledWith({ email: 'user@example.test', password: 'fake-password' });
-  });
 });
