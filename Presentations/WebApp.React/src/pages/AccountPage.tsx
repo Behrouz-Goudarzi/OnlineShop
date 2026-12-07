@@ -25,6 +25,10 @@ export function AccountPage() {
   const [loyaltyLoading, setLoyaltyLoading] = useState(true);
 
   useEffect(() => {
+    setDisplayName(user?.displayName ?? '');
+  }, [user?.id, user?.displayName]);
+
+  useEffect(() => {
     const controller = new AbortController();
     getMyLoyalty(controller.signal)
       .then(setLoyalty)
