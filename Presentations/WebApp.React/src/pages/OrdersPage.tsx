@@ -31,6 +31,7 @@ export function OrdersPage() {
   const [paying, setPaying] = useState<string | null>(null);
   const paymentInFlight = useRef<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<CustomerInvoiceRow[]>([]);
   const [downloading, setDownloading] = useState<string | null>(null);
 
@@ -48,6 +49,7 @@ export function OrdersPage() {
 
   async function downloadInvoice(invoiceId: string, number: string) {
     if (downloading) return;
+    setInvoiceError(null);
     setDownloading(invoiceId);
     try {
       const blob = await downloadInvoicePdf(invoiceId);
@@ -60,7 +62,7 @@ export function OrdersPage() {
       anchor.remove();
       URL.revokeObjectURL(url);
     } catch (failure) {
-      setPayError(errorMessage(failure));
+      setInvoiceError(`\u062f\u0631\u06cc\u0627\u0641\u062a \u0641\u0627\u06a9\u062a\u0648\u0631 \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062f: ${errorMessage(failure)}`);
     } finally {
       setDownloading(null);
     }
@@ -103,6 +105,7 @@ export function OrdersPage() {
       {orders.loading ? <PageSkeleton rows={3} /> : null}
       {orders.error ? <ErrorState message={orders.error} onRetry={orders.reload} /> : null}
       {payError ? <p className="inline-error" role="alert">{payError}</p> : null}
+      {invoiceError ? <p className="inline-error" role="alert">{invoiceError}</p> : null}
       {orders.data && orders.data.items.length === 0 ? (
         <EmptyState title="هنوز سفارشی ثبت نکرده‌اید." description="اولین خرید خود را از فروشگاه انجام دهید." />
       ) : null}
