@@ -36,6 +36,9 @@ internal static class AdjustStock
             if (!await db.Query<StockLocation>().AnyAsync(item => item.Id == locationId, ct))
                 return Results.Problem("محل نگهداری پیدا نشد.", statusCode: StatusCodes.Status400BadRequest);
 
+            if (!await db.Query<StockLocation>().AnyAsync(item => item.Id == locationId && item.IsActive, ct))
+                return Results.Problem("Stock location is inactive.", statusCode: StatusCodes.Status400BadRequest);
+
             var current = await db.Query<StockLedgerEntry>()
                 .Where(entry => entry.ProductId == productId && entry.LocationId == locationId)
                 .SumAsync(entry => entry.IsInbound ? entry.Quantity.Value : -entry.Quantity.Value, ct);

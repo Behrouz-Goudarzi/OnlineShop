@@ -32,7 +32,13 @@ internal static class RecordStocktake
             return Results.Problem("محل، مرجع و شمارش‌های یکتای معتبر الزامی هستند.", statusCode: StatusCodes.Status400BadRequest);
 
         var locationId = new StockLocationId(request.LocationId);
-        if (!await db.StockLocations.AnyAsync(location => location.Id == locationId, ct)) return Results.NotFound();
+        var locationIsActive = await db.StockLocations
+            .Where(location => location.Id == locationId)
+            .Select(location => (bool?)location.IsActive)
+            .FirstOrDefaultAsync(ct);
+        if (locationIsActive is null) return Results.NotFound();
+        if (!locationIsActive.Value)
+            return Results.Problem("Stock location is inactive.", statusCode: StatusCodes.Status400BadRequest);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         foreach (var id in request.Counts.Select(line => line.ProductId).Order())
         {

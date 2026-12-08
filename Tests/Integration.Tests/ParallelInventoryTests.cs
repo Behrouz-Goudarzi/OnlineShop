@@ -83,6 +83,45 @@ public sealed class ParallelInventoryTests
     }
 
     [Fact]
+    public async Task Inactive_location_rejects_adjustment_and_stocktake_without_mutating_stock()
+    {
+        var location = await TestData.CreateLocationAsync(_fixture.Warehouse);
+        var product = await TestData.CreateSellableProductAsync(_fixture.BackOffice, _fixture.Warehouse,
+            location, 1_000_000, stock: 5);
+
+        Assert.Equal(1, await Sql.StatementAsync(
+            "UPDATE [Inventory].[StockLocations] SET [IsActive] = 0 WHERE [Id] = @location",
+            ("@location", location)));
+
+        var ledgerRowsBefore = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Inventory].[StockLedgerEntries] WHERE [ProductId] = @product AND [LocationId] = @location",
+            ("@product", product), ("@location", location));
+        var stocktakesBefore = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Inventory].[Stocktakes] WHERE [LocationId] = @location",
+            ("@location", location));
+
+        var adjustment = await _fixture.Warehouse.PostJsonAsync("/api/inventory/adjustments",
+            new { productId = product, locationId = location, quantity = 1, reason = "Inactive location probe" });
+        var stocktake = await _fixture.Warehouse.PostJsonAsync("/api/inventory/stocktakes", new
+        {
+            locationId = location,
+            reference = "Inactive location probe",
+            counts = new[] { new { productId = product, countedQuantity = 4m } }
+        });
+
+        Assert.True((int)adjustment.StatusCode is >= 400 and < 500
+            && (int)stocktake.StatusCode is >= 400 and < 500,
+            $"Inactive-location operations must return client errors; adjustment={(int)adjustment.StatusCode}, stocktake={(int)stocktake.StatusCode}.");
+        Assert.Equal(5m, await Sql.OnHandAsync(product));
+        Assert.Equal(ledgerRowsBefore, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Inventory].[StockLedgerEntries] WHERE [ProductId] = @product AND [LocationId] = @location",
+            ("@product", product), ("@location", location)));
+        Assert.Equal(stocktakesBefore, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Inventory].[Stocktakes] WHERE [LocationId] = @location",
+            ("@location", location)));
+    }
+
+    [Fact]
     public async Task An_admin_adjustment_cannot_hide_a_reservation()
     {
         var location = await TestData.CreateLocationAsync(_fixture.Warehouse);
