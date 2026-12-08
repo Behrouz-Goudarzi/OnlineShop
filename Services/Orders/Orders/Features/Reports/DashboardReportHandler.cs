@@ -90,7 +90,8 @@ internal static class DashboardReportHandler
                 case OrderStatus.PendingPayment: pendingPayment++; break;
                 case OrderStatus.Paid: awaitingShipment++; break;
                 case OrderStatus.Refunded: refunded++; break;
-                case OrderStatus.Canceled: canceled++; break;
+                case OrderStatus.Canceled:
+                case OrderStatus.Cancelled: canceled++; break;
             }
             if (!PaidFamily.Contains(order.Status)) continue;
             paidOrders++;
