@@ -62,6 +62,9 @@ public sealed class CombinedCancellationRestockGatewayRefundTests
 
         using var callback = await TestData.ConfirmPaymentAsync(customer, token, signature);
         await callback.ExpectAsync(HttpStatusCode.OK, "settle the order using the recorded gateway token");
+        var trialBalanceAfterSale = await ReadTrialBalanceAsync(admin);
+        AssertTrialBalanceBalanced(trialBalanceAfterSale);
+        Assert.NotEmpty(trialBalanceAfterSale);
         await using (var settledScope = factory.Services.CreateAsyncScope())
         {
             var orders = settledScope.ServiceProvider.GetRequiredService<OrdersDbContext>();
@@ -151,7 +154,25 @@ public sealed class CombinedCancellationRestockGatewayRefundTests
         Assert.Equal(1, await ScalarAsync<long>(factory.InstanceConnectionString,
             "SELECT COUNT_BIG(*) FROM [Inventory].[CancellationRestockReceipts] WHERE [OperationId] = @operation",
             ("@operation", operationId)));
+        var trialBalanceAfterCancellationAndRefund = await ReadTrialBalanceAsync(admin);
+        AssertTrialBalanceBalanced(trialBalanceAfterCancellationAndRefund);
+        Assert.Equal(trialBalanceAfterSale, trialBalanceAfterCancellationAndRefund);
     }
+
+    private static async Task<TrialBalanceLine[]> ReadTrialBalanceAsync(Session admin)
+    {
+        using var response = await admin.GetAsync("/api/accounting/trial-balance");
+        await response.ExpectAsync(HttpStatusCode.OK, "read the posted accounting trial balance");
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.EnumerateArray()
+            .Select(item => new TrialBalanceLine(item.GetProperty("accountId").GetGuid(),
+                item.GetProperty("code").GetString()!, item.GetProperty("debit").GetDecimal(),
+                item.GetProperty("credit").GetDecimal()))
+            .ToArray();
+    }
+
+    private static void AssertTrialBalanceBalanced(IReadOnlyCollection<TrialBalanceLine> rows) =>
+        Assert.Equal(rows.Sum(row => row.Debit), rows.Sum(row => row.Credit));
 
     private static async Task<Session> LoginAsync(TestApiFactory factory, string email, bool backOffice)
     {
@@ -284,4 +305,5 @@ public sealed class CombinedCancellationRestockGatewayRefundTests
 
     private sealed record GatewayStartCall(decimal Amount, string Currency);
     private sealed record GatewayRefundCall(string Token, decimal Amount);
+    private sealed record TrialBalanceLine(Guid AccountId, string Code, decimal Debit, decimal Credit);
 }
