@@ -84,6 +84,8 @@ export function OverviewPage() {
   const [from, setFrom] = useState(() => addDaysIso(todayIso(), -29));
   const [to, setTo] = useState(() => todayIso());
   const [report, setReport] = useState<DashboardReport | null>(null);
+  const [reportReceivedAt, setReportReceivedAt] = useState<string | null>(null);
+  const [reportRefreshError, setReportRefreshError] = useState<string | null>(null);
   const [top, setTop] = useState<TopProductRow[]>([]);
   const [recentOrders, setRecentOrders] = useState<OrderListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -103,7 +105,15 @@ export function OverviewPage() {
     ])
       .then(([dashboardResult, productsResult, ordersResult]) => {
         if (controller.signal.aborted) return;
-        if (dashboardResult.status === 'fulfilled') setReport(dashboardResult.value);
+        if (dashboardResult.status === 'fulfilled') {
+          setReport(dashboardResult.value);
+          setReportReceivedAt(new Date(Date.now()).toISOString());
+          setReportRefreshError(null);
+        } else if (!(dashboardResult.reason instanceof DOMException && dashboardResult.reason.name === 'AbortError')) {
+          setReportRefreshError(dashboardResult.reason instanceof Error && dashboardResult.reason.message
+            ? dashboardResult.reason.message
+            : 'دریافت گزارش انجام نشد.');
+        }
         if (productsResult.status === 'fulfilled') setTop(productsResult.value);
         if (ordersResult.status === 'fulfilled') setRecentOrders(ordersResult.value.items);
 
@@ -194,7 +204,17 @@ export function OverviewPage() {
         </div>
       </Card>
 
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && (
+        <p className={styles.error} role="alert">
+          {reportRefreshError ? `به‌روزرسانی گزارش ناموفق بود: ${reportRefreshError}` : error}
+        </p>
+      )}
+
+      {report && reportReceivedAt && (
+        <p className={styles.muted}>
+          آخرین دریافت موفق: <time dateTime={reportReceivedAt}>{new Date(reportReceivedAt).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' })}</time>
+        </p>
+      )}
 
       <section className={styles.kpis} aria-label="شاخص‌های فروش">
         <Link className={styles.kpiLink} to="/orders">
