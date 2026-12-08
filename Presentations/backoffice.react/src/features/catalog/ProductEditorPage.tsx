@@ -40,6 +40,7 @@ import type {
   ProductDiscountTier
 } from '../../api/resources/catalog/types';
 import { PageError, PageLoading } from '../../components/ui/PageState';
+import { ConfirmDialog } from '../../components/ds/ConfirmDialog';
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatDate, formatMoney, formatNumber } from '../../lib/format';
 import { isHttpUrl, isRequired } from '../../lib/validation';
@@ -97,6 +98,21 @@ const emptyForm: EditorForm = {
   nonReturnable: false
 };
 
+function formFromProduct(product: CatalogProduct): EditorForm {
+  return {
+    name: product.name,
+    description: product.description,
+    categoryId: product.categoryId ?? '',
+    price: product.price,
+    minimumQuantity: product.minimumOrderQuantity,
+    quantityIncrement: product.orderIncrement,
+    salesUnit: product.salesUnit,
+    imageUrl: product.defaultImageUrl || product.imageUrl || '',
+    imageAlternativeText: product.images.find((image) => image.isDefault)?.alternativeText ?? '',
+    nonReturnable: product.nonReturnable ?? false
+  };
+}
+
 export function ProductEditorPage() {
   const { productId } = useParams();
   const isNew = !productId;
@@ -114,6 +130,7 @@ export function ProductEditorPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [discardChangesOpen, setDiscardChangesOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
 
@@ -145,18 +162,7 @@ export function ProductEditorPage() {
     setAllProducts(productPage.items);
     setProduct(productResult);
     if (productResult) {
-      setForm({
-        name: productResult.name,
-        description: productResult.description,
-        categoryId: productResult.categoryId ?? '',
-        price: productResult.price,
-        minimumQuantity: productResult.minimumOrderQuantity,
-        quantityIncrement: productResult.orderIncrement,
-        salesUnit: productResult.salesUnit,
-        imageUrl: productResult.defaultImageUrl || productResult.imageUrl || '',
-        imageAlternativeText: productResult.images.find((image) => image.isDefault)?.alternativeText ?? '',
-        nonReturnable: productResult.nonReturnable ?? false
-      });
+      setForm(formFromProduct(productResult));
       setTiers(productResult.quantityDiscounts ?? []);
       setTagsText(productResult.tags.join('، '));
     }
@@ -271,6 +277,7 @@ export function ProductEditorPage() {
   const candidateProducts = useMemo(() => allProducts.filter((item) => item.id !== productId), [allProducts, productId]);
   const activeCategoryId = form.categoryId;
   const isGram = (product?.salesUnit ?? form.salesUnit) === 'Gram';
+  const formDirty = Boolean(product && JSON.stringify(form) !== JSON.stringify(formFromProduct(product)));
 
   if (loading) return <PageLoading label="در حال بارگذاری محصول…" />;
   if (error) return <PageError message={error} onRetry={() => { setLoading(true); void load().finally(() => setLoading(false)); }} />;
@@ -279,7 +286,17 @@ export function ProductEditorPage() {
     <div className={`page ${styles.page}`}>
       <div className={styles.stickyBar}>
         <div className={styles.titleRow}>
-          <Link to="/catalog" className="button button-secondary button-icon" aria-label="بازگشت به محصولات" title="بازگشت">
+          <Link
+            to="/catalog"
+            onClick={(event) => {
+              if (!formDirty) return;
+              event.preventDefault();
+              setDiscardChangesOpen(true);
+            }}
+            className="button button-secondary button-icon"
+            aria-label="بازگشت به محصولات"
+            title="بازگشت"
+          >
             <ArrowRight aria-hidden="true" />
           </Link>
           <div>
@@ -615,6 +632,15 @@ export function ProductEditorPage() {
           }}><Plus aria-hidden="true" /> افزودن سیاست</button>
         </section>
       )}
+      <ConfirmDialog
+        open={discardChangesOpen}
+        title="تغییرات ذخیره‌نشده"
+        description="اگر خارج شوید، تغییرات این فرم ذخیره نمی‌شوند."
+        confirmLabel="خروج بدون ذخیره"
+        cancelLabel="ادامهٔ ویرایش"
+        onClose={() => setDiscardChangesOpen(false)}
+        onConfirm={() => navigate('/catalog')}
+      />
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { getProduct } from '../../api/resources/catalog/actions/getProduct';
+import { updateProductAdmin } from '../../api/resources/catalog/actions/updateProductAdmin';
+import { updateProductDetails } from '../../api/resources/catalog/actions/updateProductDetails';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import { addProductImage } from '../../api/resources/catalog/actions/addProductImage';
@@ -12,6 +14,8 @@ import { ToastProvider } from '../../components/ui/ToastProvider';
 import { ProductEditorPage } from './ProductEditorPage';
 
 vi.mock('../../api/resources/catalog/actions/getProduct', () => ({ getProduct: vi.fn() }));
+vi.mock('../../api/resources/catalog/actions/updateProductAdmin', () => ({ updateProductAdmin: vi.fn() }));
+vi.mock('../../api/resources/catalog/actions/updateProductDetails', () => ({ updateProductDetails: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/listCategories', () => ({ listCategories: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/listProducts', () => ({ listProducts: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/addProductImage', () => ({ addProductImage: vi.fn() }));
@@ -24,6 +28,24 @@ const existingProduct: CatalogProduct = {
   status: 'Draft', statusTitle: 'پیش‌نویس', stockQuantity: 5, quantityDiscounts: [], images: [],
   bundleItems: [], tags: [], relatedProducts: [], priceHistory: [], discountPolicies: []
 };
+
+function CurrentPath() {
+  return <output data-testid="current-path">{useLocation().pathname}</output>;
+}
+
+function renderEditor() {
+  return render(
+    <MemoryRouter initialEntries={['/catalog/existing-product']}>
+      <ToastProvider>
+        <Routes>
+          <Route path="/catalog/:productId" element={<ProductEditorPage />} />
+          <Route path="/catalog" element={<Link to="/catalog/existing-product">Catalog list</Link>} />
+        </Routes>
+        <CurrentPath />
+      </ToastProvider>
+    </MemoryRouter>
+  );
+}
 
 describe('ProductEditorPage image attachment', () => {
   afterEach(() => vi.clearAllMocks());
@@ -66,5 +88,68 @@ describe('ProductEditorPage image attachment', () => {
     expect(within(screen.getByRole('region', { name: 'تصاویر محصول' })).getByText('هنوز تصویری برای این محصول ثبت نشده است.')).toBeInTheDocument();
     expect(uploadImage).toHaveBeenCalledTimes(1);
     expect(addProductImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the operator continue editing or explicitly leave a changed product without saving', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getProduct).mockResolvedValue(existingProduct);
+    vi.mocked(listCategories).mockResolvedValue([]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 100 });
+
+    renderEditor();
+    await screen.findByRole('heading', { name: 'محصول موجود' });
+    const nameInput = screen.getByLabelText('نام محصول');
+    const descriptionInput = screen.getByLabelText('توضیح');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'نام ویرایش‌نشده');
+    await user.clear(descriptionInput);
+    await user.type(descriptionInput, 'توضیح ویرایش‌نشده');
+
+    await user.click(screen.getByRole('link', { name: 'بازگشت به محصولات' }));
+
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/catalog/existing-product');
+    const confirmation = screen.getByRole('alertdialog');
+    await user.click(within(confirmation).getByRole('button', { name: 'ادامهٔ ویرایش' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('current-path')).toHaveTextContent('/catalog/existing-product');
+    expect(screen.getByLabelText('نام محصول')).toHaveValue('نام ویرایش‌نشده');
+    expect(screen.getByLabelText('توضیح')).toHaveValue('توضیح ویرایش‌نشده');
+    expect(updateProductAdmin).not.toHaveBeenCalled();
+    expect(updateProductDetails).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('link', { name: 'بازگشت به محصولات' }));
+    const secondConfirmation = screen.getByRole('alertdialog');
+    await user.click(within(secondConfirmation).getByRole('button', { name: 'خروج بدون ذخیره' }));
+
+    expect(await screen.findByTestId('current-path')).toHaveTextContent('/catalog');
+    expect(updateProductAdmin).not.toHaveBeenCalled();
+    expect(updateProductDetails).not.toHaveBeenCalled();
+  });
+
+  it('returns directly when the form is unchanged or manually restored to its original values', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getProduct).mockResolvedValue(existingProduct);
+    vi.mocked(listCategories).mockResolvedValue([]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 100 });
+
+    renderEditor();
+    await screen.findByRole('heading', { name: 'محصول موجود' });
+    await user.click(screen.getByRole('link', { name: 'بازگشت به محصولات' }));
+    expect(await screen.findByTestId('current-path')).toHaveTextContent('/catalog');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Catalog list' }));
+    await screen.findByRole('heading', { name: 'محصول موجود' });
+    const nameInput = screen.getByLabelText('نام محصول');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'نام موقت');
+    await user.clear(nameInput);
+    await user.type(nameInput, existingProduct.name);
+
+    await user.click(screen.getByRole('link', { name: 'بازگشت به محصولات' }));
+    expect(await screen.findByTestId('current-path')).toHaveTextContent('/catalog');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(updateProductAdmin).not.toHaveBeenCalled();
+    expect(updateProductDetails).not.toHaveBeenCalled();
   });
 });
