@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -411,14 +411,21 @@ public sealed class PaymentVerificationRetryPersistenceTests
     {
         protected override void Dispose(bool disposing)
         {
-            base.Dispose(disposing);
-            if (!disposing) return;
-
-            var options = new DbContextOptionsBuilder<PaymentsDbContext>()
-                .UseSqlServer(InstanceConnectionString)
-                .Options;
-            using var cleanup = new PaymentsDbContext(options);
-            cleanup.Database.EnsureDeleted();
+            try
+            {
+                base.Dispose(disposing);
+            }
+            finally
+            {
+                if (disposing)
+                {
+                    var options = new DbContextOptionsBuilder<PaymentsDbContext>()
+                        .UseSqlServer(InstanceConnectionString)
+                        .Options;
+                    using var cleanup = new PaymentsDbContext(options);
+                    cleanup.Database.EnsureDeleted();
+                }
+            }
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -436,14 +443,21 @@ public sealed class PaymentVerificationRetryPersistenceTests
     {
         protected override void Dispose(bool disposing)
         {
-            base.Dispose(disposing);
-            if (!disposing) return;
-
-            var options = new DbContextOptionsBuilder<PaymentsDbContext>()
-                .UseSqlServer(InstanceConnectionString)
-                .Options;
-            using var cleanup = new PaymentsDbContext(options);
-            cleanup.Database.EnsureDeleted();
+            try
+            {
+                base.Dispose(disposing);
+            }
+            finally
+            {
+                if (disposing)
+                {
+                    var options = new DbContextOptionsBuilder<PaymentsDbContext>()
+                        .UseSqlServer(InstanceConnectionString)
+                        .Options;
+                    using var cleanup = new PaymentsDbContext(options);
+                    cleanup.Database.EnsureDeleted();
+                }
+            }
         }
     }
 
