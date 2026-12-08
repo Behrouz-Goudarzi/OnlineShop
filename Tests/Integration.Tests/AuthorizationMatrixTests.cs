@@ -21,6 +21,7 @@ public sealed class AuthorizationMatrixTests
         Warehouse,
         Customer,
         CustomerOrBackOffice,
+        Cashier,
         AdminOnly
     }
 
@@ -140,12 +141,31 @@ public sealed class AuthorizationMatrixTests
         Row("GET", $"/api/admin/customers/{Any}/export", Policy.AdminOnly);
         Row("GET", "/api/favorites", Policy.Customer);
         Row("GET", "/api/wishlist", Policy.Customer);
+        Row("GET", "/api/pos/terminals", Policy.Cashier);
         return data;
     }
 
     private readonly ApiFixture _fixture;
 
     public AuthorizationMatrixTests(ApiFixture fixture) => _fixture = fixture;
+
+    [Fact]
+    public async Task Cashier_policy_allows_cashiers_and_refuses_customers_and_admin_only_routes()
+    {
+        var cashier = await _fixture.LoginAsync("cashier@onlineshop.local", backOfficeEndpoint: false);
+
+        using var allowed = await cashier.GetAsync("/api/pos/terminals");
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+
+        using var customerDenied = await _fixture.Customer.GetAsync("/api/pos/terminals");
+        Assert.Equal(HttpStatusCode.Forbidden, customerDenied.StatusCode);
+
+        using var anonymousDenied = await _fixture.Anonymous.GetAsync("/api/pos/terminals");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousDenied.StatusCode);
+
+        using var adminOnlyDenied = await cashier.GetAsync("/api/admin/audit");
+        Assert.Equal(HttpStatusCode.Forbidden, adminOnlyDenied.StatusCode);
+    }
 
     [Theory]
     [MemberData(nameof(Matrix))]
@@ -187,6 +207,7 @@ public sealed class AuthorizationMatrixTests
             Policy.Warehouse => role is "Admin" or "BackOffice" or "Warehouse",
             Policy.Customer => role is "Customer",
             Policy.CustomerOrBackOffice => role is "Customer" or "Admin" or "BackOffice",
+            Policy.Cashier => role is "Admin" or "BackOffice",
             Policy.AdminOnly => role is "Admin",
             _ => false
         };
