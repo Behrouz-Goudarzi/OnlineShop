@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { Profiler } from 'react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
@@ -82,5 +83,76 @@ describe('CatalogPage', () => {
     ));
     expect(publishProduct).not.toHaveBeenCalled();
     expect(archiveProduct).not.toHaveBeenCalled();
+  });
+
+  it('measures data calls and React commits for one controlled next-page click twice', async () => {
+    const observations: Array<{
+      run: number;
+      productCalls: number;
+      categoryCalls: number;
+      profilerCommits: number;
+      requestedPage: number;
+      requestedSearch: string | undefined;
+    }> = [];
+
+    for (const run of [1, 2]) {
+      let resolveSecondPage!: (result: Awaited<ReturnType<typeof listProducts>>) => void;
+      const secondPage = new Promise<Awaited<ReturnType<typeof listProducts>>>((resolve) => {
+        resolveSecondPage = resolve;
+      });
+      const firstProduct = product(`os096-page-one-${run}`, `ردیف متمایز صفحه اول ${run}`);
+      const secondProduct = product(`os096-page-two-${run}`, `ردیف متمایز صفحه دوم ${run}`);
+      vi.mocked(listProducts).mockReset().mockImplementation(({ page }) => page === 1
+        ? Promise.resolve({ items: [firstProduct], totalCount: 21, page: 1, pageSize: 20 })
+        : secondPage);
+      vi.mocked(listCategories).mockReset().mockResolvedValue([]);
+
+      const commits: string[] = [];
+      const rendered = render(
+        <MemoryRouter>
+          <ToastProvider>
+            <Profiler id="catalog" onRender={(_id, phase) => commits.push(phase)}>
+              <CatalogPage />
+            </Profiler>
+          </ToastProvider>
+        </MemoryRouter>
+      );
+
+      await screen.findByText(firstProduct.name);
+      await waitFor(() => expect(listCategories).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+
+      const initialProductCalls = vi.mocked(listProducts).mock.calls.length;
+      const initialCategoryCalls = vi.mocked(listCategories).mock.calls.length;
+      commits.length = 0;
+
+      await userEvent.setup().click(screen.getByRole('button', { name: 'بعدی' }));
+      await waitFor(() => expect(listProducts).toHaveBeenCalledTimes(initialProductCalls + 1));
+      const [requestedInput] = vi.mocked(listProducts).mock.calls.at(-1)!;
+      expect(requestedInput).toMatchObject({ page: 2, pageSize: 20 });
+
+      await act(async () => {
+        resolveSecondPage({ items: [secondProduct], totalCount: 21, page: 2, pageSize: 20 });
+        await secondPage;
+      });
+      expect(await screen.findByText(secondProduct.name)).toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: 'صفحه‌بندی محصولات' })).toHaveTextContent(/صفحهٔ\s*۲\s*از\s*۲/);
+
+      const observation = {
+        run,
+        productCalls: vi.mocked(listProducts).mock.calls.length - initialProductCalls,
+        categoryCalls: vi.mocked(listCategories).mock.calls.length - initialCategoryCalls,
+        profilerCommits: commits.length,
+        requestedPage: requestedInput.page,
+        requestedSearch: requestedInput.search
+      };
+      expect(observation.productCalls).toBe(1);
+      expect(observation.categoryCalls).toBe(0);
+      expect(observation.profilerCommits).toBeGreaterThan(0);
+      observations.push(observation);
+      rendered.unmount();
+    }
+
+    console.info(`OS-096 observed measurements: ${JSON.stringify(observations)}; StrictMode: disabled`);
   });
 });
