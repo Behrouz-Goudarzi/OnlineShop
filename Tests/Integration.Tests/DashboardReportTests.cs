@@ -1,14 +1,93 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using OnlineShop.Integration.Tests.Infrastructure;
 using Xunit;
 
 namespace OnlineShop.Integration.Tests;
 
+internal sealed class DatabaseCommandCounter :
+    IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+{
+    private readonly List<IDisposable> _listeners = [];
+    private readonly string _database;
+    private readonly IDisposable _allListeners;
+    private int _count;
+
+    public DatabaseCommandCounter(string database)
+    {
+        _database = database;
+        _allListeners = DiagnosticListener.AllListeners.Subscribe(this);
+    }
+
+    public int Count => Volatile.Read(ref _count);
+
+    public void Reset() => Interlocked.Exchange(ref _count, 0);
+
+    public void OnNext(DiagnosticListener listener)
+    {
+        if (listener.Name == "Microsoft.EntityFrameworkCore")
+            lock (_listeners) _listeners.Add(listener.Subscribe(this));
+    }
+
+    public void OnNext(KeyValuePair<string, object?> value)
+    {
+        if (value.Key.EndsWith(".CommandExecuted", StringComparison.Ordinal) &&
+            value.Value is CommandEventData eventData &&
+            eventData.Command.Connection is { } connection && connection.Database == _database)
+            Interlocked.Increment(ref _count);
+    }
+
+    public void OnCompleted() { }
+    public void OnError(Exception error) { }
+
+    public void Dispose()
+    {
+        _allListeners.Dispose();
+        lock (_listeners)
+        {
+            foreach (var listener in _listeners) listener.Dispose();
+            _listeners.Clear();
+        }
+    }
+}
+
 [Collection(IntegrationCollection.Name)]
 public sealed class DashboardReportTests(ApiFixture fixture)
 {
+    [Fact]
+    public async Task Dashboard_roundtrips_are_one_per_aggregate_window_and_one_for_top_products()
+    {
+        using var counter = new DatabaseCommandCounter(fixture.Factory.InstanceDatabase);
+        const string window = "from=2026-01-14&to=2026-01-15";
+
+        using var currentResponse = await fixture.BackOffice.GetAsync(
+            $"/api/admin/reports/dashboard?{window}&compare=false");
+        await currentResponse.ExpectAsync(HttpStatusCode.OK, "measure the current dashboard window");
+        var current = (await currentResponse.JsonAsync()).GetProperty("current");
+        foreach (var metric in new[]
+                 {
+                     "revenue", "orders", "paidOrders", "averageOrderValue", "conversionRate",
+                     "pendingPayment", "awaitingShipment", "refunded", "canceled"
+                 })
+            Assert.True(current.TryGetProperty(metric, out _), $"Missing dashboard KPI {metric}.");
+        Assert.Equal(1, counter.Count);
+
+        counter.Reset();
+        using var comparisonResponse = await fixture.BackOffice.GetAsync(
+            $"/api/admin/reports/dashboard?{window}&compare=true");
+        await comparisonResponse.ExpectAsync(HttpStatusCode.OK, "measure dashboard comparison windows");
+        Assert.Equal(2, counter.Count);
+
+        counter.Reset();
+        using var topProductsResponse = await fixture.BackOffice.GetAsync(
+            $"/api/admin/reports/top-products?{window}&take=10");
+        await topProductsResponse.ExpectAsync(HttpStatusCode.OK, "measure the top-products report");
+        Assert.Equal(1, counter.Count);
+    }
+
     [Fact]
     public async Task Dashboard_returns_kpis_for_paid_orders_and_a_comparison_window()
     {
