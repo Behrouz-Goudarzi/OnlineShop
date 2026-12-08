@@ -32,6 +32,25 @@ public sealed class GetProductsOrderingTests
     }
 
     [Theory]
+    [InlineData("price-asc")]
+    [InlineData("price-desc")]
+    public void Price_sort_uses_the_display_unit_price_for_weighted_products(string sort)
+    {
+        var rice = Product.Create("Rice", "Description", 200_000m);
+        var saffron = Product.Create("Saffron", "Description", 10_000_000m);
+        var package = Product.CreatePackaged("Package", "Description", 500_000m);
+
+        var names = GetProductsHandler.ApplyOrdering(new[] { rice, saffron, package }.AsQueryable(), sort)
+            .Select(product => product.Name)
+            .ToArray();
+
+        var expected = sort == "price-asc"
+            ? new[] { "Rice", "Package", "Saffron" }
+            : new[] { "Saffron", "Package", "Rice" };
+        Assert.Equal(expected, names);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("price-asc")]
     [InlineData("price-desc")]
@@ -46,10 +65,10 @@ public sealed class GetProductsOrderingTests
             .Skip(1)
             .Take(1)
             .ToQueryString();
-        var orderBy = sql.Split('\n')
-            .First(line => line.Contains("ORDER BY ", StringComparison.Ordinal))
-            .Split("ORDER BY ", StringSplitOptions.None)[1]
-            .Split(',');
+        var orderStart = sql.IndexOf("ORDER BY ", StringComparison.Ordinal) + "ORDER BY ".Length;
+        var offsetStart = sql.IndexOf("OFFSET", orderStart, StringComparison.Ordinal);
+        var orderBy = sql[orderStart..offsetStart]
+            .Split(',', StringSplitOptions.TrimEntries);
 
         Assert.Equal(2, orderBy.Length);
         Assert.EndsWith("[Id]", orderBy[1].Trim());

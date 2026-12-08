@@ -148,10 +148,15 @@ internal static class GetProductsHandler
         return Results.Ok(new GetProductsResponse(items, totalCount, request.Page, request.PageSize));
     }
 
+    // Match the catalog response's price: per kilogram for weighted products, per sales unit otherwise.
     internal static IOrderedQueryable<Product> ApplyOrdering(IQueryable<Product> query, string? sort) => sort switch
     {
-        "price-asc" => query.OrderBy(product => product.PricingPolicy.PricePerUnit).ThenBy(product => product.Id),
-        "price-desc" => query.OrderByDescending(product => product.PricingPolicy.PricePerUnit).ThenBy(product => product.Id),
+        "price-asc" => query.OrderBy(product => product.PricingPolicy.SalesUnit == SalesUnit.Gram
+            ? product.PricingPolicy.PricePerUnit * 1000
+            : product.PricingPolicy.PricePerUnit).ThenBy(product => product.Id),
+        "price-desc" => query.OrderByDescending(product => product.PricingPolicy.SalesUnit == SalesUnit.Gram
+            ? product.PricingPolicy.PricePerUnit * 1000
+            : product.PricingPolicy.PricePerUnit).ThenBy(product => product.Id),
         _ => query.OrderBy(product => product.Name).ThenBy(product => product.Id)
     };
 }
