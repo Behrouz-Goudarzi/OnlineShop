@@ -83,4 +83,43 @@ describe('CategoriesPage parent selection', () => {
     expect(screen.getByText('دسته A تازه')).toBeInTheDocument();
     expect(screen.getByText('دسته B')).toBeInTheDocument();
   });
+
+  it('keeps a failed rename in its editor and retries the same category without reloading', async () => {
+    const user = userEvent.setup();
+    const saveError = new Error('خطای ذخیرهٔ آزمایشی');
+    vi.mocked(listCategories).mockResolvedValue(categories);
+    vi.mocked(updateCategory)
+      .mockRejectedValueOnce(saveError)
+      .mockResolvedValueOnce(undefined);
+
+    renderCategories();
+    await screen.findByRole('heading', { name: 'دسته‌بندی‌ها' });
+    await waitFor(() => expect(listCategories).toHaveBeenCalledTimes(1));
+    const initialListCalls = vi.mocked(listCategories).mock.calls.length;
+
+    await user.click(screen.getByRole('button', { name: 'ویرایش دسته A' }));
+    const nameInput = screen.getByLabelText('نام');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'دسته A تازه');
+    await user.click(screen.getByRole('button', { name: 'ذخیره' }));
+
+    const editor = screen.getByRole('complementary');
+    expect(await within(editor).findByRole('alert')).toHaveTextContent('خطای ذخیرهٔ آزمایشی');
+    expect(screen.getByLabelText('نام')).toHaveValue('دسته A تازه');
+    expect(within(screen.getByRole('row', { name: /دسته A/ })).getByText('دسته A')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /دسته B/ })).getByText('دسته B')).toBeInTheDocument();
+    expect(screen.queryByText('دسته ذخیره شد.')).not.toBeInTheDocument();
+    expect(updateCategory).toHaveBeenCalledTimes(1);
+    expect(updateCategory).toHaveBeenNthCalledWith(1, 'category-a', expect.objectContaining({ name: 'دسته A تازه' }));
+    expect(listCategories).toHaveBeenCalledTimes(initialListCalls);
+
+    await user.click(within(editor).getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'بستن فرم' })).not.toBeInTheDocument());
+    expect(updateCategory).toHaveBeenCalledTimes(2);
+    expect(updateCategory).toHaveBeenNthCalledWith(2, 'category-a', expect.objectContaining({ name: 'دسته A تازه' }));
+    expect(screen.getByText('دسته A تازه')).toBeInTheDocument();
+    expect(screen.getByText('دسته B')).toBeInTheDocument();
+    expect(screen.getByText('دسته ذخیره شد.')).toBeInTheDocument();
+    expect(listCategories).toHaveBeenCalledTimes(initialListCalls);
+  });
 });
