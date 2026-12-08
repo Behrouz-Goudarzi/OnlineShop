@@ -5,6 +5,7 @@ import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom
 import { getProduct } from '../../api/resources/catalog/actions/getProduct';
 import { updateProductAdmin } from '../../api/resources/catalog/actions/updateProductAdmin';
 import { updateProductDetails } from '../../api/resources/catalog/actions/updateProductDetails';
+import { addDiscountPolicy } from '../../api/resources/catalog/actions/addDiscountPolicy';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import { addProductImage } from '../../api/resources/catalog/actions/addProductImage';
@@ -16,6 +17,7 @@ import { ProductEditorPage } from './ProductEditorPage';
 vi.mock('../../api/resources/catalog/actions/getProduct', () => ({ getProduct: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/updateProductAdmin', () => ({ updateProductAdmin: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/updateProductDetails', () => ({ updateProductDetails: vi.fn() }));
+vi.mock('../../api/resources/catalog/actions/addDiscountPolicy', () => ({ addDiscountPolicy: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/listCategories', () => ({ listCategories: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/listProducts', () => ({ listProducts: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/addProductImage', () => ({ addProductImage: vi.fn() }));
@@ -151,5 +153,58 @@ describe('ProductEditorPage image attachment', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(updateProductAdmin).not.toHaveBeenCalled();
     expect(updateProductDetails).not.toHaveBeenCalled();
+  });
+
+  it('validates the policy end beside its field, then accepts a corrected or optional end', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getProduct).mockResolvedValue(existingProduct);
+    vi.mocked(listCategories).mockResolvedValue([]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 100 });
+    vi.mocked(addDiscountPolicy).mockResolvedValue({ productId: existingProduct.id, policyId: 'policy-1' });
+
+    renderEditor();
+    await screen.findByRole('heading', { name: 'محصول موجود' });
+    await user.click(screen.getByRole('tab', { name: 'تخفیف‌ها' }));
+
+    const nameInput = screen.getByLabelText('نام');
+    const startsInput = screen.getByLabelText('شروع');
+    const endsInput = screen.getByLabelText('پایان');
+    await user.type(nameInput, 'سیاست زمان‌دار');
+    await user.clear(startsInput);
+    await user.type(startsInput, '2030-01-01T10:00');
+    await user.clear(endsInput);
+    await user.type(endsInput, '2030-01-01T09:00');
+    await user.click(screen.getByRole('button', { name: 'افزودن سیاست' }));
+
+    expect(addDiscountPolicy).not.toHaveBeenCalled();
+    const endError = await screen.findByText('زمان پایان نمی‌تواند پیش از زمان شروع باشد.');
+    expect(endsInput).toHaveAttribute('aria-invalid', 'true');
+    expect(endsInput).toHaveAttribute('aria-describedby', 'policy-ends-error');
+    expect(endError).toHaveAttribute('id', 'policy-ends-error');
+    expect(nameInput).toHaveValue('سیاست زمان‌دار');
+    expect(startsInput).toHaveValue('2030-01-01T10:00');
+    expect(endsInput).toHaveValue('2030-01-01T09:00');
+
+    await user.clear(endsInput);
+    await user.type(endsInput, '2030-01-01T11:00');
+    await user.click(screen.getByRole('button', { name: 'افزودن سیاست' }));
+    await waitFor(() => expect(addDiscountPolicy).toHaveBeenCalledTimes(1));
+    expect(addDiscountPolicy).toHaveBeenLastCalledWith(existingProduct.id, expect.objectContaining({
+      name: 'سیاست زمان‌دار',
+      startsAt: new Date('2030-01-01T10:00').toISOString(),
+      endsAt: new Date('2030-01-01T11:00').toISOString()
+    }));
+    expect(screen.queryByText('زمان پایان نمی‌تواند پیش از زمان شروع باشد.')).not.toBeInTheDocument();
+
+    await user.type(nameInput, 'سیاست بدون پایان');
+    await user.clear(endsInput);
+    await user.click(screen.getByRole('button', { name: 'افزودن سیاست' }));
+    await waitFor(() => expect(addDiscountPolicy).toHaveBeenCalledTimes(2));
+    expect(addDiscountPolicy).toHaveBeenLastCalledWith(existingProduct.id, expect.objectContaining({
+      name: 'سیاست بدون پایان',
+      startsAt: new Date('2030-01-01T10:00').toISOString(),
+      endsAt: null
+    }));
+    expect(screen.queryByText('زمان پایان نمی‌تواند پیش از زمان شروع باشد.')).not.toBeInTheDocument();
   });
 });

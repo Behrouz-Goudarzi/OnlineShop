@@ -148,6 +148,7 @@ export function ProductEditorPage() {
   const [policyValue, setPolicyValue] = useState('10');
   const [policyStarts, setPolicyStarts] = useState(toLocalDateTime());
   const [policyEnds, setPolicyEnds] = useState('');
+  const [policyEndError, setPolicyEndError] = useState<string | null>(null);
   const [policyMinimum, setPolicyMinimum] = useState('');
   const [policyPriority, setPolicyPriority] = useState('0');
   const [policyStackable, setPolicyStackable] = useState(false);
@@ -608,13 +609,20 @@ export function ProductEditorPage() {
             <div className="field"><label htmlFor="policy-kind">نوع</label><select id="policy-kind" value={policyKind} onChange={(event) => setPolicyKind(event.target.value)}>{policyKinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.title}</option>)}</select></div>
             <div className="field"><label htmlFor="policy-type">محاسبه</label><select id="policy-type" value={policyType} onChange={(event) => setPolicyType(event.target.value)}><option value="Percentage">درصدی</option><option value="FixedAmount">مبلغ ثابت</option></select></div>
             <div className="field"><label htmlFor="policy-value">مقدار</label><input id="policy-value" type="number" min="0" step="any" value={policyValue} onChange={(event) => setPolicyValue(event.target.value)} /></div>
-            <div className="field"><label htmlFor="policy-starts">شروع</label><input id="policy-starts" type="datetime-local" value={policyStarts} onChange={(event) => setPolicyStarts(event.target.value)} /></div>
-            <div className="field"><label htmlFor="policy-ends">پایان</label><input id="policy-ends" type="datetime-local" value={policyEnds} onChange={(event) => setPolicyEnds(event.target.value)} /></div>
+            <div className="field"><label htmlFor="policy-starts">شروع</label><input id="policy-starts" type="datetime-local" value={policyStarts} onChange={(event) => { setPolicyStarts(event.target.value); setPolicyEndError(null); }} /></div>
+            <div className="field"><label htmlFor="policy-ends">پایان</label><input id="policy-ends" type="datetime-local" value={policyEnds} aria-invalid={policyEndError !== null} aria-describedby={policyEndError ? 'policy-ends-error' : undefined} onChange={(event) => { setPolicyEnds(event.target.value); setPolicyEndError(null); }} />{policyEndError && <p id="policy-ends-error" className={styles.error} role="alert">{policyEndError}</p>}</div>
             <div className="field"><label htmlFor="policy-minimum">حداقل تعداد</label><input id="policy-minimum" type="number" min="0" step="1" value={policyMinimum} onChange={(event) => setPolicyMinimum(event.target.value)} /></div>
             <div className="field"><label htmlFor="policy-priority">اولویت</label><input id="policy-priority" type="number" step="1" value={policyPriority} onChange={(event) => setPolicyPriority(event.target.value)} /></div>
           </div>
           <label className={styles.check}><input type="checkbox" checked={policyStackable} onChange={(event) => setPolicyStackable(event.target.checked)} /> با سایر تخفیف‌ها قابل جمع است</label>
           <button type="button" className="button" disabled={actionBusy !== null || !productId || !policyName.trim() || !(Number(policyValue) > 0)} onClick={() => {
+            const startsAt = new Date(policyStarts).getTime();
+            const endsAt = policyEnds ? new Date(policyEnds).getTime() : null;
+            if (endsAt !== null && endsAt < startsAt) {
+              setPolicyEndError('زمان پایان نمی‌تواند پیش از زمان شروع باشد.');
+              return;
+            }
+            setPolicyEndError(null);
             if (productId) void runDirect('افزودن تخفیف', async () => {
               await addDiscountPolicy(productId, {
                 name: policyName.trim(),
