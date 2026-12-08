@@ -132,4 +132,47 @@ public sealed class ParallelInventoryTests
         await history.ExpectAsync(HttpStatusCode.OK, "list stocktakes");
         Assert.Contains((await history.JsonAsync()).EnumerateArray(), item => item.GetProperty("id").GetGuid() == body.GetProperty("id").GetGuid());
     }
+
+    [Fact]
+    public async Task Concurrent_adjustments_are_all_recorded_and_match_the_balance_projection()
+    {
+        const int adjustmentsCount = 12;
+        var location = await TestData.CreateLocationAsync(_fixture.Warehouse);
+        var product = await TestData.CreateSellableProductAsync(_fixture.BackOffice, _fixture.Warehouse,
+            location, 1_000_000, stock: 10);
+        var reasonPrefix = $"OS171 concurrent adjustment {Guid.NewGuid():N}";
+        var before = await Sql.ScalarAsync(
+            "SELECT COALESCE(SUM(CASE WHEN [IsInbound] = 1 THEN [Quantity] ELSE -[Quantity] END), 0) " +
+            "FROM [Inventory].[StockLedgerEntries] WHERE [ProductId] = @product AND [LocationId] = @location",
+            ("@product", product), ("@location", location));
+
+        var requests = Enumerable.Range(0, adjustmentsCount).Select(index =>
+            _fixture.Warehouse.PostJsonAsync("/api/inventory/adjustments", new
+            {
+                productId = product,
+                locationId = location,
+                quantity = 1m,
+                reason = $"{reasonPrefix}-{index}"
+            })).ToArray();
+        var responses = await Task.WhenAll(requests);
+
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        Assert.Equal(adjustmentsCount, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Inventory].[StockLedgerEntries] " +
+            "WHERE [ProductId] = @product AND [LocationId] = @location AND [Reference] LIKE @reasonPrefix",
+            ("@product", product), ("@location", location), ("@reasonPrefix", reasonPrefix + "-%")));
+
+        var ledgerBalance = await Sql.ScalarAsync(
+            "SELECT COALESCE(SUM(CASE WHEN [IsInbound] = 1 THEN [Quantity] ELSE -[Quantity] END), 0) " +
+            "FROM [Inventory].[StockLedgerEntries] WHERE [ProductId] = @product AND [LocationId] = @location",
+            ("@product", product), ("@location", location));
+        using var balances = await _fixture.Warehouse.GetAsync("/api/inventory/balances");
+        await balances.ExpectAsync(HttpStatusCode.OK, "read balances after concurrent adjustments");
+        var projectedBalance = (await balances.JsonAsync()).EnumerateArray().Single(item =>
+            item.GetProperty("productId").GetGuid() == product
+            && item.GetProperty("locationId").GetGuid() == location).GetProperty("quantity").GetDecimal();
+
+        Assert.Equal(before + adjustmentsCount, ledgerBalance);
+        Assert.Equal(ledgerBalance, projectedBalance);
+    }
 }
