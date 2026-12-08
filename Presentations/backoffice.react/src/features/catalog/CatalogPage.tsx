@@ -13,20 +13,44 @@ import { formatMoney, formatNumber } from '../../lib/format';
 import styles from './CatalogPage.module.css';
 
 const PAGE_SIZE = 20;
+const listStateKey = 'onlineshop.backoffice.catalog.listState';
+
+interface CatalogListState {
+  page: number;
+  search: string;
+  status: string;
+}
+
+function readCatalogListState(): CatalogListState | null {
+  try {
+    const saved = sessionStorage.getItem(listStateKey);
+    if (!saved) return null;
+    const value = JSON.parse(saved) as Partial<CatalogListState>;
+    if (!Number.isInteger(value.page) || (value.page ?? 0) < 1 || typeof value.search !== 'string' || typeof value.status !== 'string') return null;
+    return { page: value.page!, search: value.search, status: value.status };
+  } catch {
+    return null;
+  }
+}
 
 export function CatalogPage() {
   const { notify } = useToast();
+  const [restoredListState] = useState(readCatalogListState);
   const [items, setItems] = useState<CatalogProductListItem[]>([]);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [committedSearch, setCommittedSearch] = useState('');
-  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(restoredListState?.page ?? 1);
+  const [search, setSearch] = useState(restoredListState?.search ?? '');
+  const [committedSearch, setCommittedSearch] = useState(restoredListState?.search ?? '');
+  const [status, setStatus] = useState(restoredListState?.status ?? '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    sessionStorage.removeItem(listStateKey);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -151,7 +175,13 @@ export function CatalogPage() {
                     <td data-label="وضعیت"><span className={`${styles.badge} ${styles[product.status.toLowerCase()] ?? ''}`}>{product.statusTitle}</span></td>
                     <td data-label="عملیات">
                       <div className={styles.rowActions}>
-                        <Link className="button button-secondary button-icon" to={`/catalog/${product.id}`} aria-label={`ویرایش ${product.name}`} title="ویرایش">
+                        <Link
+                          className="button button-secondary button-icon"
+                          to={`/catalog/${product.id}`}
+                          onClick={() => sessionStorage.setItem(listStateKey, JSON.stringify({ page, search: committedSearch, status }))}
+                          aria-label={`ویرایش ${product.name}`}
+                          title="ویرایش"
+                        >
                           <Edit aria-hidden="true" />
                         </Link>
                         {product.status !== 'Published' && (
