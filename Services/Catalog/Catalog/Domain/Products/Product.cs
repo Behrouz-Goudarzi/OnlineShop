@@ -222,15 +222,18 @@ internal sealed class Product : AggregateRoot<ProductId>
         EnsureEditable();
         var changedAt = effectiveFrom ?? DateTimeOffset.UtcNow;
         var currentPrice = _priceHistory.LastOrDefault(history => history.IsCurrent);
-        currentPrice?.Close(changedAt);
-        PricingPolicy = SalesUnit == SalesUnit.Gram
+        var nextPolicy = SalesUnit == SalesUnit.Gram
             ? QuantityPricingPolicy.ByWeight(price, PricingPolicy.MinimumOrderQuantity,
                 PricingPolicy.OrderIncrement, PricingPolicy.DiscountTiers)
             : SalesUnit == SalesUnit.Bundle
                 ? QuantityPricingPolicy.ByBundle(price, PricingPolicy.DiscountTiers)
                 : QuantityPricingPolicy.ByUnit(SalesUnit, price, PricingPolicy.MinimumOrderQuantity,
                     PricingPolicy.OrderIncrement, PricingPolicy.DiscountTiers);
-        _priceHistory.Add(ProductPriceHistory.Create(PricingPolicy, changedAt, reason));
+        var nextHistory = ProductPriceHistory.Create(nextPolicy, changedAt, reason);
+
+        currentPrice?.Close(changedAt);
+        PricingPolicy = nextPolicy;
+        _priceHistory.Add(nextHistory);
     }
 
     public void ChangeDiscountTiers(IEnumerable<QuantityDiscountTier> discountTiers)
