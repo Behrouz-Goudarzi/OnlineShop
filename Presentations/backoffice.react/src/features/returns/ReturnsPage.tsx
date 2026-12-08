@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, PackageCheck, RefreshCw, X } from 'lucide-react';
 import { decideReturn, type ReturnDecision } from '../../api/resources/returns/actions/decideReturn';
 import { getReturn } from '../../api/resources/returns/actions/getReturn';
@@ -58,6 +58,7 @@ export function ReturnsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [refundRequestStatus, setRefundRequestStatus] = useState<string | null>(null);
+  const detailRequestId = useRef(0);
 
   const reload = useCallback(() => setRefreshKey((key) => key + 1), []);
 
@@ -79,6 +80,7 @@ export function ReturnsPage() {
   }, [page, status, refreshKey]);
 
   const openDetail = useCallback(async (item: ReturnItem) => {
+    const requestId = ++detailRequestId.current;
     setSelected(item);
     setNote(item.decisionNote ?? '');
     setApprovedAmount('');
@@ -86,11 +88,14 @@ export function ReturnsPage() {
     setRefundRequestStatus(null);
     setDetailLoading(true);
     try {
-      setSelected(await getReturn(item.id));
+      const result = await getReturn(item.id);
+      if (requestId === detailRequestId.current && result.id === item.id) setSelected(result);
     } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'دریافت جزئیات ناموفق بود.');
+      if (requestId === detailRequestId.current) {
+        setActionError(cause instanceof Error ? cause.message : 'دریافت جزئیات ناموفق بود.');
+      }
     } finally {
-      setDetailLoading(false);
+      if (requestId === detailRequestId.current) setDetailLoading(false);
     }
   }, []);
 
@@ -260,7 +265,7 @@ export function ReturnsPage() {
 
       <Modal
         open={selected !== null}
-        onClose={() => setSelected(null)}
+        onClose={() => { detailRequestId.current += 1; setSelected(null); setDetailLoading(false); }}
         title={selected ? `مرجوعی سفارش ${selected.orderId.slice(0, 8)}` : 'مرجوعی'}
       >
         {selected ? (

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { listReturns } from '../../api/resources/returns/actions/listReturns';
@@ -19,6 +19,12 @@ const listReturnsMock = vi.mocked(listReturns);
 const getReturnMock = vi.mocked(getReturn);
 const refundReturnMock = vi.mocked(refundReturn);
 const requestReturnRefundMock = vi.mocked(requestReturnRefund);
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
 
 const inspectedReturn: ReturnItem = {
   id: '11111111-1111-1111-1111-111111111111',
@@ -118,5 +124,46 @@ describe('ReturnsPage', () => {
       'این وضعیت از سابقهٔ مرجوعی است؛ نتیجهٔ مالی به این درخواست قابل انتساب نیست.'
     );
     expect(refundReturnMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the latest selected return details when an earlier lookup resolves late', async () => {
+    const user = userEvent.setup();
+    const returnA: ReturnItem = {
+      ...inspectedReturn,
+      id: 'return-a',
+      orderId: 'order-a',
+      reasonNote: undefined,
+      lines: [{ ...inspectedReturn.lines[0], productName: 'A-DETAIL-MARKER' }]
+    };
+    const returnB: ReturnItem = {
+      ...inspectedReturn,
+      id: 'return-b',
+      orderId: 'order-b',
+      reasonNote: undefined,
+      lines: [{ ...inspectedReturn.lines[0], productName: 'B-DETAIL-MARKER' }]
+    };
+    const detailsA: ReturnItem = { ...returnA, reasonNote: 'A-DETAIL-MARKER' };
+    const detailsB: ReturnItem = { ...returnB, reasonNote: 'B-DETAIL-MARKER' };
+    const requestA = deferred<ReturnItem>();
+    const requestB = deferred<ReturnItem>();
+    listReturnsMock.mockResolvedValue({ items: [returnA, returnB], page: 1, pageSize: 20, totalCount: 2 });
+    getReturnMock.mockImplementation((id) => id === returnA.id ? requestA.promise : requestB.promise);
+    renderReturns();
+
+    const reviewButtons = await screen.findAllByRole('button', { name: 'بررسی' });
+    await user.click(reviewButtons[0]);
+    expect(getReturnMock).toHaveBeenNthCalledWith(1, returnA.id);
+    await user.click(reviewButtons[1]);
+    expect(getReturnMock).toHaveBeenNthCalledWith(2, returnB.id);
+
+    await act(async () => { requestB.resolve(detailsB); await requestB.promise; });
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('B-DETAIL-MARKER')).toBeInTheDocument();
+    expect(within(dialog).queryByText('A-DETAIL-MARKER')).not.toBeInTheDocument();
+
+    await act(async () => { requestA.resolve(detailsA); await requestA.promise; });
+    const detailTextAfterLateA = dialog.textContent ?? '';
+    expect(detailTextAfterLateA).toContain('B-DETAIL-MARKER');
+    expect(detailTextAfterLateA).not.toContain('A-DETAIL-MARKER');
   });
 });
