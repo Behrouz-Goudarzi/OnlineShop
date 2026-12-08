@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { listReturns } from '../../api/resources/returns/actions/listReturns';
 import { getReturn } from '../../api/resources/returns/actions/getReturn';
+import { decideReturn } from '../../api/resources/returns/actions/decideReturn';
 import { refundReturn } from '../../api/resources/returns/actions/refundReturn';
 import { requestReturnRefund } from '../../api/resources/returns/actions/requestReturnRefund';
 import type { ReturnItem } from '../../api/resources/returns/types';
@@ -12,18 +13,21 @@ import { ReturnsPage } from './ReturnsPage';
 
 vi.mock('../../api/resources/returns/actions/listReturns', () => ({ listReturns: vi.fn() }));
 vi.mock('../../api/resources/returns/actions/getReturn', () => ({ getReturn: vi.fn() }));
+vi.mock('../../api/resources/returns/actions/decideReturn', () => ({ decideReturn: vi.fn() }));
 vi.mock('../../api/resources/returns/actions/refundReturn', () => ({ refundReturn: vi.fn() }));
 vi.mock('../../api/resources/returns/actions/requestReturnRefund', () => ({ requestReturnRefund: vi.fn() }));
 
 const listReturnsMock = vi.mocked(listReturns);
 const getReturnMock = vi.mocked(getReturn);
+const decideReturnMock = vi.mocked(decideReturn);
 const refundReturnMock = vi.mocked(refundReturn);
 const requestReturnRefundMock = vi.mocked(requestReturnRefund);
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 const inspectedReturn: ReturnItem = {
@@ -165,5 +169,43 @@ describe('ReturnsPage', () => {
     const detailTextAfterLateA = dialog.textContent ?? '';
     expect(detailTextAfterLateA).toContain('B-DETAIL-MARKER');
     expect(detailTextAfterLateA).not.toContain('A-DETAIL-MARKER');
+  });
+
+  it('keeps the confirmed row status and shows the error when a decision fails', async () => {
+    const user = userEvent.setup();
+    const requestedReturn: ReturnItem = {
+      ...inspectedReturn,
+      id: 'return-requested',
+      status: 'Requested',
+      statusTitle: 'ثبت‌شده',
+      reasonNote: undefined
+    };
+    const pendingDecision = deferred<ReturnItem>();
+    listReturnsMock.mockResolvedValue({ items: [requestedReturn], page: 1, pageSize: 20, totalCount: 1 });
+    getReturnMock.mockResolvedValue(requestedReturn);
+    decideReturnMock.mockReturnValue(pendingDecision.promise);
+    renderReturns();
+
+    await user.click(await screen.findByRole('button', { name: 'بررسی' }));
+    const row = screen.getByRole('row', { name: /ثبت‌شده/ });
+    expect(within(row).getByText('ثبت‌شده')).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', { name: 'تأیید' }));
+    expect(decideReturnMock).toHaveBeenCalledWith(requestedReturn.id, 'approve', {
+      note: null,
+      approvedLinesAmount: null
+    });
+    expect(within(row).getByText('ثبت‌شده')).toBeInTheDocument();
+    expect(within(row).queryByText('تأییدشده')).not.toBeInTheDocument();
+
+    await act(async () => {
+      pendingDecision.reject(new Error('تأیید آزمایشی ناموفق بود.'));
+      await pendingDecision.promise.catch(() => undefined);
+    });
+
+    expect(within(row).getByText('ثبت‌شده')).toBeInTheDocument();
+    expect(within(row).queryByText('تأییدشده')).not.toBeInTheDocument();
+    expect(await screen.findByText('تأیید آزمایشی ناموفق بود.')).toBeVisible();
+    expect(screen.queryByText(/وضعیت مرجوعی به/)).not.toBeInTheDocument();
   });
 });
