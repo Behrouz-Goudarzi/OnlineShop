@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -16,12 +17,129 @@ using OnlineShop.Services.Payments.Domain.Refunds;
 using OnlineShop.Services.Payments.Features.Verification;
 using OnlineShop.Services.Payments.Infrastructure;
 using OnlineShop.Services.Payments.Persistence;
+using OnlineShop.Services.Orders.Persistence;
+using OnlineShop.Services.Loyalty.Persistence;
 using Xunit;
 
 namespace OnlineShop.Integration.Tests;
 
 public sealed class PaymentVerificationRetryPersistenceTests
 {
+    [LocalDbMigrationFact]
+    public async Task Settled_order_wallet_refund_keeps_payment_amount_and_accounting_evidence_linked()
+    {
+        using var factory = new SettlementRefundApiFactory();
+        using var anonymousClient = factory.CreateClient();
+        using var warmup = await anonymousClient.GetAsync("/api/catalog/categories");
+        Assert.True(warmup.IsSuccessStatusCode, await warmup.Content.ReadAsStringAsync());
+
+        var backOffice = await LoginAsync(factory, "admin@onlineshop.local", backOffice: true);
+        var warehouse = await LoginAsync(factory, "warehouse@onlineshop.local", backOffice: true);
+        var customer = await LoginAsync(factory, $"settlement-{Guid.NewGuid():N}@onlineshop.local", backOffice: false,
+            register: true);
+        await TestData.EnsureSalesAccountsAsync(backOffice);
+        var channelId = await TestData.CreatePaymentChannelAsync(backOffice);
+        var locationId = await TestData.CreateLocationAsync(warehouse);
+        var productId = await TestData.CreateSellableProductAsync(backOffice, warehouse, locationId,
+            price: 1_500_000m, stock: 5);
+        var delivery = await TestData.CreateDeliveryAsync(backOffice, "تهران");
+        var (placed, orderId) = await TestData.PlaceOrderAsync(customer, productId, 1,
+            delivery.ZoneId, delivery.MethodId);
+        await placed.ExpectAsync(System.Net.HttpStatusCode.Created, "place an order for settlement and refund");
+
+        var (token, signature) = await TestData.StartPaymentAsync(customer, orderId, channelId);
+        var payment = await PaymentForTokenAsync(factory, token);
+        var callback = await TestData.ConfirmPaymentAsync(customer, token, signature);
+        await callback.ExpectAsync(System.Net.HttpStatusCode.OK, "settle the order through the payment callback");
+
+        Guid refundId;
+        decimal paidAmount;
+        string paidCurrency;
+        decimal orderAmount;
+        string orderCurrency;
+        await using (var settledScope = factory.Services.CreateAsyncScope())
+        {
+            var payments = settledScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var settledPayment = await payments.Set<PaymentTransaction>().AsNoTracking()
+                .SingleAsync(item => item.Id == payment.Id);
+            Assert.Equal(PaymentTransactionStatus.Succeeded, settledPayment.Status);
+
+            var orders = settledScope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+            var order = await orders.Set<OnlineShop.Services.Orders.Domain.Orders.Order>().AsNoTracking()
+                .Include(item => item.Lines)
+                .SingleAsync(item => item.Id == new OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds.OrderId(orderId));
+            Assert.Equal(payment.Id.Value, order.SettledPaymentTransactionId);
+            Assert.Equal(order.Currency.Code == "TOM" ? order.Total * 10m : order.Total, settledPayment.Amount);
+            Assert.Equal("IRR", settledPayment.Currency);
+            orderAmount = order.Total;
+            orderCurrency = order.Currency.Code;
+            paidAmount = settledPayment.Amount;
+            paidCurrency = settledPayment.Currency;
+        }
+
+        using var refundResponse = await backOffice.PostJsonAsync("/api/payments/refunds",
+            new { orderId, amount = paidAmount, currency = paidCurrency, destination = "Wallet", reason = "OS-116 integration" },
+            $"os-116-{Guid.NewGuid():N}");
+        await refundResponse.ExpectAsync(System.Net.HttpStatusCode.OK, "refund the settled payment to the wallet");
+        using var refundJson = System.Text.Json.JsonDocument.Parse(await refundResponse.Content.ReadAsStringAsync());
+        refundId = refundJson.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal(paidAmount, refundJson.RootElement.GetProperty("amount").GetDecimal());
+        Assert.Equal(paidCurrency, refundJson.RootElement.GetProperty("currency").GetString());
+        Assert.Equal("Succeeded", refundJson.RootElement.GetProperty("status").GetString());
+
+        await using (var evidenceScope = factory.Services.CreateAsyncScope())
+        {
+            var payments = evidenceScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var settledPayment = await payments.Set<PaymentTransaction>().AsNoTracking()
+                .SingleAsync(item => item.Id == payment.Id);
+            var refund = await payments.Set<Refund>().AsNoTracking().SingleAsync(item =>
+                item.Id == OnlineShop.Services.Payments.Domain.Refunds.StronglyTypeds.RefundId.From(refundId));
+            Assert.Equal(settledPayment.Id.Value, refund.PaymentTransactionId);
+            Assert.Equal(settledPayment.Amount, refund.Amount);
+            Assert.Equal(settledPayment.Currency, refund.Currency);
+
+            var loyalty = evidenceScope.ServiceProvider.GetRequiredService<LoyaltyDbContext>();
+            var walletCredit = await loyalty.Set<OnlineShop.Services.Loyalty.Domain.Wallets.WalletTransaction>()
+                .AsNoTracking().SingleAsync(item => item.PaymentRefundId == refundId);
+            Assert.Equal(refund.Amount, walletCredit.PaymentRefundAmount);
+            Assert.Equal(refund.Currency, walletCredit.PaymentRefundCurrency);
+            Assert.Equal(walletCredit.Currency switch
+            {
+                "IRR" => refund.Amount,
+                "TOM" => refund.Amount / 10m,
+                _ => throw new Xunit.Sdk.XunitException($"Unexpected wallet currency: {walletCredit.Currency}")
+            }, walletCredit.Amount);
+
+            await using var connection = new SqlConnection(factory.InstanceConnectionString);
+            await connection.OpenAsync();
+            await using var invoiceCommand = new SqlCommand(
+                "SELECT [Id], [Total], [Currency] FROM [Accounting].[Invoices] WHERE [OrderId] = @order AND [Kind] = 1",
+                connection);
+            invoiceCommand.Parameters.AddWithValue("@order", orderId);
+            await using var invoiceReader = await invoiceCommand.ExecuteReaderAsync();
+            Assert.True(await invoiceReader.ReadAsync(), "settlement should issue a sales invoice");
+            var invoiceId = invoiceReader.GetGuid(0);
+            Assert.Equal(orderAmount, invoiceReader.GetDecimal(1));
+            Assert.Equal(orderCurrency, invoiceReader.GetString(2));
+            await invoiceReader.CloseAsync();
+
+            await using var journalCommand = new SqlCommand("""
+                SELECT entry.[Status],
+                    COALESCE(SUM(line.[Debit]), 0),
+                    COALESCE(SUM(line.[Credit]), 0)
+                FROM [Accounting].[JournalEntries] entry
+                LEFT JOIN [Accounting].[JournalLines] line ON line.[JournalEntryId] = entry.[Id]
+                WHERE entry.[Source] = N'invoice' AND entry.[SourceId] = @invoice
+                GROUP BY entry.[Status]
+                """, connection);
+            journalCommand.Parameters.AddWithValue("@invoice", invoiceId);
+            await using var journalReader = await journalCommand.ExecuteReaderAsync();
+            Assert.True(await journalReader.ReadAsync(), "the sales invoice should have a journal entry");
+            Assert.Equal(2, journalReader.GetInt32(0)); // Posted
+            Assert.Equal(journalReader.GetDecimal(1), journalReader.GetDecimal(2));
+        }
+    }
+
     [LocalDbMigrationFact]
     public async Task Transient_verification_retries_are_persisted_atomically_in_an_isolated_database()
     {
@@ -254,6 +372,31 @@ public sealed class PaymentVerificationRetryPersistenceTests
         return paymentId;
     }
 
+    private static async Task<Session> LoginAsync(TestApiFactory factory, string email, bool backOffice,
+        bool register = false)
+    {
+        using var client = factory.CreateClient();
+        if (register)
+        {
+            using var registration = await client.PostAsJsonAsync("/api/auth/register",
+                new { email, password = "Aa@123456", displayName = "OS-116 settlement customer" });
+            Assert.Equal(System.Net.HttpStatusCode.Created, registration.StatusCode);
+        }
+
+        using var response = await client.PostAsJsonAsync(backOffice ? "/api/auth/login/backoffice" : "/api/auth/login",
+            new { email, password = "Aa@123456" });
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        return new Session(factory.CreateClient(), body.GetProperty("accessToken").GetString());
+    }
+
+    private static async Task<PaymentTransaction> PaymentForTokenAsync(TestApiFactory factory, string token)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<PaymentsDbContext>()
+            .Set<PaymentTransaction>().AsNoTracking().SingleAsync(item => item.Token == token);
+    }
+
     private static async Task<int> RecordFromSeparateScopeAsync(TestApiFactory factory, PaymentTransaction candidate,
         DateTimeOffset failureAtUtc)
     {
@@ -266,6 +409,18 @@ public sealed class PaymentVerificationRetryPersistenceTests
     private sealed class RetryPersistenceApiFactory(IPaymentGateway gateway)
         : TestApiFactory($"OnlineShopRetry_{Guid.NewGuid():N}")
     {
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (!disposing) return;
+
+            var options = new DbContextOptionsBuilder<PaymentsDbContext>()
+                .UseSqlServer(InstanceConnectionString)
+                .Options;
+            using var cleanup = new PaymentsDbContext(options);
+            cleanup.Database.EnsureDeleted();
+        }
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
@@ -274,6 +429,21 @@ public sealed class PaymentVerificationRetryPersistenceTests
                 services.RemoveAll<IPaymentGateway>();
                 services.AddSingleton<IPaymentGateway>(gateway);
             });
+        }
+    }
+
+    private sealed class SettlementRefundApiFactory() : TestApiFactory($"OnlineShopSettlementRefund_{Guid.NewGuid():N}")
+    {
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (!disposing) return;
+
+            var options = new DbContextOptionsBuilder<PaymentsDbContext>()
+                .UseSqlServer(InstanceConnectionString)
+                .Options;
+            using var cleanup = new PaymentsDbContext(options);
+            cleanup.Database.EnsureDeleted();
         }
     }
 
