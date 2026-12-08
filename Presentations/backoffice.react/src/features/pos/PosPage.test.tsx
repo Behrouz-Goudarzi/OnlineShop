@@ -4,12 +4,16 @@ import { indexedDB } from 'fake-indexeddb';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/errors';
-import { listQueuedPosSales } from './posSaleQueue';
+import { enqueuePosSale, listQueuedPosSales, type QueuedPosSale } from './posSaleQueue';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), reportKind: 'X', heldLines: [] as unknown[] }));
+const auth = vi.hoisted(() => ({ userId: 'cashier-1', sessionIdentity: 'session-cashier-1' }));
 vi.mock('../../api/client', () => api);
 vi.mock('../../auth/AuthProvider', () => ({
-  useAuth: () => ({ user: { id: 'cashier-1', email: 'cashier@example.com', name: 'Cashier', displayName: 'Cashier', roles: ['Cashier'] } })
+  useAuth: () => ({
+    user: { id: auth.userId, email: `${auth.userId}@example.com`, name: 'Cashier', displayName: 'Cashier', roles: ['Cashier'] },
+    getReceiptLookupSession: () => ({ status: 'authenticated', operatorId: auth.userId, sessionIdentity: auth.sessionIdentity, impersonating: false })
+  })
 }));
 
 import { PosPage } from './PosPage';
@@ -30,6 +34,8 @@ describe('PosPage', () => {
     api.post.mockReset();
     api.reportKind = 'X';
     api.heldLines = [];
+    auth.userId = 'cashier-1';
+    auth.sessionIdentity = 'session-cashier-1';
     api.get.mockImplementation((path: string) => {
       if (path === 'api/pos/terminals') return Promise.resolve([{ id: 'terminal-1', code: 'C1', name: 'صندوق یک', isActive: true }]);
       if (path === 'api/pos/shifts/shift-1/held-baskets') return Promise.resolve([]);
@@ -177,6 +183,38 @@ describe('PosPage', () => {
     const saleCalls = api.post.mock.calls.filter(([path]) => path === 'api/pos/sales');
     expect(saleCalls[1][2]).toEqual({ auth: true, idempotencyKey: queuedSale.id });
     expect(await screen.findByRole('status')).toHaveTextContent('فروش‌های آفلاین همگام‌سازی شدند.');
+    await expect(listQueuedPosSales()).resolves.toEqual([]);
+  });
+
+  it('does not sync a queued sale owned by the previous operator', async () => {
+    vi.stubGlobal('indexedDB', indexedDB);
+    vi.stubGlobal('navigator', Object.create(window.navigator, { onLine: { configurable: true, value: false } }));
+    auth.userId = 'cashier-a';
+    const previousOperatorSale = {
+      id: 'sale-owned-by-cashier-a',
+      createdAt: '2026-12-01T10:00:00Z',
+      operatorId: 'cashier-a',
+      request: { shiftId: 'shift-a', lines: [{ productId: 'product-a', quantity: 1 }], payments: [{ method: 'Cash', amount: 100 }] }
+    } as QueuedPosSale;
+    await enqueuePosSale(previousOperatorSale);
+
+    const view = render(<MemoryRouter><PosPage /></MemoryRouter>);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('۱ فروش در صف همگام‌سازی است.');
+    auth.userId = 'cashier-b';
+    vi.stubGlobal('navigator', Object.create(window.navigator, { onLine: { configurable: true, value: true } }));
+    view.rerender(<MemoryRouter><PosPage /></MemoryRouter>);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('برخی فروش‌های صف برای اپراتور فعلی قابل همگام‌سازی نیستند.');
+    expect(screen.getByRole('status')).not.toHaveTextContent('۱ فروش در صف همگام‌سازی است.');
+
+    expect(api.post).not.toHaveBeenCalledWith('api/pos/sales', expect.anything(), expect.anything());
+    await expect(listQueuedPosSales()).resolves.toEqual([previousOperatorSale]);
+
+    auth.userId = 'cashier-a';
+    view.rerender(<MemoryRouter><PosPage /></MemoryRouter>);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('api/pos/sales', previousOperatorSale.request,
+      { auth: true, idempotencyKey: previousOperatorSale.id }));
     await expect(listQueuedPosSales()).resolves.toEqual([]);
   });
 });
