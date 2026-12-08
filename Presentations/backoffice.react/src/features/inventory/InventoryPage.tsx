@@ -38,6 +38,7 @@ export function InventoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [supplierError, setSupplierError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [lookupRefreshKey, setLookupRefreshKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,9 +90,14 @@ export function InventoryPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [refreshKey]);
+  }, [lookupRefreshKey]);
 
-  const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
+  const refreshPanel = useCallback(() => setRefreshKey((key) => key + 1), []);
+  const refreshLookups = useCallback(() => setLookupRefreshKey((key) => key + 1), []);
+  const refreshAfterReferenceChange = useCallback(() => {
+    refreshPanel();
+    refreshLookups();
+  }, [refreshLookups, refreshPanel]);
 
   return (
     <div className="page">
@@ -100,7 +106,7 @@ export function InventoryPage() {
           <h1>انبار</h1>
           <p>موجودی، رسید خرید و اصلاح‌های سریع برای نگه‌دارندهٔ انبار.</p>
         </div>
-        <button type="button" className="button button-secondary" onClick={refresh}>
+        <button type="button" className="button button-secondary" onClick={refreshPanel}>
           <RefreshCw aria-hidden="true" />
           به‌روزرسانی
         </button>
@@ -129,25 +135,30 @@ export function InventoryPage() {
       </div>
 
       <div id="inventory-panel" role="tabpanel" aria-labelledby={`inventory-tab-${tab}`}>
-        {!loading && supplierError && <p role="alert">{supplierError}</p>}
+        {!loading && supplierError && (
+          <div>
+            <p role="alert">{supplierError}</p>
+            <button type="button" className="button button-secondary" onClick={refreshLookups}>تلاش دوباره</button>
+          </div>
+        )}
         {loading ? (
           <PageLoading label="در حال بارگذاری اطلاعات انبار…" />
         ) : error ? (
-          <PageError message={error} onRetry={refresh} />
+          <PageError message={error} onRetry={refreshLookups} />
         ) : tab === 'balances' ? (
           <BalancesPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} />
         ) : tab === 'receipts' ? (
-          <ReceiptsPanel lookups={lookups} refreshKey={refreshKey} onChanged={refresh} />
+          <ReceiptsPanel lookups={lookups} refreshKey={refreshKey} onChanged={refreshPanel} />
         ) : tab === 'transfers' ? (
-          <TransfersPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} onChanged={refresh} />
+          <TransfersPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} onChanged={refreshPanel} />
         ) : tab === 'waiting' ? (
-          <BackInStockPanel productNames={productNames} refreshKey={refreshKey} onChanged={refresh} />
+          <BackInStockPanel productNames={productNames} refreshKey={refreshKey} onChanged={refreshPanel} />
         ) : tab === 'adjust' ? (
-          <AdjustmentPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} onChanged={refresh} />
+          <AdjustmentPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} onChanged={refreshPanel} />
         ) : tab === 'ledger' ? (
           <LedgerPanel lookups={lookups} productNames={productNames} refreshKey={refreshKey} />
         ) : (
-          <SettingsPanel lookups={lookups} onChanged={refresh} />
+          <SettingsPanel lookups={lookups} onChanged={refreshAfterReferenceChange} />
         )}
       </div>
     </div>

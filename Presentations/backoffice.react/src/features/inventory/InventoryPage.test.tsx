@@ -1,17 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { getProduct } from '../../api/resources/catalog/actions/getProduct';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
+import { createStockLocation } from '../../api/resources/inventory/actions/createStockLocation';
 import { listStockAvailability } from '../../api/resources/inventory/actions/listStockAvailability';
 import { listStockBalances } from '../../api/resources/inventory/actions/listStockBalances';
 import { listStockLocations } from '../../api/resources/inventory/actions/listStockLocations';
 import { listSuppliers } from '../../api/resources/inventory/actions/listSuppliers';
 import type { CatalogProduct, CatalogProductListItem } from '../../api/resources/catalog/types';
 import type { StockAvailabilityItem, StockBalanceItem, StockLocationItem, SupplierItem } from '../../api/resources/inventory/types';
+import { ToastProvider } from '../../components/ui/ToastProvider';
 import { InventoryPage } from './InventoryPage';
 
 vi.mock('../../api/resources/catalog/actions/getProduct', () => ({ getProduct: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/listProducts', () => ({ listProducts: vi.fn() }));
+vi.mock('../../api/resources/inventory/actions/createStockLocation', () => ({ createStockLocation: vi.fn() }));
 vi.mock('../../api/resources/inventory/actions/listStockAvailability', () => ({ listStockAvailability: vi.fn() }));
 vi.mock('../../api/resources/inventory/actions/listStockBalances', () => ({ listStockBalances: vi.fn() }));
 vi.mock('../../api/resources/inventory/actions/listStockLocations', () => ({ listStockLocations: vi.fn() }));
@@ -31,8 +35,11 @@ describe('InventoryPage', () => {
   afterEach(() => vi.clearAllMocks());
 
   it('keeps balances visible when supplier lookup fails', async () => {
+    const user = userEvent.setup();
     vi.mocked(listStockLocations).mockResolvedValue([location]);
-    vi.mocked(listSuppliers).mockRejectedValue(new Error('فهرست تأمین‌کنندگان آزمایشی بارگیری نشد.'));
+    vi.mocked(listSuppliers)
+      .mockRejectedValueOnce(new Error('فهرست تأمین‌کنندگان آزمایشی بارگیری نشد.'))
+      .mockResolvedValueOnce([supplier]);
     vi.mocked(listProducts).mockResolvedValue({ items: [product], totalCount: 1, page: 1, pageSize: 100 });
     vi.mocked(listStockBalances).mockResolvedValue([balance]);
     vi.mocked(listStockAvailability).mockResolvedValue([availability]);
@@ -48,6 +55,10 @@ describe('InventoryPage', () => {
     expect(listSuppliers).toHaveBeenCalledTimes(1);
     expect(listProducts).toHaveBeenCalledTimes(1);
     expect(listStockBalances).toHaveBeenCalled();
+
+    await user.click(within(panel).getByRole('button', { name: 'تلاش دوباره' }));
+    await waitFor(() => expect(listSuppliers).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(within(panel).queryByRole('alert')).not.toBeInTheDocument());
   });
 
   it('resolves a balance product name when it is outside the first 100 catalog results', async () => {
@@ -86,5 +97,97 @@ describe('InventoryPage', () => {
     expect(targetBalanceRow).not.toBeNull();
     expect(within(targetBalanceRow as HTMLTableRowElement).getAllByRole('cell')[0]).toHaveTextContent('Product 101');
     expect(getProduct).toHaveBeenCalledWith('product-101', expect.any(AbortSignal));
+  });
+
+  it('refreshes the visible balance without reloading unchanged lookups', async () => {
+    const user = userEvent.setup();
+    const initialBalance = { productId: product.id, locationId: location.id, quantity: 4 };
+    const refreshedBalance = { ...initialBalance, quantity: 9 };
+    vi.mocked(listStockLocations).mockResolvedValue([location]);
+    vi.mocked(listSuppliers).mockResolvedValue([supplier]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [product], totalCount: 1, page: 1, pageSize: 100 });
+    vi.mocked(listStockBalances).mockResolvedValue([initialBalance]);
+    vi.mocked(listStockAvailability).mockResolvedValue([availability]);
+
+    render(<InventoryPage />);
+    const panel = screen.getByRole('tabpanel');
+    const table = await within(panel).findByRole('table');
+    const initialRow = await within(table).findByRole('row', { name: /محصول آزمایشی/ });
+    expect(within(initialRow).getAllByRole('cell')[2]).toHaveTextContent(/۴/);
+
+    const before = {
+      locations: vi.mocked(listStockLocations).mock.calls.length,
+      suppliers: vi.mocked(listSuppliers).mock.calls.length,
+      products: vi.mocked(listProducts).mock.calls.length,
+      balances: vi.mocked(listStockBalances).mock.calls.length
+    };
+    vi.mocked(listStockBalances).mockResolvedValue([refreshedBalance]);
+
+    await user.click(screen.getByRole('button', { name: 'به‌روزرسانی' }));
+    await waitFor(() => {
+      const refreshedRow = within(screen.getByRole('tabpanel')).getByRole('row', { name: /محصول آزمایشی/ });
+      expect(within(refreshedRow).getAllByRole('cell')[2]).toHaveTextContent(/۹/);
+    });
+
+    const after = {
+      locations: vi.mocked(listStockLocations).mock.calls.length,
+      suppliers: vi.mocked(listSuppliers).mock.calls.length,
+      products: vi.mocked(listProducts).mock.calls.length,
+      balances: vi.mocked(listStockBalances).mock.calls.length
+    };
+    expect(after).toEqual({
+      locations: before.locations,
+      suppliers: before.suppliers,
+      products: before.products,
+      balances: before.balances + 1
+    });
+  });
+
+  it('retries failed reference lookups from the page error', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listStockLocations)
+      .mockRejectedValueOnce(new Error('فهرست مکان‌ها بارگیری نشد.'))
+      .mockResolvedValue([location]);
+    vi.mocked(listSuppliers).mockResolvedValue([supplier]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [product], totalCount: 1, page: 1, pageSize: 100 });
+    vi.mocked(listStockBalances).mockResolvedValue([balance]);
+    vi.mocked(listStockAvailability).mockResolvedValue([availability]);
+
+    render(<InventoryPage />);
+    expect(await screen.findByText('فهرست مکان‌ها بارگیری نشد.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'تلاش دوباره' }));
+
+    const row = await within(screen.getByRole('tabpanel')).findByRole('row', { name: /محصول آزمایشی/ });
+    expect(within(row).getByText('مکان آزمایشی')).toBeInTheDocument();
+    expect(listStockLocations).toHaveBeenCalledTimes(2);
+  });
+
+  it('reloads lookups after a stock reference is created in settings', async () => {
+    const user = userEvent.setup();
+    const newLocation: StockLocationItem = { ...location, id: 'location-2', name: 'مکان تازه' };
+    vi.mocked(listStockLocations)
+      .mockResolvedValueOnce([location])
+      .mockResolvedValue([location, newLocation]);
+    vi.mocked(listSuppliers).mockResolvedValue([supplier]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [product], totalCount: 1, page: 1, pageSize: 100 });
+    vi.mocked(listStockBalances).mockResolvedValue([balance]);
+    vi.mocked(listStockAvailability).mockResolvedValue([availability]);
+    vi.mocked(createStockLocation).mockResolvedValue({ id: newLocation.id });
+
+    render(
+      <ToastProvider>
+        <InventoryPage />
+      </ToastProvider>
+    );
+    await screen.findByRole('tabpanel');
+    await user.click(screen.getByRole('tab', { name: 'محل‌ها و تأمین‌کنندگان' }));
+    await user.type(screen.getByLabelText('نام محل'), newLocation.name);
+    await user.click(screen.getByRole('button', { name: 'ساخت محل' }));
+
+    expect(await screen.findByText(newLocation.name)).toBeInTheDocument();
+    expect(createStockLocation).toHaveBeenCalledTimes(1);
+    expect(listStockLocations).toHaveBeenCalledTimes(2);
+    expect(listSuppliers).toHaveBeenCalledTimes(2);
+    expect(listProducts).toHaveBeenCalledTimes(2);
   });
 });
