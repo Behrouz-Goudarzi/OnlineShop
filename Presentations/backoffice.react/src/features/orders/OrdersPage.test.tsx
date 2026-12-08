@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { ToastProvider } from '../../components/ui/ToastProvider';
 import { listOrders } from '../../api/resources/orders/actions/listOrders';
 import { listSlaQueue } from '../../api/resources/orders/actions/listSlaQueue';
@@ -87,6 +87,22 @@ function renderOrders(initialEntry = '/') {
     <MemoryRouter initialEntries={[initialEntry]}>
       <ToastProvider>
         <OrdersPage />
+      </ToastProvider>
+    </MemoryRouter>
+  );
+}
+
+function RouterLocation() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="router-location">{pathname}{search}</output>;
+}
+
+function renderOrdersWithLocation(initialEntry: string) {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <ToastProvider>
+        <OrdersPage />
+        <RouterLocation />
       </ToastProvider>
     </MemoryRouter>
   );
@@ -371,6 +387,64 @@ describe('OrdersPage', () => {
     expect(await screen.findByText('خریدار پرداخت‌شده')).toBeInTheDocument();
     expect(screen.getByLabelText('فیلتر وضعیت سفارش')).toHaveValue('Paid');
     expect(listOrdersMock).toHaveBeenLastCalledWith({ page: 2, pageSize: 20 }, expect.any(AbortSignal));
+  });
+
+  it('round-trips the SLA filter through the URL while preserving other query parameters', async () => {
+    const user = userEvent.setup();
+    const paidAndLate: OrderListItem = {
+      ...order, id: 'os087-paid-sla', customerName: 'Paid SLA match', status: 'Paid'
+    };
+    const paidOnTime: OrderListItem = {
+      ...order, id: 'os087-paid-no-sla', customerName: 'Paid outside SLA', status: 'Paid'
+    };
+    const otherStatusLate: OrderListItem = {
+      ...order, id: 'os087-processing-sla', customerName: 'Processing SLA match', status: 'Processing'
+    };
+    listOrdersMock.mockResolvedValue({ items: [paidAndLate, paidOnTime, otherStatusLate], page: 1, pageSize: 20, totalCount: 3 });
+    listSlaQueueMock.mockResolvedValue({
+      slaHours: 48,
+      count: 2,
+      items: [paidAndLate, otherStatusLate].map((item) => ({
+        id: item.id,
+        customerName: item.customerName,
+        status: item.status,
+        statusTitle: item.status,
+        statusChangedAt: item.createdAt,
+        ageHours: 60,
+        total: item.total
+      }))
+    });
+
+    const firstRouter = renderOrdersWithLocation('/orders?status=Paid&view=compact');
+    expect(await screen.findByText('Paid SLA match')).toBeInTheDocument();
+    expect(screen.getByText('Paid outside SLA')).toBeInTheDocument();
+    expect(screen.queryByText('Processing SLA match')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('فیلتر وضعیت سفارش')).toHaveValue('Paid');
+
+    await user.click(screen.getByRole('button', { name: 'فقط سفارش‌های تأخیری' }));
+    const copiedUrl = screen.getByTestId('router-location').textContent ?? '';
+    const enabledParams = new URL(copiedUrl, 'https://example.test').searchParams;
+    expect(enabledParams.get('status')).toBe('Paid');
+    expect(enabledParams.get('view')).toBe('compact');
+    expect(enabledParams.get('sla')).toBe('1');
+    firstRouter.unmount();
+
+    const freshRouter = renderOrdersWithLocation(copiedUrl);
+    expect(await screen.findByText('Paid SLA match')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'نمایش همهٔ سفارش‌ها' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Paid outside SLA')).not.toBeInTheDocument();
+    expect(screen.queryByText('Processing SLA match')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'نمایش همهٔ سفارش‌ها' }));
+    const disabledParams = new URL(screen.getByTestId('router-location').textContent ?? '', 'https://example.test').searchParams;
+    expect(disabledParams.get('status')).toBe('Paid');
+    expect(disabledParams.get('view')).toBe('compact');
+    expect(disabledParams.has('sla')).toBe(false);
+    expect(screen.getByText('Paid SLA match')).toBeInTheDocument();
+    expect(screen.getByText('Paid outside SLA')).toBeInTheDocument();
+    expect(screen.queryByText('Processing SLA match')).not.toBeInTheDocument();
+    expect(listOrdersMock).toHaveBeenCalled();
+    freshRouter.unmount();
   });
 
   it('submits a new order only once while the request is in flight', async () => {

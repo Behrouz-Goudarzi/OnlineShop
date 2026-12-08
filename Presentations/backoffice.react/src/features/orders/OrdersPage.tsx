@@ -45,7 +45,7 @@ function OrderStatusPill({ status }: { status: string }) {
 
 export function OrdersPage() {
   const { notify } = useToast();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [page, setPage] = useState(1);
   const [data, setData] = useState<OrderPage | null>(null);
@@ -55,6 +55,7 @@ export function OrdersPage() {
   const [search, setSearch] = useState('');
   // The dashboard links here with ?status=Paid, so the tile opens the exact list behind it.
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? '');
+  const slaOnly = searchParams.get('sla') === '1';
 
   useEffect(() => {
     const status = searchParams.get('status');
@@ -69,7 +70,6 @@ export function OrdersPage() {
   const [invoiceRetry, setInvoiceRetry] = useState(0);
   const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [sla, setSla] = useState<SlaQueueResult | null>(null);
-  const [slaOnly, setSlaOnly] = useState(false);
   const [nextStatus, setNextStatus] = useState('');
   const [statusBusy, setStatusBusy] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -178,6 +178,13 @@ export function OrdersPage() {
     setSelected(order);
     setNextStatus(nextOrderStatuses(order.status)[0] ?? '');
     setStatusError(null);
+  };
+
+  const toggleSlaFilter = () => {
+    const next = new URLSearchParams(searchParams);
+    if (slaOnly) next.delete('sla');
+    else next.set('sla', '1');
+    setSearchParams(next);
   };
 
   const openInvoice = async () => {
@@ -428,7 +435,7 @@ export function OrdersPage() {
           <button
             type="button"
             className="button button-secondary"
-            onClick={() => setSlaOnly((current) => !current)}
+            onClick={toggleSlaFilter}
             aria-pressed={slaOnly}
           >
             {slaOnly ? 'نمایش همهٔ سفارش‌ها' : 'فقط سفارش‌های تأخیری'}
