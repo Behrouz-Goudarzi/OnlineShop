@@ -40,6 +40,42 @@ public sealed class ParallelWalletGiftCardTests
     }
 
     [Fact]
+    public async Task A_repeated_wallet_debit_with_one_key_is_debited_once_and_matches_the_ledger()
+    {
+        const decimal startingBalance = 1_000_000m;
+        const decimal debitAmount = 250_000m;
+        var customer = await TestData.RegisterCustomerAsync(_fixture);
+        var userId = await UserIdAsync(customer);
+
+        using var credit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/credit",
+            new { amount = startingBalance, reason = "test seed", reference = "idempotent debit" },
+            Guid.NewGuid().ToString("N"));
+        await credit.ExpectAsync(HttpStatusCode.OK, "seed balance for idempotent debit");
+
+        var key = Guid.NewGuid().ToString("N");
+        var first = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/debit",
+            new { amount = debitAmount, reason = "test debit", reference = "idempotent debit" }, key);
+        var retry = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/debit",
+            new { amount = debitAmount, reason = "test debit", reference = "idempotent debit" }, key);
+
+        await first.ExpectAsync(HttpStatusCode.OK, "apply the first keyed debit");
+        await retry.ExpectAsync(HttpStatusCode.OK, "replay the keyed debit");
+
+        var balance = await Sql.ScalarAsync(
+            "SELECT [Balance] FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId));
+        var ledgerBalance = await Sql.ScalarAsync(
+            "SELECT COALESCE(SUM([Amount]), 0) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user",
+            ("@user", userId));
+        var matchingDebitRows = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user AND [IdempotencyKey] = @key",
+            ("@user", userId), ("@key", key));
+
+        Assert.Equal(startingBalance - debitAmount, balance);
+        Assert.Equal(balance, ledgerBalance);
+        Assert.Equal(1L, matchingDebitRows);
+    }
+
+    [Fact]
     public async Task Concurrent_wallet_debits_cannot_spend_the_same_balance_twice()
     {
         const decimal amount = 1_000_000m;
