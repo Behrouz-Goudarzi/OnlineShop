@@ -34,15 +34,21 @@ export function InventoryPage() {
   const [productNames, setProductNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [supplierError, setSupplierError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
+    setSupplierError(null);
     Promise.all([
       listStockLocations(controller.signal),
-      listSuppliers(controller.signal),
+      listSuppliers(controller.signal).catch((cause) => {
+        if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
+        setSupplierError(cause instanceof Error && cause.message ? cause.message : 'بارگیری فهرست تأمین‌کنندگان انجام نشد.');
+        return [];
+      }),
       listProducts({ pageSize: 100 }, controller.signal)
     ])
       .then(([locations, suppliers, products]) => {
@@ -97,6 +103,7 @@ export function InventoryPage() {
       </div>
 
       <div id="inventory-panel" role="tabpanel" aria-labelledby={`inventory-tab-${tab}`}>
+        {!loading && supplierError && <p role="alert">{supplierError}</p>}
         {loading ? (
           <PageLoading label="در حال بارگذاری اطلاعات انبار…" />
         ) : error ? (
