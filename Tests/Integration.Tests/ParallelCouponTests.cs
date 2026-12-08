@@ -40,17 +40,32 @@ public sealed class ParallelCouponTests
             var (coupon, code) = await TestData.CreateCouponAsync(_fixture.Admin, "FixedAmount", Discount,
                 globalLimit: GlobalLimit);
 
-            var orders = new List<(Session Customer, Guid OrderId)>();
+            using (var couponQuote = await _fixture.Anonymous.PostJsonAsync("/api/cart/coupon", new
+                   {
+                       code,
+                       items = new[] { new { productId = product, quantity = 1m } }
+                   }))
+            {
+                await couponQuote.ExpectAsync(HttpStatusCode.OK, $"run {run}: quote the coupon discount");
+                var quote = await couponQuote.JsonAsync();
+                Assert.Equal(Discount, quote.GetProperty("coupon").GetProperty("discount").GetDecimal());
+                Assert.Equal(1_000_000m - Discount,
+                    quote.GetProperty("quote").GetProperty("total").GetDecimal());
+            }
+
+            var orders = new List<(Session Customer, Guid OrderId, decimal Total)>();
             for (var i = 0; i < Buyers; i++)
             {
                 var (placed, orderId) = await TestData.PlaceOrderAsync(customers[i], product, 1, delivery.ZoneId,
                     delivery.MethodId, couponCode: code);
                 await placed.ExpectAsync(HttpStatusCode.Created, $"run {run}: place order with the coupon");
-                orders.Add((customers[i], orderId));
+                var total = (await placed.JsonAsync()).GetProperty("total").GetDecimal();
+                Assert.Equal(1_000_000m - Discount, total);
+                orders.Add((customers[i], orderId, total));
             }
 
             var payments = new List<Task<HttpResponseMessage>>();
-            foreach (var (customer, orderId) in orders)
+            foreach (var (customer, orderId, _) in orders)
             {
                 var (token, signature) = await TestData.StartPaymentAsync(customer, orderId, channel);
                 payments.Add(TestData.ConfirmPaymentAsync(customer, token, signature));
@@ -67,10 +82,39 @@ public sealed class ParallelCouponTests
             var released = await Sql.CountAsync(
                 "SELECT COUNT(*) FROM [dbo].[CouponRedemptions] WHERE [CouponId] = @coupon AND [Status] = 3",
                 ("@coupon", coupon));
+            var redemptionRows = await Sql.CountAsync(
+                "SELECT COUNT(*) FROM [dbo].[CouponRedemptions] WHERE [CouponId] = @coupon",
+                ("@coupon", coupon));
+            var exactRedemptionAmounts = await Sql.CountAsync(
+                "SELECT COUNT(*) FROM [dbo].[CouponRedemptions] WHERE [CouponId] = @coupon AND [Amount] = @amount",
+                ("@coupon", coupon), ("@amount", Discount));
+            var unexpectedRedemptionAmounts = await Sql.CountAsync(
+                "SELECT COUNT(*) FROM [dbo].[CouponRedemptions] WHERE [CouponId] = @coupon AND [Amount] <> @amount",
+                ("@coupon", coupon), ("@amount", Discount));
+            var discountedOrders = await Sql.CountAsync(
+                "SELECT COUNT(*) FROM [Orders].[Orders] WHERE [CouponId] = @coupon AND [OrderDiscount] = @amount",
+                ("@coupon", coupon), ("@amount", Discount));
+            var successfulCouponPayments = await Sql.CountAsync(
+                "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] payment " +
+                "INNER JOIN [dbo].[CouponRedemptions] redemption ON redemption.[OrderId] = payment.[OrderId] " +
+                "WHERE redemption.[CouponId] = @coupon AND payment.[Status] = 2",
+                ("@coupon", coupon));
+            // The checkout displays TOM, while the gateway transaction is recorded in IRR.
+            var successfulPaymentsAtQuotedTotal = await Sql.CountAsync(
+                "SELECT COUNT(*) FROM [Payments].[PaymentTransactions] payment " +
+                "INNER JOIN [dbo].[CouponRedemptions] redemption ON redemption.[OrderId] = payment.[OrderId] " +
+                "WHERE redemption.[CouponId] = @coupon AND payment.[Status] = 2 AND payment.[Amount] = @amount",
+                ("@coupon", coupon), ("@amount", orders[0].Total * 10m));
 
             Assert.Equal(GlobalLimit, used);
             Assert.Equal(GlobalLimit, consumed);
             Assert.Equal(Buyers - GlobalLimit, released);
+            Assert.Equal(Buyers, redemptionRows);
+            Assert.Equal(Buyers, exactRedemptionAmounts);
+            Assert.Equal(0L, unexpectedRedemptionAmounts);
+            Assert.Equal(Buyers, discountedOrders);
+            Assert.Equal(Buyers, successfulCouponPayments);
+            Assert.Equal(Buyers, successfulPaymentsAtQuotedTotal);
         }
     }
 
