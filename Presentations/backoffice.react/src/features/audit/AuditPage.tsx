@@ -63,7 +63,7 @@ export function AuditPage() {
       })
       .catch((cause) => {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
-        setError(cause instanceof Error && cause.message ? cause.message : 'بارگذاری ردپای حسابرسی انجام نشد.');
+        setError('بارگذاری ردپای حسابرسی انجام نشد.');
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
