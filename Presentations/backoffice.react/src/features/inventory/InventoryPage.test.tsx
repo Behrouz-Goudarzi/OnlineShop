@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { getProduct } from '../../api/resources/catalog/actions/getProduct';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import { createStockLocation } from '../../api/resources/inventory/actions/createStockLocation';
 import { listStockAvailability } from '../../api/resources/inventory/actions/listStockAvailability';
 import { listStockBalances } from '../../api/resources/inventory/actions/listStockBalances';
+import { listStockLedger } from '../../api/resources/inventory/actions/listStockLedger';
 import { listStockLocations } from '../../api/resources/inventory/actions/listStockLocations';
 import { listSuppliers } from '../../api/resources/inventory/actions/listSuppliers';
 import type { CatalogProduct, CatalogProductListItem } from '../../api/resources/catalog/types';
@@ -13,11 +15,26 @@ import type { StockAvailabilityItem, StockBalanceItem, StockLocationItem, Suppli
 import { ToastProvider } from '../../components/ui/ToastProvider';
 import { InventoryPage } from './InventoryPage';
 
+function CurrentSearch() {
+  return <output data-testid="current-search">{useLocation().search}</output>;
+}
+
+function renderInventory(initialEntry = '/inventory') {
+  return render(
+    <ToastProvider>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <InventoryPage />
+      </MemoryRouter>
+    </ToastProvider>
+  );
+}
+
 vi.mock('../../api/resources/catalog/actions/getProduct', () => ({ getProduct: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/listProducts', () => ({ listProducts: vi.fn() }));
 vi.mock('../../api/resources/inventory/actions/createStockLocation', () => ({ createStockLocation: vi.fn() }));
 vi.mock('../../api/resources/inventory/actions/listStockAvailability', () => ({ listStockAvailability: vi.fn() }));
 vi.mock('../../api/resources/inventory/actions/listStockBalances', () => ({ listStockBalances: vi.fn() }));
+vi.mock('../../api/resources/inventory/actions/listStockLedger', () => ({ listStockLedger: vi.fn() }));
 vi.mock('../../api/resources/inventory/actions/listStockLocations', () => ({ listStockLocations: vi.fn() }));
 vi.mock('../../api/resources/inventory/actions/listSuppliers', () => ({ listSuppliers: vi.fn() }));
 
@@ -44,7 +61,7 @@ describe('InventoryPage', () => {
     vi.mocked(listStockBalances).mockResolvedValue([balance]);
     vi.mocked(listStockAvailability).mockResolvedValue([availability]);
 
-    render(<InventoryPage />);
+    renderInventory();
 
     const panel = screen.getByRole('tabpanel');
     const row = await within(panel).findByRole('row', { name: /محصول آزمایشی/ });
@@ -86,7 +103,7 @@ describe('InventoryPage', () => {
       { productId: targetProduct.id, onHand: 7, reserved: 0, available: 7 }
     ]);
 
-    render(<InventoryPage />);
+    renderInventory();
 
     const panel = screen.getByRole('tabpanel');
     const table = await within(panel).findByRole('table');
@@ -109,7 +126,7 @@ describe('InventoryPage', () => {
     vi.mocked(listStockBalances).mockResolvedValue([initialBalance]);
     vi.mocked(listStockAvailability).mockResolvedValue([availability]);
 
-    render(<InventoryPage />);
+    renderInventory();
     const panel = screen.getByRole('tabpanel');
     const table = await within(panel).findByRole('table');
     const initialRow = await within(table).findByRole('row', { name: /محصول آزمایشی/ });
@@ -153,7 +170,7 @@ describe('InventoryPage', () => {
     vi.mocked(listStockBalances).mockResolvedValue([balance]);
     vi.mocked(listStockAvailability).mockResolvedValue([availability]);
 
-    render(<InventoryPage />);
+    renderInventory();
     expect(await screen.findByText('فهرست مکان‌ها بارگیری نشد.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'تلاش دوباره' }));
 
@@ -174,11 +191,7 @@ describe('InventoryPage', () => {
     vi.mocked(listStockAvailability).mockResolvedValue([availability]);
     vi.mocked(createStockLocation).mockResolvedValue({ id: newLocation.id });
 
-    render(
-      <ToastProvider>
-        <InventoryPage />
-      </ToastProvider>
-    );
+    renderInventory();
     await screen.findByRole('tabpanel');
     await user.click(screen.getByRole('tab', { name: 'محل‌ها و تأمین‌کنندگان' }));
     await user.type(screen.getByLabelText('نام محل'), newLocation.name);
@@ -189,5 +202,63 @@ describe('InventoryPage', () => {
     expect(listStockLocations).toHaveBeenCalledTimes(2);
     expect(listSuppliers).toHaveBeenCalledTimes(2);
     expect(listProducts).toHaveBeenCalledTimes(2);
+  });
+
+  it('writes the ledger tab to the URL and restores its content from a fresh URL', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listStockLocations).mockResolvedValue([location]);
+    vi.mocked(listSuppliers).mockResolvedValue([supplier]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [product], totalCount: 1, page: 1, pageSize: 100 });
+    vi.mocked(listStockBalances).mockResolvedValue([balance]);
+    vi.mocked(listStockAvailability).mockResolvedValue([availability]);
+    vi.mocked(listStockLedger).mockResolvedValue([{
+      id: 'ledger-entry-1', productId: product.id, locationId: location.id, quantity: 6,
+      kind: 'Adjustment', occurredAt: '2030-01-01T10:00:00Z', reference: 'LOCAL-LEDGER-ENTRY'
+    }]);
+
+    const { unmount } = render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/inventory?campaign=summer']}>
+          <InventoryPage />
+          <CurrentSearch />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+    await screen.findByRole('tabpanel');
+    expect(screen.getByRole('tab', { name: 'موجودی' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: 'دفتر انبار' }));
+    expect(screen.getByTestId('current-search')).toHaveTextContent('campaign=summer');
+    expect(screen.getByTestId('current-search')).toHaveTextContent('tab=ledger');
+
+    unmount();
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/inventory?campaign=summer&tab=ledger']}>
+          <InventoryPage />
+          <CurrentSearch />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    const ledgerTab = screen.getByRole('tab', { name: 'دفتر انبار' });
+    expect(ledgerTab).toHaveAttribute('aria-selected', 'true');
+    const panel = screen.getByRole('tabpanel');
+    const ledgerRow = await within(panel).findByRole('row', { name: /LOCAL-LEDGER-ENTRY/ });
+    expect(within(ledgerRow).getByText('مکان آزمایشی')).toBeInTheDocument();
+    expect(within(ledgerRow).getByText('محصول آزمایشی')).toBeInTheDocument();
+  });
+
+  it.each(['', '?tab=unknown'])('defaults to balances for unsupported tab query %s', async (query) => {
+    vi.mocked(listStockLocations).mockResolvedValue([location]);
+    vi.mocked(listSuppliers).mockResolvedValue([supplier]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [product], totalCount: 1, page: 1, pageSize: 100 });
+    vi.mocked(listStockBalances).mockResolvedValue([balance]);
+    vi.mocked(listStockAvailability).mockResolvedValue([availability]);
+
+    renderInventory(`/inventory${query}`);
+
+    expect(screen.getByRole('tab', { name: 'موجودی' })).toHaveAttribute('aria-selected', 'true');
+    const row = await within(screen.getByRole('tabpanel')).findByRole('row', { name: /محصول آزمایشی/ });
+    expect(within(row).getByText('مکان آزمایشی')).toBeInTheDocument();
   });
 });

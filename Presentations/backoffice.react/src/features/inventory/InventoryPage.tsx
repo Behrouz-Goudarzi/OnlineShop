@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ArrowRightLeft, BellRing, Boxes, ClipboardList, RefreshCw, Scale, Settings2, Warehouse } from 'lucide-react';
 import { getProduct } from '../../api/resources/catalog/actions/getProduct';
 import { listStockLocations } from '../../api/resources/inventory/actions/listStockLocations';
@@ -31,7 +32,9 @@ const tabs: Array<{ id: TabId; label: string; icon: typeof Boxes }> = [
 const emptyLookups: InventoryLookups = { locations: [], suppliers: [] };
 
 export function InventoryPage() {
-  const [tab, setTab] = useState<TabId>('balances');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const tab: TabId = tabs.some((item) => item.id === requestedTab) ? requestedTab as TabId : 'balances';
   const [lookups, setLookups] = useState<InventoryLookups>(emptyLookups);
   const [productNames, setProductNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -98,6 +101,11 @@ export function InventoryPage() {
     refreshPanel();
     refreshLookups();
   }, [refreshLookups, refreshPanel]);
+  const selectTab = (tabId: TabId) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tabId);
+    setSearchParams(next);
+  };
 
   return (
     <div className="page">
@@ -125,7 +133,7 @@ export function InventoryPage() {
               aria-selected={selected}
               aria-controls="inventory-panel"
               className={`${styles.tab} ${selected ? styles.tabActive : ''}`}
-              onClick={() => setTab(item.id)}
+              onClick={() => selectTab(item.id)}
             >
               <Icon aria-hidden="true" />
               {item.label}
