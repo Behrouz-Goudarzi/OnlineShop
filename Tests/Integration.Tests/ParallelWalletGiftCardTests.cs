@@ -40,6 +40,43 @@ public sealed class ParallelWalletGiftCardTests
     }
 
     [Fact]
+    public async Task Concurrent_wallet_debits_cannot_spend_the_same_balance_twice()
+    {
+        const decimal amount = 1_000_000m;
+        const int attemptsCount = 6;
+        var customer = await TestData.RegisterCustomerAsync(_fixture);
+        var userId = await UserIdAsync(customer);
+
+        var credit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/credit",
+            new { amount, reason = "test seed", reference = "parallel debit test" },
+            Guid.NewGuid().ToString("N"));
+        await credit.ExpectAsync(HttpStatusCode.OK, "seed the wallet balance");
+
+        var attempts = Enumerable.Range(0, attemptsCount).Select(_ => _fixture.BackOffice.PostJsonAsync(
+            $"/api/admin/wallets/{userId}/debit",
+            new { amount, reason = "test debit", reference = "parallel debit test" },
+            Guid.NewGuid().ToString("N"))).ToArray();
+        var responses = await Task.WhenAll(attempts);
+
+        Assert.Equal(1, responses.Count(response => response.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(attemptsCount - 1,
+            responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+
+        var balance = await Sql.ScalarAsync(
+            "SELECT [Balance] FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId));
+        var transactionCount = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user", ("@user", userId));
+        var ledgerBalance = await Sql.ScalarAsync(
+            "SELECT COALESCE(SUM([Amount]), 0) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user",
+            ("@user", userId));
+
+        Assert.Equal(0m, balance);
+        Assert.Equal(2L, transactionCount);
+        Assert.Equal(balance, ledgerBalance);
+        Assert.True(balance >= 0, $"wallet balance must not be negative ({balance})");
+    }
+
+    [Fact]
     public async Task Two_orders_cannot_both_spend_the_same_gift_card_balance()
     {
         for (var run = 1; run <= 3; run++)
@@ -58,13 +95,19 @@ public sealed class ParallelWalletGiftCardTests
             var responses = await Task.WhenAll(attempts);
 
             var accepted = responses.Count(response => response.IsSuccessStatusCode);
+            Assert.All(responses.Where(response => !response.IsSuccessStatusCode),
+                response => Assert.Equal(HttpStatusCode.Conflict, response.StatusCode));
             var balance = await Sql.ScalarAsync(
                 "SELECT [Balance] FROM [Loyalty].[GiftCards] WHERE [Id] = @card", ("@card", cardId));
+            var redemptionCount = await Sql.CountAsync(
+                "SELECT COUNT(*) FROM [Loyalty].[GiftCardRedemptions] WHERE [GiftCardId] = @card",
+                ("@card", cardId));
             var redeemed = await Sql.ScalarAsync(
                 "SELECT COALESCE(SUM([Amount]), 0) FROM [Loyalty].[GiftCardRedemptions] WHERE [GiftCardId] = @card",
                 ("@card", cardId));
 
             Assert.True(balance >= 0, $"run {run}: the gift card balance went negative ({balance})");
+            Assert.Equal(1L, redemptionCount);
             Assert.Equal(1_000_000m, redeemed + balance);
             Assert.Equal(1, accepted);
         }
