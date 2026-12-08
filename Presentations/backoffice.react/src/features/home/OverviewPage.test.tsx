@@ -14,6 +14,7 @@ vi.mock('../../api/resources/reports/actions/downloadReportCsv', () => ({ downlo
 
 import { MemoryRouter } from 'react-router-dom';
 import { OverviewPage } from './OverviewPage';
+import { formatAmount } from '../../lib/format';
 
 describe('OverviewPage independent dashboard sections', () => {
   afterEach(() => {
@@ -69,33 +70,67 @@ describe('OverviewPage independent dashboard sections', () => {
     });
 
     render(<MemoryRouter><OverviewPage /></MemoryRouter>);
-    await act(async () => { first.resolve(dashboardReport('report-A')); });
+    await act(async () => { first.resolve(dashboardReport('report-A', 1000, 2000)); });
 
     expect(await screen.findByText('report-A')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'مقایسه درآمد پرداخت‌شده در بازه جاری و پیشین' }))
+      .toHaveTextContent(`بیشترین درآمد مربوط به بازهٔ پیشین است: ${formatAmount(2000, 'IRR')}`);
     expect(screen.getByText(/آخرین دریافت موفق/).querySelector('time')).toHaveAttribute('datetime', receivedAtA);
 
     now.mockReturnValue(new Date(receivedAtB).getTime());
     await screen.getByRole('button', { name: 'به‌روزرسانی' }).click();
     expect(api.getDashboardReport).toHaveBeenCalledTimes(2);
     expect(screen.getByText('report-A')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'مقایسه درآمد پرداخت‌شده در بازه جاری و پیشین' }))
+      .toHaveTextContent(`بیشترین درآمد مربوط به بازهٔ پیشین است: ${formatAmount(2000, 'IRR')}`);
     expect(screen.getByText(/آخرین دریافت موفق/).querySelector('time')).toHaveAttribute('datetime', receivedAtA);
     await act(async () => { failedRefresh.reject(new Error('Refresh fixture failed')); });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('به‌روزرسانی گزارش ناموفق بود');
     expect(screen.getByText('report-A')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'مقایسه درآمد پرداخت‌شده در بازه جاری و پیشین' }))
+      .toHaveTextContent(`بیشترین درآمد مربوط به بازهٔ پیشین است: ${formatAmount(2000, 'IRR')}`);
     expect(screen.getByText(/آخرین دریافت موفق/).querySelector('time')).toHaveAttribute('datetime', receivedAtA);
     expect(screen.getByRole('cell', { name: 'Customer OS-082-A' })).toBeInTheDocument();
 
     now.mockReturnValue(new Date(receivedAtC).getTime());
     await screen.getByRole('button', { name: 'به‌روزرسانی' }).click();
     expect(api.getDashboardReport).toHaveBeenCalledTimes(3);
-    await act(async () => { laterSuccess.resolve(dashboardReport('report-C')); });
+    await act(async () => { laterSuccess.resolve(dashboardReport('report-C', 3000, 1000)); });
 
     expect(await screen.findByText('report-C')).toBeInTheDocument();
     expect(screen.queryByText('report-A')).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'مقایسه درآمد پرداخت‌شده در بازه جاری و پیشین' }))
+      .toHaveTextContent(`بیشترین درآمد مربوط به این بازه است: ${formatAmount(3000, 'IRR')}`);
     expect(screen.getByText(/آخرین دریافت موفق/).querySelector('time')).toHaveAttribute('datetime', receivedAtC);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'Customer OS-082-A' })).toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'previous range wins', current: 1000, previous: 2000, summary: `بیشترین درآمد مربوط به بازهٔ پیشین است: ${formatAmount(2000, 'IRR')}` },
+    { name: 'current range wins', current: 3000, previous: 1000, summary: `بیشترین درآمد مربوط به این بازه است: ${formatAmount(3000, 'IRR')}` },
+    { name: 'ranges tie', current: 2000, previous: 2000, summary: `درآمد دو بازه برابر است: ${formatAmount(2000, 'IRR')}` },
+    { name: 'previous range is unavailable', current: 2000, previous: null, summary: null }
+  ])('describes the visible comparison accessibly when $name', async ({ name, current, previous, summary }) => {
+    api.getDashboardReport.mockResolvedValue(dashboardReport(`comparison-${name}`, current, previous));
+    api.getTopProducts.mockResolvedValue([]);
+    api.listOrders.mockResolvedValue({ items: [], page: 1, pageSize: 5, totalCount: 0 });
+
+    render(<MemoryRouter><OverviewPage /></MemoryRouter>);
+    await screen.findByText(`comparison-${name}`);
+    if (previous === null) {
+      expect(screen.queryByRole('group', { name: 'مقایسه درآمد پرداخت‌شده در بازه جاری و پیشین' })).not.toBeInTheDocument();
+      return;
+    }
+    const comparison = screen.getByRole('group', { name: 'مقایسه درآمد پرداخت‌شده در بازه جاری و پیشین' });
+
+    if (summary) {
+      expect(comparison).toHaveTextContent(summary);
+    } else {
+      expect(comparison).not.toHaveTextContent(/بیشترین درآمد مربوط به/);
+      expect(comparison).not.toHaveTextContent(/درآمد دو بازه برابر است/);
+    }
   });
 });
 
@@ -109,23 +144,25 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function dashboardReport(note: string) {
+function dashboardReport(note: string, currentRevenue = note === 'report-A' ? 1000 : 3000, previousRevenue: number | null = null) {
+  const snapshot = (revenue: number) => ({
+    revenue,
+    orders: 1,
+    paidOrders: 1,
+    averageOrderValue: 1000,
+    conversionRate: 0.1,
+    pendingPayment: 0,
+    awaitingShipment: 0,
+    refunded: 0,
+    canceled: 0
+  });
+
   return {
     from: '2026-11-09',
     to: '2026-12-08',
     currency: 'IRR',
-    current: {
-      revenue: note === 'report-A' ? 1000 : 3000,
-      orders: 1,
-      paidOrders: 1,
-      averageOrderValue: 1000,
-      conversionRate: 0.1,
-      pendingPayment: 0,
-      awaitingShipment: 0,
-      refunded: 0,
-      canceled: 0
-    },
-    previous: null,
+    current: snapshot(currentRevenue),
+    previous: previousRevenue === null ? null : snapshot(previousRevenue),
     generatedAt: '2026-12-08T00:00:00.000Z',
     notes: [note]
   };

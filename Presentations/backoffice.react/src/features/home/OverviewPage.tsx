@@ -263,7 +263,14 @@ export function OverviewPage() {
 
       <Card title="مقایسهٔ درآمد دو بازه" variant="glass">
         {current && previous ? (
-          <div className={styles.revenueCompare} aria-label="مقایسه درآمد پرداخت‌شده در بازه جاری و پیشین">
+          <div className={styles.revenueCompare} role="group" aria-label="مقایسه درآمد پرداخت‌شده در بازه جاری و پیشین">
+            <p className={styles.muted}>
+              {current.revenue > previous.revenue
+                ? `بیشترین درآمد مربوط به این بازه است: ${formatAmount(current.revenue, report.currency)}`
+                : current.revenue < previous.revenue
+                  ? `بیشترین درآمد مربوط به بازهٔ پیشین است: ${formatAmount(previous.revenue, report.currency)}`
+                  : `درآمد دو بازه برابر است: ${formatAmount(current.revenue, report.currency)}`}
+            </p>
             <div className={styles.revenueCompareRow}>
               <span>این بازه <small>{report ? `${toJalaliLabel(report.from)} تا ${toJalaliLabel(report.to)}` : ''}</small></span>
               <strong>{formatAmount(current.revenue, report?.currency)}</strong>
