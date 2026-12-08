@@ -121,10 +121,33 @@ export function CategoriesPage() {
 
     setSaving(true);
     try {
-      if (editingId) await updateCategory(editingId, input);
-      else await createCategory(input);
+      if (editingId) {
+        const categoryId = editingId;
+        const original = categories.find((category) => category.id === categoryId);
+        const nameOnlyUpdate = original !== undefined
+          && input.name !== original.name
+          && input.slug === original.slug
+          && input.icon === original.icon
+          && input.imageUrl === (original.imageUrl ?? null)
+          && input.imageAlternativeText === (original.imageAlternativeText ?? null)
+          && input.description === (original.description ?? null)
+          && input.parentId === (original.parentId ?? null)
+          && input.displayOrder === original.displayOrder
+          && input.isActive === original.isActive;
+
+        await updateCategory(categoryId, input);
+        if (nameOnlyUpdate) {
+          setCategories((current) => current.map((category) => category.id === categoryId
+            ? { ...category, name: input.name }
+            : category));
+        } else {
+          await load();
+        }
+      } else {
+        await createCategory(input);
+        await load();
+      }
       notify(editingId ? 'دسته ذخیره شد.' : 'دسته ساخته شد.', 'success');
-      await load();
       setFormOpen(false);
       setEditingId(null);
       setForm(emptyForm);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
@@ -51,5 +51,36 @@ describe('CategoriesPage parent selection', () => {
     expect(within(parentSelect).queryByRole('option', { name: 'دسته B' })).not.toBeInTheDocument();
     expect(within(parentSelect).getByRole('option', { name: 'دسته A' })).toHaveValue('category-a');
     expect(updateCategory).not.toHaveBeenCalled();
+  });
+
+  it('updates only the edited category name locally after success without reloading categories', async () => {
+    const user = userEvent.setup();
+    let resolveUpdate!: (value: unknown) => void;
+    const updateResult = new Promise<unknown>((resolve) => { resolveUpdate = resolve; });
+    vi.mocked(listCategories).mockResolvedValue(categories);
+    vi.mocked(updateCategory).mockReturnValue(updateResult);
+
+    renderCategories();
+    await screen.findByRole('heading', { name: 'دسته‌بندی‌ها' });
+    await waitFor(() => expect(listCategories).toHaveBeenCalledTimes(1));
+    const initialListCalls = vi.mocked(listCategories).mock.calls.length;
+
+    await user.click(screen.getByRole('button', { name: 'ویرایش دسته A' }));
+    const nameInput = screen.getByLabelText('نام');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'دسته A تازه');
+    await user.click(screen.getByRole('button', { name: 'ذخیره' }));
+
+    await waitFor(() => expect(updateCategory).toHaveBeenCalledTimes(1));
+    expect(updateCategory).toHaveBeenCalledWith('category-a', expect.objectContaining({ name: 'دسته A تازه' }));
+    expect(within(screen.getByRole('row', { name: /دسته A/ })).getByText('دسته A')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /دسته B/ })).getByText('دسته B')).toBeInTheDocument();
+    expect(listCategories).toHaveBeenCalledTimes(initialListCalls);
+
+    resolveUpdate(undefined);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'بستن فرم' })).not.toBeInTheDocument());
+    expect(listCategories).toHaveBeenCalledTimes(initialListCalls);
+    expect(screen.getByText('دسته A تازه')).toBeInTheDocument();
+    expect(screen.getByText('دسته B')).toBeInTheDocument();
   });
 });
