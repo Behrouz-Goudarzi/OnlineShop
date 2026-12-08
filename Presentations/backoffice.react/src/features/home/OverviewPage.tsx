@@ -96,15 +96,25 @@ export function OverviewPage() {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    Promise.all([
+    Promise.allSettled([
       getDashboardReport({ from, to, compare: true }, controller.signal),
       getTopProducts({ from, to, take: 7 }, controller.signal),
       listOrders({ page: 1, pageSize: 5 }, controller.signal)
     ])
-      .then(([dashboard, products, orders]) => {
-        setReport(dashboard);
-        setTop(products);
-        setRecentOrders(orders.items);
+      .then(([dashboardResult, productsResult, ordersResult]) => {
+        if (controller.signal.aborted) return;
+        if (dashboardResult.status === 'fulfilled') setReport(dashboardResult.value);
+        if (productsResult.status === 'fulfilled') setTop(productsResult.value);
+        if (ordersResult.status === 'fulfilled') setRecentOrders(ordersResult.value.items);
+
+        const failure = [dashboardResult, productsResult, ordersResult].find((result) =>
+          result.status === 'rejected' && !(result.reason instanceof DOMException && result.reason.name === 'AbortError')
+        );
+        if (failure?.status === 'rejected') {
+          setError(failure.reason instanceof Error && failure.reason.message
+            ? failure.reason.message
+            : 'بارگذاری نمای کلی انجام نشد.');
+        }
       })
       .catch((cause) => {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
