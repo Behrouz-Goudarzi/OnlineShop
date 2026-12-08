@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowRightLeft, BellRing, Boxes, ClipboardList, RefreshCw, Scale, Settings2, Warehouse } from 'lucide-react';
+import { getProduct } from '../../api/resources/catalog/actions/getProduct';
 import { listStockLocations } from '../../api/resources/inventory/actions/listStockLocations';
+import { listStockBalances } from '../../api/resources/inventory/actions/listStockBalances';
 import { listSuppliers } from '../../api/resources/inventory/actions/listSuppliers';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import { PageError, PageLoading } from '../../components/ui/PageState';
@@ -54,6 +56,30 @@ export function InventoryPage() {
       .then(([locations, suppliers, products]) => {
         setLookups({ locations, suppliers });
         setProductNames(Object.fromEntries(products.items.map((item) => [item.id, item.name])));
+        const catalogIds = new Set(products.items.map((item) => item.id));
+        // BalancesPanel owns its display fetch; this companion read discovers IDs needing names.
+        void listStockBalances(controller.signal)
+          .then(async (balances) => {
+            const missingIds = [...new Set(balances.map((balance) => balance.productId))]
+              .filter((id) => !catalogIds.has(id));
+            const recoveredNames = await Promise.all(missingIds.map(async (id) => {
+              try {
+                const product = await getProduct(id, controller.signal);
+                return product.id === id ? [id, product.name] as const : null;
+              } catch (cause) {
+                if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
+                return null;
+              }
+            }));
+            if (controller.signal.aborted) return;
+            setProductNames((current) => ({
+              ...current,
+              ...Object.fromEntries(recoveredNames.filter((entry): entry is readonly [string, string] => entry !== null))
+            }));
+          })
+          .catch((cause) => {
+            if (cause instanceof DOMException && cause.name === 'AbortError') return;
+          });
       })
       .catch((cause) => {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
