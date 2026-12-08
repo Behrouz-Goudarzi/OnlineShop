@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createPaymentChannel } from '../../api/resources/payments/actions/createPaymentChannel';
 import { listPaymentChannels } from '../../api/resources/payments/actions/listPaymentChannels';
 import { listAccounts } from '../../api/resources/accounting/actions/listAccounts';
 import { ToastProvider } from '../../components/ui/ToastProvider';
@@ -7,6 +9,7 @@ import { PaymentsPage } from './PaymentsPage';
 
 vi.mock('../../api/resources/payments/actions/listPaymentChannels', () => ({ listPaymentChannels: vi.fn() }));
 vi.mock('../../api/resources/accounting/actions/listAccounts', () => ({ listAccounts: vi.fn() }));
+vi.mock('../../api/resources/payments/actions/createPaymentChannel', () => ({ createPaymentChannel: vi.fn() }));
 vi.mock('./RefundsPanel', () => ({ RefundsPanel: () => null }));
 
 describe('PaymentsPage channel status', () => {
@@ -36,5 +39,46 @@ describe('PaymentsPage channel status', () => {
     expect(within(inactiveRow!).getByText('غیرفعال')).toBeInTheDocument();
     expect(within(activeRow!).getByText('فعال')).toBeInTheDocument();
     expect(within(activeRow!).queryByText('غیرفعال')).not.toBeInTheDocument();
+  });
+
+  it('keeps account selection empty and prevents submission when the initial account list is empty', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listPaymentChannels).mockResolvedValue([]);
+    vi.mocked(listAccounts).mockResolvedValue([]);
+
+    render(<ToastProvider><PaymentsPage /></ToastProvider>);
+
+    const accountSelect = await screen.findByLabelText('سرفصل حسابداری');
+    expect(accountSelect).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'حسابی ثبت نشده است' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('نام کانال'), 'کانال محلی');
+    await user.click(screen.getByRole('button', { name: 'ساخت کانال' }));
+
+    expect(createPaymentChannel).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('سرفصل حسابداری را انتخاب کنید.');
+  });
+
+  it('clears a previous account selection when a refresh returns an empty account list', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listPaymentChannels).mockResolvedValue([]);
+    vi.mocked(listAccounts)
+      .mockResolvedValue([])
+      .mockResolvedValueOnce([{ id: 'account-a', code: '100', name: 'حساب A', type: 'Asset' }])
+      .mockResolvedValueOnce([]);
+
+    render(<ToastProvider><PaymentsPage /></ToastProvider>);
+
+    const accountSelect = await screen.findByLabelText('سرفصل حسابداری');
+    await waitFor(() => expect(accountSelect).toHaveValue('account-a'));
+    await user.click(screen.getByRole('button', { name: 'به‌روزرسانی' }));
+    await waitFor(() => expect(listAccounts).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(accountSelect).toHaveValue(''));
+    expect(screen.getByRole('option', { name: 'حسابی ثبت نشده است' })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('نام کانال'), 'کانال محلی');
+    await user.click(screen.getByRole('button', { name: 'ساخت کانال' }));
+
+    expect(createPaymentChannel).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('سرفصل حسابداری را انتخاب کنید.');
   });
 });

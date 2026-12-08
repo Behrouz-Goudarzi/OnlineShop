@@ -49,7 +49,7 @@ export function PaymentsPage() {
       .then(([channelRows, accountRows]) => {
         setChannels(channelRows);
         setAccounts(accountRows);
-        setAccountId((current) => current || (accountRows[0]?.id ?? ''));
+        setAccountId((current) => accountRows.some((account) => account.id === current) ? current : (accountRows[0]?.id ?? ''));
       })
       .catch((cause) => {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
