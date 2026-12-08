@@ -85,8 +85,8 @@ export function PaymentsPage() {
       setProvider('');
       setTerminalName('');
       refresh();
-    } catch (cause) {
-      setFormError(cause instanceof Error && cause.message ? cause.message : 'ساخت کانال پرداخت انجام نشد.');
+    } catch {
+      setFormError('ساخت کانال پرداخت انجام نشد.');
     } finally {
       busyRef.current = false;
       setBusy(false);
