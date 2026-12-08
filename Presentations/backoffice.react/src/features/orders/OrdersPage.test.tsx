@@ -402,6 +402,60 @@ describe('OrdersPage', () => {
     expect(createOrderMock.mock.calls[0]?.[1]).toMatch(/^[0-9a-f-]{8,}$/);
   });
 
+  it('asks before closing a changed draft and preserves or discards it by choice', async () => {
+    const user = userEvent.setup();
+    listOrdersMock.mockResolvedValue({ items: [], page: 1, pageSize: 20, totalCount: 0 });
+
+    renderOrders();
+    await screen.findByText('سفارشی ثبت نشده است');
+    await user.click(screen.getByRole('button', { name: 'سفارش تازه' }));
+    let dialog = await screen.findByRole('dialog', { name: 'سفارش تازه' });
+    await user.type(within(dialog).getByLabelText('نام مشتری'), 'مشتری OS-086');
+    await waitFor(() => expect(within(dialog).getByRole('option', { name: 'کالای آزمایشی' })).toBeInTheDocument());
+
+    const quantity = within(dialog).getByLabelText('مقدار');
+    await user.clear(quantity);
+    await user.type(quantity, '750');
+    await user.click(within(dialog).getByRole('button', { name: 'افزودن' }));
+    expect(within(dialog).getByRole('row', { name: /کالای آزمایشی/ })).toHaveTextContent('۷۵۰ گرم');
+
+    await user.click(within(dialog).getByRole('button', { name: 'بستن' }));
+    let confirmation = await screen.findByRole('alertdialog', { name: 'پیش‌نویس سفارش تغییر کرده است' });
+    await user.click(within(confirmation).getByRole('button', { name: 'ادامهٔ ویرایش' }));
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText('نام مشتری')).toHaveValue('مشتری OS-086');
+    expect(within(dialog).getByRole('row', { name: /کالای آزمایشی/ })).toHaveTextContent('۷۵۰ گرم');
+
+    await user.click(within(dialog).getByRole('button', { name: 'انصراف' }));
+    confirmation = await screen.findByRole('alertdialog', { name: 'پیش‌نویس سفارش تغییر کرده است' });
+    await user.click(within(confirmation).getByRole('button', { name: 'دور انداختن پیش‌نویس' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'سفارش تازه' })).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'سفارش تازه' }));
+    dialog = await screen.findByRole('dialog', { name: 'سفارش تازه' });
+
+    expect(within(dialog).getByLabelText('نام مشتری')).toHaveValue('');
+    expect(within(dialog).queryByRole('row', { name: /کالای آزمایشی/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText('مقدار')).toHaveValue('1');
+    expect(createOrderMock).not.toHaveBeenCalled();
+  });
+
+  it('closes an untouched create form without confirmation', async () => {
+    const user = userEvent.setup();
+    listOrdersMock.mockResolvedValue({ items: [], page: 1, pageSize: 20, totalCount: 0 });
+
+    renderOrders();
+    await screen.findByText('سفارشی ثبت نشده است');
+    await user.click(screen.getByRole('button', { name: 'سفارش تازه' }));
+    const dialog = await screen.findByRole('dialog', { name: 'سفارش تازه' });
+    await user.click(within(dialog).getByRole('button', { name: 'انصراف' }));
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'سفارش تازه' })).not.toBeInTheDocument();
+    expect(createOrderMock).not.toHaveBeenCalled();
+  });
+
   it('keeps the latest Enter search selection when an older result arrives later', async () => {
     const user = userEvent.setup();
     const rice: CatalogProductListItem = { ...product, id: 'sku-rice', name: 'برنج' };

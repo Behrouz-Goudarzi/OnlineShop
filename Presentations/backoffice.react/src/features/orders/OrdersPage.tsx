@@ -13,6 +13,7 @@ import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import type { OrderListItem, OrderPage, SlaQueueResult } from '../../api/resources/orders/types';
 import type { PaymentChannelItem } from '../../api/resources/payments/types';
 import type { CatalogProductListItem } from '../../api/resources/catalog/types';
+import { ConfirmDialog } from '../../components/ds';
 import { EmptyState, PageError, PageLoading } from '../../components/ui/PageState';
 import { SidePanel } from '../../components/ui/SidePanel';
 import { useToast } from '../../components/ui/ToastProvider';
@@ -75,6 +76,7 @@ export function OrdersPage() {
   const statusBusyRef = useRef(false);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [discardDraftOpen, setDiscardDraftOpen] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [channelId, setChannelId] = useState('');
   const [confirmOrder, setConfirmOrder] = useState(true);
@@ -253,17 +255,45 @@ export function OrdersPage() {
     }
   }, []);
 
-  const openCreate = () => {
+  const resetCreateDraft = useCallback(() => {
     setCustomerName('');
     setChannelId('');
     setConfirmOrder(true);
     setLines([]);
     setProductSearch('');
     setProducts([]);
+    setProductsLoading(false);
+    setProductsError(null);
     setSelectedProductId('');
     setQuantity('1');
     setCreateError(null);
     setIdempotencyKey(newIdempotencyKey());
+    productSearchRequestRef.current += 1;
+  }, []);
+
+  const requestCreateClose = () => {
+    if (createBusyRef.current) return;
+    const changed = customerName.trim() || channelId || lines.length > 0 || !confirmOrder ||
+      productSearch.trim() || quantity !== '1' || (selectedProductId && selectedProductId !== products[0]?.id);
+    if (changed) {
+      setDiscardDraftOpen(true);
+      return;
+    }
+    setCreateOpen(false);
+  };
+
+  const discardCreateDraft = () => {
+    if (createBusyRef.current) return;
+    resetCreateDraft();
+    setCreateOpen(false);
+    setDiscardDraftOpen(false);
+  };
+
+  const closeDiscardDraftDialog = useCallback(() => setDiscardDraftOpen(false), []);
+
+  const openCreate = () => {
+    resetCreateDraft();
+    setDiscardDraftOpen(false);
     setCreateOpen(true);
     void loadChannels();
     void searchProducts('');
@@ -560,7 +590,7 @@ export function OrdersPage() {
         title="سفارش تازه"
         description="ثبت سفارش از سوی کارشناس فروش با کلید یکتای تکرارناپذیر."
         busy={createBusy}
-        onClose={() => setCreateOpen(false)}
+        onClose={requestCreateClose}
       >
         <form className={styles.createForm} onSubmit={submitCreate} aria-label="ثبت سفارش تازه" noValidate>
           <div className="field">
@@ -688,7 +718,7 @@ export function OrdersPage() {
           {createError && <p className={styles.error} role="alert">{createError}</p>}
 
           <div className={styles.formActions}>
-            <button type="button" className="button button-secondary" onClick={() => setCreateOpen(false)} disabled={createBusy}>
+            <button type="button" className="button button-secondary" onClick={requestCreateClose} disabled={createBusy}>
               انصراف
             </button>
             <button type="submit" className="button" disabled={createBusy}>
@@ -698,6 +728,16 @@ export function OrdersPage() {
           </div>
         </form>
       </SidePanel>
+
+      <ConfirmDialog
+        open={discardDraftOpen}
+        title="پیش‌نویس سفارش تغییر کرده است"
+        description="می‌خواهید به ویرایش ادامه دهید یا پیش‌نویس را دور بیندازید؟"
+        cancelLabel="ادامهٔ ویرایش"
+        confirmLabel="دور انداختن پیش‌نویس"
+        onClose={closeDiscardDraftDialog}
+        onConfirm={discardCreateDraft}
+      />
     </div>
   );
 }
