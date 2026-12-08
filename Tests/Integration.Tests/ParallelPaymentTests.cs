@@ -2840,6 +2840,132 @@ public sealed class ParallelPaymentTests
     }
 
     [Fact]
+    public async Task Wallet_refund_completion_crash_after_credit_commit_recovers_without_double_credit()
+    {
+        var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var customerId = await CustomerIdAsync(customer);
+        var amount = await PaidAmountAsync(orderId);
+        var currency = await CurrencyForLatestPaidPaymentAsync(orderId);
+        await SetWalletCurrencyAsync(customerId, currency);
+        var walletBefore = await WalletSnapshotAsync(customerId);
+        var key = $"completion-crash-{Guid.NewGuid():N}";
+        var refundId = await SeedRequestedRefundAsync(orderId, amount, currency, key, customerId);
+
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        control.HoldAfterWalletCommit();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        var interruptedScope = factory.Services.CreateAsyncScope();
+        Task<RefundCompletionResult>? interruptedCompletion = null;
+        var scopeDisposed = false;
+        try
+        {
+            var db = interruptedScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var refund = await db.Set<Refund>().SingleAsync(item => item.Id == RefundId.From(refundId));
+            interruptedCompletion = interruptedScope.ServiceProvider
+                .GetRequiredService<RefundCompletionService>()
+                .CompleteAsync(refund, customerId, null, DateTimeOffset.UtcNow, CancellationToken.None);
+
+            await control.WalletCommitted.WaitAsync(TimeSpan.FromSeconds(30));
+            await interruptedScope.DisposeAsync();
+            scopeDisposed = true;
+            control.ReleaseAfterWalletCommit();
+
+            var interruptedResult = await interruptedCompletion.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.False(interruptedResult.Succeeded);
+            Assert.Equal(RefundCompletionService.Pending, interruptedResult.ErrorCode);
+        }
+        finally
+        {
+            control.ReleaseWallet();
+            control.ReleaseAfterWalletCommit();
+            if (!scopeDisposed) await interruptedScope.DisposeAsync();
+            if (interruptedCompletion is not null)
+            {
+                try { await interruptedCompletion; }
+                catch { /* preserve the test's primary failure while unblocking the completion */ }
+            }
+        }
+
+        var pendingRefund = Assert.Single(await RefundsForOrderAsync(orderId), item => item.Id == RefundId.From(refundId));
+        Assert.Equal(RefundStatus.Requested, pendingRefund.Status);
+        Assert.Null(pendingRefund.CompletedAt);
+        var afterInterruptedCompletion = await WalletSnapshotAsync(customerId);
+        Assert.Equal(walletBefore.Count + 1, afterInterruptedCompletion.Count);
+        Assert.Equal(walletBefore.Balance + amount, afterInterruptedCompletion.Balance);
+        Assert.Equal(1L, await WalletMovementCountAsync($"refund:{key}"));
+
+        RefundResultWriteOutcome recovery;
+        await using (var recoveryScope = factory.Services.CreateAsyncScope())
+        {
+            var writer = recoveryScope.ServiceProvider.GetRequiredService<IRefundResultWriter>();
+            recovery = await writer.RecordWalletEvidenceAsync(refundId, DateTimeOffset.UtcNow);
+        }
+
+        Assert.Equal(RefundResultWriteStatus.Recorded, recovery.Status);
+        Assert.Equal(RefundStatus.Succeeded, recovery.PersistedRefund?.Status);
+        var completed = Assert.Single(await RefundsForOrderAsync(orderId), item => item.Id == RefundId.From(refundId));
+        Assert.Equal(RefundStatus.Succeeded, completed.Status);
+        Assert.NotNull(completed.CompletedAt);
+        var walletAfterRecovery = await WalletSnapshotAsync(customerId);
+        Assert.Equal(afterInterruptedCompletion.Count, walletAfterRecovery.Count);
+        Assert.Equal(afterInterruptedCompletion.Balance, walletAfterRecovery.Balance);
+        Assert.Equal(afterInterruptedCompletion.LedgerTotal, walletAfterRecovery.LedgerTotal);
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(new[] { RefundResultWriteStatus.Recorded }, control.RefundResultWrites);
+
+        var movement = await WalletMovementAsync($"refund:{key}");
+        Assert.Equal(refundId, movement.PaymentRefundId);
+        Assert.Equal(customerId, movement.UserId);
+        Assert.Equal(amount, movement.Amount);
+        Assert.Equal(currency, movement.Currency);
+        Assert.Equal(RefundResultWriter.WalletMovementReference(movement.Id), completed.Reference);
+    }
+
+    [Theory]
+    [InlineData("owner")]
+    [InlineData("amount")]
+    public async Task Wallet_refund_recovery_rejects_conflicting_evidence_and_keeps_refund_pending(string mismatch)
+    {
+        var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var customerId = await CustomerIdAsync(customer);
+        var amount = await PaidAmountAsync(orderId);
+        var currency = await CurrencyForLatestPaidPaymentAsync(orderId);
+        var refundId = await SeedRequestedRefundAsync(orderId, amount, currency,
+            $"conflicting-evidence-{mismatch}-{Guid.NewGuid():N}", customerId);
+        var key = (await RefundsForOrderAsync(orderId)).Single(item => item.Id == RefundId.From(refundId)).IdempotencyKey;
+        var evidenceOwnerId = mismatch == "owner" ? Guid.NewGuid() : customerId;
+        var evidenceAmount = mismatch == "amount" ? amount + 1m : amount;
+        await SetWalletCurrencyAsync(evidenceOwnerId, currency);
+
+        await using (var walletScope = _fixture.Factory.Services.CreateAsyncScope())
+        {
+            var wallet = walletScope.ServiceProvider.GetRequiredService<IPaymentRefundWallet>();
+            var evidence = await wallet.CreditAsync(refundId, evidenceOwnerId, evidenceAmount, currency,
+                "test-only conflicting refund evidence", $"wallet:{key}", $"refund:{key}");
+            Assert.True(evidence.Succeeded, evidence.ErrorCode);
+        }
+
+        RefundResultWriteOutcome recovery;
+        await using (var recoveryScope = _fixture.Factory.Services.CreateAsyncScope())
+        {
+            var writer = recoveryScope.ServiceProvider.GetRequiredService<IRefundResultWriter>();
+            recovery = await writer.RecordWalletEvidenceAsync(refundId, DateTimeOffset.UtcNow);
+        }
+
+        Assert.Equal(RefundResultWriteStatus.EvidenceRejected, recovery.Status);
+        Assert.Equal(RefundStatus.Requested, recovery.PersistedRefund?.Status);
+        var persisted = Assert.Single(await RefundsForOrderAsync(orderId), item => item.Id == RefundId.From(refundId));
+        Assert.Equal(RefundStatus.Requested, persisted.Status);
+        Assert.Null(persisted.CompletedAt);
+        Assert.Equal(1L, await WalletMovementCountAsync($"refund:{key}"));
+        var movement = await WalletMovementAsync($"refund:{key}");
+        Assert.Equal(refundId, movement.PaymentRefundId);
+        Assert.Equal(evidenceOwnerId, movement.UserId);
+        Assert.Equal(evidenceAmount, movement.Amount);
+    }
+
+    [Fact]
     public async Task Refund_result_writer_rejects_a_different_receipt_after_another_writer_succeeded()
     {
         var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
