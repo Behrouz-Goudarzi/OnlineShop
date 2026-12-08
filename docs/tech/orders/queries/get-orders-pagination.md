@@ -31,3 +31,28 @@ The endpoint requires `CustomerOrBackOffice`. BackOffice/Admin requests query al
 - `Services/Orders/Orders/Features/Orders/Queries/GetOrders/GetOrdersResponse.cs` defines `OrderPage` with the effective `Page` and `PageSize` fields.
 
 No endpoint, authorization, pagination, or persistence behavior was changed for this documentation entry.
+
+## Response field consumers
+
+The handler projects every `OrderListItem` field into the response. This map records current consumers found in the Storefront and BackOffice React source; “not found” means no consumer was found in those scoped client paths, not that the field is safe to remove from the API contract.
+
+| Response field | BackOffice use | Storefront use |
+| --- | --- | --- |
+| `id` | Orders page row key, search, selection, and status/invoice actions; overview order link and row key. | Orders page row key, display, payment and invoice actions. |
+| `customerName` | Orders page search and customer display; overview table. | Not present in the Storefront `OrderListItem` type; no consumer found in the Storefront order list. |
+| `createdAt` | Orders page and overview date display; reports daily aggregation. | Orders page date display. |
+| `status` | Orders page filter/status display and detail; overview status; reports status aggregation. | Orders page status display and pending-payment action condition. |
+| `total` | Orders page and overview amount display; reports revenue aggregation. | Orders page amount display. |
+| `lineCount` | Orders page item count. | Orders page item count. |
+| `paymentChannelId` | No consumer found in scoped BackOffice order-list UI or reports. | Not present in the Storefront `OrderListItem` type; no consumer found. |
+| `shippingMethodId` | Reports group orders by shipping method. | Not present in the Storefront `OrderListItem` type; no consumer found. |
+| `shippingZoneId` | No consumer found in scoped BackOffice order-list UI or reports. | Not present in the Storefront `OrderListItem` type; no consumer found. |
+| `deliverySlotId` | No consumer found in scoped BackOffice order-list UI or reports. | Not present in the Storefront `OrderListItem` type; no consumer found. |
+| `shippingFee` | Orders detail display and reports shipping-method totals. | Not present in the Storefront `OrderListItem` type; no consumer found. |
+| `currency` | Orders page and overview amount formatting; reports amount formatting. | Orders page amount formatting. |
+| `OrderPage.items` | Orders, overview, and reports consume list rows. | Orders page consumes list rows. |
+| `OrderPage.page` | No direct consumer found in scoped BackOffice list call sites. | Pagination component is driven by the current page state and `totalCount`; no direct read of response `page` found. |
+| `OrderPage.pageSize` | No direct consumer found in scoped BackOffice list call sites. | No direct consumer found in the Storefront list call site. |
+| `OrderPage.totalCount` | Reports labels its loaded order window against the total. | Pagination component uses total count. |
+
+The client paths checked were `Presentations/backoffice.react/src/features/orders/OrdersPage.tsx`, `features/home/OverviewPage.tsx`, `features/reports/ReportsPage.tsx`, `features/reports/orderAnalytics.ts`, and `Presentations/WebApp.React/src/pages/OrdersPage.tsx`, together with each app's `OrderListItem`/`OrderPage` type and `listOrders` action. Fields marked with no consumer remain part of the server response contract unless a separate API change is approved and compatibility is assessed.
