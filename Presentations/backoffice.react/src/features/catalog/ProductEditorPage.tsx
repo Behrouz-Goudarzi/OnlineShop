@@ -47,6 +47,7 @@ import { isHttpUrl, isRequired } from '../../lib/validation';
 import styles from './ProductEditorPage.module.css';
 
 type Tab = 'details' | 'price' | 'images' | 'relations' | 'discounts';
+type ValidationIssue = { tab: Tab; fieldId: string; label: string; message: string };
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -130,6 +131,8 @@ export function ProductEditorPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [validationIssues, setValidationIssues] = useState<ValidationIssue[]>([]);
+  const [focusFieldId, setFocusFieldId] = useState<string | null>(null);
   const [discardChangesOpen, setDiscardChangesOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
@@ -182,6 +185,12 @@ export function ProductEditorPage() {
     return () => controller.abort();
   }, [productId, isNew]);
 
+  useEffect(() => {
+    if (!focusFieldId) return;
+    document.getElementById(focusFieldId)?.focus();
+    setFocusFieldId(null);
+  }, [focusFieldId, tab]);
+
   const refresh = async () => {
     if (!productId) return;
     await load();
@@ -190,12 +199,18 @@ export function ProductEditorPage() {
 
   const save = async () => {
     setFormError(null);
-    if (!isRequired(form.name)) { setFormError('نام محصول را وارد کنید.'); return; }
-    if (!isRequired(form.description)) { setFormError('توضیح محصول را وارد کنید.'); return; }
-    if (!form.categoryId) { setFormError('دستهٔ محصول را انتخاب کنید.'); return; }
-    if (!(form.price > 0)) { setFormError('قیمت باید بزرگ‌تر از صفر باشد.'); return; }
-    if (form.minimumQuantity <= 0 || form.quantityIncrement <= 0) { setFormError('حداقل سفارش و گام تعداد باید مثبت باشند.'); return; }
-    if (form.imageUrl && !isHttpUrl(form.imageUrl)) { setFormError('نشانی تصویر باید با http یا https شروع شود.'); return; }
+    const issues: ValidationIssue[] = [];
+    if (!isRequired(form.name)) issues.push({ tab: 'details', fieldId: 'product-name', label: 'نام محصول', message: 'نام محصول را وارد کنید.' });
+    if (!isRequired(form.description)) issues.push({ tab: 'details', fieldId: 'product-description', label: 'توضیح', message: 'توضیح محصول را وارد کنید.' });
+    if (!form.categoryId) issues.push({ tab: 'details', fieldId: 'product-category', label: 'دسته', message: 'دستهٔ محصول را انتخاب کنید.' });
+    if (!(form.price > 0)) issues.push({ tab: 'price', fieldId: 'product-price', label: 'قیمت واحد', message: 'قیمت باید بزرگ‌تر از صفر باشد.' });
+    if (form.minimumQuantity <= 0 || form.quantityIncrement <= 0) {
+      const minimumInvalid = form.minimumQuantity <= 0;
+      issues.push({ tab: 'price', fieldId: minimumInvalid ? 'product-min' : 'product-step', label: minimumInvalid ? 'حداقل تعداد' : 'گام تعداد', message: 'حداقل سفارش و گام تعداد باید مثبت باشند.' });
+    }
+    if (form.imageUrl && !isHttpUrl(form.imageUrl)) issues.push({ tab: 'images', fieldId: 'image-url', label: 'نشانی تصویر', message: 'نشانی تصویر باید با http یا https شروع شود.' });
+    setValidationIssues(issues);
+    if (issues.length > 0) return;
 
     setSaving(true);
     try {
@@ -328,6 +343,30 @@ export function ProductEditorPage() {
       </div>
 
       {formError && <p className={styles.error} role="alert">{formError}</p>}
+
+      {validationIssues.length > 0 && (
+        <section className={styles.error} aria-label="خطاهای اعتبارسنجی">
+          {(['details', 'price', 'images', 'relations', 'discounts'] as Tab[]).map((issueTab) => {
+            const tabIssues = validationIssues.filter((issue) => issue.tab === issueTab);
+            if (tabIssues.length === 0) return null;
+            const tabTitle = ({ details: 'مشخصات', price: 'قیمت و تعداد', images: 'تصاویر', relations: 'بسته و مرتبط', discounts: 'تخفیف‌ها' } satisfies Record<Tab, string>)[issueTab];
+            return (
+              <div key={issueTab}>
+                <h3>{tabTitle}</h3>
+                <ul>
+                  {tabIssues.map((issue) => (
+                    <li key={issue.fieldId}>
+                      <button type="button" onClick={() => { setTab(issue.tab); setFocusFieldId(issue.fieldId); }}>
+                        {issue.label}: {issue.message}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       <div className={styles.tabs} role="tablist" aria-label="بخش‌های محصول">
         {([

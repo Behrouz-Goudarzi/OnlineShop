@@ -207,4 +207,50 @@ describe('ProductEditorPage image attachment', () => {
     }));
     expect(screen.queryByText('زمان پایان نمی‌تواند پیش از زمان شروع باشد.')).not.toBeInTheDocument();
   });
+
+  it('groups validation errors by tab and focuses each invalid field from the keyboard', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getProduct).mockResolvedValue(existingProduct);
+    vi.mocked(listCategories).mockResolvedValue([]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 100 });
+
+    renderEditor();
+    await screen.findByRole('heading', { name: 'محصول موجود' });
+    const nameInput = screen.getByLabelText('نام محصول');
+    await user.clear(nameInput);
+    await user.click(screen.getByRole('tab', { name: 'قیمت و تعداد' }));
+    const priceInput = screen.getByLabelText('قیمت واحد');
+    await user.clear(priceInput);
+    await user.type(priceInput, '0');
+    await user.click(screen.getByRole('button', { name: 'ذخیرهٔ محصول' }));
+
+    const summary = screen.getByRole('region', { name: 'خطاهای اعتبارسنجی' });
+    expect(within(summary).getByRole('heading', { name: 'مشخصات' })).toBeInTheDocument();
+    expect(within(summary).getByRole('heading', { name: 'قیمت و تعداد' })).toBeInTheDocument();
+    expect(within(summary).getByRole('button', { name: /نام محصول/ })).toBeInTheDocument();
+    expect(within(summary).getByRole('button', { name: /قیمت واحد/ })).toBeInTheDocument();
+    expect(updateProductAdmin).not.toHaveBeenCalled();
+
+    await user.tab();
+    expect(within(summary).getByRole('button', { name: /نام محصول/ })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('tab', { name: 'مشخصات' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('نام محصول')).toHaveFocus();
+
+    const priceIssue = within(summary).getByRole('button', { name: /قیمت واحد/ });
+    for (let attempt = 0; attempt < 12 && document.activeElement !== priceIssue; attempt += 1) {
+      await user.tab({ shift: true });
+    }
+    expect(priceIssue).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('tab', { name: 'قیمت و تعداد' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('قیمت واحد')).toHaveFocus();
+
+    await user.click(screen.getByRole('tab', { name: 'مشخصات' }));
+    await user.type(screen.getByLabelText('نام محصول'), 'نام اصلاح‌شده');
+    await user.click(screen.getByRole('button', { name: 'ذخیرهٔ محصول' }));
+    expect(within(summary).queryByRole('button', { name: /نام محصول/ })).not.toBeInTheDocument();
+    expect(within(summary).getByRole('button', { name: /قیمت واحد/ })).toBeInTheDocument();
+    expect(updateProductAdmin).not.toHaveBeenCalled();
+  });
 });
