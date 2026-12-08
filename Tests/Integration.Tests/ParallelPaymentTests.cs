@@ -2673,6 +2673,173 @@ public sealed class ParallelPaymentTests
     }
 
     [Fact]
+    public async Task Concurrent_completion_attempts_for_one_wallet_refund_persist_one_credit_and_result()
+    {
+        var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var customerId = await CustomerIdAsync(customer);
+        var amount = await PaidAmountAsync(orderId);
+        var currency = await CurrencyForLatestPaidPaymentAsync(orderId);
+        await SetWalletCurrencyAsync(customerId, currency);
+        var walletBefore = await WalletSnapshotAsync(customerId);
+        var key = $"concurrent-completion-{Guid.NewGuid():N}";
+        var refundId = await SeedRequestedRefundAsync(orderId, amount, currency, key, customerId);
+
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        control.HoldAfterWalletCommit();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+
+        async Task<(RefundCompletionResult Completion, RefundResultWriteOutcome Write)> CompleteAndPersistAsync()
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var refund = await db.Set<Refund>().SingleAsync(item => item.Id == RefundId.From(refundId));
+            var completion = await scope.ServiceProvider.GetRequiredService<RefundCompletionService>()
+                .CompleteAsync(refund, customerId, null, DateTimeOffset.UtcNow, CancellationToken.None);
+            Assert.True(completion.Succeeded, completion.ErrorCode);
+
+            var write = await scope.ServiceProvider.GetRequiredService<IRefundResultWriter>()
+                .RecordInitialWalletResultAsync(refund, refund, RefundDestination.Wallet);
+            return (completion, write);
+        }
+
+        Task<(RefundCompletionResult Completion, RefundResultWriteOutcome Write)>? firstTask = null;
+        (RefundCompletionResult Completion, RefundResultWriteOutcome Write) secondRun;
+        (RefundCompletionResult Completion, RefundResultWriteOutcome Write) firstRun;
+        try
+        {
+            firstTask = CompleteAndPersistAsync();
+            await control.WalletCommitted.WaitAsync(TimeSpan.FromSeconds(30));
+
+            // The first completion has committed its wallet movement but is paused before reading its
+            // evidence and writing the Payments result. Run a second completion against a fresh scope.
+            secondRun = await CompleteAndPersistAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            control.ReleaseAfterWalletCommit();
+            firstRun = await firstTask.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            control.ReleaseWallet();
+            control.ReleaseAfterWalletCommit();
+            if (firstTask is not null)
+            {
+                try { await firstTask; }
+                catch { /* preserve the test's primary failure while unblocking the completion */ }
+            }
+        }
+
+        Assert.True(firstRun.Completion.Succeeded);
+        Assert.True(secondRun.Completion.Succeeded);
+        Assert.Equal(RefundResultWriteStatus.Recorded, secondRun.Write.Status);
+        Assert.Equal(RefundResultWriteStatus.AlreadyRecorded, firstRun.Write.Status);
+        Assert.Equal(2, control.WalletRefundCalls);
+        Assert.Equal(new[] { RefundResultWriteStatus.Recorded, RefundResultWriteStatus.AlreadyRecorded },
+            control.RefundResultWrites);
+
+        var persistedRefund = Assert.Single(await RefundsForOrderAsync(orderId), item => item.Id == RefundId.From(refundId));
+        Assert.Equal(RefundStatus.Succeeded, persistedRefund.Status);
+        Assert.NotNull(persistedRefund.CompletedAt);
+        var walletAfter = await WalletSnapshotAsync(customerId);
+        Assert.Equal(walletBefore.Count + 1, walletAfter.Count);
+        Assert.Equal(walletBefore.Balance + amount, walletAfter.Balance);
+        Assert.Equal(amount, walletAfter.LedgerTotal - walletBefore.LedgerTotal);
+        Assert.Equal(1L, await WalletMovementCountAsync($"refund:{key}"));
+
+        var movement = await WalletMovementAsync($"refund:{key}");
+        Assert.Equal(refundId, movement.PaymentRefundId);
+        Assert.Equal(customerId, movement.UserId);
+        Assert.Equal(amount, movement.Amount);
+        Assert.Equal(currency, movement.Currency);
+        Assert.Equal(RefundResultWriter.WalletMovementReference(movement.Id), persistedRefund.Reference);
+    }
+
+    [Fact]
+    public async Task Wallet_refund_completion_retry_after_result_write_failure_reuses_the_committed_credit()
+    {
+        var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
+        var customerId = await CustomerIdAsync(customer);
+        var amount = await PaidAmountAsync(orderId);
+        var currency = await CurrencyForLatestPaidPaymentAsync(orderId);
+        await SetWalletCurrencyAsync(customerId, currency);
+        var walletBefore = await WalletSnapshotAsync(customerId);
+        var key = $"completion-retry-{Guid.NewGuid():N}";
+        var refundId = await SeedRequestedRefundAsync(orderId, amount, currency, key, customerId);
+
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        async Task<(RefundCompletionResult Completion, RefundResultWriteOutcome Write)> CompleteAndPersistAsync()
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            var refund = await db.Set<Refund>().SingleAsync(item => item.Id == RefundId.From(refundId));
+            var completion = await scope.ServiceProvider.GetRequiredService<RefundCompletionService>()
+                .CompleteAsync(refund, customerId, null, DateTimeOffset.UtcNow, CancellationToken.None);
+            Assert.True(completion.Succeeded, completion.ErrorCode);
+
+            var write = await scope.ServiceProvider.GetRequiredService<IRefundResultWriter>()
+                .RecordInitialWalletResultAsync(refund, refund, RefundDestination.Wallet);
+            return (completion, write);
+        }
+
+        var trigger = $"RejectCompletionRetry_{Guid.NewGuid():N}";
+        await Sql.StatementAsync($"""
+            CREATE TRIGGER [Payments].[{trigger}]
+            ON [Payments].[Refunds]
+            AFTER UPDATE
+            AS
+            BEGIN
+                IF EXISTS (SELECT 1 FROM inserted WHERE [Id] = '{refundId}' AND [Status] = 2)
+                BEGIN
+                    ;THROW 51132, 'Simulated result-write failure after wallet credit.', 1;
+                END
+            END
+            """);
+
+        Exception? initialFailure;
+        try
+        {
+            initialFailure = await Record.ExceptionAsync(async () =>
+            {
+                await CompleteAndPersistAsync();
+            });
+        }
+        finally
+        {
+            await Sql.StatementAsync($"DROP TRIGGER [Payments].[{trigger}]");
+        }
+
+        Assert.NotNull(initialFailure);
+        Assert.Contains("Simulated result-write failure after wallet credit", initialFailure.ToString(),
+            StringComparison.Ordinal);
+        var pending = Assert.Single(await RefundsForOrderAsync(orderId), item => item.Id == RefundId.From(refundId));
+        Assert.Equal(RefundStatus.Requested, pending.Status);
+        Assert.Null(pending.CompletedAt);
+        var afterFailure = await WalletSnapshotAsync(customerId);
+        Assert.Equal(walletBefore.Count + 1, afterFailure.Count);
+        Assert.Equal(walletBefore.Balance + amount, afterFailure.Balance);
+        Assert.Equal(1L, await WalletMovementCountAsync($"refund:{key}"));
+
+        var retry = await CompleteAndPersistAsync();
+        Assert.True(retry.Completion.Succeeded);
+        Assert.Equal(RefundResultWriteStatus.Recorded, retry.Write.Status);
+        var completed = Assert.Single(await RefundsForOrderAsync(orderId), item => item.Id == RefundId.From(refundId));
+        Assert.Equal(RefundStatus.Succeeded, completed.Status);
+        Assert.NotNull(completed.CompletedAt);
+        var afterRetry = await WalletSnapshotAsync(customerId);
+        Assert.Equal(afterFailure.Count, afterRetry.Count);
+        Assert.Equal(afterFailure.Balance, afterRetry.Balance);
+        Assert.Equal(afterFailure.LedgerTotal, afterRetry.LedgerTotal);
+        Assert.Equal(2, control.WalletRefundCalls);
+        Assert.Equal(new[] { RefundResultWriteStatus.Recorded }, control.RefundResultWrites);
+        Assert.Equal(1L, await WalletMovementCountAsync($"refund:{key}"));
+
+        var movement = await WalletMovementAsync($"refund:{key}");
+        Assert.Equal(refundId, movement.PaymentRefundId);
+        Assert.Equal(RefundResultWriter.WalletMovementReference(movement.Id), completed.Reference);
+    }
+
+    [Fact]
     public async Task Refund_result_writer_rejects_a_different_receipt_after_another_writer_succeeded()
     {
         var (_, customer, orderId, _) = await PaidBasketAsync(quantity: 1);
