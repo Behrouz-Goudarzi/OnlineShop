@@ -129,6 +129,50 @@ public sealed class ParallelWalletGiftCardTests
         Assert.True(balance >= 0, $"the wallet balance went negative ({balance})");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Non_positive_wallet_movements_are_rejected_without_creating_a_wallet_or_ledger(decimal amount)
+    {
+        var customer = await TestData.RegisterCustomerAsync(_fixture);
+        var userId = await UserIdAsync(customer);
+
+        using var credit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/credit",
+            new { amount, reason = "invalid movement", reference = "non-positive validation" },
+            Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.BadRequest, credit.StatusCode);
+        Assert.Equal("request.invalid", await credit.ProblemCodeAsync());
+
+        using var debit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/debit",
+            new { amount, reason = "invalid movement", reference = "non-positive validation" },
+            Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.BadRequest, debit.StatusCode);
+        Assert.Equal("request.invalid", await debit.ProblemCodeAsync());
+
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId)));
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user", ("@user", userId)));
+    }
+
+    [Fact]
+    public async Task Debit_from_a_user_without_a_wallet_returns_insufficient_balance_without_creating_rows()
+    {
+        var customer = await TestData.RegisterCustomerAsync(_fixture);
+        var userId = await UserIdAsync(customer);
+
+        using var debit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/debit",
+            new { amount = 1m, reason = "empty wallet probe", reference = "no wallet" },
+            Guid.NewGuid().ToString("N"));
+
+        Assert.Equal(HttpStatusCode.Conflict, debit.StatusCode);
+        Assert.Equal("wallet.insufficient_balance", await debit.ProblemCodeAsync());
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId)));
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user", ("@user", userId)));
+    }
+
     private static async Task<Guid> UserIdAsync(Session session)
     {
         var me = await session.GetAsync("/api/auth/me");
