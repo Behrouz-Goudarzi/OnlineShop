@@ -2,7 +2,7 @@
 
 Scope: documents for the channels feature of the payments module.
 
-Last updated: 2026-11-17
+Last updated: 2026-12-09
 
 | Document | Purpose |
 | --- | --- |

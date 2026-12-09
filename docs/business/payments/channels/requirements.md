@@ -6,7 +6,7 @@
 
 **مدل پرداخت**: `PaymentChannel` با `PaymentChannelKind { OnlineGateway=1, PosCash=2, PosWelfare=3 }`. دارد `Provider`, `TerminalName`, `AccountingAccountId`.
 
-**نکته بسیار مهم**: **Transaction پرداخت وجود ندارد**. نه Process، نه Callback، نه Transaction، نه Idempotency، نه استرداد. Order تنها `PaymentChannelId` را نگه می‌دارد.
+**وضعیت فعلی**: پرداخت اینترنتی با `PaymentTransaction` و تلاش پایدار `PaymentStartAttempt` پیاده‌سازی شده است. توکن درگاه unique است؛ برای جست‌وجوی تراکنش‌ها ایندکس `(OrderId, Status)` وجود دارد. قفل application به‌ازای سفارش، پردازش هم‌زمان callback و worker را در Payments هماهنگ می‌کند؛ Orders نیز قفل داخلی خودش را دارد. سفارش شناسهٔ `SettledPaymentTransactionId` را به‌صورت پایدار و unique نگه می‌دارد. مرز consistency بین ماژول‌ها مبتنی بر بازیابی و replay است؛ commit اتمیک مشترک Orders و Payments وجود ندارد.
 
 ### ۷.۴ پرداخت (FR-PAY)
 
@@ -18,17 +18,19 @@
 
 **FR-PAY-002 | پردازش پرداخت اینترنتی (Transaction)**
 - **بیان**: سیستم باید تراکنش پرداخت (مبلغ، وضعیت، شناسه درگاه، زمان) را ثبت و Manage کند.
-- **وضعیت**: Missing.
-- **منبع**: غایب (فقط PaymentChannel وجود دارد).
+- **وضعیت**: Implemented.
+- **منبع**: `PaymentTransaction`, `PaymentStartAttempt`, `StartPaymentEndpoint`, `ConfirmPaymentEndpoint`, `PaymentVerificationWorker`, `OrderPaymentSettler`.
 - **اولویت**: Must Have.
-- **ریسک**: عدم پرداخت واقعی، عدم Idempotency Callback.
+- **یادداشت consistency**: نتیجهٔ سفارش و Payments در یک commit مشترک نوشته نمی‌شوند. `SettledPaymentTransactionId` در Orders ثبت پایدار دارد و callback/worker همان تراکنش را replay می‌کنند؛ در صورت شکست نوشتن نتیجهٔ Payments، فاصلهٔ تسویه ثبت و recovery انجام می‌شود. نتیجهٔ retry فقط وقتی ذخیره می‌شود که وضعیت، شمارنده و زمان retry هنوز با candidate خوانده‌شده برابر باشند.
 
 **FR-PAY-003 | Callback درگاه و Idempotency**
 - **بیان**: سیستم باید Callback تکراری را تشخیص داده و دو بار عملیات را انجام ندهد.
-- **وضعیت**: Missing.
+- **وضعیت**: Implemented.
+- **منبع**: `ConfirmPaymentEndpoint`, `PaymentVerificationWorker`, قفل application به‌ازای سفارش، unique `PaymentTransaction.Token`, unique `PaymentStartAttempt(OrderId, IdempotencyKey)` و `ParallelPaymentTests`.
 - **اولویت**: Must Have.
 
 **FR-PAY-004 | استرداد وجه (Refund)**
 - **بیان**: سیستم باید استرداد کامل و جزئی وجه را پشتیبانی کند.
-- **وضعیت**: Missing.
+- **وضعیت**: Implemented.
+- **منبع**: `RefundEndpoints`, `RefundService`, `RefundCompletionService` و تست‌های refund کامل/جزئی و idempotency.
 - **اولویت**: Should Have.
