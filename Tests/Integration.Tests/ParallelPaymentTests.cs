@@ -1,9 +1,14 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OnlineShop.Services.Loyalty.Domain.Wallets;
 using OnlineShop.Services.Loyalty.Domain.Wallets.Enumerations;
@@ -2133,6 +2138,160 @@ public sealed class ParallelPaymentTests
         Assert.Equal("Inspected", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
         Assert.Equal(1, control.WalletRefundCalls);
         Assert.Equal(0, control.GatewayRefundCalls);
+    }
+
+    [Fact]
+    public async Task Return_request_replay_applies_committed_wallet_evidence_without_a_second_credit()
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
+        await SetWalletCurrencyAsync(seeded.CustomerId, "TOM");
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        var key = $"return-wallet-recover-{Guid.NewGuid():N}";
+        var trigger = $"RejectReturnRefundCompletion_{Guid.NewGuid():N}";
+        await Sql.StatementAsync($"""
+            CREATE TRIGGER [Payments].[{trigger}]
+            ON [Payments].[Refunds]
+            AFTER UPDATE
+            AS
+            BEGIN
+                IF EXISTS (SELECT 1 FROM inserted WHERE [IdempotencyKey] = N'{key}' AND [Status] = 2)
+                BEGIN
+                    ;THROW 51132, 'Simulated Payments result persistence failure after wallet commit.', 1;
+                END
+            END
+            """);
+
+        try
+        {
+            using var failed = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, key);
+            Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        }
+        finally
+        {
+            await Sql.StatementAsync($"DROP TRIGGER [Payments].[{trigger}]");
+        }
+
+        var pending = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Requested, pending.Status);
+        Assert.Equal("Inspected", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
+        Assert.Equal(1L, await WalletRefundMovementCountAsync(seeded.CustomerId, $"refund:{key}"));
+        var committedCredit = await WalletMovementAsync($"refund:{key}");
+        Assert.Equal(100m, committedCredit.Amount);
+        Assert.Equal("TOM", committedCredit.Currency);
+        Assert.Equal(1, control.WalletRefundCalls);
+
+        using var replay = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, key);
+        await replay.ExpectAsync(HttpStatusCode.Accepted, "recover the committed wallet evidence on request replay");
+        Assert.Equal("Succeeded", (await replay.JsonAsync()).GetProperty("status").GetString());
+        var recovered = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Succeeded, recovered.Status);
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(1L, await WalletRefundMovementCountAsync(seeded.CustomerId, $"refund:{key}"));
+
+        using var finalize = await SendReturnRefundAsync(backOffice, seeded.ReturnId,
+            $"return-wallet-recover-finalize-{Guid.NewGuid():N}");
+        await finalize.ExpectAsync(HttpStatusCode.OK, "finalize the return from recovered Payments evidence");
+        Assert.Equal("Refunded", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+        Assert.Equal(1L, await WalletRefundMovementCountAsync(seeded.CustomerId, $"refund:{key}"));
+    }
+
+    [Theory]
+    [InlineData("owner")]
+    [InlineData("amount")]
+    public async Task Return_request_replay_rejects_conflicting_wallet_evidence_with_warning(string mismatch)
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var loggerProvider = new CapturingLoggerProvider();
+        using var loggingFactory = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<ILoggerFactory>();
+                services.AddSingleton<ILoggerFactory>(new CapturingLoggerFactory(loggerProvider));
+            }));
+        using var client = loggingFactory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        var key = $"return-wallet-conflict-{Guid.NewGuid():N}";
+        var trigger = $"RejectReturnRefundCompletion_{Guid.NewGuid():N}";
+        await Sql.StatementAsync($"""
+            CREATE TRIGGER [Payments].[{trigger}]
+            ON [Payments].[Refunds]
+            AFTER UPDATE
+            AS
+            BEGIN
+                IF EXISTS (SELECT 1 FROM inserted WHERE [IdempotencyKey] = N'{key}' AND [Status] = 2)
+                BEGIN
+                    ;THROW 51132, 'Simulated Payments result persistence failure after wallet commit.', 1;
+                END
+            END
+            """);
+
+        try
+        {
+            using var failed = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, key);
+            Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        }
+        finally
+        {
+            await Sql.StatementAsync($"DROP TRIGGER [Payments].[{trigger}]");
+        }
+
+        var pending = Assert.Single(await RefundsForOrderAsync(seeded.OrderId),
+            item => item.ReturnRequestId == seeded.ReturnId);
+        Assert.Equal(RefundStatus.Requested, pending.Status);
+        Guid evidenceOwner;
+        decimal evidenceAmount;
+        if (mismatch == "owner")
+        {
+            var otherCustomer = await TestData.RegisterCustomerAsync(_fixture);
+            evidenceOwner = await CustomerIdAsync(otherCustomer);
+            evidenceAmount = pending.Amount;
+            Assert.Equal(1, await Sql.StatementAsync(
+                "UPDATE [Loyalty].[WalletTransactions] SET [UserId] = @owner WHERE [PaymentRefundId] = @refund",
+                ("@owner", evidenceOwner), ("@refund", pending.Id.Value)));
+        }
+        else
+        {
+            evidenceOwner = seeded.CustomerId;
+            evidenceAmount = pending.Amount + 1m;
+            Assert.Equal(1, await Sql.StatementAsync(
+                "UPDATE [Loyalty].[WalletTransactions] SET [PaymentRefundAmount] = @amount WHERE [PaymentRefundId] = @refund",
+                ("@amount", evidenceAmount), ("@refund", pending.Id.Value)));
+        }
+
+        using var replay = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, key);
+        await replay.ExpectAsync(HttpStatusCode.Accepted, "leave conflicting wallet evidence pending");
+        Assert.Equal("Requested", (await replay.JsonAsync()).GetProperty("status").GetString());
+        Assert.Equal(RefundStatus.Requested,
+            Assert.Single(await RefundsForOrderAsync(seeded.OrderId), item => item.Id == pending.Id).Status);
+        Assert.Equal("Inspected", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+        Assert.Equal(1L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [PaymentRefundId] = @refund",
+            ("@refund", pending.Id.Value)));
+
+        var warning = Assert.Single(loggerProvider.Entries, entry =>
+            entry.Level == LogLevel.Warning
+            && entry.Properties.TryGetValue("SettlementGap", out var value)
+            && Equals(value, "RefundWalletEvidenceConflict"));
+        Assert.Equal(pending.Id.Value, warning.Properties["PaymentRefundId"]);
+        Assert.Equal(seeded.OrderId, warning.Properties["OrderId"]);
+        Assert.Equal(pending.PaymentTransactionId, warning.Properties["PaymentTransactionId"]);
+        Assert.Equal(seeded.CustomerId, warning.Properties["ExpectedOwnerId"]);
+        Assert.Equal(evidenceOwner, warning.Properties["EvidenceOwnerId"]);
+        Assert.Equal(pending.Amount, warning.Properties["ExpectedAmount"]);
+        Assert.Equal(evidenceAmount, warning.Properties["EvidenceSourceAmount"]);
     }
 
     [Theory]
@@ -4435,5 +4594,38 @@ public sealed class ParallelPaymentTests
         var confirmed = await TestData.ConfirmPaymentAsync(customer, token, signature);
         await confirmed.ExpectAsync(HttpStatusCode.OK, $"pay order {orderId}");
         return (productId, customer, orderId, channel);
+    }
+
+    private sealed record CapturedLog(LogLevel Level, string Message,
+        IReadOnlyDictionary<string, object?> Properties);
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        private readonly ConcurrentQueue<CapturedLog> _entries = new();
+        public IReadOnlyList<CapturedLog> Entries => _entries.ToArray();
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(_entries);
+        public void Dispose() { }
+    }
+
+    private sealed class CapturingLoggerFactory(ILoggerProvider loggerProvider) : ILoggerFactory
+    {
+        public ILogger CreateLogger(string categoryName) => loggerProvider.CreateLogger(categoryName);
+        public void AddProvider(ILoggerProvider provider) { }
+        public void Dispose() { }
+    }
+
+    private sealed class CapturingLogger(ConcurrentQueue<CapturedLog> entries) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            var properties = state is IEnumerable<KeyValuePair<string, object?>> values
+                ? values.ToDictionary(pair => pair.Key, pair => pair.Value)
+                : new Dictionary<string, object?>();
+            entries.Enqueue(new CapturedLog(logLevel, formatter(state, exception), properties));
+        }
     }
 }

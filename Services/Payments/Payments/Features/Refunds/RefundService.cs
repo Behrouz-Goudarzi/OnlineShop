@@ -30,7 +30,8 @@ internal sealed class RefundRegistration(RefundOutcome outcome, Guid? recipientI
 /// only the registration result for a newly committed row carries authority to start that action.
 /// </summary>
 internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gateway, IOrderPaymentReader orders,
-    RefundCompletionService completion, IRefundResultWriter resultWriter, ILogger<RefundService> logger)
+    RefundCompletionService completion, IRefundResultWriter resultWriter,
+    RefundWalletEvidenceEvaluator walletEvidenceEvaluator, ILogger<RefundService> logger)
 {
     internal const string AlreadyRefunded = "payment.already_refunded";
     internal const string ActiveRefundInProgress = "payment.refund_in_progress";
@@ -68,14 +69,16 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
             cancellationToken);
         var replay = ReplayExisting(existing, orderId, amount, requestedDestination, requestedCurrency, recipientId,
             sourcePaymentTransactionId, returnRequestId);
-        if (replay is not null) return new RefundRegistration(replay, existing?.RecipientId, false);
+        if (replay is not null)
+            return await CreateReplayRegistrationAsync(existing, replay, cancellationToken);
         if (returnRequestId is { } initialReturnId)
         {
             var linked = await db.Set<Refund>().FirstOrDefaultAsync(refund => refund.ReturnRequestId == initialReturnId,
                 cancellationToken);
             var linkedReplay = ReplayLinkedReturn(linked, orderId, amount, requestedDestination, requestedCurrency,
                 recipientId);
-            if (linkedReplay is not null) return new RefundRegistration(linkedReplay, linked?.RecipientId, false);
+            if (linkedReplay is not null)
+                return await CreateReplayRegistrationAsync(linked, linkedReplay, cancellationToken);
         }
 
         if (amount <= 0)
@@ -377,6 +380,56 @@ internal sealed class RefundService(PaymentsDbContext db, IPaymentGateway gatewa
 
     private static RefundRegistration Invalid(string code, string message) =>
         new(new RefundOutcome(false, code, message, null), null, false);
+
+    private async Task<RefundRegistration> CreateReplayRegistrationAsync(Refund? existing, RefundOutcome replay,
+        CancellationToken cancellationToken)
+    {
+        if (existing is not null && replay.ErrorCode is null)
+            replay = await RecoverWalletEvidenceAsync(existing, replay, cancellationToken);
+        return new RefundRegistration(replay, existing?.RecipientId, false);
+    }
+
+    private async Task<RefundOutcome> RecoverWalletEvidenceAsync(Refund refund, RefundOutcome replay,
+        CancellationToken cancellationToken)
+    {
+        if (refund.Status != RefundStatus.Requested || refund.Destination != RefundDestination.Wallet
+            || db.Database.CurrentTransaction is not null)
+            return replay;
+
+        var evaluation = await walletEvidenceEvaluator.EvaluateAsync(refund.Id.Value, cancellationToken);
+        if (evaluation.Status == RefundWalletEvidenceStatus.ConflictingEvidence)
+        {
+            LogConflictingWalletEvidence(evaluation, refund);
+            return replay;
+        }
+        if (evaluation.Status != RefundWalletEvidenceStatus.MatchingEvidence)
+            return replay;
+
+        var write = await resultWriter.RecordWalletEvidenceAsync(refund.Id.Value, DateTimeOffset.UtcNow,
+            cancellationToken);
+        if (write.PersistedRefund is { IsSucceeded: true } completed)
+            return new RefundOutcome(true, null, null, completed);
+
+        if (write.Status == RefundResultWriteStatus.EvidenceRejected
+            && write.PersistedRefund is { Status: RefundStatus.Requested, Destination: RefundDestination.Wallet } current)
+        {
+            var currentEvaluation = await walletEvidenceEvaluator.EvaluateAsync(current.Id.Value, cancellationToken);
+            if (currentEvaluation.Status == RefundWalletEvidenceStatus.ConflictingEvidence)
+                LogConflictingWalletEvidence(currentEvaluation, current);
+        }
+
+        if (write.PersistedRefund is not { } persisted)
+            return replay;
+        return new RefundOutcome(false, RefundCompletionService.Pending,
+            "Wallet credit evidence was not recorded; refund remains pending reconciliation.", persisted);
+    }
+
+    private void LogConflictingWalletEvidence(RefundWalletEvidenceEvaluation evaluation, Refund refund) =>
+        logger.LogWarning(
+            "Wallet refund evidence conflicts with the pending Payments result. {SettlementGap} {PaymentRefundId} {OrderId} {PaymentTransactionId} {ExpectedOwnerId} {EvidenceOwnerId} {ExpectedAmount} {EvidenceSourceAmount}",
+            "RefundWalletEvidenceConflict", refund.Id.Value, refund.OrderId, refund.PaymentTransactionId,
+            evaluation.RefundBeneficiaryId, evaluation.EvidenceBeneficiaryId, evaluation.RefundAmount,
+            evaluation.EvidenceSourceRefundAmount);
 
     private static RefundOutcome? ReplayExisting(Refund? existing, Guid requestedOrderId, decimal requestedAmount,
         RefundDestination requestedDestination, string? requestedCurrency, Guid? requestedRecipientId,

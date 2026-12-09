@@ -137,16 +137,7 @@ internal sealed class RefundResultWriter(PaymentsDbContext db,
 
     internal static bool IsExactCompletionEvidence(Refund refund, PaymentRefundCreditEvidence? evidence) =>
         evidence is not null
-        && refund.Status == RefundStatus.Requested && refund.Destination == RefundDestination.Wallet
-        && refund.RecipientId is { } recipientId
-        && evidence.PaymentRefundId == refund.Id.Value && evidence.IsRefundCredit
-        && evidence.UserId == recipientId
-        && evidence.SourceRefundAmount == refund.Amount
-        && CurrencyMatches(evidence.SourceRefundCurrency, refund.Currency)
-        && evidence.Amount == refund.Amount
-        && CurrencyMatches(evidence.Currency, refund.Currency);
-
-    private static bool CurrencyMatches(string? left, string right) =>
-        !string.IsNullOrWhiteSpace(left)
-        && string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
+        && refund.Status == RefundStatus.Requested
+        && RefundWalletEvidenceEvaluator.Compare(refund, evidence).Status
+            == RefundWalletEvidenceStatus.MatchingEvidence;
 }
