@@ -291,6 +291,9 @@ namespace OnlineShop.Services.Identity.Migrations
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
@@ -304,6 +307,8 @@ namespace OnlineShop.Services.Identity.Migrations
                         .IsUnique();
 
                     b.HasIndex("UserId", "ExpiresAt");
+
+                    b.HasIndex("UserId", "SessionId", "RevokedAt", "ExpiresAt");
 
                     b.ToTable("RefreshTokens");
                 });

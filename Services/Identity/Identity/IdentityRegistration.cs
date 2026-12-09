@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using OnlineShop.Services.Identity.Domain;
+using OnlineShop.Services.Identity.Features.Auth;
 using OnlineShop.Services.Identity.Features.Addresses;
 using OnlineShop.Services.Identity.Persistence;
 using OnlineShop.Shared.Contracts;
@@ -17,6 +18,7 @@ namespace OnlineShop.Services.Identity;
 
 public static class IdentityRegistration
 {
+    public const string SessionIdClaimType = "sid";
     private const string DevelopmentSigningKey = "development-only-signing-key-not-for-production";
 
     public static IServiceCollection AddIdentityService(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
@@ -52,6 +54,67 @@ public static class IdentityRegistration
                 RequireExpirationTime = true, RequireSignedTokens = true,
                 ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                 NameClaimType = ClaimTypes.Name, RoleClaimType = ClaimTypes.Role
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = async context =>
+                {
+                    var principal = context.Principal;
+                    var identity = principal?.Identity as ClaimsIdentity;
+                    if (principal is null || identity is null
+                        || !Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+                        || !Guid.TryParse(principal.FindFirstValue(SessionIdClaimType), out var sessionId))
+                    {
+                        context.Fail("The token does not identify an active session.");
+                        return;
+                    }
+
+                    var services = context.HttpContext.RequestServices;
+                    var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+                    var database = services.GetRequiredService<IdentityDbContext>();
+                    var user = await users.FindByIdAsync(userId.ToString());
+                    if (user is null || !user.IsActive)
+                    {
+                        context.Fail("The account is no longer active.");
+                        return;
+                    }
+
+                    var sessionOwnerId = userId;
+                    var isImpersonating = principal.HasClaim(ImpersonationClaims.ReadOnly, "true");
+                    if (isImpersonating)
+                    {
+                        if (!Guid.TryParse(principal.FindFirstValue(ImpersonationClaims.ImpersonatorId), out sessionOwnerId))
+                        {
+                            context.Fail("The impersonation session is invalid.");
+                            return;
+                        }
+
+                        var operatorUser = await users.FindByIdAsync(sessionOwnerId.ToString());
+                        if (operatorUser is null || !operatorUser.IsActive
+                            || !await users.IsInRoleAsync(operatorUser, "Admin"))
+                        {
+                            context.Fail("The impersonation operator is no longer authorized.");
+                            return;
+                        }
+                    }
+
+                    var hasActiveSession = await database.RefreshTokens.AnyAsync(token =>
+                        token.UserId == sessionOwnerId
+                        && token.SessionId == sessionId
+                        && token.RevokedAt == null
+                        && token.ExpiresAt > DateTimeOffset.UtcNow,
+                        context.HttpContext.RequestAborted);
+                    if (!hasActiveSession)
+                    {
+                        context.Fail("The session has been revoked or expired.");
+                        return;
+                    }
+
+                    foreach (var roleClaim in identity.FindAll(identity.RoleClaimType).ToArray())
+                        identity.RemoveClaim(roleClaim);
+                    foreach (var role in await users.GetRolesAsync(user))
+                        identity.AddClaim(new Claim(identity.RoleClaimType, role));
+                }
             };
         });
         services.AddAuthorization(options =>

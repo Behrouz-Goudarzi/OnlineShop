@@ -53,6 +53,8 @@ internal static class ImpersonationEndpoints
     {
         var actorId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!Guid.TryParse(actorId, out var administratorId)) return Results.Unauthorized();
+        if (!Guid.TryParse(principal.FindFirstValue(IdentityRegistration.SessionIdClaimType), out var sessionId))
+            return Results.Unauthorized();
 
         // Impersonating yourself would not be an impersonation, and it would hide the actor behind
         // a second identity, so it is refused rather than silently accepted.
@@ -72,7 +74,7 @@ internal static class ImpersonationEndpoints
         var minutes = Math.Clamp(configuration.GetValue("Impersonation:LifetimeMinutes", DefaultLifetimeMinutes), 1, 60);
         var lifetime = TimeSpan.FromMinutes(minutes);
         var token = await AuthEndpoints.IssueAsync(target, users, db, configuration, claims,
-            lifetime, persistRefresh: false);
+            lifetime, persistRefresh: false, sessionId: sessionId);
 
         return Results.Ok(new
         {
