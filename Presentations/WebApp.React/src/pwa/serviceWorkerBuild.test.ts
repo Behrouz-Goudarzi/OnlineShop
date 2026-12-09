@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { MessageChannel as NodeMessageChannel } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createBuildRevision, renderVersionedServiceWorker } from '../../scripts/revision-sw.mjs';
+import { createBuildRevision, renderBuildServiceWorker, renderVersionedServiceWorker } from '../../scripts/revision-sw.mjs';
 import { observeRegistrationUpdates, readWorkerRevision } from './register';
 import { enqueueCartAdd, listQueuedCartAdds } from './cartQueue';
 
@@ -93,6 +93,46 @@ describe('storefront service worker build revision', () => {
       expect(versionedWorker).toContain(`const CACHE_REVISION = '${revision}'`);
       expect(versionedWorker).toContain('`shop-static-${CACHE_REVISION}`');
       expect(() => renderVersionedServiceWorker(worker, 'invalid')).toThrow(/12 lowercase hex/);
+    } finally {
+      await rm(distDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it('precaches built index JavaScript and CSS assets and rejects broken references', async () => {
+    const distDirectory = await mkdtemp(join(tmpdir(), 'shop-sw-assets-'));
+    const indexHtml = [
+      '<script type="module" src="/assets/app-a1.js"></script>',
+      '<link rel="modulepreload" href="/assets/vendor-a1.js">',
+      '<link rel="stylesheet" href="/assets/app-a1.css">',
+      '<link rel="canonical" href="https://shop.test/">'
+    ].join('\n');
+    const source = [
+      "const CACHE_REVISION = '__BUILD_REVISION__';",
+      "const PRECACHE = ['/', '/offline.html'];"
+    ].join('\n');
+    try {
+      await mkdir(join(distDirectory, 'assets'), { recursive: true });
+      await Promise.all([
+        writeFile(join(distDirectory, 'index.html'), indexHtml),
+        writeFile(join(distDirectory, 'manifest.webmanifest'), '{"name":"shop"}'),
+        writeFile(join(distDirectory, 'offline.html'), '<!doctype html>'),
+        writeFile(join(distDirectory, 'assets', 'app-a1.js'), 'app'),
+        writeFile(join(distDirectory, 'assets', 'vendor-a1.js'), 'vendor'),
+        writeFile(join(distDirectory, 'assets', 'app-a1.css'), 'body{}')
+      ]);
+
+      const generatedWorker = await renderBuildServiceWorker(source, indexHtml, distDirectory);
+      expect(generatedWorker).toContain('"/assets/app-a1.js"');
+      expect(generatedWorker).toContain('"/assets/vendor-a1.js"');
+      expect(generatedWorker).toContain('"/assets/app-a1.css"');
+      expect(generatedWorker).toContain('"/offline.html"');
+      expect(generatedWorker).not.toContain('https://shop.test/');
+
+      const revision = await createBuildRevision(distDirectory, generatedWorker);
+      expect(renderVersionedServiceWorker(generatedWorker, revision)).toContain(`const CACHE_REVISION = '${revision}'`);
+
+      await expect(renderBuildServiceWorker(source, '<script src="/assets/missing.js"></script>', distDirectory))
+        .rejects.toThrow(/PRECACHE asset is missing from dist: \/assets\/missing\.js/);
     } finally {
       await rm(distDirectory, { recursive: true, force: true });
     }
