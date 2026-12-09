@@ -32,5 +32,5 @@
 **FR-PAY-004 | استرداد وجه (Refund)**
 - **بیان**: سیستم باید استرداد کامل و جزئی وجه را پشتیبانی کند.
 - **وضعیت**: Implemented.
-- **منبع**: `RefundEndpoints`, `RefundService`, `RefundCompletionService` و تست‌های refund کامل/جزئی و idempotency.
+- **منبع**: `RefundEndpoints`, `RefundService`, `RefundCompletionService`; `ParallelPaymentTests.A_partial_irr_gateway_refund_uses_the_persisted_amount_and_keeps_the_remaining_cap`, `A_second_payment_for_the_same_order_is_refunded_to_the_wallet`, و `Repeating_a_refund_sequentially_with_the_same_key_returns_one_refund_and_one_credit`.
 - **اولویت**: Should Have.
