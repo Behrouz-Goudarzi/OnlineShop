@@ -7,6 +7,7 @@ Last updated: 2026-11-17
 | Document | Purpose |
 | --- | --- |
 | [business-rules.md](business-rules.md) | Business rules with identifier, source and implementation status. |
+| [operations.md](operations.md) | Operational gates and behavior for idempotent order cancellation and restock retries. |
 | [order-flow.mmd](order-flow.mmd) | Flow diagram of the order process. |
 | [order-state.mmd](order-state.mmd) | State diagram of order status transitions. |
 | [processes.md](processes.md) | Business processes and their main flows. |
