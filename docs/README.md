@@ -2,7 +2,7 @@
 
 Documentation is read through its index chain: this index, then a tree index, then a module index, then a feature index, then the documents it lists.
 
-Last updated: 2026-11-28
+Last updated: 2026-12-09
 
 | Area | Index |
 | --- | --- |
@@ -11,4 +11,5 @@ Last updated: 2026-11-28
 | Migration record | [MIGRATION-2026-11-17.md](MIGRATION-2026-11-17.md) |
 | Project review (2026-11-28) | [analysis/review-2026-11-28.md](analysis/review-2026-11-28.md) |
 | Delivery report (2026-11-28) | [analysis/final-2026-11-28.md](analysis/final-2026-11-28.md) |
+| Shared module contract health (2026-12-09) | [analysis/os-183-module-contract-health-2026-12-09.md](analysis/os-183-module-contract-health-2026-12-09.md) |
 | Shared design system | [../Presentations/design-system/README.md](../Presentations/design-system/README.md) |
