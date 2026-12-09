@@ -1982,6 +1982,57 @@ public sealed class ParallelPaymentTests
     }
 
     [Fact]
+    public async Task Concurrent_return_finalization_returns_conflict_for_stale_writer_and_read_only_replay()
+    {
+        var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
+        var control = new RefundConcurrencyControl();
+        control.ReleaseWallet();
+        using var factory = new RefundConcurrencyApiFactory(control, disablePaymentVerificationWorker: true);
+        using var client = factory.CreateClient();
+        var backOffice = new Session(client, _fixture.BackOffice.AccessToken);
+        var requestKey = $"return-finalize-race-request-{Guid.NewGuid():N}";
+        using var requestRefund = await SendReturnRefundRequestAsync(backOffice, seeded.ReturnId, requestKey);
+        await requestRefund.ExpectAsync(HttpStatusCode.Accepted, "complete the refund before return finalization");
+        var evidence = await ReturnRefundEvidenceAsync(factory, seeded.ReturnId);
+        var barrierReader = new ConcurrentReturnRefundEvidenceReader(evidence!, expectedReaders: 2);
+        using var coordinatedFactory = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IReturnRefundEvidenceReader>();
+                services.AddSingleton<IReturnRefundEvidenceReader>(barrierReader);
+            }));
+        using var coordinatedClient = coordinatedFactory.CreateClient();
+        var coordinatedBackOffice = new Session(coordinatedClient, _fixture.BackOffice.AccessToken);
+
+        var firstTask = SendReturnRefundAsync(coordinatedBackOffice, seeded.ReturnId,
+            $"return-finalize-race-a-{Guid.NewGuid():N}");
+        var secondTask = SendReturnRefundAsync(coordinatedBackOffice, seeded.ReturnId,
+            $"return-finalize-race-b-{Guid.NewGuid():N}");
+        await barrierReader.BothReadsStarted.WaitAsync(TimeSpan.FromSeconds(30));
+        barrierReader.Release();
+        using var first = await firstTask;
+        using var second = await secondTask;
+
+        Assert.Equal(1, new[] { first.StatusCode, second.StatusCode }.Count(status => status == HttpStatusCode.OK));
+        var conflict = Assert.Single(new[] { first, second }, response => response.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal("request.concurrency_conflict", await conflict.ProblemCodeAsync());
+        Assert.DoesNotContain(new[] { first.StatusCode, second.StatusCode },
+            status => status == HttpStatusCode.InternalServerError);
+        Assert.Equal("Refunded", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+        Assert.Equal(1L, await WalletRefundMovementCountAsync(seeded.CustomerId, $"refund:{requestKey}"));
+
+        using var replay = await SendReturnRefundAsync(coordinatedBackOffice, seeded.ReturnId,
+            $"return-finalize-race-replay-{Guid.NewGuid():N}");
+        await replay.ExpectAsync(HttpStatusCode.OK, "a later replay of a finalized return must remain read-only");
+        Assert.Equal("Refunded", (await ReturnSnapshotAsync(seeded.ReturnId)).Status.ToString());
+        Assert.Equal(1, control.WalletRefundCalls);
+        Assert.Equal(0, control.GatewayRefundCalls);
+        Assert.Equal(1L, await WalletRefundMovementCountAsync(seeded.CustomerId, $"refund:{requestKey}"));
+    }
+
+    [Fact]
     public async Task Changed_approved_return_facts_conflict_with_existing_link_without_another_financial_call()
     {
         var seeded = await SeedInspectedReturnAsync(hasRejectedPaymentMarker: false, approvedAmount: 1_000m);
@@ -4165,6 +4216,14 @@ public sealed class ParallelPaymentTests
             .LongCountAsync(item => item.UserId == customerId && item.IdempotencyKey == key);
     }
 
+    private static async Task<ReturnRefundEvidence?> ReturnRefundEvidenceAsync(
+        RefundConcurrencyApiFactory factory, Guid returnRequestId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IReturnRefundEvidenceReader>()
+            .FindAsync(returnRequestId);
+    }
+
     private async Task<OnlineShop.Services.Returns.Domain.ReturnRequests.ReturnRequest> ReturnSnapshotAsync(Guid returnId)
     {
         await using var scope = _fixture.Factory.Services.CreateAsyncScope();
@@ -4626,6 +4685,27 @@ public sealed class ParallelPaymentTests
                 ? values.ToDictionary(pair => pair.Key, pair => pair.Value)
                 : new Dictionary<string, object?>();
             entries.Enqueue(new CapturedLog(logLevel, formatter(state, exception), properties));
+        }
+    }
+
+    private sealed class ConcurrentReturnRefundEvidenceReader(ReturnRefundEvidence evidence, int expectedReaders)
+        : IReturnRefundEvidenceReader
+    {
+        private readonly TaskCompletionSource _bothReadsStarted =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _readerCount;
+
+        public Task BothReadsStarted => _bothReadsStarted.Task;
+        public void Release() => _release.TrySetResult();
+
+        public async Task<ReturnRefundEvidence?> FindAsync(Guid returnRequestId,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _readerCount) == expectedReaders)
+                _bothReadsStarted.TrySetResult();
+            await _release.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            return evidence.ReturnRequestId == returnRequestId ? evidence : null;
         }
     }
 }

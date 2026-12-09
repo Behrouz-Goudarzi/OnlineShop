@@ -60,7 +60,15 @@ internal static class RefundReturnEndpoint
             return FinancialConfirmationRequired();
 
         request.MarkRefunded($"payments-refund:{evidence.RefundId:N}");
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw DomainException.Conflict(ErrorCodes.ConcurrencyConflict,
+                "درخواست مرجوعی هم‌زمان تغییر کرده است؛ وضعیت فعلی را دوباره بررسی کنید.");
+        }
         return Results.Ok(request.ToResponse(DateTimeOffset.UtcNow));
     }
 
