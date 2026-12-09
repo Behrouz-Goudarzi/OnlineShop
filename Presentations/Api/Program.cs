@@ -1,4 +1,5 @@
 using OnlineShop.Api;
+using OnlineShop.Api.Infrastructure;
 using OnlineShop.Api.Infrastructure.Seeding;
 using OnlineShop.Api.Infrastructure.Security;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -70,21 +71,21 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 var app = builder.Build();
 
 // همه‌ی DbContextهای ثبت‌شده (۱۲ دیتابیس) را پیدا می‌کنیم تا هنگام استارت مایگریت شوند.
-var dbContextTypes = builder.Services
-    .Where(descriptor => descriptor.ServiceType.IsClass && typeof(DbContext).IsAssignableFrom(descriptor.ServiceType))
-    .Select(descriptor => descriptor.ServiceType)
-    .Distinct()
-    .ToArray();
-
-if (app.Configuration.GetValue("Database:MigrateOnStartup", false))
+await StartupMigrationPolicy.RunIfAllowedAsync(app.Configuration, app.Environment, async () =>
 {
+    var dbContextTypes = builder.Services
+        .Where(descriptor => descriptor.ServiceType.IsClass && typeof(DbContext).IsAssignableFrom(descriptor.ServiceType))
+        .Select(descriptor => descriptor.ServiceType)
+        .Distinct()
+        .ToArray();
+
     using var migrationScope = app.Services.CreateScope();
     foreach (var dbContextType in dbContextTypes)
     {
         var context = (DbContext)migrationScope.ServiceProvider.GetRequiredService(dbContextType);
         await context.Database.MigrateAsync();
     }
-}
+});
 
 // سید نقش‌ها و (در صورت تنظیم) کاربر ادمین در همه‌ی محیط‌ها اجرا می‌شود؛ کاربران دمو فقط با Seed:CreateDemoUsers.
 using (var identityScope = app.Services.CreateScope())
