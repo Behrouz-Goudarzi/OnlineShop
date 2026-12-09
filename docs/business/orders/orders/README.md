@@ -14,3 +14,4 @@ Last updated: 2026-11-17
 | [requirements.md](requirements.md) | Functional requirements and existing-capability evidence for this feature. |
 | [state-machine.md](state-machine.md) | Status lifecycle and the allowed transitions. |
 | [traceability.md](traceability.md) | Requirement traceability rows with coverage status and gaps. |
+| [decision-packet-cancellation-financials.md](decision-packet-cancellation-financials.md) | OS-175 cancellation financials decision packet for product-owner review. |
