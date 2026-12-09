@@ -16,4 +16,5 @@ Last updated: 2026-12-09
 | Inventory lifecycle and mismatch audit (2026-12-09) | [analysis/inventory-lifecycle-audit-2026-12-09.md](analysis/inventory-lifecycle-audit-2026-12-09.md) |
 | Final release verification (2026-12-09) | [analysis/final-release-summary-2026-12-09.md](analysis/final-release-summary-2026-12-09.md) |
 | Observability and structured logging audit (2026-12-09) | [analysis/observability-logging-audit-2026-12-09.md](analysis/observability-logging-audit-2026-12-09.md) |
+| Prerender slug collision audit (2026-12-09) | [analysis/prerender-slug-collision-audit-2026-12-09.md](analysis/prerender-slug-collision-audit-2026-12-09.md) |
 | Shared design system | [../Presentations/design-system/README.md](../Presentations/design-system/README.md) |
