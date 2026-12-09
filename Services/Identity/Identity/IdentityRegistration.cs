@@ -70,15 +70,7 @@ public static class IdentityRegistration
                     }
 
                     var services = context.HttpContext.RequestServices;
-                    var users = services.GetRequiredService<UserManager<ApplicationUser>>();
                     var database = services.GetRequiredService<IdentityDbContext>();
-                    var user = await users.FindByIdAsync(userId.ToString());
-                    if (user is null || !user.IsActive)
-                    {
-                        context.Fail("The account is no longer active.");
-                        return;
-                    }
-
                     var sessionOwnerId = userId;
                     var isImpersonating = principal.HasClaim(ImpersonationClaims.ReadOnly, "true");
                     if (isImpersonating)
@@ -88,23 +80,48 @@ public static class IdentityRegistration
                             context.Fail("The impersonation session is invalid.");
                             return;
                         }
-
-                        var operatorUser = await users.FindByIdAsync(sessionOwnerId.ToString());
-                        if (operatorUser is null || !operatorUser.IsActive
-                            || !await users.IsInRoleAsync(operatorUser, "Admin"))
-                        {
-                            context.Fail("The impersonation operator is no longer authorized.");
-                            return;
-                        }
                     }
 
-                    var hasActiveSession = await database.RefreshTokens.AnyAsync(token =>
-                        token.UserId == sessionOwnerId
-                        && token.SessionId == sessionId
-                        && token.RevokedAt == null
-                        && token.ExpiresAt > DateTimeOffset.UtcNow,
-                        context.HttpContext.RequestAborted);
-                    if (!hasActiveSession)
+                    var now = DateTimeOffset.UtcNow;
+                    var authorizationRows = await (
+                        from user in database.Users.AsNoTracking()
+                        join userRole in database.UserRoles.AsNoTracking() on user.Id equals userRole.UserId into userRoles
+                        from userRole in userRoles.DefaultIfEmpty()
+                        join role in database.Roles.AsNoTracking() on userRole.RoleId equals role.Id into roles
+                        from role in roles.DefaultIfEmpty()
+                        where user.Id == userId
+                        select new
+                        {
+                            user.IsActive,
+                            RoleName = role == null ? null : role.Name,
+                            HasActiveSession = database.RefreshTokens.Any(token =>
+                                token.UserId == sessionOwnerId
+                                && token.SessionId == sessionId
+                                && token.RevokedAt == null
+                                && token.ExpiresAt > now),
+                            HasAuthorizedSessionOwner = !isImpersonating || database.Users.Any(operatorUser =>
+                                operatorUser.Id == sessionOwnerId
+                                && operatorUser.IsActive
+                                && database.UserRoles.Any(operatorRole =>
+                                    operatorRole.UserId == operatorUser.Id
+                                    && database.Roles.Any(role =>
+                                        role.Id == operatorRole.RoleId && role.Name == "Admin")))
+                        }).ToListAsync(context.HttpContext.RequestAborted);
+
+                    var authorization = authorizationRows.FirstOrDefault();
+                    if (authorization is null || !authorization.IsActive)
+                    {
+                        context.Fail("The account is no longer active.");
+                        return;
+                    }
+
+                    if (!authorization.HasAuthorizedSessionOwner)
+                    {
+                        context.Fail("The impersonation operator is no longer authorized.");
+                        return;
+                    }
+
+                    if (!authorization.HasActiveSession)
                     {
                         context.Fail("The session has been revoked or expired.");
                         return;
@@ -112,7 +129,8 @@ public static class IdentityRegistration
 
                     foreach (var roleClaim in identity.FindAll(identity.RoleClaimType).ToArray())
                         identity.RemoveClaim(roleClaim);
-                    foreach (var role in await users.GetRolesAsync(user))
+                    foreach (var role in authorizationRows.Select(row => row.RoleName)
+                                 .Where(role => role is not null).Distinct())
                         identity.AddClaim(new Claim(identity.RoleClaimType, role));
                 }
             };

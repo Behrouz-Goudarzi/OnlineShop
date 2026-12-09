@@ -76,6 +76,24 @@ describe('API client', () => {
     expect(expired).toHaveBeenCalledTimes(1);
   });
 
+  it('surfaces role revocation as 403 without refreshing or clearing the session', async () => {
+    const refresh = vi.fn(async () => 'unexpected-token');
+    const expired = vi.fn();
+    configureApiSession({
+      getAccessToken: () => 'current-token',
+      refresh,
+      onSessionExpired: expired
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(403, { detail: 'access denied' })));
+
+    await expect(get('/api/admin/reports/dashboard', { auth: true })).rejects.toMatchObject({
+      status: 403,
+      message: 'access denied'
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(expired).not.toHaveBeenCalled();
+  });
+
   it('turns a transport failure into a Persian API error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
 

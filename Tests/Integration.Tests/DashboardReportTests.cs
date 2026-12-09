@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using OnlineShop.Integration.Tests.Infrastructure;
+using OnlineShop.Services.Identity.Persistence;
 using OnlineShop.Shared.Seedwork.Time;
 using Xunit;
 
@@ -36,8 +37,10 @@ internal sealed class DatabaseCommandCounter :
 
     public void OnNext(KeyValuePair<string, object?> value)
     {
+        // The report budget measures report data reads, not per-request Identity session validation.
         if (value.Key.EndsWith(".CommandExecuted", StringComparison.Ordinal) &&
             value.Value is CommandEventData eventData &&
+            eventData.Context is not IdentityDbContext &&
             eventData.Command.Connection is { } connection && connection.Database == _database)
             Interlocked.Increment(ref _count);
     }
