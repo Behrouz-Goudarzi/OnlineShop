@@ -21,6 +21,7 @@ namespace OnlineShop.Services.Orders.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+            modelBuilder.HasSequence<long>("OrderNumberSequence", "Orders").StartsAt(100001L).IncrementsBy(1);
 
             modelBuilder.Entity("OnlineShop.Services.Orders.Domain.Orders.Entities.OrderLine", b =>
                 {
@@ -159,7 +160,12 @@ namespace OnlineShop.Services.Orders.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
-                    b.Property<string>("CouponCode")
+                      b.Property<long>("OrderNumber")
+                          .ValueGeneratedOnAdd()
+                          .HasColumnType("bigint")
+                          .HasDefaultValueSql("NEXT VALUE FOR [Orders].[OrderNumberSequence]");
+
+                      b.Property<string>("CouponCode")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
@@ -242,6 +248,9 @@ namespace OnlineShop.Services.Orders.Migrations
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
                         .HasFilter("[IdempotencyKey] IS NOT NULL");
+
+                      b.HasIndex("OrderNumber")
+                          .IsUnique();
 
                     b.HasIndex("SettledPaymentTransactionId")
                         .IsUnique()

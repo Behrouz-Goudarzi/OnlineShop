@@ -40,6 +40,7 @@ internal static class GetProductsHandler
             .Take(request.PageSize)
             .Select(product => new PublicProductListItem(
                 product.Id.Value,
+                product.Slug,
                 product.Name,
                 product.CategoryId.HasValue ? product.CategoryId.Value.Value.ToString() : "",
                 product.SalesUnit.Title,

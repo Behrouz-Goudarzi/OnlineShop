@@ -31,6 +31,8 @@ export interface ProductImage {
 
 export interface Product {
   id: string;
+  /** The public, readable product address returned by the catalog API. */
+  slug?: string;
   name: string;
   categoryId: string;
   unit: string;
@@ -261,6 +263,7 @@ export interface OrderRequest {
 
 export interface OrderReceipt {
   id: string;
+  orderNumber: string;
   status: string;
   total: number;
   currency: string;
@@ -289,6 +292,7 @@ export interface PaymentCallbackResult {
 
 export interface OrderListItem {
   id: string;
+  orderNumber: string;
   customerName: string;
   createdAt: string;
   status: string;

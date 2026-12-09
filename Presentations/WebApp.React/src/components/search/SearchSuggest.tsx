@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import type { Category, Product } from '../../api/types';
+import { productDetailPath } from '../../lib/productUrl';
 import { Icon, type IconName } from '../../icons/Icon';
 
 const RECENT_KEY = 'shop:recent-searches';
@@ -128,7 +129,7 @@ export function SearchSuggest({ variant = 'header', initialValue = '', onSearch,
       id: `product-${product.id}`,
       label: product.name,
       hint: product.available ? product.unit : 'ناموجود',
-      href: `/products/${encodeURIComponent(product.id)}`
+      href: productDetailPath(product)
     }));
 
     return [

@@ -49,6 +49,7 @@ const listProductsMock = vi.mocked(listProducts);
 
 const order: OrderListItem = {
   id: '11111111-1111-1111-1111-111111111111',
+  orderNumber: 'ORD-100001',
   customerName: 'مشتری آزمایشی',
   createdAt: '2026-11-01T10:00:00Z',
   status: 'PendingPayment',
@@ -148,6 +149,15 @@ describe('OrdersPage', () => {
     vi.clearAllMocks();
   });
 
+  it('shows and searches orders by the same customer-facing business number', async () => {
+    const user = userEvent.setup();
+    renderOrders();
+    expect(await screen.findByText('ORD-100001')).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'جست‌وجوی سفارش' }), 'ORD-100001');
+    await waitFor(() => expect(listOrdersMock).toHaveBeenLastCalledWith(
+      { page: 1, pageSize: 20, q: 'ORD-100001' }, expect.any(AbortSignal)));
+  });
+
   it('keeps the current status and shows the server message when a status change fails', async () => {
     const user = userEvent.setup();
     changeOrderStatusMock.mockRejectedValue(new Error('گذار وضعیت در دامنه مجاز نیست.'));
@@ -157,6 +167,7 @@ describe('OrdersPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'جزئیات و وضعیت' }));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('ORD-100001')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'ثبت وضعیت' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('گذار وضعیت در دامنه مجاز نیست.');

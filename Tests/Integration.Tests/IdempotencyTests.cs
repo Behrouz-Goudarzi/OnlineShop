@@ -34,6 +34,21 @@ public sealed class IdempotencyTests
             idempotencyKey: key);
         await second.Response.ExpectAsync(HttpStatusCode.Created, "replay the order");
         Assert.Equal(first.OrderId, second.OrderId);
+        var firstBody = await first.Response.JsonAsync();
+        var secondBody = await second.Response.JsonAsync();
+        var orderNumber = firstBody.GetProperty("orderNumber").GetString();
+        Assert.Matches("^ORD-[0-9]+$", orderNumber!);
+        Assert.Equal(orderNumber, secondBody.GetProperty("orderNumber").GetString());
+
+        var detailResponse = await customer.GetAsync($"/api/orders/{first.OrderId}");
+        await detailResponse.ExpectAsync(HttpStatusCode.OK, "read the order number in details");
+        Assert.Equal(orderNumber, (await detailResponse.JsonAsync()).GetProperty("orderNumber").GetString());
+
+        var listResponse = await _fixture.BackOffice.GetAsync($"/api/orders?q={Uri.EscapeDataString(orderNumber!)}");
+        await listResponse.ExpectAsync(HttpStatusCode.OK, "search by the customer-facing order number");
+        var searchResults = await listResponse.JsonAsync();
+        Assert.Equal(1, searchResults.GetProperty("totalCount").GetInt32());
+        Assert.Equal(orderNumber, searchResults.GetProperty("items")[0].GetProperty("orderNumber").GetString());
 
         var orders = await Sql.CountAsync(
             "SELECT COUNT(*) FROM [Orders].[Orders] WHERE [IdempotencyKey] = @key", ("@key", key));

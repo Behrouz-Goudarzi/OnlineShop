@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
 import { confirmPayment } from '../api/resources/payments/actions/confirmPayment';
+import { getOrder } from '../api/resources/orders/actions/getOrder';
 import { clearCompletedPaymentIntent } from '../api/resources/payments/paymentIntent';
 import { Seo } from '../components/ui/Seo';
 import { Spinner } from '../components/ui/Spinner';
@@ -21,7 +22,7 @@ export function PaymentCallbackPage() {
   const signature = params.get('sig');
   const [phase, setPhase] = useState<Phase>('checking');
   const [message, setMessage] = useState<string | null>(null);
-  const [orderId, setOrderId] = useState<string | null>(null);
+  const [orderNumber, setOrderNumber] = useState<string | null>(null);
   // React may run the effect twice in development; the callback must only be sent once.
   const started = useRef(false);
 
@@ -37,7 +38,7 @@ export function PaymentCallbackPage() {
 
     confirmPayment(token, status, signature)
       .then(async (result) => {
-        setOrderId(result.orderId);
+        void getOrder(result.orderId).then((order) => setOrderNumber(order.orderNumber)).catch(() => undefined);
         if (result.paymentId && (result.status === 'paid' || result.status === 'failed'))
           clearCompletedPaymentIntent(result.paymentId);
         if (result.status === 'paid') {
@@ -72,7 +73,7 @@ export function PaymentCallbackPage() {
         <Seo title="پرداخت موفق | فروشگاه" noIndex />
         <section className="state-panel state-panel-success">
           <h1>پرداخت با موفقیت انجام شد</h1>
-          {orderId ? <p>شماره سفارش: <strong dir="ltr">{orderId}</strong></p> : null}
+          {orderNumber ? <p>شماره سفارش: <strong dir="ltr">{orderNumber}</strong></p> : null}
           <p>سفارش شما ثبت و موجودی آن رزرو شد. وضعیت ارسال را از صفحهٔ سفارش‌ها پیگیری کنید.</p>
           {message ? <p className="inline-error" role="status">{message}</p> : null}
           <div className="hero-actions">

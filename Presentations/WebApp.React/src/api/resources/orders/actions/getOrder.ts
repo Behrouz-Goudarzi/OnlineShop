@@ -13,6 +13,7 @@ export interface OrderLineDetail {
 
 export interface OrderDetail {
   id: string;
+  orderNumber: string;
   status: string;
   statusTitle: string;
   createdAt: string;

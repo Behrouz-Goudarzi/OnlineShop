@@ -1,5 +1,6 @@
 export interface OrderListItem {
   id: string;
+  orderNumber: string;
   customerName: string;
   createdAt: string;
   status: string;
@@ -39,6 +40,7 @@ export interface CreateOrderInput {
 
 export interface CreateOrderResult {
   id: string;
+  orderNumber: string;
   status: string;
   total: number;
   shippingFee: number;
@@ -66,6 +68,7 @@ export interface OrderLineDetail {
 
 export interface OrderDetail {
   id: string;
+  orderNumber: string;
   status: string;
   statusTitle: string;
   createdAt: string;

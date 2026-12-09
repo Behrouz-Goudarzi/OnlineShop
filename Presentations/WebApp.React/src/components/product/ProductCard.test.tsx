@@ -11,7 +11,7 @@ vi.mock('../story/StoryViewerProvider', () => ({ useStoryViewer: () => ({ open: 
 vi.mock('../ui/ImageActions', () => ({ ImageActions: () => <span /> }));
 
 const product: Product = {
-  id: 'beans-1', name: 'عدس قرمز', categoryId: 'legumes', unit: 'گرم', price: 80000, currency: 'TOM',
+  id: 'beans-1', slug: 'adas-sorkh', name: 'عدس قرمز', categoryId: 'legumes', unit: 'گرم', price: 80000, currency: 'TOM',
   imageUrl: '', description: '', available: true, stockQuantity: 5000,
   quantityPolicy: { byWeight: true, minimumQuantity: 250, step: 250, maximumQuantity: 5000, discountTiers: [{ minimumQuantity: 1000, percent: 5 }, { minimumQuantity: 2000, percent: 10 }] }
 };
@@ -34,6 +34,13 @@ describe('ProductCard', () => {
     render(<MemoryRouter><ProductCard product={product} /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'دیدن استوری آش عدس' }));
     expect(state.open).toHaveBeenCalledWith('adaas', { list: [story] });
+  });
+
+  it('links both product-card entry points to the public product slug', () => {
+    render(<MemoryRouter><ProductCard product={product} /></MemoryRouter>);
+
+    expect(screen.getAllByRole('link', { name: 'عدس قرمز' }).map((link) => link.getAttribute('href')))
+      .toEqual(['/products/adas-sorkh', '/products/adas-sorkh']);
   });
 
   it('hides quick add while in cart and disables increments beyond remaining stock', () => {

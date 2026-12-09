@@ -50,6 +50,7 @@ function deferred<T>() {
 function orderDetail(id: string, productId: string, productName: string): OrderDetail {
   return {
     id,
+    orderNumber: 'ORD-100001',
     status: 'Delivered',
     statusTitle: 'تحویل‌شده',
     createdAt: '2026-12-04T10:00:00Z',

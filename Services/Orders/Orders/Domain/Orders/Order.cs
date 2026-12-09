@@ -20,6 +20,7 @@ internal sealed class Order : AggregateRoot<OrderId>
     }
     private Order() : base(default) { CustomerName = string.Empty; }
     public string CustomerName { get; private set; }
+    public long OrderNumber { get; private set; }
     public Guid? CustomerId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     /// <summary>§6: when the order last changed status. The fulfilment SLA is measured from here.</summary>

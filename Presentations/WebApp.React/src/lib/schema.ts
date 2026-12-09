@@ -1,5 +1,6 @@
 import type { Product, PublicSiteSettings, StoryDetail } from '../api/types';
 import { absoluteUrl, mediaUrl, SITE, schemaMoney } from './site';
+import { productDetailPath } from './productUrl';
 
 type Json = Record<string, unknown>;
 
@@ -125,7 +126,7 @@ export function itemListSchema(products: Product[], options: { name: string; pat
     itemListElement: products.map((product, index) => ({
       '@type': 'ListItem',
       position: index + 1,
-      url: absoluteUrl(`/products/${encodeURIComponent(product.id)}`),
+      url: absoluteUrl(productDetailPath(product)),
       name: product.name
     }))
   };

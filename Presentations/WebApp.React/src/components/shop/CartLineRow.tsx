@@ -1,6 +1,7 @@
 // skill: shared-cart-line + stepper-controls
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { productDetailPath } from '../../lib/productUrl';
 import type { CartLine } from '../../api/types';
 import { Icon } from '../../icons/Icon';
 import { formatQuantity, formatNumber } from '../../lib/quantity';
@@ -47,7 +48,7 @@ export function CartLineRow({ line, compact = false }: { line: CartLine; compact
   return <li className={`${styles.row} ${compact ? styles.compact : ''}`}>
     {line.product.imageUrl ? <img className={styles.image} src={mediaUrl(line.product.imageUrl)} alt={line.product.name} loading="lazy" decoding="async" width={compact ? 56 : 80} height={compact ? 56 : 80} /> : <span className={styles.imageFallback} aria-hidden="true"><Icon name="Wheat" size={20} /></span>}
     <div className={styles.body}>
-      <Link className={styles.name} to={`/products/${encodeURIComponent(line.product.id)}`}>{line.product.name}</Link>
+      <Link className={styles.name} to={productDetailPath(line.product)}>{line.product.name}</Link>
       <small className={styles.meta}>{formatQuantity(line.quantity, policy, line.product.unit)}{policy.byWeight && line.product.price ? ` · هر کیلوگرم ${formatNumber(line.product.price)} ${cart.currency === 'TOM' ? 'تومان' : cart.currency}` : ''}</small>
       <Price amount={line.lineTotal} currency={cart.currency} />
       {line.discount > 0 && !compact ? <small className={styles.meta}>تخفیف {formatMoney(line.discount, cart.currency)}</small> : null}

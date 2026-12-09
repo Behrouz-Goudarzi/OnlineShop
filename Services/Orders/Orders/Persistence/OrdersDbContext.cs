@@ -12,5 +12,9 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
     public Task<string?> GetStoredCurrencyCodeAsync(Guid orderId, CancellationToken cancellationToken) =>
         Database.SqlQuery<string>($"SELECT [Currency] AS [Value] FROM [Orders].[Orders] WHERE [Id] = {orderId}")
             .SingleOrDefaultAsync(cancellationToken);
-    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyConfigurationsFromAssembly(typeof(OrdersDbContext).Assembly);
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasSequence<long>("OrderNumberSequence", "Orders").StartsAt(100001).IncrementsBy(1);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(OrdersDbContext).Assembly);
+    }
 }

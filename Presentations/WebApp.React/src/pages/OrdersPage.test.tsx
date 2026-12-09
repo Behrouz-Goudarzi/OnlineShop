@@ -24,7 +24,7 @@ function deferred<T>() {
 
 describe('OrdersPage payment action', () => {
   beforeEach(() => {
-    actions.listOrders.mockReset().mockResolvedValue({ items: [{ id: 'order-1', status: 'PendingPayment', createdAt: '2026-12-03T10:00:00Z', lineCount: 1, total: 1000, currency: 'IRR' }], page: 1, pageSize: 10, totalCount: 1 });
+    actions.listOrders.mockReset().mockResolvedValue({ items: [{ id: 'order-1', orderNumber: 'ORD-100001', status: 'PendingPayment', createdAt: '2026-12-03T10:00:00Z', lineCount: 1, total: 1000, currency: 'IRR' }], page: 1, pageSize: 10, totalCount: 1 });
     actions.listInvoices.mockReset().mockResolvedValue([]);
     actions.downloadInvoicePdf.mockReset();
     actions.listPaymentChannels.mockReset().mockResolvedValue([{ id: 'channel-1', kind: 'OnlineGateway' }]);
@@ -55,8 +55,8 @@ describe('OrdersPage payment action', () => {
   it('keeps the orders list usable and identifies an invoice download failure', async () => {
     const initialOrders = {
       items: [
-        { id: 'order-A', status: 'Paid', createdAt: '2026-12-04T10:00:00Z', lineCount: 1, total: 2500, currency: 'IRR' },
-        { id: 'order-B', status: 'PendingPayment', createdAt: '2026-12-03T10:00:00Z', lineCount: 2, total: 5000, currency: 'IRR' }
+        { id: 'order-A', orderNumber: 'ORD-100001', status: 'Paid', createdAt: '2026-12-04T10:00:00Z', lineCount: 1, total: 2500, currency: 'IRR' },
+        { id: 'order-B', orderNumber: 'ORD-100002', status: 'PendingPayment', createdAt: '2026-12-03T10:00:00Z', lineCount: 2, total: 5000, currency: 'IRR' }
       ], page: 1, pageSize: 10, totalCount: 2
     };
     const updatedOrders = { ...initialOrders, items: [initialOrders.items[0], { ...initialOrders.items[1], status: 'Paid' }] };
@@ -68,16 +68,16 @@ describe('OrdersPage payment action', () => {
     actions.startPayment.mockResolvedValueOnce({ paymentId: 'payment-B', redirectUrl: null, status: 'paid' });
 
     render(<MemoryRouter><OrdersPage /></MemoryRouter>);
-    const rowA = (await screen.findByText('order-A')).closest('tr');
-    const rowB = (await screen.findByText('order-B')).closest('tr');
+    const rowA = (await screen.findByText('ORD-100001')).closest('tr');
+    const rowB = (await screen.findByText('ORD-100002')).closest('tr');
     expect(rowA).not.toBeNull();
     expect(rowB).not.toBeNull();
 
     fireEvent.click(within(rowA as HTMLElement).getByRole('button', { name: 'دریافت PDF' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('\u062f\u0631\u06cc\u0627\u0641\u062a \u0641\u0627\u06a9\u062a\u0648\u0631 \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062f');
-    expect(screen.getByText('order-A')).toBeTruthy();
-    expect(screen.getByText('order-B')).toBeTruthy();
+    expect(screen.getByText('ORD-100001')).toBeTruthy();
+    expect(screen.getByText('ORD-100002')).toBeTruthy();
 
     fireEvent.click(within(rowB as HTMLElement).getByRole('button', { name: 'پرداخت' }));
     await waitFor(() => expect(actions.listOrders).toHaveBeenCalledTimes(2));
@@ -89,8 +89,8 @@ describe('OrdersPage payment action', () => {
   it('downloads and revokes each invoice Blob URL independently', async () => {
     const orders = {
       items: [
-        { id: 'order-A', status: 'Paid', createdAt: '2026-12-04T10:00:00Z', lineCount: 1, total: 2500, currency: 'IRR' },
-        { id: 'order-B', status: 'Paid', createdAt: '2026-12-03T10:00:00Z', lineCount: 2, total: 5000, currency: 'IRR' }
+        { id: 'order-A', orderNumber: 'ORD-100001', status: 'Paid', createdAt: '2026-12-04T10:00:00Z', lineCount: 1, total: 2500, currency: 'IRR' },
+        { id: 'order-B', orderNumber: 'ORD-100002', status: 'Paid', createdAt: '2026-12-03T10:00:00Z', lineCount: 2, total: 5000, currency: 'IRR' }
       ], page: 1, pageSize: 10, totalCount: 2
     };
     const invoiceRows = [
@@ -118,8 +118,8 @@ describe('OrdersPage payment action', () => {
       actions.downloadInvoicePdf.mockResolvedValueOnce(invoiceBlobs[0]).mockResolvedValueOnce(invoiceBlobs[1]);
       render(<MemoryRouter><OrdersPage /></MemoryRouter>);
 
-      const rowA = (await screen.findByText('order-A')).closest('tr') as HTMLElement;
-      const rowB = (await screen.findByText('order-B')).closest('tr') as HTMLElement;
+      const rowA = (await screen.findByText('ORD-100001')).closest('tr') as HTMLElement;
+      const rowB = (await screen.findByText('ORD-100002')).closest('tr') as HTMLElement;
       fireEvent.click(await within(rowA).findByRole('button', { name: 'دریافت PDF' }));
       await waitFor(() => expect(actions.downloadInvoicePdf).toHaveBeenCalledTimes(1));
       fireEvent.click(await within(rowB).findByRole('button', { name: 'دریافت PDF' }));
@@ -149,15 +149,15 @@ describe('OrdersPage payment action', () => {
   it('shows each order status in its own row without relying on color', async () => {
     actions.listOrders.mockReset().mockResolvedValueOnce({
       items: [
-        { id: 'order-paid', status: 'Paid', createdAt: '2026-12-04T10:00:00Z', lineCount: 1, total: 2500, currency: 'IRR' },
-        { id: 'order-pending', status: 'PendingPayment', createdAt: '2026-12-03T10:00:00Z', lineCount: 2, total: 5000, currency: 'IRR' }
+        { id: 'order-paid', orderNumber: 'ORD-100003', status: 'Paid', createdAt: '2026-12-04T10:00:00Z', lineCount: 1, total: 2500, currency: 'IRR' },
+        { id: 'order-pending', orderNumber: 'ORD-100004', status: 'PendingPayment', createdAt: '2026-12-03T10:00:00Z', lineCount: 2, total: 5000, currency: 'IRR' }
       ], page: 1, pageSize: 10, totalCount: 2
     });
     actions.listInvoices.mockResolvedValueOnce([]);
     render(<MemoryRouter><OrdersPage /></MemoryRouter>);
 
-    const paidRow = (await screen.findByText('order-paid')).closest('tr') as HTMLElement;
-    const pendingRow = (await screen.findByText('order-pending')).closest('tr') as HTMLElement;
+    const paidRow = (await screen.findByText('ORD-100003')).closest('tr') as HTMLElement;
+    const pendingRow = (await screen.findByText('ORD-100004')).closest('tr') as HTMLElement;
     expect(within(paidRow).getByText('پرداخت‌شده')).toBeTruthy();
     expect(within(pendingRow).getByText('در انتظار پرداخت')).toBeTruthy();
     expect(within(paidRow).queryByText('در انتظار پرداخت')).toBeNull();

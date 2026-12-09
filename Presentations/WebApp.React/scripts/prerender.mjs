@@ -157,12 +157,14 @@ async function fetchAllProducts() {
     }
 
     validateRequiredText(batch, `Product catalogue page ${page}`, 'name');
+    validateRequiredText(batch, `Product catalogue page ${page}`, 'slug');
     items.push(...batch);
     if (items.length === expectedTotal) break;
     if (batch.length < pageSize) {
       throw new Error(`Product catalogue page ${page} was short: expected ${expectedTotal} products, received ${items.length}.`);
     }
   }
+  validateRouteKeys(items, 'Product catalogue', 'slug');
   if (items.length < expectedTotal) {
     throw new Error(`Product catalogue page ${maxPages} is incomplete: expected ${expectedTotal} products, capacity is ${capacity}, received ${items.length}.`);
   }
@@ -360,7 +362,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   validateRequiredText(categories, '/api/catalog/categories', 'name');
   validateRequiredText(stories, '/api/stories', 'title');
   for (const product of products) {
-    const path = `/products/${encodeURIComponent(product.id)}`;
+    const path = `/products/${encodeURIComponent(product.slug)}`;
     const moneyValue = money(unitPriceFor(product), product.currency);
     const faq = faqFor(product);
     routes.push({
@@ -425,7 +427,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
       description: `خرید ${category.name} تازه از فروشگاه؛ قیمت هر کیلوگرم، موجودی و امکان سفارش گرمی.`,
       h1: category.name,
       image: apiMediaUrl(category.imageUrl) || undefined,
-      links: items.slice(0, 40).map((product) => ({ href: `/products/${encodeURIComponent(product.id)}`, label: product.name })),
+      links: items.slice(0, 40).map((product) => ({ href: `/products/${encodeURIComponent(product.slug)}`, label: product.name })),
       jsonLd: [
         {
           '@context': 'https://schema.org',
@@ -443,7 +445,7 @@ if (process.env.PRERENDER_CATALOG === 'true') {
             '@type': 'ListItem',
             position: index + 1,
             name: product.name,
-            url: `${site}/products/${encodeURIComponent(product.id)}`
+            url: `${site}/products/${encodeURIComponent(product.slug)}`
           }))
         }
       ]

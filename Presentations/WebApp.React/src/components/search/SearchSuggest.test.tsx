@@ -125,8 +125,8 @@ describe('SearchSuggest request cadence', () => {
       if (url.pathname.endsWith('/api/catalog/products')) {
         return Promise.resolve(new Response(JSON.stringify({
           items: [
-            { id: 'sku-first', name: 'First rice product', available: true, unit: 'kg' },
-            { id: 'sku-second', name: 'Second rice product', available: true, unit: 'kg' }
+            { id: 'sku-first', slug: 'rice-first', name: 'First rice product', available: true, unit: 'kg' },
+            { id: 'sku-second', slug: 'rice-second', name: 'Second rice product', available: true, unit: 'kg' }
           ],
           totalCount: 2
         }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
@@ -160,7 +160,7 @@ describe('SearchSuggest request cadence', () => {
 
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(screen.getByTestId('current-path').textContent).toBe('/products/sku-second');
+    expect(screen.getByTestId('current-path').textContent).toBe('/products/rice-second');
   });
 
   it('does not submit a search while an IME composition is active', async () => {

@@ -127,7 +127,7 @@ export function OrdersPage() {
               <tbody>
                 {orders.data.items.map((order) => (
                   <tr key={order.id}>
-                    <td dir="ltr">{order.id}</td>
+                    <td dir="ltr">{order.orderNumber}</td>
                     <td>{new Date(order.createdAt).toLocaleDateString('fa-IR')}</td>
                     <td>{statusNames[order.status] ?? order.status}</td>
                     <td>{order.lineCount}</td>

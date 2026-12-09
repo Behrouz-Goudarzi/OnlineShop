@@ -12,6 +12,7 @@ import { ImageActions } from '../ui/ImageActions';
 import { Price } from '../ui/Price';
 import { formatQuantity, minimumOrderAmount } from '../../lib/quantity';
 import { mediaUrl } from '../../lib/site';
+import { productDetailPath } from '../../lib/productUrl';
 import { useProductStories } from '../../hooks/useProductStories';
 import { useStoryViewer } from '../story/StoryViewerProvider';
 import styles from './ProductCard.module.css';
@@ -118,7 +119,7 @@ export function ProductCard({ product }: { product: Product }) {
   return (
     <article className={styles.card}>
       <div className={styles.media}>
-        <Link to={`/products/${encodeURIComponent(product.id)}`} className={styles.mediaLink} aria-label={product.name}>
+        <Link to={productDetailPath(product)} className={styles.mediaLink} aria-label={product.name}>
           {product.imageUrl ? (
             <img
               className={styles.image}
@@ -161,7 +162,7 @@ export function ProductCard({ product }: { product: Product }) {
       </div>
 
       <div className={styles.body}>
-        <Link to={`/products/${encodeURIComponent(product.id)}`} className={styles.title}>
+        <Link to={productDetailPath(product)} className={styles.title}>
           {product.name}
         </Link>
 

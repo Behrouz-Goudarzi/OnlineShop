@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
 import { listComments } from '../api/resources/comments/actions/listComments';
 import { getProduct } from '../api/resources/catalog/actions/getProduct';
+import { resolveProductSlug } from '../api/resources/catalog/actions/resolveProductSlug';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listStoriesByProduct } from '../api/resources/stories/actions/listStoriesByProduct';
 import type { Product, ProductQuantityPolicy } from '../api/types';
@@ -29,6 +30,7 @@ import { useCart } from '../state/CartProvider';
 import { useCompare } from '../state/CompareProvider';
 import { useWishlist } from '../state/WishlistProvider';
 import { formatQuantity, formatNumber } from '../lib/quantity';
+import { productDetailPath } from '../lib/productUrl';
 import { breadcrumbSchema, faqSchema, productSchema } from '../lib/schema';
 import { absoluteUrl, currencyTitle, mediaUrl } from '../lib/site';
 
@@ -70,17 +72,27 @@ function productFaq(product: Product): { question: string; answer: string }[] {
 }
 
 export function ProductDetailsPage() {
-  const { productId = '' } = useParams();
-  const product = useAsync((signal) => getProduct(productId, signal), [productId]);
-  const comments = useAsync((signal) => listComments(productId, signal), [productId]);
-  const stories = useAsync((signal) => listStoriesByProduct(productId, signal), [productId]);
+  const { productId: productPath = '' } = useParams();
+  const navigate = useNavigate();
+  const product = useAsync(async (signal) => {
+    const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productPath)
+      ? productPath
+      : (await resolveProductSlug(productPath, signal)).product.productId;
+    return { requestedPath: productPath, product: await getProduct(id, signal) };
+  }, [productPath]);
+  const currentProduct = product.data?.requestedPath === productPath
+    ? product.data.product
+    : null;
+  const productId = currentProduct?.id ?? '';
+  const comments = useAsync((signal) => productId ? listComments(productId, signal) : Promise.resolve([]), [productId]);
+  const stories = useAsync((signal) => productId ? listStoriesByProduct(productId, signal) : Promise.resolve([]), [productId]);
   const categories = useAsync((signal) => listCategories(signal), []);
   const { isAuthenticated } = useAuth();
   const cart = useCart();
   const wishlist = useWishlist();
   const compare = useCompare();
 
-  const policy = product.data?.quantityPolicy ?? eachPolicy;
+  const policy = currentProduct?.quantityPolicy ?? eachPolicy;
   const [quantity, setQuantity] = useState(policy.minimumQuantity);
   const [message, setMessage] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -102,6 +114,11 @@ export function ProductDetailsPage() {
     setMoreCommentsError(null);
     setHasMoreComments(true);
   }, [productId]);
+
+  useEffect(() => {
+    if (!currentProduct?.slug || currentProduct.slug === productPath) return;
+    navigate(productDetailPath(currentProduct), { replace: true });
+  }, [currentProduct?.id, currentProduct?.slug, productPath, navigate]);
 
   const loadMoreComments = async () => {
     if (!comments.data || loadingMoreComments || !hasMoreComments) return;
@@ -134,8 +151,8 @@ export function ProductDetailsPage() {
 
   // A weighted product starts at its minimum quantity (for example 250 grams), not at 1.
   useEffect(() => {
-    if (product.data) setQuantity(product.data.quantityPolicy?.minimumQuantity ?? 1);
-  }, [product.data]);
+    if (currentProduct) setQuantity(currentProduct.quantityPolicy?.minimumQuantity ?? 1);
+  }, [currentProduct]);
 
   useEffect(() => () => {
     if (feedbackTimer.current !== null) window.clearTimeout(feedbackTimer.current);
@@ -143,8 +160,8 @@ export function ProductDetailsPage() {
 
   // Local-only memory for the "recently viewed" rail; no request is sent for it.
   useEffect(() => {
-    if (product.data) rememberProduct(product.data);
-  }, [product.data]);
+    if (currentProduct) rememberProduct(currentProduct);
+  }, [currentProduct]);
 
   useEffect(() => {
     const target = mainActionRef.current;
@@ -152,12 +169,12 @@ export function ProductDetailsPage() {
     const observer = new IntersectionObserver(([entry]) => setMainActionVisible(Boolean(entry?.isIntersecting)), { threshold: 0.15 });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [product.data]);
+  }, [currentProduct]);
 
   const jsonLd = useMemo(() => {
-    if (!product.data) return null;
-    const data = product.data;
-    const path = `/products/${encodeURIComponent(data.id)}`;
+    if (!currentProduct) return null;
+    const data = currentProduct;
+    const path = productDetailPath(data);
     const categoryName = categories.data?.find((category) => category.id === data.categoryId)?.name ?? null;
     const crumbs = [
       { name: 'خانه', path: '/' },
@@ -178,13 +195,13 @@ export function ProductDetailsPage() {
         speakable: { '@type': 'SpeakableSpecification', cssSelector: ['.answer-summary', '.fact-list'] }
       }
     ];
-  }, [product.data, categories.data]);
+  }, [currentProduct, categories.data]);
 
   if (product.loading) return <PageSkeleton rows={4} />;
   if (product.error) return <ErrorState message={product.error} onRetry={product.reload} />;
-  if (!product.data) return null;
+  if (!currentProduct) return null;
 
-  const data = product.data;
+  const data = currentProduct;
   const cartLine = cart.cart.items.find((line) => line.product.id === data.id);
   const inCartQuantity = cartLine?.quantity ?? 0;
   const availableToAdd = typeof data.stockQuantity === 'number'
@@ -216,7 +233,7 @@ export function ProductDetailsPage() {
     { name: 'خانه', path: '/' },
     { name: 'فروشگاه', path: '/search' },
     ...(categoryName ? [{ name: categoryName, path: `/categories/${encodeURIComponent(data.categoryId)}` }] : []),
-    { name: data.name, path: `/products/${encodeURIComponent(data.id)}` }
+    { name: data.name, path: productDetailPath(data) }
   ];
 
   async function handleAdd() {
@@ -300,7 +317,7 @@ export function ProductDetailsPage() {
         image={mediaUrl(data.imageUrl) || null}
         type="product"
         jsonLd={jsonLd}
-        canonicalPath={`/products/${encodeURIComponent(data.id)}`}
+        canonicalPath={productDetailPath(data)}
         keywords={[data.name, categoryName ?? 'خواربار', 'خرید آنلاین']}
       />
       <Breadcrumbs items={crumbs} />

@@ -13,6 +13,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.ToTable("Orders", "Orders");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasConversion(x => x.Value, x => new OrderId(x)).ValueGeneratedNever();
+        builder.Property(x => x.OrderNumber).ValueGeneratedOnAdd()
+            .HasDefaultValueSql("NEXT VALUE FOR [Orders].[OrderNumberSequence]");
         builder.Property(x => x.CustomerName).HasMaxLength(200).IsRequired();
         builder.Property(x => x.CustomerId);
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
@@ -46,6 +48,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(x => new { x.Status, x.StatusChangedAt });
         builder.HasIndex(x => new { x.CustomerId, x.CreatedAt });
         builder.HasIndex(x => x.IdempotencyKey).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
+        builder.HasIndex(x => x.OrderNumber).IsUnique();
         builder.HasIndex(x => x.SettledPaymentTransactionId).IsUnique()
             .HasFilter("[SettledPaymentTransactionId] IS NOT NULL");
     }

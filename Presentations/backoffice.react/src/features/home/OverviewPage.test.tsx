@@ -28,7 +28,7 @@ describe('OverviewPage independent dashboard sections', () => {
     api.getTopProducts.mockResolvedValue([]);
     api.listOrders.mockResolvedValue({
       items: [{
-        id: 'os081A-123456', customerName: 'Customer OS-081-A', createdAt: '2026-12-08T09:00:00Z',
+        id: 'e6e7d3ea-482d-4b34-8e3f-8ce2b61ce000', orderNumber: 'ORD-100081', customerName: 'Customer OS-081-A', createdAt: '2026-12-08T09:00:00Z',
         status: 'Processing', total: 120000, lineCount: 1, shippingFee: 0, currency: 'IRR'
       }],
       page: 1,
@@ -40,7 +40,7 @@ describe('OverviewPage independent dashboard sections', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Dashboard report fixture failed');
     expect(await screen.findByRole('cell', { name: 'Customer OS-081-A' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'os081A-1' })).toHaveAttribute('href', '/orders');
+    expect(screen.getByRole('link', { name: 'ORD-100081' })).toHaveAttribute('href', '/orders');
     expect(screen.getAllByText('…').length).toBeGreaterThan(0);
     expect(api.listOrders).toHaveBeenCalledWith({ page: 1, pageSize: 5 }, expect.any(AbortSignal));
   });

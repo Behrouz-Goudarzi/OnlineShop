@@ -180,7 +180,7 @@ internal static class CreateOrderHandler
                     appliedCoupon.Discount, cancellationToken);
 
             await claim.CommitAsync(cancellationToken);
-            return Results.Created($"/api/orders/{order.Id.Value}", new CreateOrderResponse(order.Id.Value, order.Status.ToString(), order.Total, order.ShippingFee, order.Currency.Code));
+            return Results.Created($"/api/orders/{order.Id.Value}", new CreateOrderResponse(order.Id.Value, OrderNumberFormatter.Format(order.OrderNumber), order.Status.ToString(), order.Total, order.ShippingFee, order.Currency.Code));
         }
         catch
         {
@@ -228,7 +228,7 @@ internal static class CreateOrderHandler
                         statusCode: StatusCodes.Status409Conflict,
                         extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.IdempotencyKeyReused });
                 return Results.Created($"/api/orders/{prior.Id}",
-                    new CreateOrderResponse(prior.Id, prior.Status.ToString(), prior.Total, prior.ShippingFee, prior.CurrencyCode));
+                    new CreateOrderResponse(prior.Id, OrderNumberFormatter.Format(prior.OrderNumber), prior.Status.ToString(), prior.Total, prior.ShippingFee, prior.CurrencyCode));
             }
 
             return null;

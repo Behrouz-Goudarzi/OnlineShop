@@ -313,7 +313,7 @@ export function CheckoutPage() {
         <Seo title="سفارش ثبت شد | فروشگاه" noIndex />
         <section className="state-panel state-panel-success">
           <h1>سفارش شما ثبت شد</h1>
-          <p>شماره سفارش: <strong dir="ltr">{receipt.id}</strong></p>
+          <p>شماره سفارش: <strong dir="ltr">{receipt.orderNumber}</strong></p>
           <p>وضعیت: {receipt.status} · مبلغ: {formatMoney(receipt.total, receipt.currency)}</p>
           {paymentError ? <p className="inline-error" role="alert">{paymentError}</p> : null}
           <div className="hero-actions">

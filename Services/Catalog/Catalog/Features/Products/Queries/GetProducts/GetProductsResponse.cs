@@ -47,6 +47,7 @@ internal sealed record PublicGetProductsResponse(
 
 internal sealed record PublicProductListItem(
     Guid Id,
+    string Slug,
     string Name,
     string CategoryId,
     string Unit,

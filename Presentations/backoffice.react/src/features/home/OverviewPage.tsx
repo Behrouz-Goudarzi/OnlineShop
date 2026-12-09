@@ -63,7 +63,7 @@ const orderStatusLabels: Record<string, string> = {
 };
 
 const recentOrderColumns: Column<OrderListItem>[] = [
-  { key: 'id', header: 'شماره سفارش', render: (row) => <Link to="/orders">{row.id.slice(0, 8)}</Link> },
+  { key: 'orderNumber', header: 'شماره سفارش', render: (row) => <Link to="/orders">{row.orderNumber}</Link> },
   { key: 'customer', header: 'مشتری', sortValue: (row) => row.customerName, render: (row) => row.customerName },
   { key: 'createdAt', header: 'زمان ثبت', sortValue: (row) => row.createdAt, render: (row) => toJalaliLabel(row.createdAt.slice(0, 10)) },
   { key: 'status', header: 'وضعیت', render: (row) => orderStatusLabels[row.status] ?? row.status },

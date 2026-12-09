@@ -99,7 +99,7 @@ export function OrdersPage() {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    listOrders({ page, pageSize: PAGE_SIZE }, controller.signal)
+    listOrders({ page, pageSize: PAGE_SIZE, q: search.trim() || undefined }, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         setData(result);
@@ -112,7 +112,7 @@ export function OrdersPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [page, refreshKey]);
+  }, [page, refreshKey, search]);
 
   useEffect(() => {
     if (!selected || !data) return;
@@ -170,7 +170,7 @@ export function OrdersPage() {
       if (slaIds && !slaIds.has(order.id)) return false;
       if (statusFilter && order.status !== statusFilter) return false;
       if (!term) return true;
-      return order.customerName.includes(term) || order.id.includes(term);
+      return order.customerName.toLowerCase().includes(term.toLowerCase()) || order.orderNumber.toLowerCase().includes(term.toLowerCase());
     });
   }, [items, search, statusFilter, slaOnly, sla]);
 
@@ -405,7 +405,7 @@ export function OrdersPage() {
       <div className={styles.filters}>
         <label className={styles.search}>
           <Search aria-hidden="true" />
-          <span className="visually-hidden">جست‌وجوی سفارش در همین صفحه</span>
+          <span className="visually-hidden">جست‌وجوی سفارش</span>
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="نام مشتری یا شناسهٔ سفارش" />
         </label>
         <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="فیلتر وضعیت سفارش">
@@ -424,7 +424,7 @@ export function OrdersPage() {
         </select>
       </div>
       <p className={styles.filterNote}>
-        API سفارش‌ها فقط صفحه‌بندی سمت سرور دارد؛ جست‌وجو و فیلتر وضعیت روی سفارش‌های همین صفحه اعمال می‌شود.
+          جست‌وجو با نام یا شمارهٔ تجاری در سرور انجام می‌شود؛ فیلتر وضعیت روی صفحهٔ جاری اعمال می‌شود.
       </p>
 
       {sla && sla.count > 0 && (
@@ -488,7 +488,7 @@ export function OrdersPage() {
                         <ShoppingCart aria-hidden="true" />
                         <div>
                           <strong>{order.customerName}</strong>
-                          <small dir="ltr">{order.id.slice(0, 8)}</small>
+                          <small dir="ltr">{order.orderNumber}</small>
                         </div>
                       </div>
                     </td>
@@ -534,7 +534,7 @@ export function OrdersPage() {
           <div className={styles.detail}>
             <dl className={styles.details}>
               <div><dt>مشتری</dt><dd>{selected.customerName}</dd></div>
-              <div><dt>شناسه</dt><dd dir="ltr" className={styles.mono}>{selected.id}</dd></div>
+              <div><dt>شماره سفارش</dt><dd dir="ltr" className={styles.mono}>{selected.orderNumber}</dd></div>
               <div><dt>تاریخ ثبت</dt><dd>{formatDateTime(selected.createdAt)}</dd></div>
               <div><dt>تعداد اقلام</dt><dd>{formatNumber(selected.lineCount)}</dd></div>
               <div><dt>هزینهٔ ارسال</dt><dd>{formatAmount(selected.shippingFee, selected.currency)}</dd></div>

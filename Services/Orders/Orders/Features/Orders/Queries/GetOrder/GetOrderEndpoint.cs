@@ -66,6 +66,7 @@ internal static class GetOrderEndpoint
 
         return Results.Ok(new OrderDetailResponse(
             summary.Id,
+            OrderNumberFormatter.Format(summary.OrderNumber),
             summary.Status.ToString(),
             OrderStatusMachine.Label(summary.Status),
             summary.CreatedAt,
@@ -92,6 +93,7 @@ internal sealed record OrderLineResponse(
 
 internal sealed record OrderDetailResponse(
     Guid Id,
+    string OrderNumber,
     string Status,
     string StatusTitle,
     DateTimeOffset CreatedAt,

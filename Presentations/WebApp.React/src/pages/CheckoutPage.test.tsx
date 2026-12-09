@@ -105,7 +105,7 @@ describe('CheckoutPage write actions', () => {
   });
 
   it('keeps Enter from creating a second order while the first checkout submit is pending', async () => {
-    const created = deferred<{ id: string; status: string; total: number; currency: string }>();
+    const created = deferred<{ id: string; orderNumber: string; status: string; total: number; currency: string }>();
     state.placeGuestOrder.mockReturnValue(created.promise);
     state.startPayment.mockRejectedValueOnce(new Error('Local payment mock failure.'));
     render(<MemoryRouter><CheckoutPage /></MemoryRouter>);
@@ -132,8 +132,8 @@ describe('CheckoutPage write actions', () => {
     form!.requestSubmit();
     expect(state.placeGuestOrder).toHaveBeenCalledTimes(1);
 
-    created.resolve({ id: 'order-enter-1', status: 'PendingPayment', total: 1000, currency: 'IRR' });
-    expect(await screen.findByText(/order-enter-1/)).toBeTruthy();
+    created.resolve({ id: 'order-enter-1', orderNumber: 'ORD-100001', status: 'PendingPayment', total: 1000, currency: 'IRR' });
+    expect(await screen.findByText('ORD-100001')).toBeTruthy();
     expect(state.placeGuestOrder).toHaveBeenCalledTimes(1);
   });
 

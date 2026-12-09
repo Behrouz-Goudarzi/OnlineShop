@@ -5,6 +5,7 @@ import type { OrderPage } from '../types';
 export interface ListOrdersQuery {
   page?: number;
   pageSize?: number;
+  q?: string;
 }
 
 /** GET /api/orders — the API pages server-side and exposes no status or text filter. */

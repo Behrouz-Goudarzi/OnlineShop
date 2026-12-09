@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineShop.Integration.Tests.Infrastructure;
-using OnlineShop.Services.Orders.Domain.Orders;
 using OnlineShop.Services.Orders.Features.Orders;
 using OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines;
 using OnlineShop.Services.Orders.Persistence;
@@ -29,7 +28,7 @@ public sealed class OrderCancellationRestockWorkerMigrationTests
             var options = CreateOptions(database.ConnectionString, efServices);
             await using var db = new OrdersDbContext(options);
             await db.Database.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-            var operationId = await InsertLegacyPendingOperationAsync(db, database.ConnectionString);
+            var operationId = await InsertLegacyPendingOperationAsync(database.ConnectionString);
 
             await db.Database.GetService<IMigrator>().MigrateAsync();
 
@@ -100,7 +99,7 @@ public sealed class OrderCancellationRestockWorkerMigrationTests
             using var efServices = CreateEfServices();
             await using var db = new OrdersDbContext(CreateOptions(database.ConnectionString, efServices));
             await db.Database.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-            var operationId = await InsertLegacyPendingOperationAsync(db, database.ConnectionString);
+            var operationId = await InsertLegacyPendingOperationAsync(database.ConnectionString);
             await db.Database.GetService<IMigrator>().MigrateAsync();
 
             var clock = new FixedClock(DateTimeOffset.UtcNow.AddMinutes(1));
@@ -124,7 +123,7 @@ public sealed class OrderCancellationRestockWorkerMigrationTests
             using var efServices = CreateEfServices();
             await using var db = new OrdersDbContext(CreateOptions(database.ConnectionString, efServices));
             await db.Database.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-            var operationId = await InsertLegacyPendingOperationAsync(db, database.ConnectionString);
+            var operationId = await InsertLegacyPendingOperationAsync(database.ConnectionString);
             await db.Database.GetService<IMigrator>().MigrateAsync();
             var clock = new FixedClock(DateTimeOffset.UtcNow);
 
@@ -161,15 +160,23 @@ public sealed class OrderCancellationRestockWorkerMigrationTests
         new DbContextOptionsBuilder<OrdersDbContext>().UseSqlServer(connectionString)
             .UseInternalServiceProvider(efServices).Options;
 
-    private static async Task<Guid> InsertLegacyPendingOperationAsync(OrdersDbContext db, string connectionString)
+    private static async Task<Guid> InsertLegacyPendingOperationAsync(string connectionString)
     {
-        var order = Order.Create("Legacy cancellation migration test order");
-        db.Orders.Add(order);
-        await db.SaveChangesAsync();
-
+        var orderId = Guid.NewGuid();
         var operationId = Guid.NewGuid();
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
+        await using (var orderCommand = new SqlCommand("""
+            INSERT INTO [Orders].[Orders]
+                ([Id], [CustomerName], [CreatedAt], [Status], [StatusChangedAt], [ShippingFee], [OrderDiscount], [Currency])
+            VALUES (@order, N'Legacy cancellation migration test order', SYSDATETIMEOFFSET(), 0,
+                SYSDATETIMEOFFSET(), 0, 0, N'IRR');
+            """, connection))
+        {
+            orderCommand.Parameters.AddWithValue("@order", orderId);
+            await orderCommand.ExecuteNonQueryAsync();
+        }
+
         await using var command = new SqlCommand("""
             INSERT INTO [Orders].[OrderCancellationOperations]
                 ([OperationId], [OrderId], [RequestKey], [InitiatedByUserId], [Fingerprint], [OrderStatus],
@@ -178,7 +185,7 @@ public sealed class OrderCancellationRestockWorkerMigrationTests
             VALUES (@operation, @order, @request, NULL, N'legacy-fingerprint', 2, N'Processing', 0, 0, 0, NULL);
             """, connection);
         command.Parameters.AddWithValue("@operation", operationId);
-        command.Parameters.AddWithValue("@order", order.Id.Value);
+        command.Parameters.AddWithValue("@order", orderId);
         command.Parameters.AddWithValue("@request", Guid.NewGuid());
         await command.ExecuteNonQueryAsync();
         return operationId;

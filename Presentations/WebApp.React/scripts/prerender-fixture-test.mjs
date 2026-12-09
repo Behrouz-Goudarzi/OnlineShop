@@ -17,6 +17,7 @@ const blockedFetchPorts = new Set([
 ]);
 const fixtureProduct = Object.freeze({
   id: 'fixture-product-1',
+  slug: 'deterministic-fixture-product',
   name: 'Deterministic Fixture Product',
   description: 'A fixed product record for offline prerender verification.',
   price: 125000,

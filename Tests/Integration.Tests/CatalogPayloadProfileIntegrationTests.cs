@@ -48,6 +48,7 @@ public sealed class CatalogPayloadProfileIntegrationTests(ApiFixture fixture, IT
         var responseJson = JsonDocument.Parse(body);
         var items = responseJson.RootElement.GetProperty("items");
         var item = Assert.Single(items.EnumerateArray());
+        Assert.False(string.IsNullOrWhiteSpace(item.GetProperty("slug").GetString()));
         Assert.Equal(description, item.GetProperty("description").GetString());
         Assert.Equal(3, item.GetProperty("quantityPolicy").GetProperty("discountTiers").GetArrayLength());
 

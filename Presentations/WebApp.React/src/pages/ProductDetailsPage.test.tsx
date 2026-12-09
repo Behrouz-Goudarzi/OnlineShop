@@ -4,11 +4,13 @@ import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 
 
 const listComments = vi.hoisted(() => vi.fn());
 const getProduct = vi.hoisted(() => vi.fn());
+const resolveProductSlug = vi.hoisted(() => vi.fn());
 const listCategories = vi.hoisted(() => vi.fn());
 const listStoriesByProduct = vi.hoisted(() => vi.fn());
 
 vi.mock('../api/resources/comments/actions/listComments', () => ({ listComments }));
 vi.mock('../api/resources/catalog/actions/getProduct', () => ({ getProduct }));
+vi.mock('../api/resources/catalog/actions/resolveProductSlug', () => ({ resolveProductSlug }));
 vi.mock('../api/resources/catalog/actions/listCategories', () => ({ listCategories }));
 vi.mock('../api/resources/stories/actions/listStoriesByProduct', () => ({ listStoriesByProduct }));
 vi.mock('../auth/AuthProvider', () => ({ useAuth: () => ({ isAuthenticated: false }) }));
@@ -18,7 +20,7 @@ vi.mock('../state/CompareProvider', () => ({ useCompare: () => ({ has: () => fal
 vi.mock('../hooks/useRecentlyViewed', () => ({ rememberProduct: vi.fn() }));
 vi.mock('../components/ui/Button', () => ({ Button: ({ children, onClick, disabled, loading }: any) =>
   <button type="button" onClick={onClick} disabled={disabled || loading}>{children}</button> }));
-vi.mock('../components/ui/Seo', () => ({ Seo: () => null }));
+vi.mock('../components/ui/Seo', () => ({ Seo: ({ canonicalPath }: any) => <output data-testid="seo-canonical">{canonicalPath}</output> }));
 vi.mock('../components/ui/Breadcrumbs', () => ({ Breadcrumbs: () => null }));
 vi.mock('../components/ui/AdBanner', () => ({ AdBanner: () => null }));
 vi.mock('../components/ui/ErrorState', () => ({ ErrorState: ({ message, onRetry }: any) =>
@@ -38,6 +40,9 @@ describe('ProductDetailsPage comment pagination', () => {
   beforeEach(() => {
     listComments.mockReset();
     getProduct.mockReset();
+    resolveProductSlug.mockReset().mockImplementation((slug: string) => Promise.resolve({
+      status: 'ok', product: { productId: slug, name: 'Product', slug }
+    }));
     listCategories.mockReset().mockResolvedValue([]);
     listStoriesByProduct.mockReset().mockResolvedValue([]);
     getProduct.mockResolvedValue({
@@ -47,6 +52,64 @@ describe('ProductDetailsPage comment pagination', () => {
     });
   });
   afterEach(cleanup);
+
+  it('opens a public slug directly and keeps the canonical URL on that slug', async () => {
+    resolveProductSlug.mockResolvedValue({
+      status: 'ok', product: { productId: '11111111-1111-1111-1111-111111111111', name: 'پسته', slug: 'peste' }
+    });
+    getProduct.mockResolvedValue({
+      id: '11111111-1111-1111-1111-111111111111', slug: 'peste', name: 'پسته', categoryId: '', description: '',
+      available: true, price: 100, currency: 'IRR', unit: 'بسته', images: []
+    });
+    listComments.mockResolvedValue([]);
+    const router = createMemoryRouter([{ path: '/products/:productId', element: <ProductDetailsPage /> }], {
+      initialEntries: ['/products/peste']
+    });
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByRole('heading', { name: 'پسته' })).toBeTruthy();
+    expect(resolveProductSlug).toHaveBeenCalledWith('peste', expect.any(AbortSignal));
+    expect(screen.getByTestId('seo-canonical').textContent).toBe('/products/peste');
+    expect(router.state.location.pathname).toBe('/products/peste');
+  });
+
+  it('redirects a legacy GUID URL to the product slug without changing the product', async () => {
+    const legacyId = '11111111-1111-1111-1111-111111111111';
+    getProduct.mockResolvedValue({
+      id: legacyId, slug: 'peste', name: 'پسته', categoryId: '', description: '', available: true,
+      price: 100, currency: 'IRR', unit: 'بسته', images: []
+    });
+    listComments.mockResolvedValue([]);
+    const router = createMemoryRouter([{ path: '/products/:productId', element: <ProductDetailsPage /> }], {
+      initialEntries: [`/products/${legacyId}`]
+    });
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByRole('heading', { name: 'پسته' })).toBeTruthy();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/products/peste'));
+    expect(getProduct).toHaveBeenCalledWith(legacyId, expect.any(AbortSignal));
+    await waitFor(() => expect(resolveProductSlug).toHaveBeenCalledWith('peste', expect.any(AbortSignal)));
+    expect(screen.getByTestId('seo-canonical').textContent).toBe('/products/peste');
+  });
+
+  it('redirects a retired product slug to the canonical slug returned by the catalog', async () => {
+    resolveProductSlug.mockResolvedValue({
+      status: 'moved', product: { productId: '11111111-1111-1111-1111-111111111111', name: 'پسته', slug: 'peste-jadid' }
+    });
+    getProduct.mockResolvedValue({
+      id: '11111111-1111-1111-1111-111111111111', slug: 'peste-jadid', name: 'پسته', categoryId: '', description: '',
+      available: true, price: 100, currency: 'IRR', unit: 'بسته', images: []
+    });
+    listComments.mockResolvedValue([]);
+    const router = createMemoryRouter([{ path: '/products/:productId', element: <ProductDetailsPage /> }], {
+      initialEntries: ['/products/peste-ghadimi']
+    });
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByRole('heading', { name: 'پسته' })).toBeTruthy();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/products/peste-jadid'));
+    expect((await screen.findByTestId('seo-canonical')).textContent).toBe('/products/peste-jadid');
+  });
 
   it('loads and appends the next page when the customer asks for more comments', async () => {
     const firstPage = Array.from({ length: 20 }, (_, index) => ({

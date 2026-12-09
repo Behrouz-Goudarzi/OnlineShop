@@ -11,6 +11,7 @@
 
 html {
   min-width: 320px;
+  overflow-x: clip;
   background:
     radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
     radial-gradient(ellipse at 92% 18%, color-mix(in srgb, var(--success) 5%, transparent), transparent 38%),

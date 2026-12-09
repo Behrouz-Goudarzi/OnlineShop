@@ -97,6 +97,7 @@ async function withFixtureApi(run, storyFixture = null) {
   const requests = [];
   const product = {
     id: 'fixture-product',
+    slug: 'fixture-product',
     name: 'محصول آزمایشی',
     description: 'توضیح نمونه برای صفحهٔ پویا',
     price: 125000,
@@ -110,7 +111,8 @@ async function withFixtureApi(run, storyFixture = null) {
     response.setHeader('content-type', 'application/json; charset=utf-8');
     if (request.url.startsWith('/api/catalog/products?')) {
       const page = Number(new URL(request.url, 'http://fixture').searchParams.get('page') ?? 1);
-      const products = storyFixture?.productsByPage?.[page] ?? storyFixture?.products ?? [product];
+      const products = (storyFixture?.productsByPage?.[page] ?? storyFixture?.products ?? [product])
+        .map((item) => item.slug === undefined ? { ...item, slug: item.id } : item);
       const pageItems = storyFixture?.itemsByPage ?? {};
       const pageTotals = storyFixture?.totalCountByPage ?? {};
       const totalCount = Object.hasOwn(pageTotals, page) ? pageTotals[page] : storyFixture?.totalCount ?? products.length;
@@ -1372,6 +1374,56 @@ test('product and category image URLs use the API origin and keep CDN and storef
       const defaultCategoryHtml = htmlFor('categories', 'default-category');
       assert.equal(metaContent(defaultCategoryHtml, 'property', 'og:image'), storefrontImage);
       assert.equal(metaContent(defaultCategoryHtml, 'name', 'twitter:image'), storefrontImage);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
+});
+
+test('product detail routes, category links, canonical URLs and sitemap use the public catalog slug', async () => {
+  const storyFixture = {
+    products: [{
+      id: 'internal-product-id', slug: 'public-beras', name: 'برنج تازه', categoryId: 'rice',
+      price: 1000, currency: 'IRR', unit: 'بسته', available: true, imageUrl: '', description: 'برنج'
+    }],
+    categories: [{ id: 'rice', name: 'برنج' }],
+    stories: []
+  };
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.equal(build.code, 0, build.stderr || build.stdout);
+
+      const productHtmlPath = join(root, 'dist', 'products', 'public-beras', 'index.html');
+      assert.equal(existsSync(productHtmlPath), true);
+      assert.equal(existsSync(join(root, 'dist', 'products', 'internal-product-id', 'index.html')), false);
+      const productHtml = readFileSync(productHtmlPath, 'utf8');
+      assert.match(productHtml, /<link rel="canonical" href="https:\/\/storefront\.test\/products\/public-beras"/);
+      const categoryHtml = readFileSync(join(root, 'dist', 'categories', 'rice', 'index.html'), 'utf8');
+      assert.match(categoryHtml, /href="\/products\/public-beras"/);
+      assert.match(readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8'), /https:\/\/storefront\.test\/products\/public-beras/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, storyFixture);
+});
+
+test('catalog prerender fails closed when a product slug is missing', async () => {
+  const storyFixture = {
+    products: [{ id: 'no-public-slug', name: 'محصول بدون slug' }],
+    itemsByPage: { 1: [{ id: 'no-public-slug', name: 'محصول بدون slug' }] },
+    categories: [],
+    stories: []
+  };
+
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    try {
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+      assert.notEqual(build.code, 0);
+      assert.match(build.stderr, /Product catalogue page 1 row 1 slug is missing/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

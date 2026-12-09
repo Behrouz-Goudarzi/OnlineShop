@@ -12,6 +12,7 @@ namespace OnlineShop.Services.Orders.Features.Orders;
 /// </summary>
 internal sealed record OrderSummaryRow(
     Guid Id,
+    long OrderNumber,
     Guid? CustomerId,
     string CustomerName,
     DateTimeOffset CreatedAt,
@@ -34,6 +35,7 @@ internal static class OrderSummaryQuery
     internal static IQueryable<OrderSummaryRow> SelectSummary(this IQueryable<Order> query) =>
         query.Select(x => new OrderSummaryRow(
             x.Id.Value,
+            x.OrderNumber,
             x.CustomerId,
             x.CustomerName,
             x.CreatedAt,

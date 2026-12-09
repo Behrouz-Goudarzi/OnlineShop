@@ -6,6 +6,7 @@ import type { Product, StorySummary } from '../../api/types';
 import { useAsync } from '../../hooks/useAsync';
 import { Icon } from '../../icons/Icon';
 import { formatNumber, formatQuantity } from '../../lib/quantity';
+import { productDetailPath } from '../../lib/productUrl';
 import { absoluteUrl, mediaUrl } from '../../lib/site';
 import { useCart } from '../../state/CartProvider';
 import { Button } from '../ui/Button';
@@ -349,7 +350,7 @@ export function StoryViewer({ slug, list, onClose, onOpenStory }: StoryViewerPro
                     <span className="product-media-fallback" aria-hidden="true"><Icon name="Wheat" size={20} /></span>
                   )}
                   <div>
-                    <Link to={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link>
+                    <Link to={productDetailPath(product)}>{product.name}</Link>
                     <small className="muted">
                       {formatQuantity(
                         product.quantityPolicy?.byWeight ? product.quantityPolicy.minimumQuantity : 1,
