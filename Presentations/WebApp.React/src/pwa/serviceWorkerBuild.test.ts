@@ -315,4 +315,83 @@ describe('storefront service worker build revision', () => {
     expect(worker).toContain("response.headers.get('Cache-Control')");
     expect(worker).toContain('event.waitUntil(backgroundTask)');
   });
+
+  it('evicts least-recently-used images when the entry or byte budget is exceeded', async () => {
+    const worker = await readFile(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+    const createHarness = (incomingSize: number) => {
+      const entries = new Map<string, { request: { url: string }; response: Response }>();
+      const cache = {
+        keys: vi.fn(async () => [...entries.values()].map(({ request }) => request)),
+        match: vi.fn(async (request: { url: string }) => entries.get(request.url)?.response.clone() ?? null),
+        put: vi.fn(async (request: { url: string }, response: Response) => {
+          entries.set(request.url, { request, response: response.clone() });
+        }),
+        delete: vi.fn(async (request: { url: string }) => entries.delete(request.url))
+      };
+      const listeners = new Map<string, (event: Record<string, unknown>) => void>();
+      const fetchImage = vi.fn(async () => new Response('image', {
+        status: 200,
+        headers: { 'Content-Length': String(incomingSize) }
+      }));
+      const workerScope = {
+        addEventListener: (type: string, listener: (event: Record<string, unknown>) => void) => listeners.set(type, listener),
+        location: { origin: 'https://shop.test' }
+      };
+      runInNewContext(worker, {
+        self: workerScope,
+        caches: { open: vi.fn(async () => cache) },
+        fetch: fetchImage,
+        URL,
+        Response,
+        Headers
+      });
+
+      const dispatchImage = async (path: string) => {
+        let responsePromise: Promise<Response> | undefined;
+        let backgroundTask: Promise<unknown> | undefined;
+        listeners.get('fetch')?.({
+          request: { method: 'GET', url: `https://shop.test${path}`, destination: 'image', headers: new Headers() },
+          respondWith: (response: Promise<Response>) => { responsePromise = response; },
+          waitUntil: (task: Promise<unknown>) => { backgroundTask = task; }
+        });
+        if (!responsePromise || !backgroundTask) throw new Error('Worker did not intercept the image request');
+        const response = await responsePromise;
+        await backgroundTask;
+        return response;
+      };
+
+      const seed = (path: string, size: number) => {
+        const request = { url: `https://shop.test${path}` };
+        entries.set(request.url, {
+          request,
+          response: new Response('cached image', { headers: { 'X-Shop-Cache-Size': String(size) } })
+        });
+      };
+
+      return { cache, entries, dispatchImage, fetchImage, seed };
+    };
+
+    const countLimited = createHarness(1);
+    for (let index = 0; index < 100; index++) {
+      countLimited.seed(`/images/${String(index).padStart(3, '0')}.jpg`, 1);
+    }
+    await countLimited.dispatchImage('/images/000.jpg');
+    await countLimited.dispatchImage('/images/new.jpg');
+    expect(countLimited.entries.size).toBe(100);
+    expect(countLimited.entries.has('https://shop.test/images/000.jpg')).toBe(true);
+    expect(countLimited.entries.has('https://shop.test/images/001.jpg')).toBe(false);
+    expect(countLimited.entries.has('https://shop.test/images/new.jpg')).toBe(true);
+
+    const megabyte = 1024 * 1024;
+    const byteLimited = createHarness(11 * megabyte);
+    byteLimited.seed('/images/older-large.jpg', 15 * megabyte);
+    await byteLimited.dispatchImage('/images/new-large.jpg');
+    expect(byteLimited.entries.has('https://shop.test/images/older-large.jpg')).toBe(false);
+    expect(byteLimited.entries.has('https://shop.test/images/new-large.jpg')).toBe(true);
+
+    const oversized = createHarness(26 * megabyte);
+    const oversizedResponse = await oversized.dispatchImage('/images/too-large.jpg');
+    expect(oversizedResponse.status).toBe(200);
+    expect(oversized.entries.size).toBe(0);
+  });
 });
