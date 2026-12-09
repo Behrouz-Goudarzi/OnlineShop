@@ -262,9 +262,22 @@ namespace OnlineShop.Services.Orders.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("BlockedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<decimal>("CanceledAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset")
+                        .HasDefaultValueSql("GETUTCDATE()");
 
                     b.Property<string>("Fingerprint")
                         .IsRequired()
@@ -275,6 +288,9 @@ namespace OnlineShop.Services.Orders.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset?>("InventoryRestockConfirmedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<Guid>("OrderId")
@@ -302,6 +318,8 @@ namespace OnlineShop.Services.Orders.Migrations
 
                     b.HasIndex("OrderId", "RequestKey")
                         .IsUnique();
+
+                    b.HasIndex("InventoryRestockConfirmedAt", "BlockedAt", "NextAttemptAt");
 
                     b.ToTable("OrderCancellationOperations", "Orders");
                 });

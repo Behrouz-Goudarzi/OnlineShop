@@ -1,7 +1,14 @@
 using Microsoft.Data.SqlClient;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using System.Text.Json;
 using OnlineShop.Integration.Tests.Infrastructure;
+using OnlineShop.Services.Orders;
 using OnlineShop.Services.Orders.Domain.Orders;
 using OnlineShop.Services.Orders.Domain.Orders.Entities;
 using OnlineShop.Services.Orders.Domain.Orders.Enumerations;
@@ -9,6 +16,7 @@ using OnlineShop.Services.Orders.Domain.Orders.StronglyTypeds;
 using OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines;
 using OnlineShop.Services.Orders.Persistence;
 using OnlineShop.Shared.Contracts;
+using OnlineShop.Shared;
 using Xunit;
 
 namespace OnlineShop.Integration.Tests;
@@ -174,6 +182,196 @@ public sealed class OrderCancellationRestockDeliveryTests
         Assert.Equal(0L, await CountInventoryReceiptsAsync(mismatchedOperationId));
     }
 
+    [LocalDbMigrationFact]
+    public async Task Worker_delivers_pending_restock_without_client_replay()
+    {
+        using var factory = CreateFreshLocalDbFactory();
+        using var host = factory.CreateClient();
+        var productId = Guid.NewGuid();
+        await SeedLocationAndProductAsync(Guid.NewGuid(), productId);
+        var order = await CreateProcessingOrderAsync(factory, productId, 3m);
+        var cancellation = await CancelAsync(factory, order.OrderId, Guid.NewGuid(), order.LineId, 1m);
+        var operationId = Assert.IsType<Guid>(cancellation.OperationId);
+
+        await DispatchWorkerOnceAsync(factory, enabled: true, minimumAge: TimeSpan.Zero);
+
+        var operation = Assert.Single((await ReadWorkerOperationsAsync(factory, order.OrderId)));
+        Assert.Equal(operationId, operation.OperationId);
+        Assert.NotNull(operation.InventoryRestockConfirmedAt);
+        Assert.Equal(1, operation.AttemptCount);
+        Assert.Null(operation.BlockedAt);
+        Assert.Equal(1L, await CountInventoryReceiptsAsync(operationId));
+        Assert.Equal(1m, await SumInventoryRestockAsync(operationId));
+    }
+
+    [LocalDbMigrationFact]
+    public async Task Worker_does_not_double_restock_when_client_also_retries()
+    {
+        using var factory = CreateFreshLocalDbFactory();
+        using var host = factory.CreateClient();
+        var productId = Guid.NewGuid();
+        await SeedLocationAndProductAsync(Guid.NewGuid(), productId);
+        var order = await CreateProcessingOrderAsync(factory, productId, 3m);
+        var cancellation = await CancelAsync(factory, order.OrderId, Guid.NewGuid(), order.LineId, 1m);
+        var operationId = Assert.IsType<Guid>(cancellation.OperationId);
+        var bothEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var barrier = new RestockCallBarrier(bothEntered, release);
+        using var coordinatedFactory = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => ReplaceRestockServiceWithBarrier(services, barrier)));
+        using var coordinatedHost = coordinatedFactory.CreateClient();
+
+        var worker = DispatchWorkerOnceAsync(coordinatedFactory.Services, enabled: true, minimumAge: TimeSpan.Zero);
+        var clientReplay = DeliverAsync(coordinatedFactory.Services, operationId);
+        await bothEntered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        release.TrySetResult();
+        await Task.WhenAll(worker, clientReplay);
+
+        var operation = Assert.Single(await ReadWorkerOperationsAsync(coordinatedFactory.Services, order.OrderId));
+        Assert.NotNull(operation.InventoryRestockConfirmedAt);
+        Assert.Equal(1L, await CountInventoryReceiptsAsync(operationId));
+        Assert.Equal(1m, await SumInventoryRestockAsync(operationId));
+    }
+
+    [LocalDbMigrationFact]
+    public async Task Worker_skips_blocked_operations_and_persists_blocked_state()
+    {
+        using var factory = CreateFreshLocalDbFactory();
+        using var host = factory.CreateClient();
+        var productId = Guid.NewGuid();
+        await SeedLocationAndProductAsync(Guid.NewGuid(), productId);
+        var order = await CreateProcessingOrderAsync(factory, productId, 3m);
+        var cancellation = await CancelAsync(factory, order.OrderId, Guid.NewGuid(), order.LineId, 1m);
+        var operationId = Assert.IsType<Guid>(cancellation.OperationId);
+        Assert.Equal(CancellationRestockStatus.Registered,
+            (await RegisterRestockAsync(factory, operationId,
+                [new RestockLine(productId, 2m)], "order-partial-cancel")).Status);
+
+        await DispatchWorkerOnceAsync(factory, enabled: true, minimumAge: TimeSpan.Zero);
+        var blocked = Assert.Single(await ReadWorkerOperationsAsync(factory, order.OrderId));
+        Assert.NotNull(blocked.BlockedAt);
+        Assert.Null(blocked.NextAttemptAt);
+        Assert.Equal(1, blocked.AttemptCount);
+        Assert.Null(blocked.InventoryRestockConfirmedAt);
+
+        await DispatchWorkerOnceAsync(factory, enabled: true, minimumAge: TimeSpan.Zero);
+        var stillBlocked = Assert.Single(await ReadWorkerOperationsAsync(factory, order.OrderId));
+        Assert.Equal(blocked.BlockedAt, stillBlocked.BlockedAt);
+        Assert.Equal(1, stillBlocked.AttemptCount);
+        Assert.Equal(1L, await CountInventoryReceiptsAsync(operationId));
+        Assert.Equal(2m, await SumInventoryRestockAsync(operationId));
+    }
+
+    [LocalDbMigrationFact]
+    public async Task Worker_respects_disabled_option()
+    {
+        using var factory = CreateFreshLocalDbFactory();
+        using var host = factory.CreateClient();
+        var productId = Guid.NewGuid();
+        await SeedLocationAndProductAsync(Guid.NewGuid(), productId);
+        var order = await CreateProcessingOrderAsync(factory, productId, 3m);
+        var cancellation = await CancelAsync(factory, order.OrderId, Guid.NewGuid(), order.LineId, 1m);
+        var operationId = Assert.IsType<Guid>(cancellation.OperationId);
+
+        await DispatchWorkerOnceAsync(factory, enabled: false, minimumAge: TimeSpan.Zero);
+
+        var operation = Assert.Single(await ReadWorkerOperationsAsync(factory, order.OrderId));
+        Assert.Null(operation.InventoryRestockConfirmedAt);
+        Assert.Equal(0, operation.AttemptCount);
+        Assert.Null(operation.BlockedAt);
+        Assert.Equal(0L, await CountInventoryReceiptsAsync(operationId));
+        Assert.Equal(0m, await SumInventoryRestockAsync(operationId));
+    }
+
+    [LocalDbMigrationFact]
+    public async Task Worker_persists_bounded_exponential_backoff_for_retryable_delivery()
+    {
+        using var factory = CreateFreshLocalDbFactory();
+        using var host = factory.CreateClient();
+        var productId = Guid.NewGuid();
+        var order = await CreateProcessingOrderAsync(factory, productId, 3m);
+        var cancellation = await CancelAsync(factory, order.OrderId, Guid.NewGuid(), order.LineId, 1m);
+        var operationId = Assert.IsType<Guid>(cancellation.OperationId);
+        var clock = new FixedClock(DateTimeOffset.UtcNow);
+        var options = CreateWorkerOptions(enabled: true, minimumAge: TimeSpan.Zero);
+
+        await DispatchWorkerOnceAsync(factory.Services, options, clock);
+
+        var operation = Assert.Single(await ReadWorkerOperationsAsync(factory, order.OrderId));
+        Assert.Equal(1, operation.AttemptCount);
+        Assert.Equal(clock.UtcNow.AddSeconds(20), operation.NextAttemptAt);
+        Assert.Null(operation.InventoryRestockConfirmedAt);
+        Assert.Null(operation.BlockedAt);
+        Assert.Equal(0L, await CountInventoryReceiptsAsync(operationId));
+
+        clock.UtcNow = operation.NextAttemptAt!.Value;
+        await DispatchWorkerOnceAsync(factory.Services, options, clock);
+        var secondAttempt = Assert.Single(await ReadWorkerOperationsAsync(factory, order.OrderId));
+        Assert.Equal(2, secondAttempt.AttemptCount);
+        Assert.Equal(clock.UtcNow.AddSeconds(40), secondAttempt.NextAttemptAt);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+            await db.Set<OrderCancellationOperation>()
+                .Where(item => item.OperationId == operationId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(item => item.AttemptCount, 20)
+                    .SetProperty(item => item.NextAttemptAt, (DateTimeOffset?)null));
+        }
+        clock.UtcNow = secondAttempt.NextAttemptAt!.Value;
+        await DispatchWorkerOnceAsync(factory.Services, options, clock);
+        var cappedAttempt = Assert.Single(await ReadWorkerOperationsAsync(factory, order.OrderId));
+        Assert.Equal(21, cappedAttempt.AttemptCount);
+        Assert.Equal(clock.UtcNow.AddMinutes(30), cappedAttempt.NextAttemptAt);
+    }
+
+    [Fact]
+    public void Settings_bind_from_configuration()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["Orders:CancellationRestockWorker:Enabled"] = "true"
+            }).Build();
+        var services = new ServiceCollection();
+        services.AddOrdersFeatures(configuration);
+
+        using var provider = services.BuildServiceProvider();
+        var settings = provider.GetRequiredService<IOptions<OrdersOptions>>().Value.CancellationRestockWorker;
+        Assert.True(settings.Enabled);
+    }
+
+    [Fact]
+    public void Production_appsettings_enables_worker()
+    {
+        var appsettingsPath = FindRepositoryFile(Path.Combine("Presentations", "Api", "appsettings.json"));
+        using var document = JsonDocument.Parse(File.ReadAllText(appsettingsPath));
+        var enabled = document.RootElement.GetProperty("Orders")
+            .GetProperty("CancellationRestockWorker").GetProperty("Enabled").GetBoolean();
+        Assert.True(enabled);
+    }
+
+    [LocalDbMigrationFact]
+    public async Task Worker_is_disabled_by_default()
+    {
+        using var factory = CreateFreshLocalDbFactory();
+        using var host = factory.CreateClient();
+        var productId = Guid.NewGuid();
+        await SeedLocationAndProductAsync(Guid.NewGuid(), productId);
+        var order = await CreateProcessingOrderAsync(factory, productId, 3m);
+        var cancellation = await CancelAsync(factory, order.OrderId, Guid.NewGuid(), order.LineId, 1m);
+        var operationId = Assert.IsType<Guid>(cancellation.OperationId);
+
+        Assert.False(new OrdersOptions().CancellationRestockWorker.Enabled);
+        await DispatchWorkerOnceAsync(factory.Services, new OrdersOptions());
+
+        var operation = Assert.Single(await ReadWorkerOperationsAsync(factory, order.OrderId));
+        Assert.Null(operation.InventoryRestockConfirmedAt);
+        Assert.Equal(0, operation.AttemptCount);
+        Assert.Equal(0L, await CountInventoryReceiptsAsync(operationId));
+    }
+
     private TestApiFactory CreateFreshLocalDbFactory()
     {
         Assert.True(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ONLINESHOP_TEST_SQL")));
@@ -182,6 +380,16 @@ public sealed class OrderCancellationRestockDeliveryTests
         var factory = new TestApiFactory(_database);
         _connectionString = factory.InstanceConnectionString;
         return factory;
+    }
+
+    private static string FindRepositoryFile(string relativePath)
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, relativePath);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return Path.Combine(AppContext.BaseDirectory, relativePath);
     }
 
     private async Task AssertFreshLocalDatabaseAsync()
@@ -224,14 +432,18 @@ public sealed class OrderCancellationRestockDeliveryTests
             Guid.Parse("33333333-3333-4333-8333-333333333333")));
     }
 
-    private static async Task<OrderCancellationRestockDeliveryResult> DeliverAsync(TestApiFactory factory,
+    private static async Task<OrderCancellationRestockDeliveryResult> DeliverAsync(IServiceProvider services,
         Guid operationId, ICancellationRestockService? overrideService = null)
     {
-        await using var scope = factory.Services.CreateAsyncScope();
+        await using var scope = services.CreateAsyncScope();
         var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<OrdersDbContext>>();
         var restockService = overrideService ?? scope.ServiceProvider.GetRequiredService<ICancellationRestockService>();
         return await new DeliverOrderCancellationRestockHandler(options, restockService).HandleAsync(operationId);
     }
+
+    private static Task<OrderCancellationRestockDeliveryResult> DeliverAsync(TestApiFactory factory,
+        Guid operationId, ICancellationRestockService? overrideService = null) =>
+        DeliverAsync(factory.Services, operationId, overrideService);
 
     private static async Task<CancellationRestockResult> RegisterRestockAsync(TestApiFactory factory,
         Guid operationId, IReadOnlyCollection<RestockLine> lines, string reason)
@@ -239,6 +451,110 @@ public sealed class OrderCancellationRestockDeliveryTests
         await using var scope = factory.Services.CreateAsyncScope();
         var restockService = scope.ServiceProvider.GetRequiredService<ICancellationRestockService>();
         return await restockService.RegisterAsync(operationId, lines, reason);
+    }
+
+    private static async Task DispatchWorkerOnceAsync(IServiceProvider services, bool enabled, TimeSpan minimumAge)
+    {
+        await DispatchWorkerOnceAsync(services, CreateWorkerOptions(enabled, minimumAge));
+    }
+
+    private static async Task DispatchWorkerOnceAsync(IServiceProvider services, OrdersOptions options,
+        IClock? clock = null)
+    {
+        var workerType = typeof(OrdersDbContext).Assembly.GetType(
+            "OnlineShop.Services.Orders.Features.Orders.OrderCancellationRestockWorker");
+        Assert.NotNull(workerType);
+        var worker = clock is null
+            ? ActivatorUtilities.CreateInstance(services, workerType!, Options.Create(options))
+            : ActivatorUtilities.CreateInstance(services, workerType!, Options.Create(options), clock);
+        var dispatch = workerType!.GetMethod("DispatchPendingOnceAsync",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(dispatch);
+        var task = Assert.IsAssignableFrom<Task>(dispatch!.Invoke(worker, [CancellationToken.None]));
+        await task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    private static Task DispatchWorkerOnceAsync(TestApiFactory factory, bool enabled, TimeSpan minimumAge) =>
+        DispatchWorkerOnceAsync(factory.Services, enabled, minimumAge);
+
+    private static OrdersOptions CreateWorkerOptions(bool enabled, TimeSpan minimumAge)
+    {
+        var options = new OrdersOptions();
+        var property = typeof(OrdersOptions).GetProperty("CancellationRestockWorker");
+        Assert.NotNull(property);
+        var settings = Activator.CreateInstance(property!.PropertyType);
+        Assert.NotNull(settings);
+        SetSetting(settings!, "Enabled", enabled);
+        SetSetting(settings!, "Interval", TimeSpan.FromMinutes(1));
+        SetSetting(settings!, "MinAge", minimumAge);
+        SetSetting(settings!, "BatchSize", 50);
+        SetSetting(settings!, "BaseBackoff", TimeSpan.FromSeconds(10));
+        SetSetting(settings!, "MaxBackoff", TimeSpan.FromMinutes(30));
+        property.SetValue(options, settings);
+        return options;
+    }
+
+    private static void SetSetting(object settings, string name, object value)
+    {
+        var property = settings.GetType().GetProperty(name);
+        Assert.NotNull(property);
+        property!.SetValue(settings, value);
+    }
+
+    private static async Task<IReadOnlyList<WorkerOperationSnapshot>> ReadWorkerOperationsAsync(
+        IServiceProvider services, Guid orderId)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+        return await db.Set<OrderCancellationOperation>().AsNoTracking()
+            .Where(operation => operation.OrderId == OrderId.From(orderId))
+            .Select(operation => new WorkerOperationSnapshot(operation.OperationId,
+                operation.InventoryRestockConfirmedAt,
+                EF.Property<DateTimeOffset>(operation, "CreatedAt"),
+                EF.Property<DateTimeOffset?>(operation, "NextAttemptAt"),
+                EF.Property<int>(operation, "AttemptCount"),
+                EF.Property<DateTimeOffset?>(operation, "BlockedAt")))
+            .ToListAsync();
+    }
+
+    private static Task<IReadOnlyList<WorkerOperationSnapshot>> ReadWorkerOperationsAsync(
+        TestApiFactory factory, Guid orderId) => ReadWorkerOperationsAsync(factory.Services, orderId);
+
+    private sealed class RestockCallBarrier(TaskCompletionSource bothEntered, TaskCompletionSource release)
+    {
+        private int _calls;
+
+        internal async Task WaitAsync(CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _calls) == 2)
+                bothEntered.TrySetResult();
+            await release.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    private sealed class BarrierRestockService(ICancellationRestockService inner, RestockCallBarrier barrier)
+        : ICancellationRestockService
+    {
+        public async Task<CancellationRestockResult> RegisterAsync(Guid operationId,
+            IReadOnlyCollection<RestockLine> lines, string reason, CancellationToken cancellationToken = default)
+        {
+            await barrier.WaitAsync(cancellationToken);
+            return await inner.RegisterAsync(operationId, lines, reason, cancellationToken);
+        }
+    }
+
+    private static void ReplaceRestockServiceWithBarrier(IServiceCollection services, RestockCallBarrier barrier)
+    {
+        var registered = services.Last(descriptor => descriptor.ServiceType == typeof(ICancellationRestockService));
+        services.RemoveAll<ICancellationRestockService>();
+        services.AddScoped<ICancellationRestockService>(provider =>
+        {
+            var inner = (ICancellationRestockService)(registered.ImplementationFactory?.Invoke(provider)
+                ?? (registered.ImplementationType is { } type
+                    ? ActivatorUtilities.CreateInstance(provider, type)
+                    : registered.ImplementationInstance!));
+            return new BarrierRestockService(inner, barrier);
+        });
     }
 
     private static async Task<OrderDeliverySnapshot> ReadOrderAsync(TestApiFactory factory, Guid orderId)
@@ -354,6 +670,13 @@ public sealed class OrderCancellationRestockDeliveryTests
     private sealed record RestockCall(Guid OperationId, IReadOnlyCollection<RestockLine> Lines, string Reason);
     private sealed record DeliveryOperationSnapshot(Guid OperationId, DateTimeOffset? InventoryRestockConfirmedAt,
         IReadOnlyList<decimal> RestockLines);
+    private sealed record WorkerOperationSnapshot(Guid OperationId, DateTimeOffset? InventoryRestockConfirmedAt,
+        DateTimeOffset CreatedAt, DateTimeOffset? NextAttemptAt, int AttemptCount, DateTimeOffset? BlockedAt);
     private sealed record OrderDeliverySnapshot(decimal CanceledQuantity, int LineCancellationEvents,
         IReadOnlyList<DeliveryOperationSnapshot> Operations);
+
+    private sealed class FixedClock(DateTimeOffset utcNow) : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = utcNow;
+    }
 }

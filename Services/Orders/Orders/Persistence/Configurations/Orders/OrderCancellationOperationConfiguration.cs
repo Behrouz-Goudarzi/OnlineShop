@@ -21,7 +21,13 @@ internal sealed class OrderCancellationOperationConfiguration : IEntityTypeConfi
         builder.Property(operation => operation.CanceledAmount).HasPrecision(18, 2).IsRequired();
         builder.Property(operation => operation.TotalCanceledAmount).HasPrecision(18, 2).IsRequired();
         builder.Property(operation => operation.InventoryRestockConfirmedAt);
+        builder.Property(operation => operation.CreatedAt).HasDefaultValueSql("GETUTCDATE()").IsRequired();
+        builder.Property(operation => operation.NextAttemptAt);
+        builder.Property(operation => operation.AttemptCount).HasDefaultValue(0).IsRequired();
+        builder.Property(operation => operation.BlockedAt);
         builder.HasIndex(operation => new { operation.OrderId, operation.RequestKey }).IsUnique();
+        builder.HasIndex(operation => new
+            { operation.InventoryRestockConfirmedAt, operation.BlockedAt, operation.NextAttemptAt });
         builder.HasOne<Order>().WithMany().HasForeignKey(operation => operation.OrderId)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(operation => operation.RestockLines).WithOne().HasForeignKey(line => line.OperationId)
