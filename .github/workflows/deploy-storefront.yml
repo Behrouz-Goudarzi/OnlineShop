@@ -5,11 +5,6 @@ name: Deploy Storefront
 
 on:
   workflow_dispatch:
-    inputs:
-      expected_sha:
-        description: Full commit SHA on refs/heads/master to build and deploy.
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -25,7 +20,7 @@ jobs:
     steps:
       - name: Validate release ref and SHA
         env:
-          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          EXPECTED_SHA: ${{ github.sha }}
         shell: bash
         run: |
           # EXPECTED_SHA_GUARD_BEGIN
@@ -49,11 +44,11 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.expected_sha }}
+          ref: ${{ github.sha }}
 
       - name: Verify checked-out SHA
         env:
-          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          EXPECTED_SHA: ${{ github.sha }}
         shell: bash
         run: |
           # CHECKOUT_SHA_GUARD_BEGIN

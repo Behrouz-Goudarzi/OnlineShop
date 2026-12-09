@@ -2,11 +2,6 @@ name: Deploy API
 
 on:
   workflow_dispatch:
-    inputs:
-      expected_sha:
-        description: Full commit SHA on refs/heads/master to build and deploy.
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -18,7 +13,7 @@ jobs:
     steps:
       - name: Validate release ref and SHA
         env:
-          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          EXPECTED_SHA: ${{ github.sha }}
         shell: bash
         run: |
           # EXPECTED_SHA_GUARD_BEGIN
@@ -46,5 +41,5 @@ jobs:
     uses: ./.github/workflows/deploy-project.yml
     with:
       project: api
-      expected_sha: ${{ inputs.expected_sha }}
+      expected_sha: ${{ github.sha }}
     secrets: inherit
