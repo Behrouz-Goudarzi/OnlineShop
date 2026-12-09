@@ -34,6 +34,9 @@ internal static class OrderStatusMachine
     internal static OrderStatus Normalize(OrderStatus status) =>
         status == OrderStatus.Cancelled ? OrderStatus.Canceled : status;
 
+    internal static bool IsReplay(OrderStatus current, OrderStatus target) =>
+        Normalize(current) == Normalize(target);
+
     internal static bool CanTransition(OrderStatus from, OrderStatus to) =>
         Allowed.TryGetValue(from, out var targets) && targets.Contains(to);
 

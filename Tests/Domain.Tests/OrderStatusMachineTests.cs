@@ -62,6 +62,20 @@ public sealed class OrderStatusMachineTests
         Assert.Equal(9, (int)order.Status);
     }
 
+    [Theory]
+    [InlineData((int)OrderStatus.Paid, (int)OrderStatus.Paid)]
+    [InlineData((int)OrderStatus.Cancelled, (int)OrderStatus.Canceled)]
+    public void Same_normalized_status_is_a_replay(int currentValue, int targetValue)
+    {
+        Assert.True(OrderStatusMachine.IsReplay((OrderStatus)currentValue, (OrderStatus)targetValue));
+    }
+
+    [Fact]
+    public void Different_status_is_not_a_replay()
+    {
+        Assert.False(OrderStatusMachine.IsReplay(OrderStatus.Paid, OrderStatus.Expired));
+    }
+
     [Fact]
     public void DeliveredOrderCanOnlyBeRefunded()
     {

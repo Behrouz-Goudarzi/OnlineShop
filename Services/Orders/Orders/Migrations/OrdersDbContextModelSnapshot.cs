@@ -214,6 +214,12 @@ namespace OnlineShop.Services.Orders.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<Guid?>("SettledPaymentTransactionId")
                         .HasColumnType("uniqueidentifier");
 
