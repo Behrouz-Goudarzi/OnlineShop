@@ -7,13 +7,62 @@ on:
         description: Fixed by the calling project workflow.
         required: true
         type: string
+      expected_sha:
+        description: Full commit SHA on refs/heads/master to build and deploy.
+        required: true
+        type: string
 
 jobs:
+  validate-release:
+    name: Validate expected release SHA
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release ref and SHA
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        shell: bash
+        run: |
+          # EXPECTED_SHA_GUARD_BEGIN
+          set -euo pipefail
+          expected_sha="${EXPECTED_SHA:-}"
+          if [[ "$GITHUB_REF" != "refs/heads/master" ]]; then
+            echo "::error::Deployments are allowed only from refs/heads/master."
+            exit 1
+          fi
+          if [[ ! "$expected_sha" =~ ^[[:xdigit:]]{40}$ ]]; then
+            echo "::error::expected_sha must be a full 40-character hexadecimal commit SHA."
+            exit 1
+          fi
+          expected_sha="$(printf '%s' "$expected_sha" | tr '[:upper:]' '[:lower:]')"
+          if [[ "$expected_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::expected_sha does not match the workflow dispatch commit."
+            exit 1
+          fi
+          echo "Validated source SHA: $expected_sha"
+          # EXPECTED_SHA_GUARD_END
+
   build:
     name: Build ${{ inputs.project }}
+    needs: validate-release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.expected_sha }}
+
+      - name: Verify checked-out SHA
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        shell: bash
+        run: |
+          # CHECKOUT_SHA_GUARD_BEGIN
+          actual_sha="$(git rev-parse HEAD)"
+          expected_sha="$(printf '%s' "$EXPECTED_SHA" | tr '[:upper:]' '[:lower:]')"
+          if [[ "$actual_sha" != "$expected_sha" ]]; then
+            echo "::error::Checkout SHA does not match expected_sha."
+            exit 1
+          fi
+          # CHECKOUT_SHA_GUARD_END
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -37,6 +86,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.expected_sha }}
+
+      - name: Verify checked-out SHA
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        shell: bash
+        run: |
+          # CHECKOUT_SHA_GUARD_BEGIN
+          actual_sha="$(git rev-parse HEAD)"
+          expected_sha="$(printf '%s' "$EXPECTED_SHA" | tr '[:upper:]' '[:lower:]')"
+          if [[ "$actual_sha" != "$expected_sha" ]]; then
+            echo "::error::Checkout SHA does not match expected_sha."
+            exit 1
+          fi
+          # CHECKOUT_SHA_GUARD_END
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -68,6 +133,7 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     steps:
+      # This job consumes the artifact from this workflow run's publish job only.
       - uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.project }}-publish
