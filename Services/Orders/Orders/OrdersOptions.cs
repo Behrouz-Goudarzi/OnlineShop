@@ -21,4 +21,16 @@ public sealed class OrdersOptions
 
     /// <summary>Registers the separately versioned, read-only cancellation-receipt query.</summary>
     public bool EnableCancellationReceiptQueryEndpoint { get; set; }
+
+    public CancellationRestockWorkerSettings CancellationRestockWorker { get; set; } = new();
+}
+
+public sealed class CancellationRestockWorkerSettings
+{
+    public bool Enabled { get; set; }
+    public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(1);
+    public TimeSpan MinAge { get; set; } = TimeSpan.FromSeconds(30);
+    public int BatchSize { get; set; } = 50;
+    public TimeSpan BaseBackoff { get; set; } = TimeSpan.FromSeconds(10);
+    public TimeSpan MaxBackoff { get; set; } = TimeSpan.FromMinutes(30);
 }

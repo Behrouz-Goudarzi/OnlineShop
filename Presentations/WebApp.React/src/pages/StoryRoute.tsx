@@ -41,7 +41,7 @@ export function StoryRoute() {
 
   return (
     <>
-      <StoriesPage />
+      <StoriesPage includeSeo={false} />
       {data ? (
         <Seo
           title={`دستور پخت ${data.title} | داستان آشپزی`}

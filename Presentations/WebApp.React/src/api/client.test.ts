@@ -81,4 +81,23 @@ describe('API authentication session generations', () => {
       expect(calls.filter(call => call.path.endsWith(path))).toHaveLength(2);
     }
   });
+
+  it('surfaces role revocation as 403 without refreshing the access token', async () => {
+    const refresh = vi.fn(async () => 'unexpected-token');
+    configureApiSession({
+      getAccessToken: () => 'current-token',
+      getGeneration: () => 1,
+      refresh
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"detail":"access denied"}', {
+      status: 403,
+      headers: { 'Content-Type': 'application/problem+json' }
+    })));
+
+    await expect(get('/api/admin/reports/dashboard', { auth: true })).rejects.toMatchObject({
+      status: 403,
+      message: 'access denied'
+    });
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

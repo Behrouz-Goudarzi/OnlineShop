@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using OnlineShop.Services.Identity.Domain;
+using OnlineShop.Services.Identity.Features.Auth;
 using OnlineShop.Services.Identity.Features.Addresses;
 using OnlineShop.Services.Identity.Persistence;
 using OnlineShop.Shared.Contracts;
@@ -17,6 +18,7 @@ namespace OnlineShop.Services.Identity;
 
 public static class IdentityRegistration
 {
+    public const string SessionIdClaimType = "sid";
     private const string DevelopmentSigningKey = "development-only-signing-key-not-for-production";
 
     public static IServiceCollection AddIdentityService(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
@@ -52,6 +54,85 @@ public static class IdentityRegistration
                 RequireExpirationTime = true, RequireSignedTokens = true,
                 ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                 NameClaimType = ClaimTypes.Name, RoleClaimType = ClaimTypes.Role
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = async context =>
+                {
+                    var principal = context.Principal;
+                    var identity = principal?.Identity as ClaimsIdentity;
+                    if (principal is null || identity is null
+                        || !Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+                        || !Guid.TryParse(principal.FindFirstValue(SessionIdClaimType), out var sessionId))
+                    {
+                        context.Fail("The token does not identify an active session.");
+                        return;
+                    }
+
+                    var services = context.HttpContext.RequestServices;
+                    var database = services.GetRequiredService<IdentityDbContext>();
+                    var sessionOwnerId = userId;
+                    var isImpersonating = principal.HasClaim(ImpersonationClaims.ReadOnly, "true");
+                    if (isImpersonating)
+                    {
+                        if (!Guid.TryParse(principal.FindFirstValue(ImpersonationClaims.ImpersonatorId), out sessionOwnerId))
+                        {
+                            context.Fail("The impersonation session is invalid.");
+                            return;
+                        }
+                    }
+
+                    var now = DateTimeOffset.UtcNow;
+                    var authorizationRows = await (
+                        from user in database.Users.AsNoTracking()
+                        join userRole in database.UserRoles.AsNoTracking() on user.Id equals userRole.UserId into userRoles
+                        from userRole in userRoles.DefaultIfEmpty()
+                        join role in database.Roles.AsNoTracking() on userRole.RoleId equals role.Id into roles
+                        from role in roles.DefaultIfEmpty()
+                        where user.Id == userId
+                        select new
+                        {
+                            user.IsActive,
+                            RoleName = role == null ? null : role.Name,
+                            HasActiveSession = database.RefreshTokens.Any(token =>
+                                token.UserId == sessionOwnerId
+                                && token.SessionId == sessionId
+                                && token.RevokedAt == null
+                                && token.ExpiresAt > now),
+                            HasAuthorizedSessionOwner = !isImpersonating || database.Users.Any(operatorUser =>
+                                operatorUser.Id == sessionOwnerId
+                                && operatorUser.IsActive
+                                && database.UserRoles.Any(operatorRole =>
+                                    operatorRole.UserId == operatorUser.Id
+                                    && database.Roles.Any(role =>
+                                        role.Id == operatorRole.RoleId && role.Name == "Admin")))
+                        }).ToListAsync(context.HttpContext.RequestAborted);
+
+                    var authorization = authorizationRows.FirstOrDefault();
+                    if (authorization is null || !authorization.IsActive)
+                    {
+                        context.Fail("The account is no longer active.");
+                        return;
+                    }
+
+                    if (!authorization.HasAuthorizedSessionOwner)
+                    {
+                        context.Fail("The impersonation operator is no longer authorized.");
+                        return;
+                    }
+
+                    if (!authorization.HasActiveSession)
+                    {
+                        context.Fail("The session has been revoked or expired.");
+                        return;
+                    }
+
+                    foreach (var roleClaim in identity.FindAll(identity.RoleClaimType).ToArray())
+                        identity.RemoveClaim(roleClaim);
+                    foreach (var role in authorizationRows.Select(row => row.RoleName)
+                                 .Where(role => role is not null).Distinct())
+                        identity.AddClaim(new Claim(identity.RoleClaimType, role));
+                }
             };
         });
         services.AddAuthorization(options =>

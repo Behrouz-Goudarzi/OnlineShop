@@ -56,6 +56,22 @@ function requireArray(value, path) {
   return value;
 }
 
+function validateRequiredText(items, path, key) {
+  for (const [index, item] of items.entries()) {
+    const row = index + 1;
+    const value = item?.[key];
+    let reason;
+
+    if (!Object.hasOwn(item ?? {}, key)) reason = 'is missing';
+    else if (value === null) reason = 'is null';
+    else if (typeof value !== 'string') reason = `must be a string; received ${typeof value}`;
+    else if (value.length === 0) reason = 'must not be empty';
+    else if (value.trim().length === 0) reason = 'must not be blank';
+
+    if (reason) throw new Error(`${path} row ${row} ${key} ${reason}.`);
+  }
+}
+
 function validateRouteKeys(items, path, key) {
   const firstRowByKey = new Map();
   for (const [index, item] of items.entries()) {
@@ -140,6 +156,7 @@ async function fetchAllProducts() {
       seenIds.add(id);
     }
 
+    validateRequiredText(batch, `Product catalogue page ${page}`, 'name');
     items.push(...batch);
     if (items.length === expectedTotal) break;
     if (batch.length < pageSize) {
@@ -340,6 +357,8 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   const stories = requireArray(storiesResponse, '/api/stories');
   validateRouteKeys(categories, '/api/catalog/categories', 'id');
   validateRouteKeys(stories, '/api/stories', 'slug');
+  validateRequiredText(categories, '/api/catalog/categories', 'name');
+  validateRequiredText(stories, '/api/stories', 'title');
   for (const product of products) {
     const path = `/products/${encodeURIComponent(product.id)}`;
     const moneyValue = money(unitPriceFor(product), product.currency);

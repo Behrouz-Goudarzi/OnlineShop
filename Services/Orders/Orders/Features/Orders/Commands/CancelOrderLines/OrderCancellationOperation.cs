@@ -17,6 +17,7 @@ internal sealed class OrderCancellationOperation
     {
         ArgumentOutOfRangeException.ThrowIfEqual(initiatedByUserId, Guid.Empty);
         OperationId = operationId;
+        CreatedAt = DateTimeOffset.UtcNow;
         OrderId = orderId;
         RequestKey = requestKey;
         InitiatedByUserId = initiatedByUserId;
@@ -30,6 +31,10 @@ internal sealed class OrderCancellationOperation
     }
 
     public Guid OperationId { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? NextAttemptAt { get; private set; }
+    public int AttemptCount { get; private set; }
+    public DateTimeOffset? BlockedAt { get; private set; }
     public OrderId OrderId { get; private set; }
     public Guid RequestKey { get; private set; }
     public Guid? InitiatedByUserId { get; private set; }

@@ -814,6 +814,63 @@ test('catalog prerender rejects missing, non-string, empty, or whitespace produc
   }
 });
 
+test('catalog prerender rejects a product missing its required name and preserves existing dist files', async () => {
+  await withFixtureApi(async (api) => {
+    const { root, guard } = createBuildRoot();
+    const existingPagePath = join(root, 'dist', 'products', 'existing', 'index.html');
+    const existingSitemapPath = join(root, 'dist', 'sitemap.xml');
+    try {
+      mkdirSync(join(root, 'dist', 'products', 'existing'), { recursive: true });
+      writeFileSync(existingPagePath, 'previous product page', 'utf8');
+      writeFileSync(existingSitemapPath, 'previous sitemap', 'utf8');
+
+      const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+
+      assert.notEqual(build.code, 0, 'a product without a display name must fail before output');
+      assert.match(build.stderr, /Product catalogue page 1 row 1.*name/i);
+      assert.equal(readFileSync(existingPagePath, 'utf8'), 'previous product page');
+      assert.equal(readFileSync(existingSitemapPath, 'utf8'), 'previous sitemap');
+      assert.equal(existsSync(join(root, 'dist', 'products', 'fixture-product', 'index.html')), false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, { totalCount: 1, products: [{ id: 'fixture-product' }] });
+});
+
+test('catalog prerender rejects categories or stories missing their required display text before output', async () => {
+  const scenarios = [
+    {
+      name: 'category name',
+      fixture: { totalCount: 0, products: [], categories: [{ id: 'fixture-category' }], stories: [] },
+      diagnostic: /\/api\/catalog\/categories row 1 name is missing/i
+    },
+    {
+      name: 'story title',
+      fixture: { totalCount: 0, products: [], categories: [], stories: [{ slug: 'fixture-story' }] },
+      diagnostic: /\/api\/stories row 1 title is missing/i
+    }
+  ];
+
+  for (const scenario of scenarios) {
+    await withFixtureApi(async (api) => {
+      const { root, guard } = createBuildRoot();
+      const existingSitemapPath = join(root, 'dist', 'sitemap.xml');
+      try {
+        writeFileSync(existingSitemapPath, 'previous sitemap', 'utf8');
+        const build = await runNode(root, guard, join(root, 'scripts', 'prerender.mjs'), testEnv(api, 'true'));
+
+        assert.notEqual(build.code, 0, `${scenario.name} must fail prerender`);
+        assert.match(build.stderr, scenario.diagnostic);
+        assert.equal(readFileSync(existingSitemapPath, 'utf8'), 'previous sitemap');
+        assert.equal(existsSync(join(root, 'dist', 'categories', 'fixture-category', 'index.html')), false);
+        assert.equal(existsSync(join(root, 'dist', 'stories', 'fixture-story', 'index.html')), false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }, scenario.fixture);
+  }
+});
+
 test('catalog prerender rejects duplicate ids within one page before output', async () => {
   const products = [
     { id: 'duplicate-in-page', name: 'محصول اول', categoryId: 'fixture-category', price: 1000, currency: 'IRR', unit: 'بسته', available: true },

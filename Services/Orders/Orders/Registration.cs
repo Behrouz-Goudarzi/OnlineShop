@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OnlineShop.Services.Orders.Features;
 using OnlineShop.Services.Orders.Features.Orders;
 using OnlineShop.Services.Orders.Features.Orders.Commands.CancelOrderLines;
@@ -25,6 +27,7 @@ public static class Registration
     public static IServiceCollection AddOrdersFeatures(this IServiceCollection services,
         Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
+        services.TryAddSingleton<OnlineShop.Shared.IClock, OnlineShop.Shared.SystemClock>();
         services.AddValidatorsFromAssembly(typeof(Registration).Assembly, includeInternalTypes: true);
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, CancellationReceiptAuthorizationResultHandler>();
         // §6: the fulfilment SLA is a knob, not a constant.
@@ -42,6 +45,8 @@ public static class Registration
             if (bool.TryParse(section[nameof(OrdersOptions.EnableCancellationReceiptQueryEndpoint)],
                     out var enableCancellationReceiptQuery))
                 options.EnableCancellationReceiptQueryEndpoint = enableCancellationReceiptQuery;
+            section.GetSection(nameof(OrdersOptions.CancellationRestockWorker))
+                .Bind(options.CancellationRestockWorker);
         });
         services.AddScoped<CancelOrderLinesCommandHandler>();
         services.AddScoped<DeliverOrderCancellationRestockHandler>();
@@ -49,6 +54,7 @@ public static class Registration
         services.AddScoped<IOrderPaymentReader, OrderPaymentReader>();
         services.AddScoped<IOrderReturnReader, OrderReturnReader>();
         services.AddHostedService<OrderExpiryWorker>();
+        services.AddHostedService<OrderCancellationRestockWorker>();
         // §10: the report window and row cap are owner-changeable, not compiled in.
         services.Configure<ReportOptions>(options =>
         {

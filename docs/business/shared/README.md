@@ -9,6 +9,7 @@ Last updated: 2026-12-02
 | actors | [actors](actors/README.md) | [roles.md](actors/roles.md) |
 | business-rules | [business-rules](business-rules/README.md) | [business-rules.md](business-rules/business-rules.md) |
 | compliance | [compliance](compliance/README.md) | [compliance.md](compliance/compliance.md) |
+| challenges | [challenges](challenges/README.md) | — |
 | contracts | [contracts](contracts/README.md) | [api-contracts.md](contracts/api-contracts.md) |
 | diagrams | [diagrams](diagrams/README.md) | [context.mmd](diagrams/context.mmd) |
 | domain-model | [domain-model](domain-model/README.md) | [domain-model.md](domain-model/domain-model.md) |

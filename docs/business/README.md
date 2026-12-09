@@ -2,7 +2,7 @@
 
 Read order: this index, then the module index, then the feature index, then the documents it lists.
 
-Last updated: 2026-11-17
+Last updated: 2026-12-09
 
 | Module | Index | Features |
 | --- | --- | --- |
@@ -11,6 +11,7 @@ Last updated: 2026-11-17
 | cart | [cart](cart/README.md) | [cart](cart/cart/README.md) |
 | catalog | [catalog](catalog/README.md) | [categories](catalog/categories/README.md), [products](catalog/products/README.md) |
 | content | [content](content/README.md) | [pages](content/pages/README.md) |
+| decision_log | [decision_log](decision_log/README.md) | — |
 | engagement | [engagement](engagement/README.md) | [comments](engagement/comments/README.md), [favorites](engagement/favorites/README.md) |
 | identity | [identity](identity/README.md) | [auth](identity/auth/README.md) |
 | inventory | [inventory](inventory/README.md) | [locations](inventory/locations/README.md), [purchasing](inventory/purchasing/README.md), [stock](inventory/stock/README.md), [suppliers](inventory/suppliers/README.md) |

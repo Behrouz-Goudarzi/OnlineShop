@@ -2,7 +2,7 @@
 import { clientsClaim } from 'workbox-core';
 import { createHandlerBoundToURL, precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { isCachedAppRoute } from './pwa/appShellRoutes';
+import { isCachedAppRoute, isNetworkOnlyAppRoute } from './pwa/appShellRoutes';
 
 declare let self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<string | { url: string; revision: string | null }> };
 
@@ -15,9 +15,13 @@ const appShell = createHandlerBoundToURL('/index.html');
 const offlinePage = createHandlerBoundToURL('/offline.html');
 
 registerRoute(new NavigationRoute(async (context) => {
-  if (!isCachedAppRoute(new URL(context.request.url).pathname)) {
+  const pathname = new URL(context.request.url).pathname;
+  const networkOnly = isNetworkOnlyAppRoute(pathname);
+  if (!isCachedAppRoute(pathname) || networkOnly) {
     try {
-      return await fetch(context.request);
+      return networkOnly
+        ? await fetch(context.request, { cache: 'no-store' })
+        : await fetch(context.request);
     } catch {
       return offlinePage(context);
     }

@@ -156,8 +156,18 @@ public static class AuthEndpoints
     {
         var user = await users.GetUserAsync(principal);
         if (user is null) return Results.Unauthorized();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await AcquireUserSessionLockAsync(db, user.Id);
         var result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
-        if (result.Succeeded) await RevokeAllRefreshTokensAsync(db, user.Id);
+        if (result.Succeeded)
+        {
+            await RevokeAllRefreshTokensAsync(db, user.Id);
+            await transaction.CommitAsync();
+        }
+        else
+        {
+            await transaction.RollbackAsync();
+        }
         return result.Succeeded ? Results.Ok(new { message = "رمز عبور تغییر کرد." })
             : Results.ValidationProblem(result.Errors.GroupBy(x => x.Code).ToDictionary(x => x.Key, x => x.Select(e => e.Description).ToArray()));
     }
@@ -179,18 +189,41 @@ public static class AuthEndpoints
     private static async Task<IResult> RefreshAsync(RefreshRequest request, UserManager<ApplicationUser> users, IdentityDbContext db, IConfiguration configuration)
     {
         var hash = Hash(request.RefreshToken ?? string.Empty);
-        var stored = await db.RefreshTokens.Include(x => x.User).SingleOrDefaultAsync(x => x.TokenHash == hash);
-        if (stored is null || !stored.User.IsActive) return Results.Unauthorized();
-        if (stored.RevokedAt is not null)
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var userId = await db.RefreshTokens.AsNoTracking()
+            .Where(x => x.TokenHash == hash)
+            .Select(x => (Guid?)x.UserId)
+            .SingleOrDefaultAsync();
+        if (userId is null)
         {
-            // Reuse of a rotated token means the value may have leaked: drop the family.
-            await RevokeAllRefreshTokensAsync(db, stored.UserId);
+            await transaction.CommitAsync();
             return Results.Unauthorized();
         }
-        if (stored.ExpiresAt <= DateTimeOffset.UtcNow) return Results.Unauthorized();
+
+        // Serialize rotations and password-change revocation across every session for this user.
+        await AcquireUserSessionLockAsync(db, userId.Value);
+        var stored = await db.RefreshTokens.Include(x => x.User).SingleOrDefaultAsync(x => x.TokenHash == hash);
+        if (stored is null || !stored.User.IsActive)
+        {
+            await transaction.CommitAsync();
+            return Results.Unauthorized();
+        }
+        if (stored.RevokedAt is not null)
+        {
+            // Reuse of a rotated token means that session's family may have leaked.
+            // Keep independent device sessions alive.
+            await RevokeSessionRefreshTokensAsync(db, stored.UserId, stored.SessionId);
+            await transaction.CommitAsync();
+            return Results.Unauthorized();
+        }
+        if (stored.ExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            await transaction.CommitAsync();
+            return Results.Unauthorized();
+        }
         stored.RevokedAt = DateTimeOffset.UtcNow;
-        var response = await IssueAsync(stored.User, users, db, configuration);
-        await db.SaveChangesAsync();
+        var response = await IssueAsync(stored.User, users, db, configuration, sessionId: stored.SessionId);
+        await transaction.CommitAsync();
         return Results.Ok(response);
     }
 
@@ -219,8 +252,9 @@ public static class AuthEndpoints
     /// </summary>
     internal static async Task<TokenResponse> IssueAsync(ApplicationUser user, UserManager<ApplicationUser> users,
         IdentityDbContext db, IConfiguration configuration, IReadOnlyList<Claim>? extraClaims = null,
-        TimeSpan? lifetime = null, bool persistRefresh = true)
+        TimeSpan? lifetime = null, bool persistRefresh = true, Guid? sessionId = null)
     {
+        sessionId ??= Guid.NewGuid();
         var issuer = configuration["Authentication:Issuer"] ?? "OnlineShop.Api";
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(IdentityRegistration.GetSigningKey(configuration)));
         var roles = await users.GetRolesAsync(user);
@@ -230,6 +264,7 @@ public static class AuthEndpoints
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new(JwtRegisteredClaimNames.Iat, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new(IdentityRegistration.SessionIdClaimType, sessionId.Value.ToString("D")),
             new(ClaimTypes.Email, user.Email!),
             new(ClaimTypes.Name, user.DisplayName)
         };
@@ -240,7 +275,14 @@ public static class AuthEndpoints
         if (!persistRefresh)
             return new(access, string.Empty, expires);
         var rawRefresh = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
-        db.RefreshTokens.Add(new RefreshToken { Id = Guid.NewGuid(), UserId = user.Id, TokenHash = Hash(rawRefresh), ExpiresAt = DateTimeOffset.UtcNow.AddDays(14) });
+        db.RefreshTokens.Add(new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            SessionId = sessionId.Value,
+            TokenHash = Hash(rawRefresh),
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(14)
+        });
         await db.SaveChangesAsync();
         return new(access, rawRefresh, expires);
     }
@@ -251,6 +293,32 @@ public static class AuthEndpoints
         if (active.Count == 0) return;
         foreach (var token in active) token.RevokedAt = now;
         await db.SaveChangesAsync();
+    }
+
+    private static async Task RevokeSessionRefreshTokensAsync(IdentityDbContext db, Guid userId, Guid sessionId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var active = await db.RefreshTokens
+            .Where(x => x.UserId == userId && x.SessionId == sessionId && x.RevokedAt == null)
+            .ToListAsync();
+        if (active.Count == 0) return;
+        foreach (var token in active) token.RevokedAt = now;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task AcquireUserSessionLockAsync(IdentityDbContext db, Guid userId)
+    {
+        var resource = $"identity.user-sessions.{userId:N}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+            EXEC @result = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @result < 0
+            BEGIN
+                DECLARE @message nvarchar(400) = CONCAT(N'Could not take the identity session lock (code ', @result, N').');
+                THROW 51000, @message, 1;
+            END
+            """);
     }
 
     private static void PruneOtpChallenges(DateTimeOffset now)

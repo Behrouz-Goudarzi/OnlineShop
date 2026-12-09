@@ -15,3 +15,21 @@
 # The shell must be revalidated so a new deploy is picked up immediately.
 /index.html
   Cache-Control: no-cache
+
+# Sensitive admin routes must not be stored by browsers or shared HTTP caches.
+/accounting
+  Cache-Control: no-store
+/accounting/*
+  Cache-Control: no-store
+/orders
+  Cache-Control: no-store
+/orders/*
+  Cache-Control: no-store
+/payments
+  Cache-Control: no-store
+/payments/*
+  Cache-Control: no-store
+/inventory
+  Cache-Control: no-store
+/inventory/*
+  Cache-Control: no-store

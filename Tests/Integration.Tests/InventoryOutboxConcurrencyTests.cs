@@ -69,6 +69,60 @@ public sealed class InventoryOutboxConcurrencyTests(ApiFixture fixture)
             ("@id", outboxId)));
     }
 
+    [Fact]
+    public async Task One_dispatcher_delivers_pending_messages_in_occurred_order_without_dropping_them()
+    {
+        var firstProductId = Guid.NewGuid();
+        var secondProductId = Guid.NewGuid();
+        var firstOutboxId = Guid.NewGuid();
+        var secondOutboxId = Guid.NewGuid();
+        var firstEmail = $"{Guid.NewGuid():N}@example.test";
+        var secondEmail = $"{Guid.NewGuid():N}@example.test";
+        var firstOccurredAt = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var secondOccurredAt = firstOccurredAt.AddDays(1);
+
+        await Sql.StatementAsync(
+            "INSERT INTO [Inventory].[BackInStockSubscriptions] ([Id], [ProductId], [Email], [CreatedAt], [NotifiedAt]) " +
+            "VALUES (@id, @product, @email, @created, NULL)",
+            ("@id", Guid.NewGuid()), ("@product", firstProductId), ("@email", firstEmail), ("@created", firstOccurredAt));
+        await Sql.StatementAsync(
+            "INSERT INTO [Inventory].[BackInStockSubscriptions] ([Id], [ProductId], [Email], [CreatedAt], [NotifiedAt]) " +
+            "VALUES (@id, @product, @email, @created, NULL)",
+            ("@id", Guid.NewGuid()), ("@product", secondProductId), ("@email", secondEmail), ("@created", secondOccurredAt));
+        await Sql.StatementAsync(
+            "INSERT INTO [Inventory].[OutboxMessages] ([Id], [Type], [Payload], [OccurredAt], [ProcessedAt], [Attempts], [LastError]) " +
+            "VALUES (@id, N'BackInStock', @payload, @occurred, NULL, 0, NULL)",
+            ("@id", firstOutboxId), ("@payload", firstProductId.ToString("N")), ("@occurred", firstOccurredAt));
+        await Sql.StatementAsync(
+            "INSERT INTO [Inventory].[OutboxMessages] ([Id], [Type], [Payload], [OccurredAt], [ProcessedAt], [Attempts], [LastError]) " +
+            "VALUES (@id, N'BackInStock', @payload, @occurred, NULL, 0, NULL)",
+            ("@id", secondOutboxId), ("@payload", secondProductId.ToString("N")), ("@occurred", secondOccurredAt));
+
+        var sink = new RecordingNotificationSink(firstEmail, secondEmail);
+        var scopes = new DispatcherScopeFactory(sink);
+        var dispatcherType = typeof(InventoryDbContext).Assembly.GetType(
+            "OnlineShop.Services.Inventory.Features.Outbox.InventoryOutboxDispatcher", throwOnError: true)!;
+        var loggerType = typeof(ILogger<>).MakeGenericType(dispatcherType);
+        var logger = fixture.Factory.Services.GetRequiredService(loggerType);
+        var options = Options.Create(new InventoryOptions { BackInStockBatchSize = 50, MaxDispatchAttempts = 3 });
+        var dispatcher = CreateDispatcher(dispatcherType, scopes, options, logger);
+
+        await DispatchAsync(dispatcherType, dispatcher).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(new[] { firstEmail, secondEmail }, sink.Recipients);
+        var finalDispatcher = CreateDispatcher(dispatcherType, scopes, options, logger);
+        await DispatchAsync(dispatcherType, finalDispatcher).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(new[] { firstEmail, secondEmail }, sink.Recipients);
+        Assert.Equal(2L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Inventory].[OutboxMessages] " +
+            "WHERE [Id] IN (@first, @second) AND [ProcessedAt] IS NOT NULL",
+            ("@first", firstOutboxId), ("@second", secondOutboxId)));
+        Assert.Equal(2L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Inventory].[BackInStockSubscriptions] " +
+            "WHERE [ProductId] IN (@first, @second) AND [NotifiedAt] IS NOT NULL",
+            ("@first", firstProductId), ("@second", secondProductId)));
+    }
+
     private static object CreateDispatcher(Type dispatcherType, IServiceScopeFactory scopes,
         IOptions<InventoryOptions> options, object logger)
     {
@@ -141,6 +195,19 @@ public sealed class InventoryOutboxConcurrencyTests(ApiFixture fixture)
                 FirstSendEntered.TrySetResult();
                 await ReleaseFirstSend.Task.WaitAsync(cancellationToken);
             }
+        }
+    }
+
+    private sealed class RecordingNotificationSink(string firstEmail, string secondEmail) : INotificationSink
+    {
+        private readonly List<string> _recipients = [];
+        public IReadOnlyList<string> Recipients => _recipients;
+
+        public Task SendAsync(NotificationMessage message, CancellationToken cancellationToken = default)
+        {
+            if (message.Recipient == firstEmail || message.Recipient == secondEmail)
+                _recipients.Add(message.Recipient);
+            return Task.CompletedTask;
         }
     }
 }

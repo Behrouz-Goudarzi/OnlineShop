@@ -48,3 +48,5 @@ A KPI whose screen does not exist yet is marked `screen: —`.
 | Identity and security | `identity-and-security.md` |
 | Data and platform | `data-and-platform.md` |
 | Catalog, content, shipping, engagement | `catalog-content-shipping.md` |
+| Loyalty and wallets | `loyalty-and-wallets.md` |
+| Reports and privacy | `reports-and-privacy.md` |
