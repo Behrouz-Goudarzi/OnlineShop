@@ -12,4 +12,5 @@ Last updated: 2026-12-09
 | Project review (2026-11-28) | [analysis/review-2026-11-28.md](analysis/review-2026-11-28.md) |
 | Delivery report (2026-11-28) | [analysis/final-2026-11-28.md](analysis/final-2026-11-28.md) |
 | Shared module contract health (2026-12-09) | [analysis/os-183-module-contract-health-2026-12-09.md](analysis/os-183-module-contract-health-2026-12-09.md) |
+| Identity session and refresh-token security audit (2026-12-09) | [analysis/security-session-audit-2026-12-09.md](analysis/security-session-audit-2026-12-09.md) |
 | Shared design system | [../Presentations/design-system/README.md](../Presentations/design-system/README.md) |
