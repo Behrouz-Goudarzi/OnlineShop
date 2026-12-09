@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using OnlineShop.Services.Payments.Domain.Refunds.Enumerations;
 using OnlineShop.Services.Payments.Domain.Transactions;
 using OnlineShop.Services.Payments.Domain.Transactions.Enumerations;
@@ -28,8 +29,9 @@ internal static class ConfirmPaymentEndpoint
 
     private static async Task<IResult> HandleAsync(ConfirmPaymentRequest request, PaymentsDbContext db,
         IOrderPaymentSettler orders, IOrderPaymentReader orderReader, IPaymentGateway gateway, RefundService refunds,
-        CancellationToken ct)
+        ILoggerFactory loggerFactory, CancellationToken ct)
     {
+        var logger = loggerFactory.CreateLogger("OnlineShop.Payments.ConfirmPaymentEndpoint");
         // The payload as received, kept for the audit trail. It carries the gateway token and the
         // signature value only; no key or card data ever reaches this endpoint.
         var rawBody = System.Text.Json.JsonSerializer.Serialize(request);
@@ -143,14 +145,22 @@ internal static class ConfirmPaymentEndpoint
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        transaction.Succeed(request.Token, now);
-        await CompleteStartAttemptAsync(db, transaction.Id.Value, ct);
-        Record(db, request.Token, request, rawBody,
-            decision == OrderPaymentSettlementResult.SettledByThisPayment
-                ? "settled"
-                : "settled:recovered-same-payment", receivedAt);
-        await db.SaveChangesAsync(ct);
-        await settlement.CommitAsync(ct);
+        try
+        {
+            transaction.Succeed(request.Token, now);
+            await CompleteStartAttemptAsync(db, transaction.Id.Value, ct);
+            Record(db, request.Token, request, rawBody,
+                decision == OrderPaymentSettlementResult.SettledByThisPayment
+                    ? "settled"
+                    : "settled:recovered-same-payment", receivedAt);
+            await db.SaveChangesAsync(ct);
+            await settlement.CommitAsync(ct);
+        }
+        catch (Exception exception)
+        {
+            LogSettlementGap(logger, exception, transaction.OrderId, transaction.Id.Value);
+            throw;
+        }
         return Results.Ok(new ConfirmPaymentResponse(transaction.OrderId, transaction.Id.Value, "paid",
             decision == OrderPaymentSettlementResult.AlreadySettledByThisPayment));
     }
@@ -180,6 +190,11 @@ internal static class ConfirmPaymentEndpoint
         string outcome, DateTimeOffset receivedAt) =>
         db.Set<GatewayCallback>().Add(GatewayCallback.Record(token, request.Status, request.Signature, rawBody, outcome,
             receivedAt));
+
+    private static void LogSettlementGap(ILogger logger, Exception exception, Guid orderId, Guid paymentId) =>
+        logger.LogWarning(exception,
+            "Payment result persistence failed after Orders committed. SettlementGap {SettlementGap} OrderId {OrderId} PaymentTransactionId {PaymentTransactionId}",
+            "orders-committed-payment-pending", orderId, paymentId);
 
     private static async Task CompleteStartAttemptAsync(IPaymentsDbContext db, Guid paymentId,
         CancellationToken cancellationToken)
