@@ -14,4 +14,5 @@ Last updated: 2026-12-09
 | Shared module contract health (2026-12-09) | [analysis/os-183-module-contract-health-2026-12-09.md](analysis/os-183-module-contract-health-2026-12-09.md) |
 | Identity session and refresh-token security audit (2026-12-09) | [analysis/security-session-audit-2026-12-09.md](analysis/security-session-audit-2026-12-09.md) |
 | Inventory lifecycle and mismatch audit (2026-12-09) | [analysis/inventory-lifecycle-audit-2026-12-09.md](analysis/inventory-lifecycle-audit-2026-12-09.md) |
+| Final release verification (2026-12-09) | [analysis/final-release-summary-2026-12-09.md](analysis/final-release-summary-2026-12-09.md) |
 | Shared design system | [../Presentations/design-system/README.md](../Presentations/design-system/README.md) |
