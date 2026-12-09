@@ -113,6 +113,10 @@ jobs:
         working-directory: Presentations/WebApp.React
         run: npm test
 
+      - name: Install BackOffice dependencies for responsive E2E
+        working-directory: Presentations/backoffice.react
+        run: npm ci
+
       - name: Mobile viewport E2E
         working-directory: Presentations/WebApp.React
         run: npm run test:e2e

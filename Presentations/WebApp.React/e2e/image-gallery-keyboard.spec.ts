@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('selects and announces a product image using only the keyboard', async ({ page }) => {
-  const productId = 'keyboard-gallery';
+  const productId = '11111111-1111-1111-1111-111111111111';
   await page.route('https://localhost:7126/api/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname.endsWith(`/api/catalog/products/${productId}`)) {
