@@ -21,6 +21,7 @@ const PRECACHE = [
 /* Only public catalogue data is cached; anything personal stays network-only. */
 const CACHEABLE_API = [/\/api\/catalog\//, /\/api\/stories/, /\/api\/content\//, /\/api\/site-settings/, /\/api\/advertising\//];
 const NEVER_CACHE_API = [/^\/api\/cart(?:\/|$)/, /^\/api\/identity(?:\/|$)/, /^\/api\/orders(?:\/|$)/, /^\/api\/payments(?:\/|$)/];
+const NETWORK_ONLY_PAGES = ['/account', '/orders', '/wishlist'];
 const CART_QUEUE_DB = 'onlineshop-private-browser-data';
 const CART_QUEUE_STORE = 'pending-cart-adds';
 
@@ -145,6 +146,10 @@ function isNeverCacheApi(url) {
   return NEVER_CACHE_API.some((pattern) => pattern.test(url.pathname));
 }
 
+function isNetworkOnlyPage(url) {
+  return NETWORK_ONLY_PAGES.some((path) => url.pathname === path || url.pathname.startsWith(`${path}/`));
+}
+
 async function networkFirst(request, cacheName, timeoutMs) {
   const cache = await caches.open(cacheName);
   const network = fetch(request).then((response) => {
@@ -257,6 +262,19 @@ self.addEventListener('fetch', (event) => {
   // Personal and transaction endpoints are always network-only, even if a future
   // public API rule is broadened.
   if (url.pathname.startsWith('/api/') && isNeverCacheApi(url)) return;
+
+  // Account pages must not reuse HTML cached while another user was signed in.
+  if (isNetworkOnlyPage(url)) {
+    if (request.mode === 'navigate') {
+      event.respondWith(
+        fetch(request, { cache: 'no-store' }).catch(() => new Response('This private page is unavailable while offline.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+        }))
+      );
+    }
+    return;
+  }
 
   // Page navigations: fresh HTML when online, cached page or the offline screen when not.
   if (request.mode === 'navigate') {

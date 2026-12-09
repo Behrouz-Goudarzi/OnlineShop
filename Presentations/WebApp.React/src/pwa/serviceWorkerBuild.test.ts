@@ -155,6 +155,68 @@ describe('storefront service worker build revision', () => {
     expect(networkOnlyGuard).toBeLessThan(publicApiCache);
   });
 
+  it('does not cache private account navigations or return a previous session offline', async () => {
+    const listeners = new Map<string, (event: Record<string, unknown>) => void>();
+    const cachedResponses = new Map<string, Response>();
+    const pageCache = {
+      match: vi.fn(async (request: Request) => cachedResponses.get(request.url) ?? null),
+      put: vi.fn(async (request: Request, response: Response) => { cachedResponses.set(request.url, response.clone()); })
+    };
+    const cacheStorage = {
+      open: vi.fn(async () => pageCache),
+      match: vi.fn(async (request: string | Request) => cachedResponses.get(typeof request === 'string' ? new URL(request, 'https://shop.test').href : request.url) ?? null)
+    };
+    const localFetch = vi.fn()
+      .mockResolvedValueOnce(new Response('private response from session A', { status: 200 }))
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(new Response('private response from session A', { status: 200 }))
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(new Response('private response from session A', { status: 200 }))
+      .mockRejectedValueOnce(new TypeError('offline'));
+    const workerScope = {
+      addEventListener: (type: string, listener: (event: Record<string, unknown>) => void) => listeners.set(type, listener),
+      location: { origin: 'https://shop.test' }
+    };
+    const worker = await readFile(resolve(process.cwd(), 'public/sw.js'), 'utf8');
+    runInNewContext(worker, { self: workerScope, caches: cacheStorage, fetch: localFetch, URL, Response });
+    const fetchListener = listeners.get('fetch');
+    if (!fetchListener) throw new Error('Worker did not register a fetch listener');
+
+    const dispatchNavigation = async (path: string) => {
+      let responsePromise: Promise<Response> | undefined;
+      fetchListener({
+        request: { method: 'GET', url: `https://shop.test${path}`, mode: 'navigate', headers: new Headers() },
+        preloadResponse: Promise.resolve(null),
+        respondWith: (response: Promise<Response>) => { responsePromise = response; }
+      });
+      if (!responsePromise) throw new Error(`Worker did not intercept private navigation ${path}`);
+      return responsePromise;
+    };
+
+    for (const path of ['/account', '/orders/123', '/wishlist']) {
+      const onlineResponse = await dispatchNavigation(path);
+      expect(await onlineResponse.text()).toBe('private response from session A');
+      expect(pageCache.put).not.toHaveBeenCalled();
+
+      const offlineResponse = await dispatchNavigation(path);
+      expect(offlineResponse.status).toBe(503);
+      expect(offlineResponse.headers.get('Cache-Control')).toMatch(/no-store/i);
+      expect(await offlineResponse.text()).not.toContain('session A');
+      expect(pageCache.match).not.toHaveBeenCalled();
+    }
+
+    for (const callIndex of [1, 3, 5]) {
+      expect(localFetch).toHaveBeenNthCalledWith(
+        callIndex,
+        expect.objectContaining({ url: expect.stringMatching(/^https:\/\/shop\.test\//) }),
+        { cache: 'no-store' }
+      );
+    }
+    expect(cacheStorage.open).not.toHaveBeenCalled();
+    expect(cacheStorage.match).not.toHaveBeenCalled();
+    expect(cachedResponses.size).toBe(0);
+  });
+
   it('replays queued cart additions through Background Sync with the same client key', async () => {
     const worker = await readFile(resolve(process.cwd(), 'public/sw.js'), 'utf8');
 
