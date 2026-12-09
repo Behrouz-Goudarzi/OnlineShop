@@ -130,8 +130,8 @@ public sealed class OrderCancellationIdempotentHttpTests
         Assert.Equal(1L, await CountInventoryReceiptsAsync(operationId));
         Assert.Equal(1m, await SumInventoryRestockAsync(operationId));
 
-        using var replayByOtherOperator = AuthenticatedClient(factory,
-            Guid.Parse("55555555-5555-4555-8555-555555555555").ToString("D"));
+        using var replayByOtherOperator = await LoginBackOfficeAsync(factory, anonymous,
+            "admin@onlineshop.local");
         using var retryRequest = CreateRequest(order.OrderId, order.LineId, 1m, [key1], reason);
         using var retryResponse = await replayByOtherOperator.SendAsync(retryRequest);
         Assert.Equal(HttpStatusCode.OK, retryResponse.StatusCode);
@@ -282,8 +282,11 @@ public sealed class OrderCancellationIdempotentHttpTests
             Assert.Equal(HttpStatusCode.Unauthorized, invalidResponse.StatusCode);
         }
 
-        using var impersonatedOperator = AuthenticatedClient(factory,
-            Guid.Parse("66666666-6666-4666-8666-666666666666").ToString("D"), impersonated: true);
+        using var admin = await LoginBackOfficeAsync(factory, warmup, "admin@onlineshop.local");
+        using var targetOperator = await LoginBackOfficeAsync(factory, warmup);
+        using var targetIdentity = await targetOperator.GetAsync("/api/auth/me");
+        var targetOperatorId = Guid.Parse((await JsonAsync(targetIdentity)).GetProperty("id").GetString()!);
+        using var impersonatedOperator = await StartImpersonationAsync(factory, admin, targetOperatorId);
         using var impersonatedRequest = CreateRequest(order.OrderId, order.LineId, 1m,
             [Guid.NewGuid().ToString("D")]);
         using var impersonatedResponse = await impersonatedOperator.SendAsync(impersonatedRequest);
@@ -326,8 +329,7 @@ public sealed class OrderCancellationIdempotentHttpTests
         }
 
         Assert.Null(Assert.Single((await ReadOrderAsync(factory, order.OrderId)).Operations).InitiatedByUserId);
-        using var operatorB = AuthenticatedClient(factory,
-            Guid.Parse("77777777-7777-4777-8777-777777777777").ToString("D"));
+        using var operatorB = await LoginBackOfficeAsync(factory, anonymous, "admin@onlineshop.local");
         using var replayRequest = CreateRequest(order.OrderId, order.LineId, 1m, [key], reason);
         using var replayResponse = await operatorB.SendAsync(replayRequest);
         Assert.Equal(HttpStatusCode.OK, replayResponse.StatusCode);
@@ -386,6 +388,7 @@ public sealed class OrderCancellationIdempotentHttpTests
         using var operatorA = await LoginBackOfficeAsync(factory, anonymous);
         using var operatorIdentity = await operatorA.GetAsync("/api/auth/me");
         var operatorAId = Guid.Parse((await JsonAsync(operatorIdentity)).GetProperty("id").GetString()!);
+        using var admin = await LoginBackOfficeAsync(factory, anonymous, "admin@onlineshop.local");
 
         var productId = Guid.NewGuid();
         await SeedLocationAndProductAsync(Guid.NewGuid(), productId);
@@ -434,7 +437,7 @@ public sealed class OrderCancellationIdempotentHttpTests
             AssertNoStore(response);
         }
 
-        using (var impersonated = AuthenticatedClient(factory, operatorAId.ToString("D"), impersonated: true))
+        using (var impersonated = await StartImpersonationAsync(factory, admin, operatorAId))
         using (var request = CreateReceiptRequest(order.OrderId, [key]))
         using (var response = await impersonated.SendAsync(request))
         {
@@ -452,8 +455,7 @@ public sealed class OrderCancellationIdempotentHttpTests
         await AssertReceiptNotFoundAsync(operatorA, order.OrderId, [Guid.NewGuid().ToString("D")]);
         await AssertReceiptNotFoundAsync(operatorA, Guid.NewGuid(), [key]);
 
-        using (var otherOperator = AuthenticatedClient(factory,
-                   Guid.Parse("99999999-9999-4999-8999-999999999999").ToString("D")))
+        using (var otherOperator = await LoginBackOfficeAsync(factory, anonymous, "admin@onlineshop.local"))
             await AssertReceiptNotFoundAsync(otherOperator, order.OrderId, [key]);
 
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -490,13 +492,14 @@ public sealed class OrderCancellationIdempotentHttpTests
             $"Refusing to migrate non-fresh LocalDB database '{_database}'.");
     }
 
-    private static async Task<HttpClient> LoginBackOfficeAsync(TestApiFactory factory, HttpClient anonymous)
+    private static async Task<HttpClient> LoginBackOfficeAsync(TestApiFactory factory, HttpClient anonymous,
+        string email = "backoffice@onlineshop.local")
     {
         using var warmup = await anonymous.GetAsync("/api/catalog/categories");
         Assert.True(warmup.IsSuccessStatusCode,
             $"Test API did not start: {(int)warmup.StatusCode} {await warmup.Content.ReadAsStringAsync()}");
         using var login = await anonymous.PostAsJsonAsync("/api/auth/login/backoffice",
-            new { email = "backoffice@onlineshop.local", password = "Aa@123456" });
+            new { email, password = "Aa@123456" });
         Assert.True(login.IsSuccessStatusCode,
             $"BackOffice login failed: {(int)login.StatusCode} {await login.Content.ReadAsStringAsync()}");
         var token = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
@@ -506,17 +509,23 @@ public sealed class OrderCancellationIdempotentHttpTests
         return client;
     }
 
-    private static HttpClient AuthenticatedClient(TestApiFactory factory, string? nameIdentifier,
-        bool impersonated = false)
+    private static async Task<HttpClient> StartImpersonationAsync(TestApiFactory factory, HttpClient admin,
+        Guid targetUserId)
+    {
+        using var response = await admin.PostAsJsonAsync($"/api/admin/impersonate/{targetUserId:D}", new { });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var token = (await JsonAsync(response)).GetProperty("accessToken").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(token));
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    private static HttpClient AuthenticatedClient(TestApiFactory factory, string? nameIdentifier)
     {
         var claims = new List<Claim> { new(ClaimTypes.Role, "BackOffice") };
         if (nameIdentifier is not null)
             claims.Add(new Claim(ClaimTypes.NameIdentifier, nameIdentifier));
-        if (impersonated)
-        {
-            claims.Add(new Claim("impersonator_id", "88888888-8888-4888-8888-888888888888"));
-            claims.Add(new Claim("impersonation_read_only", "true"));
-        }
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestApiFactory.SigningKey));
         var token = new JwtSecurityToken("OnlineShop.Api", "OnlineShop.Api", claims,
