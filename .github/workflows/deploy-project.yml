@@ -201,7 +201,7 @@ jobs:
               },
               Authentication: { Issuer: "OnlineShop.Api", SigningKey: $signingKey },
               Cors: { Origins: [$webappUrl, $backofficeUrl] },
-              Database: { MigrateOnStartup: true },
+              Database: { MigrateOnStartup: false },
               Seed: { CreateDemoUsers: false, Admin: { Email: $adminEmail, Password: $adminPassword } },
               Logging: { LogLevel: { Default: "Information", "Microsoft.AspNetCore": "Warning" } },
               AllowedHosts: $allowedHosts
