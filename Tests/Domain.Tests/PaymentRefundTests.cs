@@ -78,7 +78,7 @@ public sealed class PaymentRefundTests
     }
 
     [Fact]
-    public void Wallet_result_completion_requires_exact_persisted_credit_amount_and_currency()
+    public void Wallet_result_completion_accepts_matching_source_terms_for_converted_credit()
     {
         var recipient = Guid.NewGuid();
         var refund = Refund.Request(OrderId, Guid.NewGuid(), 20_000m, "IRR", RefundDestination.Wallet,
@@ -87,7 +87,7 @@ public sealed class PaymentRefundTests
             2_000m, "TOM", 20_000m, "IRR", true);
 
         Assert.False(RefundResultWriter.IsExactCompletionEvidence(refund, null));
-        Assert.False(RefundResultWriter.IsExactCompletionEvidence(refund, convertedCredit));
+        Assert.True(RefundResultWriter.IsExactCompletionEvidence(refund, convertedCredit));
         Assert.Equal(RefundStatus.Requested, refund.Status);
         Assert.True(RefundResultWriter.IsExactCompletionEvidence(refund, convertedCredit with
         {

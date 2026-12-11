@@ -139,8 +139,5 @@ internal sealed class RefundResultWriter(PaymentsDbContext db,
         evidence is not null
         && refund.Status == RefundStatus.Requested
         && RefundWalletEvidenceEvaluator.Compare(refund, evidence).Status
-            == RefundWalletEvidenceStatus.MatchingEvidence
-        && evidence.Amount == refund.Amount
-        && !string.IsNullOrWhiteSpace(evidence.Currency)
-        && string.Equals(evidence.Currency.Trim(), refund.Currency.Trim(), StringComparison.OrdinalIgnoreCase);
+            == RefundWalletEvidenceStatus.MatchingEvidence;
 }
