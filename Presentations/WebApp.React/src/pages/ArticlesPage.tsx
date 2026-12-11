@@ -7,6 +7,7 @@ import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
 import { breadcrumbSchema, collectionPageSchema } from '../lib/schema';
 import { mediaUrl } from '../lib/site';
+import { contentPath } from '../lib/publicPaths';
 
 const crumbs = [
   { name: 'خانه', path: '/' },
@@ -44,7 +45,7 @@ export function ArticlesPage() {
                     '@type': 'ListItem',
                     position: index + 1,
                     name: article.title,
-                    url: `/pages/${encodeURIComponent(article.slug)}`
+                    url: contentPath(article.kind, article.slug)
                   }))
                 }
               ]
@@ -73,7 +74,7 @@ export function ArticlesPage() {
         <ul className="about-sections">
           {items.map((article) => (
             <li key={article.id}>
-              <Link to={`/pages/${encodeURIComponent(article.slug)}`}>
+              <Link to={contentPath(article.kind, article.slug)}>
                 {article.coverImageUrl ? (
                   <img
                     src={mediaUrl(article.coverImageUrl)}

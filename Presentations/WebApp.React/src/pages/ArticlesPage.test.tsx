@@ -47,7 +47,7 @@ describe('ArticlesPage article links', () => {
     expect(card).not.toBeNull();
     expect(within(card!).getByRole('link', { name: /Keeping pantry staples fresh/ })).toBe(articleLink);
     expect(within(card!).queryByRole('img')).toBeNull();
-    expect(articleLink.getAttribute('href')).toBe('/pages/pantry-staples-fresh');
+    expect(articleLink.getAttribute('href')).toBe('/blog/pantry-staples-fresh');
     expect(listArticlesMock).toHaveBeenCalledWith({ pageSize: 24 }, expect.any(AbortSignal));
   });
 

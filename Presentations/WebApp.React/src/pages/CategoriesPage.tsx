@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
+import { categoryPath } from '../lib/publicPaths';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { EmptyState, ErrorState } from '../components/ui/ErrorState';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
@@ -41,7 +42,7 @@ export function CategoriesPage() {
       {categories.data && categories.data.length > 0 ? (
         <div className="category-grid">
           {categories.data.map((category) => (
-            <Link key={category.id} to={`/categories/${encodeURIComponent(category.id)}`} className="category-card">
+            <Link key={category.id} to={categoryPath(category)} className="category-card">
               {category.imageUrl ? (
                 <img src={mediaUrl(category.imageUrl)} alt={category.imageAlternativeText || category.name} loading="lazy" decoding="async" width={96} height={96} />
               ) : (

@@ -10,6 +10,7 @@ import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
 import { Icon } from '../icons/Icon';
 import { absoluteUrl } from '../lib/site';
+import { contentPath } from '../lib/publicPaths';
 import { breadcrumbSchema } from '../lib/schema';
 import { APP_NAME } from '../api/config';
 import { useSite } from '../state/SiteProvider';
@@ -273,12 +274,12 @@ export function ContactPage() {
         <section className="section" aria-labelledby="contact-more">
           <div className="section-heading">
             <h2 id="contact-more">پاسخ‌های آماده</h2>
-            <Link className="text-link" to="/pages/rules">قوانین خرید</Link>
+            <Link className="text-link" to="/rules">قوانین خرید</Link>
           </div>
           <ul className="about-sections">
             {placed.map((page) => (
               <li key={page.id}>
-                <Link to={`/pages/${encodeURIComponent(page.slug)}`}>
+                <Link to={contentPath(page.kind, page.slug)}>
                   <strong>{page.title}</strong>
                   {page.summary ? <p>{page.summary}</p> : null}
                 </Link>

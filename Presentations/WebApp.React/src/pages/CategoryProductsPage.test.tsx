@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createMemoryRouter, MemoryRouter, Route, Routes, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, Route, Routes, RouterProvider, useLocation } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
 import type { Category } from '../api/types';
@@ -20,6 +20,11 @@ vi.mock('../components/product/ProductGrid', () => ({
 const listCategoriesMock = vi.mocked(listCategories);
 const listProductsMock = vi.mocked(listProducts);
 
+function CurrentPath() {
+  const location = useLocation();
+  return <output data-testid="current-path">{location.pathname}{location.search}</output>;
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((resolvePromise) => {
@@ -28,10 +33,10 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function renderCategory(categoryId = 'cat-1') {
+function renderCategory(categorySlug = 'whole-grains') {
   return render(
-    <MemoryRouter initialEntries={[`/categories/${categoryId}`]}>
-      <Routes><Route path="/categories/:categoryId" element={<CategoryProductsPage />} /></Routes>
+    <MemoryRouter initialEntries={[`/categories/${categorySlug}`]}>
+      <Routes><Route path="/categories/:categorySlug" element={<CategoryProductsPage />} /></Routes>
     </MemoryRouter>
   );
 }
@@ -47,18 +52,31 @@ describe('CategoryProductsPage category availability', () => {
   });
 
   it('shows the name and empty-products message for a known active category', async () => {
-    const category: Category = { id: 'cat-1', name: 'غلات', icon: '' };
+    const category: Category = { id: 'cat-1', slug: 'whole-grains', name: 'غلات', icon: '' };
     listCategoriesMock.mockResolvedValue([category]);
     listProductsMock.mockResolvedValue({ items: [], totalCount: 0 });
     renderCategory();
 
     expect(await screen.findByRole('heading', { name: 'غلات' })).toBeTruthy();
+    expect(listProductsMock).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'cat-1' }), expect.any(AbortSignal));
     expect(screen.getByText('در این دسته محصولی موجود نیست.')).toBeTruthy();
     expect(screen.queryByText('این دسته‌بندی در دسترس نیست')).toBeNull();
   });
 
+  it('redirects an existing category-id URL to its slug and keeps the query', async () => {
+    listCategoriesMock.mockResolvedValue([{ id: 'cat-1', slug: 'whole-grains', name: 'غلات', icon: '' }]);
+    listProductsMock.mockResolvedValue({ items: [], totalCount: 0 });
+    const router = createMemoryRouter([
+      { path: '/categories/:categorySlug', element: <><CurrentPath /><CategoryProductsPage /></> }
+    ], { initialEntries: ['/categories/cat-1?sort=price-desc'] });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() => expect(screen.getByTestId('current-path').textContent).toBe('/categories/whole-grains?sort=price-desc'));
+    expect(router.state.location.pathname).toBe('/categories/whole-grains');
+  });
+
   it('distinguishes an unknown active-category id from a valid empty category', async () => {
-    listCategoriesMock.mockResolvedValue([{ id: 'another-category', name: 'دیگر', icon: '' }]);
+    listCategoriesMock.mockResolvedValue([{ id: 'another-category', slug: 'other', name: 'دیگر', icon: '' }]);
     listProductsMock.mockResolvedValue({ items: [], totalCount: 0 });
     renderCategory();
 
@@ -73,11 +91,11 @@ describe('CategoryProductsPage category availability', () => {
     listProductsMock.mockResolvedValue({ items: [], totalCount: 0 });
     renderCategory();
 
-    await waitFor(() => expect(listProductsMock).toHaveBeenCalledTimes(1));
+    expect(listProductsMock).not.toHaveBeenCalled();
     expect(screen.queryByText('این دسته‌بندی در دسترس نیست')).toBeNull();
     expect(screen.queryByText('در این دسته محصولی موجود نیست.')).toBeNull();
 
-    activeCategories.resolve([{ id: 'another-category', name: 'دیگر', icon: '' }]);
+    activeCategories.resolve([{ id: 'another-category', slug: 'other', name: 'دیگر', icon: '' }]);
     expect(await screen.findByText('این دسته‌بندی در دسترس نیست')).toBeTruthy();
   });
 
@@ -92,7 +110,7 @@ describe('CategoryProductsPage category availability', () => {
   });
 
   it('preserves product-load errors for a known category instead of showing an empty state', async () => {
-    listCategoriesMock.mockResolvedValue([{ id: 'cat-1', name: 'غلات', icon: '' }]);
+    listCategoriesMock.mockResolvedValue([{ id: 'cat-1', slug: 'whole-grains', name: 'غلات', icon: '' }]);
     listProductsMock.mockRejectedValue(new Error('products unavailable'));
     renderCategory();
 
@@ -103,8 +121,8 @@ describe('CategoryProductsPage category availability', () => {
 
   it('requests page one on the first real navigation from category A page two to category B', async () => {
     const categories: Category[] = [
-      { id: 'cat-a', name: 'آلفا', icon: '' },
-      { id: 'cat-b', name: 'بتا', icon: '' }
+      { id: 'cat-a', slug: 'alpha', name: 'آلفا', icon: '' },
+      { id: 'cat-b', slug: 'beta', name: 'بتا', icon: '' }
     ];
     const productA = {
       id: 'product-a', name: 'Product A page two', categoryId: 'cat-a', unit: 'bag', price: 1000,
@@ -119,8 +137,8 @@ describe('CategoryProductsPage category availability', () => {
       .mockResolvedValueOnce({ items: [productB], totalCount: 1 });
     const router = createMemoryRouter([
       { path: '/categories', element: <CategoriesPage /> },
-      { path: '/categories/:categoryId', element: <CategoryProductsPage /> }
-    ], { initialEntries: ['/categories/cat-a?page=2'] });
+      { path: '/categories/:categorySlug', element: <CategoryProductsPage /> }
+    ], { initialEntries: ['/categories/alpha?page=2'] });
     render(<RouterProvider router={router} />);
 
     expect(await screen.findByText('Product A page two')).toBeTruthy();
@@ -129,11 +147,11 @@ describe('CategoryProductsPage category availability', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'دسته‌بندی‌ها' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/categories'));
-    const categoryBLink = document.querySelector<HTMLAnchorElement>('a[href="/categories/cat-b"]');
+    const categoryBLink = document.querySelector<HTMLAnchorElement>('a[href="/categories/beta"]');
     if (!categoryBLink) throw new Error('The actual category B link was not rendered.');
     fireEvent.click(categoryBLink);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/categories/cat-b'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/categories/beta'));
     expect(router.state.location.search).toBe('');
     await waitFor(() => expect(listProductsMock).toHaveBeenCalledTimes(2));
     expect(listProductsMock.mock.calls[1]?.[0]).toMatchObject({ categoryId: 'cat-b', page: 1 });
@@ -143,9 +161,9 @@ describe('CategoryProductsPage category availability', () => {
   });
 
   it('uses links for breadcrumb ancestors and plain current-page text for the active category', async () => {
-    listCategoriesMock.mockResolvedValue([{ id: 'cat-b', name: 'بتا', icon: '' }]);
+    listCategoriesMock.mockResolvedValue([{ id: 'cat-b', slug: 'beta', name: 'بتا', icon: '' }]);
     listProductsMock.mockResolvedValue({ items: [], totalCount: 0 });
-    renderCategory('cat-b');
+    renderCategory('beta');
 
     expect(await screen.findByRole('heading', { name: 'بتا' })).toBeTruthy();
     const breadcrumb = screen.getByRole('navigation', { name: 'مسیر صفحه' });
@@ -156,6 +174,6 @@ describe('CategoryProductsPage category availability', () => {
     expect(breadcrumb.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(currentPage?.tagName).toBe('SPAN');
     expect(currentPage?.closest('a')).toBeNull();
-    expect(breadcrumb.querySelector('a[href="/categories/cat-b"]')).toBeNull();
+    expect(breadcrumb.querySelector('a[href="/categories/beta"]')).toBeNull();
   });
 });

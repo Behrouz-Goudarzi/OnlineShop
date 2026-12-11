@@ -2,6 +2,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { APP_NAME } from '../../api/config';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
+import { categoryPath } from '../../lib/publicPaths';
 import { useAsync } from '../../hooks/useAsync';
 import { Icon } from '../../icons/Icon';
 import { accountLinks, mainLinks } from '../../navigation/links';
@@ -277,7 +278,7 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
             <h2 id="side-nav-categories-title">خرید بر اساس دسته</h2>
             <div className="side-nav-chips">
               {(categories.data ?? []).slice(0, 6).map((category) => (
-                <NavLink key={category.id} to={`/categories/${encodeURIComponent(category.id)}`} onClick={onClose}>
+                <NavLink key={category.id} to={categoryPath(category)} onClick={onClose}>
                   {category.name}
                 </NavLink>
               ))}

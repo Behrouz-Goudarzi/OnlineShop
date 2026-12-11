@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
+import { categoryPath } from '../../lib/publicPaths';
 import { useAsync } from '../../hooks/useAsync';
 import { mainLinks } from '../../navigation/links';
 import { SearchSuggest } from './SearchSuggest';
@@ -175,7 +176,7 @@ function SearchOverlay({ origin, onClose }: { origin: SearchOrigin; onClose: () 
               <Link
                 key={category.id}
                 className="search-chip"
-                to={`/categories/${encodeURIComponent(category.id)}`}
+                to={categoryPath(category)}
                 onClick={onClose}
               >
                 {category.name}

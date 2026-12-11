@@ -419,7 +419,10 @@ if (process.env.PRERENDER_CATALOG === 'true') {
   }
 
   for (const category of categories ?? []) {
-    const path = `/categories/${encodeURIComponent(category.id)}`;
+    if (typeof category.slug !== 'string' || category.slug.trim() === '') {
+      throw new Error(`Category catalogue row ${category.id ?? '(unknown)'} slug is missing.`);
+    }
+    const path = `/categories/${encodeURIComponent(category.slug)}`;
     const items = products.filter((product) => product.categoryId === category.id);
     routes.push({
       path,

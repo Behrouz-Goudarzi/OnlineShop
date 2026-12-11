@@ -9,6 +9,7 @@ import { Icon, resolveIcon } from '../icons/Icon';
 import { absoluteUrl, mediaUrl } from '../lib/site';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { breadcrumbSchema } from '../lib/schema';
+import { contentPath } from '../lib/publicPaths';
 import { APP_NAME } from '../api/config';
 import { useSite } from '../state/SiteProvider';
 
@@ -149,7 +150,7 @@ export function AboutPage() {
           <div className="about-facts-links">
             {settings?.telegramUrl ? <a href={settings.telegramUrl} target="_blank" rel="noreferrer">تلگرام</a> : null}
             {settings?.instagramUrl ? <a href={settings.instagramUrl} target="_blank" rel="noreferrer">اینستاگرام</a> : null}
-            <Link to="/pages/rules">قوانین خرید</Link>
+            <Link to="/rules">قوانین خرید</Link>
           </div>
         </aside>
       </section>
@@ -164,7 +165,7 @@ export function AboutPage() {
           <ul className="about-sections">
             {placed.map((page) => (
               <li key={page.id}>
-                <Link to={`/pages/${encodeURIComponent(page.slug)}`}>
+                <Link to={contentPath(page.kind, page.slug)}>
                   {page.coverImageUrl ? (
                     <img src={mediaUrl(page.coverImageUrl)} alt="" loading="lazy" decoding="async" width={320} height={200} />
                   ) : null}

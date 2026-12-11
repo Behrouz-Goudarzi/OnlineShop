@@ -73,7 +73,7 @@ export function Footer({ settings }: { settings: PublicSiteSettings | null }) {
         <nav aria-label="پیوندهای پابرگ">
           <Link to="/about">درباره ما</Link>
           <Link to="/contact">ارتباط با ما</Link>
-          <Link to="/pages/rules">قوانین خرید</Link>
+          <Link to="/rules">قوانین خرید</Link>
         </nav>
       </div>
       {!location.pathname.startsWith('/checkout') ? <TrustBadgeSlot settings={settings} className="footer-trust-badge" /> : null}

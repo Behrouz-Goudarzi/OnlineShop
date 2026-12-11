@@ -149,7 +149,7 @@ export function LoginPage() {
           </form>
 
           <p className="muted">
-            با ورود، <Link className="text-link" to="/pages/rules">قوانین خرید</Link> را می‌پذیرید.
+            با ورود، <Link className="text-link" to="/rules">قوانین خرید</Link> را می‌پذیرید.
           </p>
         </section>
       </div>

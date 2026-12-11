@@ -43,7 +43,7 @@ export function App() {
         <Route element={<Shell />}>
           <Route index element={<HomePage />} />
           <Route path="categories" element={<CategoriesPage />} />
-          <Route path="categories/:categoryId" element={<CategoryProductsPage />} />
+          <Route path="categories/:categorySlug" element={<CategoryProductsPage />} />
           <Route path="search" element={<BrowsePage />} />
           <Route path="offers" element={<OffersPage />} />
           <Route path="products/:productId" element={<ProductDetailsPage />} />
@@ -54,6 +54,9 @@ export function App() {
           <Route path="articles" element={<ArticlesPage />} />
           <Route path="contact" element={<ContactPage />} />
           <Route path="pages/:slug" element={<ContentPage />} />
+          <Route path="blog/:slug" element={<ContentPage />} />
+          <Route path="news/:slug" element={<ContentPage />} />
+          <Route path="magazine/:slug" element={<ContentPage />} />
           <Route path="rules" element={<Deferred><RulesPage /></Deferred>} />
           <Route path="faq" element={<Deferred><FaqPage /></Deferred>} />
           <Route path="stories" element={<StoriesPage />} />

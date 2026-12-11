@@ -158,6 +158,7 @@ describe('OrdersPage payment action', () => {
 
     const paidRow = (await screen.findByText('ORD-100003')).closest('tr') as HTMLElement;
     const pendingRow = (await screen.findByText('ORD-100004')).closest('tr') as HTMLElement;
+    expect(within(paidRow).getByText(/\u0631\u06cc\u0627\u0644/)).toBeTruthy();
     expect(within(paidRow).getByText('پرداخت‌شده')).toBeTruthy();
     expect(within(pendingRow).getByText('در انتظار پرداخت')).toBeTruthy();
     expect(within(paidRow).queryByText('در انتظار پرداخت')).toBeNull();

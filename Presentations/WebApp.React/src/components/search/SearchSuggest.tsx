@@ -5,6 +5,7 @@ import { listCategories } from '../../api/resources/catalog/actions/listCategori
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import type { Category, Product } from '../../api/types';
 import { productDetailPath } from '../../lib/productUrl';
+import { categoryPath } from '../../lib/publicPaths';
 import { Icon, type IconName } from '../../icons/Icon';
 
 const RECENT_KEY = 'shop:recent-searches';
@@ -121,7 +122,7 @@ export function SearchSuggest({ variant = 'header', initialValue = '', onSearch,
         id: `category-${category.id}`,
         label: category.name,
         hint: 'دسته‌بندی',
-        href: `/categories/${encodeURIComponent(category.id)}`
+        href: categoryPath(category)
       }));
 
     const matchedProducts = products.slice(0, 6).map<Option>((product) => ({

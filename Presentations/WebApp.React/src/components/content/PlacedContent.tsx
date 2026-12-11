@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { getPlacement } from '../../api/resources/content/actions/getPlacement';
 import { useAsync } from '../../hooks/useAsync';
 import { mediaUrl } from '../../lib/site';
+import { contentPath } from '../../lib/publicPaths';
 
 /**
  * Renders the published content pages an editor placed for one spot of the storefront
@@ -33,7 +34,7 @@ export function PlacedContent({
       <ul className="about-sections">
         {items.map((page) => (
           <li key={page.id}>
-            <Link to={`/pages/${encodeURIComponent(page.slug)}`}>
+            <Link to={contentPath(page.kind, page.slug)}>
               {page.coverImageUrl ? (
                 <img src={mediaUrl(page.coverImageUrl)} alt="" loading="lazy" decoding="async" width={320} height={200} />
               ) : null}

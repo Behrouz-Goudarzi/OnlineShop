@@ -31,6 +31,7 @@ import { useCompare } from '../state/CompareProvider';
 import { useWishlist } from '../state/WishlistProvider';
 import { formatQuantity, formatNumber } from '../lib/quantity';
 import { productDetailPath } from '../lib/productUrl';
+import { categoryPath } from '../lib/publicPaths';
 import { breadcrumbSchema, faqSchema, productSchema } from '../lib/schema';
 import { absoluteUrl, currencyTitle, mediaUrl } from '../lib/site';
 
@@ -175,11 +176,12 @@ export function ProductDetailsPage() {
     if (!currentProduct) return null;
     const data = currentProduct;
     const path = productDetailPath(data);
-    const categoryName = categories.data?.find((category) => category.id === data.categoryId)?.name ?? null;
+    const productCategory = categories.data?.find((category) => category.id === data.categoryId);
+    const categoryName = productCategory?.name ?? null;
     const crumbs = [
       { name: 'خانه', path: '/' },
       { name: 'فروشگاه', path: '/search' },
-      ...(categoryName ? [{ name: categoryName, path: `/categories/${encodeURIComponent(data.categoryId)}` }] : []),
+      ...(productCategory ? [{ name: productCategory.name, path: categoryPath(productCategory) }] : []),
       { name: data.name, path }
     ];
 
@@ -227,12 +229,13 @@ export function ProductDetailsPage() {
     data.originalPrice === null || data.originalPrice === undefined
       ? null
       : Math.round(policy.byWeight ? (data.originalPrice * quantity) / 1000 : data.originalPrice * quantity);
-  const categoryName = categories.data?.find((category) => category.id === data.categoryId)?.name ?? null;
+  const productCategory = categories.data?.find((category) => category.id === data.categoryId);
+  const categoryName = productCategory?.name ?? null;
   const faq = productFaq(data);
   const crumbs = [
     { name: 'خانه', path: '/' },
     { name: 'فروشگاه', path: '/search' },
-    ...(categoryName ? [{ name: categoryName, path: `/categories/${encodeURIComponent(data.categoryId)}` }] : []),
+    ...(productCategory ? [{ name: productCategory.name, path: categoryPath(productCategory) }] : []),
     { name: data.name, path: productDetailPath(data) }
   ];
 

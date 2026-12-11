@@ -7,6 +7,7 @@ import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
 import { articleSchema, breadcrumbSchema } from '../lib/schema';
 import { mediaUrl } from '../lib/site';
+import { contentPath } from '../lib/publicPaths';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -26,7 +27,7 @@ export function ContentPage() {
   // D2: a missing slug is a friendly not-found page, not a blank screen.
   if (!page.data) return <NotFoundPage />;
 
-  const path = `/pages/${encodeURIComponent(page.data.slug)}`;
+  const path = contentPath(page.data.kind, page.data.slug);
   const crumbs = [
     { name: 'خانه', path: '/' },
     { name: page.data.title, path }

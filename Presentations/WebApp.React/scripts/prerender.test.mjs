@@ -244,7 +244,7 @@ test('catalog and story route keys may match across their separate lists', async
       rmSync(root, { recursive: true, force: true });
     }
   }, {
-    categories: [{ id: sharedKey, name: 'Shared key category' }],
+    categories: [{ id: sharedKey, slug: sharedKey, name: 'Shared key category' }],
     stories: [{ slug: sharedKey, title: 'Shared key story' }],
     details: { [sharedKey]: { slug: sharedKey, slides: [] } }
   });
@@ -843,7 +843,7 @@ test('catalog prerender rejects categories or stories missing their required dis
   const scenarios = [
     {
       name: 'category name',
-      fixture: { totalCount: 0, products: [], categories: [{ id: 'fixture-category' }], stories: [] },
+      fixture: { totalCount: 0, products: [], categories: [{ id: 'fixture-category', slug: 'fixture-category' }], stories: [] },
       diagnostic: /\/api\/catalog\/categories row 1 name is missing/i
     },
     {
@@ -1323,9 +1323,9 @@ test('product and category image URLs use the API origin and keep CDN and storef
       { id: 'default-product', name: 'عدس پیش‌فرض', categoryId: 'api-category', price: 1000, currency: 'IRR', unit: 'بسته', available: true, imageUrl: '' }
     ],
     categories: [
-      { id: 'api-category', name: 'حبوبات API', imageUrl: '/Uploads/pulses.jpg' },
-      { id: 'absolute-category', name: 'حبوبات CDN', imageUrl: 'https://cdn.example/pulses.jpg' },
-      { id: 'default-category', name: 'حبوبات پیش‌فرض' }
+      { id: 'api-category', slug: 'api-pulses', name: 'حبوبات API', imageUrl: '/Uploads/pulses.jpg' },
+      { id: 'absolute-category', slug: 'cdn-pulses', name: 'حبوبات CDN', imageUrl: 'https://cdn.example/pulses.jpg' },
+      { id: 'default-category', slug: 'default-pulses', name: 'حبوبات پیش‌فرض' }
     ],
     stories: []
   };
@@ -1362,16 +1362,16 @@ test('product and category image URLs use the API origin and keep CDN and storef
       assert.equal(metaContent(defaultProductHtml, 'name', 'twitter:image'), storefrontImage);
       assert.deepEqual(defaultProduct.image, [storefrontImage]);
 
-      const apiCategoryHtml = htmlFor('categories', 'api-category');
+      const apiCategoryHtml = htmlFor('categories', 'api-pulses');
       const apiCategoryImage = `${api}/Uploads/pulses.jpg`;
       assert.equal(metaContent(apiCategoryHtml, 'property', 'og:image'), apiCategoryImage);
       assert.equal(metaContent(apiCategoryHtml, 'name', 'twitter:image'), apiCategoryImage);
 
-      const absoluteCategoryHtml = htmlFor('categories', 'absolute-category');
+      const absoluteCategoryHtml = htmlFor('categories', 'cdn-pulses');
       assert.equal(metaContent(absoluteCategoryHtml, 'property', 'og:image'), 'https://cdn.example/pulses.jpg');
       assert.equal(metaContent(absoluteCategoryHtml, 'name', 'twitter:image'), 'https://cdn.example/pulses.jpg');
 
-      const defaultCategoryHtml = htmlFor('categories', 'default-category');
+      const defaultCategoryHtml = htmlFor('categories', 'default-pulses');
       assert.equal(metaContent(defaultCategoryHtml, 'property', 'og:image'), storefrontImage);
       assert.equal(metaContent(defaultCategoryHtml, 'name', 'twitter:image'), storefrontImage);
     } finally {
@@ -1383,10 +1383,10 @@ test('product and category image URLs use the API origin and keep CDN and storef
 test('product detail routes, category links, canonical URLs and sitemap use the public catalog slug', async () => {
   const storyFixture = {
     products: [{
-      id: 'internal-product-id', slug: 'public-beras', name: 'برنج تازه', categoryId: 'rice',
+      id: 'internal-product-id', slug: 'public-beras', name: 'برنج تازه', categoryId: 'rice-internal-id',
       price: 1000, currency: 'IRR', unit: 'بسته', available: true, imageUrl: '', description: 'برنج'
     }],
-    categories: [{ id: 'rice', name: 'برنج' }],
+    categories: [{ id: 'rice-internal-id', slug: 'rice', name: 'برنج' }],
     stories: []
   };
 
@@ -1402,6 +1402,7 @@ test('product detail routes, category links, canonical URLs and sitemap use the 
       const productHtml = readFileSync(productHtmlPath, 'utf8');
       assert.match(productHtml, /<link rel="canonical" href="https:\/\/storefront\.test\/products\/public-beras"/);
       const categoryHtml = readFileSync(join(root, 'dist', 'categories', 'rice', 'index.html'), 'utf8');
+      assert.equal(existsSync(join(root, 'dist', 'categories', 'rice-internal-id', 'index.html')), false);
       assert.match(categoryHtml, /href="\/products\/public-beras"/);
       assert.match(readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8'), /https:\/\/storefront\.test\/products\/public-beras/);
     } finally {

@@ -134,7 +134,7 @@ describe('BrowsePage page query', () => {
     expect(listProductsMock).toHaveBeenCalledTimes(1);
     expect(router.state.location.search).toBe(initialSearch.slice('/search'.length));
 
-    categoryRetry.resolve([{ id: 'cat-1', name: 'غلات', icon: '' }]);
+    categoryRetry.resolve([{ id: 'cat-1', slug: 'whole-grains', name: 'غلات', icon: '' }]);
     await waitFor(() => expect(screen.queryByText('دسته‌بندی‌ها بارگیری نشدند')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'دسته' }));
     expect(await screen.findByRole('option', { name: 'غلات' })).toBeTruthy();
@@ -158,7 +158,7 @@ describe('BrowsePage page query', () => {
       currency: 'IRR', imageUrl: '', description: '', available: true
     } satisfies Product;
     const filteredResults = deferred<Awaited<ReturnType<typeof listProducts>>>();
-    listCategoriesMock.mockResolvedValue([{ id: 'cat-1', name: 'غلات', icon: '' }]);
+    listCategoriesMock.mockResolvedValue([{ id: 'cat-1', slug: 'whole-grains', name: 'غلات', icon: '' }]);
     listProductsMock.mockResolvedValueOnce({ items: [fixture], totalCount: 2 })
       .mockReturnValueOnce(filteredResults.promise);
     render(<MemoryRouter initialEntries={['/search']}><BrowsePage /></MemoryRouter>);

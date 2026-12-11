@@ -1,4 +1,4 @@
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
@@ -10,25 +10,31 @@ import { ProductGrid } from '../components/product/ProductGrid';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
 import { breadcrumbSchema, collectionPageSchema, itemListSchema } from '../lib/schema';
+import { categoryPath as categoryUrl } from '../lib/publicPaths';
 
 const PAGE_SIZE = 12;
 
 export function CategoryProductsPage() {
-  const { categoryId = '' } = useParams();
+  const { categorySlug = '' } = useParams();
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get('page') ?? '1') || 1);
   const sort = params.get('sort') ?? 'name';
 
   const categories = useAsync((signal) => listCategories(signal), []);
+  const category = categories.data?.find((item) => item.slug === categorySlug)
+    ?? categories.data?.find((item) => item.id === categorySlug);
+  const legacyCategoryUrl = Boolean(category && category.id === categorySlug && category.slug !== categorySlug);
   const products = useAsync(
-    (signal) => listProducts({ categoryId, sort, page, pageSize: PAGE_SIZE }, signal),
-    [categoryId, sort, page]
+    (signal) => category
+      ? listProducts({ categoryId: category.id, sort, page, pageSize: PAGE_SIZE }, signal)
+      : Promise.resolve({ items: [], totalCount: 0 }),
+    [category?.id, sort, page]
   );
 
-  const category = categories.data?.find((item) => item.id === categoryId);
   const categoryUnavailable = categories.data !== null && !categories.error && !category;
   const activeCategoryLoaded = categories.data !== null && !categories.error && Boolean(category);
-  const categoryPath = `/categories/${encodeURIComponent(categoryId)}`;
+  const categoryPath = category ? categoryUrl(category) : `/categories/${encodeURIComponent(categorySlug)}`;
   const crumbs = [
     { name: 'خانه', path: '/' },
     { name: 'دسته‌بندی‌ها', path: '/categories' },
@@ -45,6 +51,10 @@ export function CategoryProductsPage() {
       ? [itemListSchema(products.data.items, { name: category?.name ?? 'محصولات', path: categoryPath })]
       : [])
   ];
+
+  if (legacyCategoryUrl && category) {
+    return <Navigate replace to={`${categoryPath}${location.search}`} />;
+  }
 
   return (
     <>

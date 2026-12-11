@@ -68,5 +68,11 @@ export function screenFor(pathname: string): ScreenInfo {
     return { title: 'استوری آشپزی', icon: 'Recipes', description: 'دستور پخت و پکیج مواد' };
   if (pathname.startsWith('/pages/'))
     return { title: 'صفحهٔ محتوا', icon: 'Page', description: 'صفحهٔ ثابت فروشگاه' };
+  if (pathname.startsWith('/blog/'))
+    return { title: 'مقاله', icon: 'Page', description: 'راهنمای خرید و نگهداری' };
+  if (pathname.startsWith('/news/'))
+    return { title: 'خبر', icon: 'Page', description: 'خبرهای فروشگاه' };
+  if (pathname.startsWith('/magazine/'))
+    return { title: 'مجله', icon: 'Page', description: 'شماره‌های مجلهٔ فروشگاه' };
   return { title: 'صفحهٔ فروشگاه', icon: 'Store', description: 'ادامهٔ خرید' };
 }

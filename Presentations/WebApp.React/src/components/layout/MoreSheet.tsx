@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
+import { categoryPath } from '../../lib/publicPaths';
 import { useAsync } from '../../hooks/useAsync';
 import { Icon, type IconName } from '../../icons/Icon';
 import { useCart } from '../../state/CartProvider';
@@ -150,7 +151,7 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
         {(categories.data ?? []).length > 0 ? (
           <div className="sheet-chips" aria-label="دسته‌بندی‌ها">
             {(categories.data ?? []).slice(0, 8).map((category) => (
-              <Link key={category.id} to={`/categories/${encodeURIComponent(category.id)}`} onClick={onClose}>
+              <Link key={category.id} to={categoryPath(category)} onClick={onClose}>
                 {category.name}
               </Link>
             ))}

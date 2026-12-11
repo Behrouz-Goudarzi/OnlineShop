@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { listCategories } from '../api/resources/catalog/actions/listCategories';
+import { categoryPath } from '../lib/publicPaths';
 import { listProducts } from '../api/resources/catalog/actions/listProducts';
 import { listStories } from '../api/resources/stories/actions/listStories';
 import { AdBanner } from '../components/ui/AdBanner';
@@ -105,7 +106,7 @@ export function HomePage() {
             {categories.data.map((category) => (
               <Link
                 key={category.id}
-                to={`/categories/${encodeURIComponent(category.id)}`}
+                to={categoryPath(category)}
                 className="category-chip"
                 title={category.name}
               >
