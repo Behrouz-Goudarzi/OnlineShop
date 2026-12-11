@@ -10,6 +10,12 @@ precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 clientsClaim();
 
+self.addEventListener('notificationclick', (event) => {
+  if (event.notification.tag !== 'support-message') return;
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow('/support'));
+});
+
 // Keep authenticated API responses and user data network-only.
 const appShell = createHandlerBoundToURL('/index.html');
 const offlinePage = createHandlerBoundToURL('/offline.html');

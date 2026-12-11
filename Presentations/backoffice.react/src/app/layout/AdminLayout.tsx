@@ -34,6 +34,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthProvider';
+import { SupportNotifications } from '../../features/engagement/SupportNotifications';
 import { canUseBackOffice, canUseCashier } from '../../auth/permissions';
 import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/ui/ToastProvider';
@@ -401,6 +402,7 @@ export function AdminLayout() {
             </div>
           )}
           <div className={styles.topbarActions}>
+            {canReadActionCenter && <SupportNotifications className={styles.iconButton} />}
             {canReadActionCenter && <button
               type="button"
               className={styles.iconButton}

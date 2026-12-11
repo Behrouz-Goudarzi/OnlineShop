@@ -1,0 +1,19 @@
+.trigger {
+  position: fixed;
+  inset-inline-end: max(1rem, env(safe-area-inset-left));
+  inset-block-end: calc(1rem + max(var(--bottom-nav-space, 0px), env(safe-area-inset-bottom)));
+  z-index: 20;
+  min-block-size: 44px;
+}
+.dialog {
+  inline-size: min(36rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--glass-border);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--text);
+}
+.dialog::backdrop { background: rgb(0 0 0 / .5); }
+.header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }

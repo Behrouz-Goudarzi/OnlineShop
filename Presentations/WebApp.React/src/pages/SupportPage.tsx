@@ -7,7 +7,7 @@ const api = 'api/support';
 type Item = { id: string; subject: string; closed: boolean };
 type Thread = Item & { hasOlder: boolean; messages: { id: string; staff: boolean; text: string; createdAt: string }[] };
 
-export function SupportPage() {
+export function SupportPage({ embedded = false }: { embedded?: boolean }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [id, setId] = useState('');
   const [thread, setThread] = useState<Thread | null>(null);
@@ -79,8 +79,7 @@ export function SupportPage() {
   }
 
   return <section className={styles.page}>
-    <Seo title="پشتیبانی آنلاین | فروشگاه" noIndex />
-    <h1>پشتیبانی آنلاین</h1>
+    {!embedded && <><Seo title="پشتیبانی آنلاین | فروشگاه" noIndex /><h1>پشتیبانی آنلاین</h1></>}
     <button type="button" className="button" disabled={busy} onClick={() => open('')}>گفت‌وگوی جدید</button>
     {readError && <p role="alert">دریافت گفت‌وگو ناموفق بود. <button type="button" className="button" onClick={() => refresh(value => value + 1)}>تلاش مجدد</button></p>}
     {!items && !readError && <p role="status">در حال بارگذاری…</p>}

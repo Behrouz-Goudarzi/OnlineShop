@@ -52,6 +52,14 @@ internal static class SupportEndpoints
         }).RequireRateLimiting("public-write");
         if (staff)
         {
+            group.MapGet("/latest-customer-message", async (HttpContext context, IEngagementDbContext db, CancellationToken ct) =>
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                var id = await db.Query<SupportMessage>().Where(item => !item.Staff)
+                    .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
+                    .Select(item => (Guid?)item.Id).FirstOrDefaultAsync(ct);
+                return Results.Ok(new { id });
+            });
             group.MapPut("/{id:guid}/status", async (IEngagementDbContext db, Guid id, StatusRequest request, CancellationToken ct) =>
             {
                 var conversation = await db.Set<SupportConversation>().SingleOrDefaultAsync(item => item.Id == id, ct);

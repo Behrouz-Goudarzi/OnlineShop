@@ -9,6 +9,7 @@ import { BottomNav } from './BottomNav';
 import { CompareBar } from '../ui/CompareBar';
 import { Footer } from './Footer';
 import { Header } from './Header';
+import { SupportLauncher } from './SupportLauncher';
 
 export function Shell() {
   const { settings } = useSite();
@@ -37,6 +38,7 @@ export function Shell() {
       <Footer settings={settings} />
       <BottomNav />
       <CompareBar />
+      {location.pathname !== '/support' && <SupportLauncher />}
     </div>
   );
 }
