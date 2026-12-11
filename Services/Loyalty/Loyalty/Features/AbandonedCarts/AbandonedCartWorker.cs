@@ -23,7 +23,7 @@ internal sealed class AbandonedCartWorker(IServiceScopeFactory scopes, IOptions<
         {
             try
             {
-                await SweepAsync(stoppingToken);
+                await SweepOnceAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -44,6 +44,8 @@ internal sealed class AbandonedCartWorker(IServiceScopeFactory scopes, IOptions<
             }
         }
     }
+
+    internal Task SweepOnceAsync(CancellationToken cancellationToken) => SweepAsync(cancellationToken);
 
     private async Task SweepAsync(CancellationToken cancellationToken)
     {

@@ -36,6 +36,7 @@ public class TestApiFactory : WebApplicationFactory<Program>
     private readonly string _connectionString;
     private readonly string _webRoot;
     private readonly IReadOnlyDictionary<string, string> _settings;
+    private readonly RecordingNotificationSink _notifications = new();
 
     public int GatewayStartCalls => Volatile.Read(ref _gatewayStartCalls);
     public int GatewayRefundCalls => Volatile.Read(ref _gatewayRefundCalls);
@@ -43,6 +44,7 @@ public class TestApiFactory : WebApplicationFactory<Program>
     public PaymentStartCall? LastGatewayStart => Volatile.Read(ref _lastGatewayStart);
     public PaymentVerifyCall? LastGatewayVerify => Volatile.Read(ref _lastGatewayVerify);
     public IReadOnlyList<PaymentAcceptedStart> AcceptedGatewayStarts => _acceptedGatewayStarts.ToArray();
+    public RecordingNotificationSink Notifications => _notifications;
 
     internal void LoseNextGatewayStartResponse() => Volatile.Write(ref _loseNextGatewayStartResponse, 1);
 
@@ -151,6 +153,14 @@ public class TestApiFactory : WebApplicationFactory<Program>
         });
         builder.ConfigureTestServices(services =>
         {
+            var abandonedCartWorker = services.FirstOrDefault(descriptor =>
+                descriptor.ServiceType == typeof(IHostedService)
+                && descriptor.ImplementationType == typeof(OnlineShop.Services.Loyalty.Features.AbandonedCarts.AbandonedCartWorker));
+            if (abandonedCartWorker is not null) services.Remove(abandonedCartWorker);
+
+            services.RemoveAll<OnlineShop.Shared.Contracts.INotificationSink>();
+            services.AddSingleton<OnlineShop.Shared.Contracts.INotificationSink>(_notifications);
+
             var walletRegistration = services.Last(descriptor =>
                 descriptor.ServiceType == typeof(OnlineShop.Shared.Contracts.IPaymentRefundWallet));
             services.RemoveAll<OnlineShop.Shared.Contracts.IPaymentRefundWallet>();
