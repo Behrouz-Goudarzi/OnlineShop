@@ -308,7 +308,7 @@ export function AdminLayout() {
 
   return (
     <div className={`${styles.frame} ${compact ? styles.compact : ''}`}>
-      <a className="visually-hidden" href="#main-content">رفتن به محتوای اصلی</a>
+      <a className={styles.skipLink} href="#main-content">رفتن به محتوای اصلی</a>
 
       <aside
         className={`${styles.sidebar} ${navOpen ? styles.sidebarOpen : ''}`}
@@ -418,7 +418,7 @@ export function AdminLayout() {
           </div>
         </header>
 
-        <main id="main-content" className={styles.main}>
+        <main id="main-content" className={styles.main} tabIndex={-1}>
           <Outlet />
         </main>
       </div>
