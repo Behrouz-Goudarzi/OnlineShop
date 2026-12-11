@@ -118,6 +118,8 @@
   border: 1px solid var(--line);
 }
 
+.imagePreview { display: grid; gap: 0.5rem; }
+
 .check {
   display: flex;
   align-items: center;

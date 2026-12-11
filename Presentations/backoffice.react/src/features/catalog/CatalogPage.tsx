@@ -10,6 +10,7 @@ import { ApiError } from '../../api/errors';
 import { PageError, PageLoading, EmptyState } from '../../components/ui/PageState';
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatMoney, formatNumber } from '../../lib/format';
+import { mediaUrl } from '../../lib/mediaUrl';
 import styles from './CatalogPage.module.css';
 
 const PAGE_SIZE = 20;
@@ -159,7 +160,7 @@ export function CatalogPage() {
                     <td data-label="محصول">
                       <div className={styles.productCell}>
                         {product.defaultImageUrl || product.imageUrl ? (
-                          <img src={product.defaultImageUrl || product.imageUrl} alt="" loading="lazy" />
+                          <img src={mediaUrl(product.defaultImageUrl || product.imageUrl)} alt="" loading="lazy" />
                         ) : (
                           <span className={styles.imageFallback} aria-hidden="true" />
                         )}

@@ -43,6 +43,7 @@ import { PageError, PageLoading } from '../../components/ui/PageState';
 import { ConfirmDialog } from '../../components/ds/ConfirmDialog';
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatDate, formatMoney, formatNumber } from '../../lib/format';
+import { mediaUrl } from '../../lib/mediaUrl';
 import { isHttpUrl, isRequired } from '../../lib/validation';
 import styles from './ProductEditorPage.module.css';
 
@@ -254,11 +255,18 @@ export function ProductEditorPage() {
     setActionBusy(label);
     setFormError(null);
     try {
-      await action();
+      try {
+        await action();
+      } catch (cause) {
+        setFormError(cause instanceof Error ? cause.message : `${label} انجام نشد.`);
+        return;
+      }
       notify(`${label} انجام شد.`, 'success');
-      await refresh();
-    } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : `${label} انجام نشد.`);
+      try {
+        await refresh();
+      } catch {
+        setFormError(`عملیات ${label} انجام شد، اما بازخوانی اطلاعات محصول ناموفق بود.`);
+      }
     } finally {
       setActionBusy(null);
     }
@@ -528,7 +536,7 @@ export function ProductEditorPage() {
           </div>
 
           {isNew ? (
-            form.imageUrl ? <img className={styles.singleImage} src={form.imageUrl} alt={form.imageAlternativeText} /> : <p className="muted">پس از بارگذاری، تصویر با ذخیرهٔ محصول ثبت می‌شود.</p>
+            form.imageUrl ? <img className={styles.singleImage} src={mediaUrl(form.imageUrl)} alt={form.imageAlternativeText} /> : <p className="muted">پس از بارگذاری، تصویر با ذخیرهٔ محصول ثبت می‌شود.</p>
           ) : (
             <>
               <div className={styles.urlRow}>
@@ -546,7 +554,7 @@ export function ProductEditorPage() {
               <div className={styles.gallery}>
                 {product?.images.length ? product.images.map((image) => (
                   <article key={image.id} className={styles.galleryItem}>
-                    <img src={image.url} alt={image.alternativeText} />
+                    <img src={mediaUrl(image.url)} alt={image.alternativeText} />
                     <div>
                       <small>{image.alternativeText || 'بدون متن جایگزین'}</small>
                       {image.isDefault && <span className={styles.defaultBadge}><Star aria-hidden="true" /> پیش‌فرض</span>}

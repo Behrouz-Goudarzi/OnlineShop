@@ -9,6 +9,7 @@ import type { CatalogCategory } from '../../api/resources/catalog/types';
 import { PageError, PageLoading } from '../../components/ui/PageState';
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatNumber } from '../../lib/format';
+import { mediaUrl } from '../../lib/mediaUrl';
 import { isHttpUrl, isRequired } from '../../lib/validation';
 import styles from './CategoriesPage.module.css';
 
@@ -120,10 +121,13 @@ export function CategoriesPage() {
     };
 
     setSaving(true);
+    let saveSucceeded = false;
+    let removedImage = false;
     try {
       if (editingId) {
         const categoryId = editingId;
         const original = categories.find((category) => category.id === categoryId);
+        removedImage = Boolean(original?.imageUrl) && input.imageUrl === null;
         const nameOnlyUpdate = original !== undefined
           && input.name !== original.name
           && input.slug === original.slug
@@ -136,6 +140,7 @@ export function CategoriesPage() {
           && input.isActive === original.isActive;
 
         await updateCategory(categoryId, input);
+        saveSucceeded = true;
         if (nameOnlyUpdate) {
           setCategories((current) => current.map((category) => category.id === categoryId
             ? { ...category, name: input.name }
@@ -145,6 +150,7 @@ export function CategoriesPage() {
         }
       } else {
         await createCategory(input);
+        saveSucceeded = true;
         await load();
       }
       notify(editingId ? 'دسته ذخیره شد.' : 'دسته ساخته شد.', 'success');
@@ -152,7 +158,11 @@ export function CategoriesPage() {
       setEditingId(null);
       setForm(emptyForm);
     } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : 'ذخیرهٔ دسته انجام نشد.');
+      setFormError(saveSucceeded
+        ? removedImage
+          ? 'تصویر دسته ذخیره شد، اما بارگذاری دوبارهٔ دسته‌بندی‌ها ناموفق بود.'
+          : 'تغییرات ذخیره شد، اما بارگذاری دوبارهٔ دسته‌بندی‌ها ناموفق بود.'
+        : cause instanceof Error ? cause.message : 'ذخیرهٔ دسته انجام نشد.');
     } finally {
       setSaving(false);
     }
@@ -232,7 +242,10 @@ export function CategoriesPage() {
                   بارگذاری تصویر
                   <input type="file" accept={IMAGE_TYPES.join(',')} className="visually-hidden" onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ''; }} disabled={uploading} />
                 </label>
-                {form.imageUrl && <img className={styles.preview} src={form.imageUrl} alt="" />}
+                {form.imageUrl && <div className={styles.imagePreview}>
+                  <img className={styles.preview} src={mediaUrl(form.imageUrl)} alt="" />
+                  <button type="button" className="button button-ghost" onClick={() => setForm((current) => ({ ...current, imageUrl: '' }))} disabled={saving || uploading}>حذف تصویر</button>
+                </div>}
                 <div className="field"><label htmlFor="category-alt">متن جایگزین تصویر</label><input id="category-alt" value={form.imageAlternativeText} onChange={(event) => setForm({ ...form, imageAlternativeText: event.target.value })} /></div>
                 <label className={styles.check}><input type="checkbox" checked={form.isActive} onChange={(event) => setForm({ ...form, isActive: event.target.checked })} /> دسته فعال باشد</label>
                 {formError && <p className={styles.error} role="alert">{formError}</p>}

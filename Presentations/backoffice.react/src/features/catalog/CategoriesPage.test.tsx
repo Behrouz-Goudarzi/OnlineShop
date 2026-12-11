@@ -125,13 +125,32 @@ describe('CategoriesPage parent selection', () => {
     expect(listCategories).toHaveBeenCalledTimes(initialListCalls);
   });
 
+  it('distinguishes a saved image removal from a failed category refresh', async () => {
+    const user = userEvent.setup();
+    const categoryWithImage = { ...categories[0]!, imageUrl: '/Uploads/category.png' };
+    vi.mocked(listCategories)
+      .mockResolvedValueOnce([categoryWithImage])
+      .mockRejectedValueOnce(new Error('network unavailable'));
+    vi.mocked(updateCategory).mockResolvedValue(undefined);
+
+    renderCategories();
+    await screen.findByRole('heading', { name: 'دسته‌بندی‌ها' });
+    await user.click(screen.getByRole('button', { name: 'ویرایش دسته A' }));
+    await user.click(screen.getByRole('button', { name: 'حذف تصویر' }));
+    await user.click(screen.getByRole('button', { name: 'ذخیره' }));
+
+    await waitFor(() => expect(updateCategory).toHaveBeenCalledWith('category-a', expect.objectContaining({ imageUrl: null })));
+    expect(await screen.findByRole('alert')).toHaveTextContent('تصویر دسته ذخیره شد، اما بارگذاری دوبارهٔ دسته‌بندی‌ها ناموفق بود.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('ارتباط با سرور برقرار نشد');
+  });
+
   it('uploads an accepted image and attaches the returned URL to the category form', async () => {
     const user = userEvent.setup();
     vi.mocked(listCategories).mockResolvedValue([]);
     vi.mocked(uploadImage).mockResolvedValue({
       url: 'https://uploads.example.test/category.png', fileName: 'category.png', size: 12
     });
-    renderCategories();
+    const rendered = renderCategories();
     await screen.findByRole('heading', { name: 'دسته‌بندی‌ها' });
     await user.click(screen.getByRole('button', { name: 'دستهٔ تازه' }));
 
@@ -140,5 +159,6 @@ describe('CategoriesPage parent selection', () => {
 
     await waitFor(() => expect(uploadImage).toHaveBeenCalledWith(file));
     expect(screen.getByLabelText('نشانی تصویر')).toHaveValue('https://uploads.example.test/category.png');
+    expect(rendered.container.querySelector('img')).toHaveAttribute('src', 'https://uploads.example.test/category.png');
   });
 });

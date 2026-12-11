@@ -10,6 +10,7 @@ import { Badge, Button, Card, DataTable, Modal, SelectField, TextAreaField, Text
 import { EmptyState, PageError, PageLoading } from '../../components/ui/PageState';
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatMoney } from '../../lib/format';
+import { mediaUrl } from '../../lib/mediaUrl';
 
 const pageSize = 20;
 
@@ -318,8 +319,8 @@ export function ReturnsPage() {
             {selected.photoUrls.length > 0 ? (
               <div className="ds-row-actions">
                 {selected.photoUrls.map((url) => (
-                  <a key={url} href={url} target="_blank" rel="noreferrer" className="ds-thumb">
-                    <img src={url} alt="تصویر مدرک مرجوعی" loading="lazy" width={96} height={96} />
+                  <a key={url} href={mediaUrl(url)} target="_blank" rel="noreferrer" className="ds-thumb">
+                    <img src={mediaUrl(url)} alt="تصویر مدرک مرجوعی" loading="lazy" width={96} height={96} />
                   </a>
                 ))}
               </div>

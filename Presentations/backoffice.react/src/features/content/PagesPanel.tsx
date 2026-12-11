@@ -9,6 +9,7 @@ import { EmptyState, PageError, PageLoading } from '../../components/ui/PageStat
 import { SidePanel } from '../../components/ui/SidePanel';
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatDateTime } from '../../lib/format';
+import { mediaUrl } from '../../lib/mediaUrl';
 import { MarkdownPreview } from './MarkdownPreview';
 import {
   isValidSlug,
@@ -330,6 +331,7 @@ export function PagesPanel({ pages, loading, error, onChanged }: PagesPanelProps
                 disabled={busy || uploadBusy}
               />
             </label>
+            {draft.coverImageUrl ? <img className={styles.mediaPreview} src={mediaUrl(draft.coverImageUrl)} alt="Page cover preview" /> : null}
           </div>
           <div className={styles.formGrid}>
             <div className="field">

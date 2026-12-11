@@ -18,6 +18,7 @@ import { EmptyState, PageError, PageLoading } from '../../components/ui/PageStat
 import { SidePanel } from '../../components/ui/SidePanel';
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatDate, formatNumber, parseNumericInput } from '../../lib/format';
+import { mediaUrl } from '../../lib/mediaUrl';
 import { isHttpUrl } from '../../lib/validation';
 import {
   campaignStatusLabel,
@@ -487,6 +488,7 @@ export function AdvertisingPage() {
               بارگذاری تصویر
               <input type="file" accept="image/*" className="visually-hidden" onChange={(event) => void uploadCreative(event.target.files?.[0])} disabled={busy || uploadBusy} />
             </label>
+            {draft.imageUrl ? <img className={styles.mediaPreview} src={mediaUrl(draft.imageUrl)} alt="Campaign image preview" /> : null}
           </div>
 
           {draft.placement === 2 && (

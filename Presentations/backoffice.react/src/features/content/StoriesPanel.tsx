@@ -12,6 +12,7 @@ import { EmptyState, PageError, PageLoading } from '../../components/ui/PageStat
 import { SidePanel } from '../../components/ui/SidePanel';
 import { useToast } from '../../components/ui/ToastProvider';
 import { formatNumber } from '../../lib/format';
+import { mediaUrl } from '../../lib/mediaUrl';
 import { isValidSlug } from './contentLabels';
 import styles from './ContentPage.module.css';
 
@@ -341,6 +342,7 @@ export function StoriesPanel({ stories, loading, error, onChanged }: StoriesPane
               بارگذاری کاور
               <input type="file" accept="image/*" className="visually-hidden" onChange={(event) => void uploadTo(event.target.files?.[0], 'cover', 'Image')} disabled={busy || uploadBusy} />
             </label>
+            {draft.coverImageUrl ? <img className={styles.mediaPreview} src={mediaUrl(draft.coverImageUrl)} alt="Cover preview" /> : null}
           </div>
           <div className="field">
             <label htmlFor="story-music">موسیقی پس‌زمینه</label>
@@ -403,6 +405,9 @@ export function StoriesPanel({ stories, loading, error, onChanged }: StoriesPane
                       disabled={busy || uploadBusy}
                     />
                   </label>
+                  {slide.mediaUrl ? (slide.kind === 'Video'
+                    ? <video className={styles.mediaPreview} src={mediaUrl(slide.mediaUrl)} controls preload="metadata" />
+                    : <img className={styles.mediaPreview} src={mediaUrl(slide.mediaUrl)} alt={slide.caption || 'Slide image preview'} loading="lazy" />) : null}
                 </div>
                 <div className="field">
                   <label htmlFor={`slide-caption-${slide.key}`}>متن روی فریم</label>

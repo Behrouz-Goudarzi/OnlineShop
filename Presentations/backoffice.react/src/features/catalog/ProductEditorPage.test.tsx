@@ -9,6 +9,7 @@ import { addDiscountPolicy } from '../../api/resources/catalog/actions/addDiscou
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
 import { listProducts } from '../../api/resources/catalog/actions/listProducts';
 import { addProductImage } from '../../api/resources/catalog/actions/addProductImage';
+import { removeProductImage } from '../../api/resources/catalog/actions/removeProductImage';
 import { uploadImage } from '../../api/resources/uploads/actions/uploadImage';
 import type { CatalogProduct } from '../../api/resources/catalog/types';
 import { ToastProvider } from '../../components/ui/ToastProvider';
@@ -21,6 +22,7 @@ vi.mock('../../api/resources/catalog/actions/addDiscountPolicy', () => ({ addDis
 vi.mock('../../api/resources/catalog/actions/listCategories', () => ({ listCategories: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/listProducts', () => ({ listProducts: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/addProductImage', () => ({ addProductImage: vi.fn() }));
+vi.mock('../../api/resources/catalog/actions/removeProductImage', () => ({ removeProductImage: vi.fn() }));
 vi.mock('../../api/resources/uploads/actions/uploadImage', () => ({ uploadImage: vi.fn() }));
 
 const existingProduct: CatalogProduct = {
@@ -90,6 +92,30 @@ describe('ProductEditorPage image attachment', () => {
     expect(within(screen.getByRole('region', { name: 'تصاویر محصول' })).getByText('هنوز تصویری برای این محصول ثبت نشده است.')).toBeInTheDocument();
     expect(uploadImage).toHaveBeenCalledTimes(1);
     expect(addProductImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a refresh failure separately after the image removal itself succeeded', async () => {
+    const user = userEvent.setup();
+    const productWithImage = {
+      ...existingProduct,
+      images: [{ id: 'image-1', url: '/Uploads/product.png', alternativeText: 'Product', displayOrder: 0, isDefault: true }]
+    };
+    vi.mocked(getProduct)
+      .mockResolvedValueOnce(productWithImage)
+      .mockRejectedValueOnce(new Error('network unavailable'));
+    vi.mocked(listCategories).mockResolvedValue([]);
+    vi.mocked(listProducts).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 100 });
+    vi.mocked(removeProductImage).mockResolvedValue(undefined);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    renderEditor();
+    await screen.findByRole('heading', { name: existingProduct.name });
+    await user.click(screen.getByRole('tab', { name: 'تصاویر' }));
+    await user.click(screen.getByRole('button', { name: 'حذف' }));
+
+    await waitFor(() => expect(removeProductImage).toHaveBeenCalledWith(existingProduct.id, 'image-1'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('عملیات حذف تصویر انجام شد، اما بازخوانی اطلاعات محصول ناموفق بود.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('ارتباط با سرور برقرار نشد');
   });
 
   it('lets the operator continue editing or explicitly leave a changed product without saving', async () => {
