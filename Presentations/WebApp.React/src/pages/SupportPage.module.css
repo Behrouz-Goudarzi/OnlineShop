@@ -1,0 +1,7 @@
+.page { max-inline-size: 64rem; margin-inline: auto; overflow-wrap: anywhere; }
+.threads { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; }
+.threads button[aria-pressed='true'] { outline: 2px solid currentColor; outline-offset: 2px; }
+.thread { padding: 1rem; margin-block: 1rem; border: 1px solid var(--glass-border); border-radius: 1rem; background: var(--glass-bg); }
+.form { display: grid; gap: .75rem; margin-block: 1rem; }
+.form label { display: grid; gap: .35rem; }
+.form textarea { resize: vertical; }

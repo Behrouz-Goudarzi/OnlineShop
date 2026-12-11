@@ -14,6 +14,7 @@ const CategoryProductsPage = lazy(() => import('./pages/CategoryProductsPage').t
 const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((module) => ({ default: module.CheckoutPage })));
 const ComparePage = lazy(() => import('./pages/ComparePage').then((module) => ({ default: module.ComparePage })));
 const ContactPage = lazy(() => import('./pages/ContactPage').then((module) => ({ default: module.ContactPage })));
+const SupportPage = lazy(() => import('./pages/SupportPage').then((module) => ({ default: module.SupportPage })));
 const ContentPage = lazy(() => import('./pages/ContentPage').then((module) => ({ default: module.ContentPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((module) => ({ default: module.NotFoundPage })));
@@ -53,6 +54,7 @@ export function App() {
           <Route path="about" element={<AboutPage />} />
           <Route path="articles" element={<ArticlesPage />} />
           <Route path="contact" element={<ContactPage />} />
+          <Route path="support" element={<RequireAuth><Deferred><SupportPage /></Deferred></RequireAuth>} />
           <Route path="pages/:slug" element={<ContentPage />} />
           <Route path="blog/:slug" element={<ContentPage />} />
           <Route path="news/:slug" element={<ContentPage />} />

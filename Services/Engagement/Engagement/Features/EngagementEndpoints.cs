@@ -12,6 +12,7 @@ internal static class EngagementEndpoints
         endpoints.MapFavoriteEndpoints();
         endpoints.MapCommentEndpoints();
         endpoints.MapContactEndpoints();
+        OnlineShop.Services.Engagement.Features.Support.SupportEndpoints.MapSupportEndpoints(endpoints);
         return endpoints;
     }
 }

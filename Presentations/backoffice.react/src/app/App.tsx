@@ -26,6 +26,7 @@ const AccountingPage = lazy(() => import('../features/accounting/AccountingPage'
 const PaymentsPage = lazy(() => import('../features/payments/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
 const ContentPage = lazy(() => import('../features/content/ContentPage').then((module) => ({ default: module.ContentPage })));
 const EngagementPage = lazy(() => import('../features/engagement/EngagementPage').then((module) => ({ default: module.EngagementPage })));
+const SupportPage = lazy(() => import('../features/engagement/SupportPage').then((module) => ({ default: module.SupportPage })));
 const AdvertisingPage = lazy(() => import('../features/advertising/AdvertisingPage').then((module) => ({ default: module.AdvertisingPage })));
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage').then((module) => ({ default: module.SettingsPage })));
 const ShippingPage = lazy(() => import('../features/shipping/ShippingPage').then((module) => ({ default: module.ShippingPage })));
@@ -123,6 +124,7 @@ export function App() {
               <ContentPage />
             </RequireRole>
           } />
+          <Route path="support" element={<RequireRole roles={backOfficeRoles}><SupportPage /></RequireRole>} />
           <Route path="engagement" element={
             <RequireRole roles={backOfficeRoles}>
               <EngagementPage />

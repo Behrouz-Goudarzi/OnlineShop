@@ -81,7 +81,8 @@ const backOfficeNav: NavGroup[] = [
       { to: '/promotions/coupons', label: 'کدهای تخفیف', icon: TicketPercent },
       { to: '/content', label: 'محتوا و استوری', icon: FileText },
       { to: '/advertising', label: 'تبلیغات', icon: Tag },
-      { to: '/engagement', label: 'نظرات و پیام‌ها', icon: MessageCircle }
+      { to: '/engagement', label: 'نظرات و پیام‌ها', icon: MessageCircle },
+      { to: '/support', label: 'پشتیبانی آنلاین', icon: MessageCircle }
     ]
   },
   {
@@ -126,6 +127,7 @@ const titles: Record<string, string> = {
   '/payments': 'پرداخت‌ها',
   '/content': 'محتوا و استوری',
   '/engagement': 'نظرات و پیام‌ها',
+  '/support': 'پشتیبانی آنلاین',
   '/advertising': 'تبلیغات',
   '/promotions/coupons': 'کدهای تخفیف',
   '/loyalty': 'وفاداری مشتریان',

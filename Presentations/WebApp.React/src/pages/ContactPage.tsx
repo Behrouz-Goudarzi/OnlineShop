@@ -121,6 +121,7 @@ export function ContactPage() {
       <header className="page-heading">
         <p className="eyebrow">پشتیبانی فروشگاه</p>
         <h1>{title}</h1>
+        <Link className="button button-secondary" to="/support">پشتیبانی آنلاین</Link>
         <p className="answer-summary">
           برای پیگیری سفارش، پرسش دربارهٔ وزن و بسته‌بندی یا پیشنهاد همکاری با ما در تماس باشید؛ پیام‌ها در
           روزهای کاری بررسی می‌شوند.
