@@ -64,6 +64,7 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
         var settler = services.GetRequiredService<IOrderPaymentSettler>();
         var reader = services.GetRequiredService<IOrderPaymentReader>();
         var refunds = services.GetRequiredService<RefundService>();
+        var logger = services.GetRequiredService<ILogger<PaymentVerificationWorker>>();
 
         var now = DateTimeOffset.UtcNow;
         var verifyBefore = now.AddMinutes(-settings.VerifyAfterMinutes);
@@ -160,15 +161,23 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
             if (decision is OrderPaymentSettlementResult.SettledByThisPayment
                 or OrderPaymentSettlementResult.AlreadySettledByThisPayment)
             {
-                current.Succeed(verification.Reference, now);
-                await CompleteStartAttemptAsync(db, current.Id.Value, resultCancellationToken);
-                db.Set<GatewayCallback>().Add(GatewayCallback.Record(current.Token, "verified", null,
-                    "{\"source\":\"payment-verification-worker\"}",
-                    decision == OrderPaymentSettlementResult.SettledByThisPayment
-                        ? "settled"
-                        : "settled:recovered-same-payment", now));
-                await db.SaveChangesAsync(resultCancellationToken);
-                await settlement.CommitAsync(resultCancellationToken);
+                try
+                {
+                    current.Succeed(verification.Reference, now);
+                    await CompleteStartAttemptAsync(db, current.Id.Value, resultCancellationToken);
+                    db.Set<GatewayCallback>().Add(GatewayCallback.Record(current.Token, "verified", null,
+                        "{\"source\":\"payment-verification-worker\"}",
+                        decision == OrderPaymentSettlementResult.SettledByThisPayment
+                            ? "settled"
+                            : "settled:recovered-same-payment", now));
+                    await db.SaveChangesAsync(resultCancellationToken);
+                    await settlement.CommitAsync(resultCancellationToken);
+                }
+                catch (Exception exception)
+                {
+                    LogSettlementGap(logger, exception, current.OrderId, current.Id.Value);
+                    throw;
+                }
                 touched++;
                 continue;
             }
@@ -230,6 +239,11 @@ internal sealed class PaymentVerificationWorker(IServiceScopeFactory scopes, IOp
             return VerificationCallResult.TransientFailure();
         }
     }
+
+    private static void LogSettlementGap(ILogger logger, Exception exception, Guid orderId, Guid paymentId) =>
+        logger.LogWarning(exception,
+            "Payment result persistence failed after Orders committed. SettlementGap {SettlementGap} OrderId {OrderId} PaymentTransactionId {PaymentTransactionId}",
+            "orders-committed-payment-pending", orderId, paymentId);
 
     private static async Task AcquireOrderLockAsync(PaymentsDbContext db, Guid orderId,
         CancellationToken cancellationToken)

@@ -34,6 +34,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.DeliveredAt);
         // §6 fulfilment: when the status last changed (SLA), the courier reference and the failure reason.
         builder.Property(x => x.StatusChangedAt).IsRequired();
+        builder.Property(x => x.RowVersion).IsRowVersion();
         builder.Property(x => x.Carrier).HasMaxLength(120);
         builder.Property(x => x.TrackingNumber).HasMaxLength(120);
         builder.Property(x => x.DeliveryFailure).HasConversion<int?>();

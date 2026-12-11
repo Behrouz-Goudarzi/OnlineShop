@@ -3,8 +3,10 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OnlineShop.Integration.Tests.Infrastructure;
 using OnlineShop.Services.Payments;
@@ -16,12 +18,91 @@ using OnlineShop.Services.Payments.Domain.Refunds;
 using OnlineShop.Services.Payments.Features.Verification;
 using OnlineShop.Services.Payments.Infrastructure;
 using OnlineShop.Services.Payments.Persistence;
+using OnlineShop.Shared.Contracts;
 using Xunit;
 
 namespace OnlineShop.Integration.Tests;
 
 public sealed class PaymentVerificationRetryPersistenceTests
 {
+    [LocalDbMigrationFact]
+    public async Task Worker_logs_the_settlement_gap_when_payment_result_write_fails_after_orders_commit()
+    {
+        var logCapture = new CapturingLoggerProvider();
+        var settler = new CommittingOrderPaymentSettler();
+        var databaseName = $"OnlineShopRetry_{Guid.NewGuid():N}";
+        var factory = new RetryPersistenceApiFactory(new SuccessfulVerificationGateway(), settler, logCapture,
+            databaseName);
+        var triggerName = $"TR_OS159_{Guid.NewGuid():N}";
+        var triggerInstalled = false;
+        try
+        {
+            using var client = factory.CreateClient();
+            var login = await client.PostAsJsonAsync("/api/auth/login/backoffice",
+                new { email = "admin@onlineshop.local", password = "Aa@123456" });
+            Assert.True(login.IsSuccessStatusCode, await login.Content.ReadAsStringAsync());
+            var loginBody = await login.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+            var staff = new Session(factory.CreateClient(), loginBody.GetProperty("accessToken").GetString());
+            var channelId = await TestData.CreatePaymentChannelAsync(staff);
+            var paymentId = await CreatePendingPaymentAsync(factory, channelId);
+            var orderId = await PaymentOrderIdAsync(factory, paymentId);
+            await InstallPaymentSuccessFailureTriggerAsync(factory, triggerName);
+            triggerInstalled = true;
+
+            await using (var workerScope = factory.Services.CreateAsyncScope())
+            {
+                var services = workerScope.ServiceProvider;
+                await Assert.ThrowsAsync<DbUpdateException>(() => PaymentVerificationWorker.VerifyPendingAsync(
+                    services, new PaymentsOptions { VerifyAfterMinutes = 1, AbandonAfterMinutes = 10 },
+                    CancellationToken.None));
+            }
+
+
+            Assert.Contains(paymentId, settler.CommittedPaymentIds);
+            Assert.True(logCapture.Entries.Count > 0,
+                $"No logs were captured. Settled payment ids: {string.Join(",", settler.CommittedPaymentIds)}");
+            var workerWarning = Assert.Single(logCapture.Entries, entry => entry.Level == LogLevel.Warning
+                && Equals(entry.Properties.GetValueOrDefault("SettlementGap"), "orders-committed-payment-pending")
+                && Equals(entry.Properties.GetValueOrDefault("PaymentTransactionId"), paymentId));
+            Assert.Equal(orderId, workerWarning.Properties["OrderId"]);
+
+            var callbackPaymentId = await CreatePendingPaymentAsync(factory, channelId);
+            var callbackOrderId = await PaymentOrderIdAsync(factory, callbackPaymentId);
+            var callbackToken = $"retry-{callbackPaymentId:N}";
+            using var callback = await client.PostAsJsonAsync("/api/payments/callback",
+                new { token = callbackToken, status = "success", signature = "valid-signature" });
+            Assert.Equal(System.Net.HttpStatusCode.InternalServerError, callback.StatusCode);
+            Assert.Contains(callbackPaymentId, settler.CommittedPaymentIds);
+            var callbackWarning = Assert.Single(logCapture.Entries, entry => entry.Level == LogLevel.Warning
+                && Equals(entry.Properties.GetValueOrDefault("SettlementGap"), "orders-committed-payment-pending")
+                && Equals(entry.Properties.GetValueOrDefault("PaymentTransactionId"), callbackPaymentId));
+            Assert.Equal(callbackOrderId, callbackWarning.Properties["OrderId"]);
+
+            await using var persistedScope = factory.Services.CreateAsyncScope();
+            var persistedDb = persistedScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            Assert.Equal(PaymentTransactionStatus.Pending, await persistedDb.Set<PaymentTransaction>().AsNoTracking()
+                .Where(transaction => transaction.Id == PaymentTransactionId.From(paymentId))
+                .Select(transaction => transaction.Status).SingleAsync());
+            Assert.Equal(PaymentTransactionStatus.Pending, await persistedDb.Set<PaymentTransaction>().AsNoTracking()
+                .Where(transaction => transaction.Id == PaymentTransactionId.From(callbackPaymentId))
+                .Select(transaction => transaction.Status).SingleAsync());
+        }
+        finally
+        {
+            try
+            {
+                if (triggerInstalled)
+                    await DropPaymentSuccessFailureTriggerAsync(factory, triggerName);
+            }
+            finally
+            {
+                factory.Dispose();
+                await DropDatabaseAsync(factory.InstanceDatabase);
+                logCapture.Dispose();
+            }
+        }
+    }
+
     [LocalDbMigrationFact]
     public async Task Transient_verification_retries_are_persisted_atomically_in_an_isolated_database()
     {
@@ -254,6 +335,54 @@ public sealed class PaymentVerificationRetryPersistenceTests
         return paymentId;
     }
 
+    private static async Task<Guid> PaymentOrderIdAsync(TestApiFactory factory, Guid paymentId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        return await db.Set<PaymentTransaction>().Where(transaction => transaction.Id == PaymentTransactionId.From(paymentId))
+            .Select(transaction => transaction.OrderId).SingleAsync();
+    }
+
+    private static async Task InstallPaymentSuccessFailureTriggerAsync(TestApiFactory factory, string triggerName)
+    {
+        await using var connection = new SqlConnection(factory.InstanceConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            CREATE TRIGGER [Payments].[{triggerName}] ON [Payments].[PaymentTransactions]
+            AFTER UPDATE AS
+            BEGIN
+                SET NOCOUNT ON;
+                IF EXISTS (SELECT 1 FROM inserted currentRow INNER JOIN deleted oldRow
+                    ON currentRow.[Id] = oldRow.[Id]
+                    WHERE oldRow.[Status] = 1 AND currentRow.[Status] = 2)
+                    THROW 51001, 'Simulated Payments result write failure.', 1;
+            END
+            """;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task DropPaymentSuccessFailureTriggerAsync(TestApiFactory factory, string triggerName)
+    {
+        await using var connection = new SqlConnection(factory.InstanceConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"IF OBJECT_ID(N'[Payments].[{triggerName}]', N'TR') IS NOT NULL DROP TRIGGER [Payments].[{triggerName}]";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task DropDatabaseAsync(string databaseName)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(databaseName, "^OnlineShopRetry_[0-9a-f]{32}$"))
+            throw new InvalidOperationException("Refusing to drop a database outside this test's generated name.");
+        var builder = new SqlConnectionStringBuilder(TestApiFactory.ConnectionString) { InitialCatalog = "master" };
+        await using var connection = new SqlConnection(builder.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"IF DB_ID(N'{databaseName}') IS NOT NULL BEGIN ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]; END";
+        await command.ExecuteNonQueryAsync();
+    }
+
     private static async Task<int> RecordFromSeparateScopeAsync(TestApiFactory factory, PaymentTransaction candidate,
         DateTimeOffset failureAtUtc)
     {
@@ -263,8 +392,9 @@ public sealed class PaymentVerificationRetryPersistenceTests
             CancellationToken.None);
     }
 
-    private sealed class RetryPersistenceApiFactory(IPaymentGateway gateway)
-        : TestApiFactory($"OnlineShopRetry_{Guid.NewGuid():N}")
+    private sealed class RetryPersistenceApiFactory(IPaymentGateway gateway,
+        IOrderPaymentSettler? orderPaymentSettler = null, ILoggerProvider? loggerProvider = null,
+        string? databaseName = null) : TestApiFactory(databaseName ?? $"OnlineShopRetry_{Guid.NewGuid():N}")
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -273,7 +403,74 @@ public sealed class PaymentVerificationRetryPersistenceTests
             {
                 services.RemoveAll<IPaymentGateway>();
                 services.AddSingleton<IPaymentGateway>(gateway);
+                if (orderPaymentSettler is not null)
+                {
+                    services.RemoveAll<IOrderPaymentSettler>();
+                    services.AddSingleton(orderPaymentSettler);
+                }
+                if (loggerProvider is not null)
+                {
+                    services.RemoveAll<ILoggerFactory>();
+                    services.AddSingleton<ILoggerFactory>(new CapturingLoggerFactory(loggerProvider));
+                }
             });
+        }
+    }
+
+    private sealed class CommittingOrderPaymentSettler : IOrderPaymentSettler
+    {
+        public ConcurrentBag<Guid> CommittedPaymentIds { get; } = new();
+
+        public Task<OrderPaymentSettlementResult> MarkPaidAsync(Guid orderId, Guid paymentTransactionId,
+            decimal amount, string currency, string reference, CancellationToken cancellationToken = default)
+        {
+            CommittedPaymentIds.Add(paymentTransactionId);
+            return Task.FromResult(OrderPaymentSettlementResult.SettledByThisPayment);
+        }
+    }
+
+    private sealed class SuccessfulVerificationGateway : IPaymentGateway
+    {
+        public string Name => "Settlement gap test gateway";
+        public PaymentRedirect Start(decimal amount, string currency) => throw new NotSupportedException();
+        public bool IsSuccessfulCallback(string? status) => true;
+        public bool VerifySignature(string token, string? signature) => true;
+        public Task<GatewayVerification> VerifyAsync(string token, decimal amount,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new GatewayVerification(true, "test-reference", null));
+        public Task<GatewayRefund> RefundAsync(string token, decimal amount,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed record CapturedLog(LogLevel Level, string Message,
+        IReadOnlyDictionary<string, object?> Properties);
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        private readonly ConcurrentQueue<CapturedLog> _entries = new();
+        public IReadOnlyList<CapturedLog> Entries => _entries.ToArray();
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(_entries);
+        public void Dispose() { }
+    }
+
+    private sealed class CapturingLoggerFactory(ILoggerProvider loggerProvider) : ILoggerFactory
+    {
+        public ILogger CreateLogger(string categoryName) => loggerProvider.CreateLogger(categoryName);
+        public void AddProvider(ILoggerProvider provider) { }
+        public void Dispose() { }
+    }
+
+    private sealed class CapturingLogger(ConcurrentQueue<CapturedLog> entries) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            var properties = state is IEnumerable<KeyValuePair<string, object?>> values
+                ? values.ToDictionary(pair => pair.Key, pair => pair.Value)
+                : new Dictionary<string, object?>();
+            entries.Enqueue(new CapturedLog(logLevel, formatter(state, exception), properties));
         }
     }
 

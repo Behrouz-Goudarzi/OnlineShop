@@ -20,6 +20,41 @@ public sealed class WeightQuantityPolicyTests
         Assert.Equal(460000m, product.CalculateBasePrice(575));
     }
 
+    [Fact]
+    public void Invalid_price_change_does_not_close_the_current_price_history_entry()
+    {
+        var product = Product.CreateByPiece("چای", "توضیح", 10_000m);
+        var current = Assert.Single(product.PriceHistory);
+        var changedAt = DateTimeOffset.UtcNow.AddMinutes(1);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => product.ChangePrice(0m, effectiveFrom: changedAt));
+
+        Assert.Single(product.PriceHistory);
+        Assert.Same(current, Assert.Single(product.PriceHistory));
+        Assert.True(current.IsCurrent);
+        Assert.Equal(10_000m, product.PricingPolicy.PricePerUnit);
+    }
+
+    [Fact]
+    public void Successful_price_change_closes_previous_history_and_appends_a_current_entry()
+    {
+        var product = Product.CreateByPiece("چای", "توضیح", 10_000m);
+        var previous = Assert.Single(product.PriceHistory);
+        var changedAt = DateTimeOffset.UtcNow.AddMinutes(1);
+
+        product.ChangePrice(12_500m, "supplier update", changedAt);
+
+        var history = product.PriceHistory.OrderBy(item => item.EffectiveFrom).ToArray();
+        Assert.Equal(2, history.Length);
+        Assert.Same(previous, history[0]);
+        Assert.False(previous.IsCurrent);
+        Assert.Equal(changedAt, previous.EffectiveTo);
+        Assert.True(history[1].IsCurrent);
+        Assert.Equal(12_500m, history[1].PricePerUnit);
+        Assert.Equal(changedAt, history[1].EffectiveFrom);
+        Assert.Equal("supplier update", history[1].Reason);
+    }
+
     [Theory]
     [InlineData(0, 500)]
     [InlineData(75, 0)]

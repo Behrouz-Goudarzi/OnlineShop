@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Transactions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OnlineShop.Services.Accounting.Domain.Accounts;
@@ -37,8 +38,10 @@ internal sealed class SalesInvoiceService(AccountingDbContext db, IOptions<Accou
         var date = DateOnly.FromDateTime(issuedAt.UtcDateTime);
 
         // Serializable is what keeps the number gap-free: two invoices cannot read the same counter.
-        await using var transaction = await db.Database.BeginTransactionAsync(
-            System.Data.IsolationLevel.Serializable, cancellationToken);
+        await using var transaction = Transaction.Current is null
+            ? await db.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable, cancellationToken)
+            : null;
         try
         {
             var period = await db.Set<FiscalPeriod>().FirstOrDefaultAsync(x => x.Year == year, cancellationToken);
@@ -69,12 +72,12 @@ internal sealed class SalesInvoiceService(AccountingDbContext db, IOptions<Accou
             await db.SaveChangesAsync(cancellationToken);
 
             await PostInvoiceAsync(invoice, date, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return ToResult(invoice, alreadyExisted: false);
         }
         catch
         {
-            await transaction.RollbackAsync(cancellationToken);
+            if (transaction is not null) await transaction.RollbackAsync(cancellationToken);
             throw;
         }
     }

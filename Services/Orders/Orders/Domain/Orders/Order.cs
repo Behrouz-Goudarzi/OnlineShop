@@ -1,4 +1,5 @@
-﻿using OnlineShop.Shared.Seedwork;
+﻿using System.ComponentModel.DataAnnotations;
+using OnlineShop.Shared.Seedwork;
 using OnlineShop.Shared.Seedwork.Errors;
 using OnlineShop.Shared.Seedwork.ValueObjects;
 using OnlineShop.Services.Orders.Domain.Orders.Entities;
@@ -25,6 +26,8 @@ internal sealed class Order : AggregateRoot<OrderId>
     public DateTimeOffset CreatedAt { get; private set; }
     /// <summary>§6: when the order last changed status. The fulfilment SLA is measured from here.</summary>
     public DateTimeOffset StatusChangedAt { get; private set; }
+    [Timestamp]
+    public byte[] RowVersion { get; private set; } = [];
     public DateTimeOffset? PaymentExpiresAt { get; private set; }
     public string? IdempotencyKey { get; private set; }
     /// <summary>
