@@ -3,12 +3,13 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthProvider';
 import { hasRole, type Role } from './permissions';
 import { PageSkeleton } from '../components/ui/PageSkeleton';
+import { Seo } from '../components/ui/Seo';
 
 /** Blocks a route until the session is restored, then sends visitors to the login page. */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   const location = useLocation();
-  if (status === 'loading') return <PageSkeleton />;
+  if (status === 'loading') return <><Seo title="حساب من | فروشگاه" noIndex /><PageSkeleton /></>;
   if (status !== 'authenticated') return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   return <>{children}</>;
 }

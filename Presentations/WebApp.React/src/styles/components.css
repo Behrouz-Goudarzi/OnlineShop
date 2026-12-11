@@ -767,6 +767,16 @@
   font-size: 0.72rem;
 }
 
+.order-detail-surface {
+  max-inline-size: min(100%, calc(100vw - 4rem));
+  padding: 1rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 1rem;
+  background: var(--glass-bg);
+  box-shadow: var(--neo-in);
+  overflow-wrap: anywhere;
+}
+
 .table-scroll {
   overflow-x: auto;
   border-radius: var(--radius);

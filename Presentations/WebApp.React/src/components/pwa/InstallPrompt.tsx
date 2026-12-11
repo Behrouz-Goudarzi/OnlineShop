@@ -9,14 +9,36 @@ import {
 } from '../../pwa/installPrompt';
 
 /** Shows a first install offer when the browser allows it; the drawer keeps a permanent entry. */
-export function InstallPrompt() {
+export function InstallPrompt({ persistent = false }: { persistent?: boolean }) {
   const [availability, setAvailability] = useState<InstallAvailability>(() => getInstallAvailability());
   const [dismissed, setDismissed] = useState(() => wasPromptDismissedRecently(INSTALL_DISMISS_KEY));
+  const [showHelp, setShowHelp] = useState(false);
   const iosHint = availability === 'manual' && isIosInstallFlow();
 
   useEffect(() => subscribeInstallAvailability(() => setAvailability(getInstallAvailability())), []);
 
-  if (availability === 'installed' || dismissed || (availability !== 'promptable' && !iosHint)) return null;
+  if (availability === 'installed') return null;
+
+  if (persistent) return (
+    <div className="side-nav-install">
+      <button type="button" className="button button-secondary full-width" onClick={() => {
+        if (availability !== 'promptable') {
+          setShowHelp((current) => !current);
+          return;
+        }
+        void requestAppInstall().then((result) => {
+          if (result === 'unavailable') setShowHelp(true);
+        });
+      }}>
+        نصب فروشگاه
+      </button>
+      {showHelp ? <p role="status">{iosHint
+        ? 'در Safari، «اشتراک‌گذاری» و سپس «افزودن به صفحهٔ اصلی» را بزنید.'
+        : 'در منوی مرورگر، «نصب برنامه» یا «افزودن به صفحهٔ اصلی» را انتخاب کنید.'}</p> : null}
+    </div>
+  );
+
+  if (dismissed || (availability !== 'promptable' && !iosHint)) return null;
 
   function dismiss(): void {
     rememberPromptDismissal(INSTALL_DISMISS_KEY);

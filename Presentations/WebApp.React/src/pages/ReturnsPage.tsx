@@ -13,6 +13,7 @@ import { PageSkeleton } from '../components/ui/PageSkeleton';
 import { formatMoney } from '../components/ui/Price';
 import { Seo } from '../components/ui/Seo';
 import { useAsync } from '../hooks/useAsync';
+import { parseQuantityInput } from '../lib/quantity';
 
 const reasons: Array<{ value: ReturnReasonName; label: string }> = [
   { value: 'CustomerChangedMind', label: 'انصراف از خرید' },
@@ -47,26 +48,38 @@ export function ReturnsPage() {
 
   const order = useAsync((signal) => (orderId ? getOrder(orderId, signal) : Promise.resolve(null)), [orderId]);
   const needsEvidence = evidenceReasons.includes(reason);
+  const selectedOrder = order.data?.id === orderId ? order.data : null;
 
   const returnableLines = useMemo(
-    () => (order.data?.lines ?? []).filter((line) => !line.nonReturnable),
-    [order.data]
+    () => (selectedOrder?.lines ?? []).filter((line) => needsEvidence || !line.nonReturnable),
+    [selectedOrder, needsEvidence]
   );
   const blockedLines = useMemo(
-    () => (order.data?.lines ?? []).filter((line) => line.nonReturnable),
-    [order.data]
+    () => (selectedOrder?.lines ?? []).filter((line) => !needsEvidence && line.nonReturnable),
+    [selectedOrder, needsEvidence]
   );
 
+  const changeOrder = (next: string) => {
+    setOrderId(next);
+    setQuantities({});
+    setNote('');
+    setPhotoUrls('');
+    setFormError(null);
+    setSuccess(null);
+  };
+
   const submit = async () => {
+    if (submitting || !selectedOrder || order.loading || order.error) return;
     setFormError(null);
     setSuccess(null);
     if (!orderId.trim()) {
       setFormError('شمارهٔ سفارش را وارد کنید.');
       return;
     }
-    const lines = Object.entries(quantities)
-      .map(([productId, raw]) => ({ productId, quantity: Number(raw) }))
-      .filter((line) => Number.isFinite(line.quantity) && line.quantity > 0);
+    const lines = returnableLines.flatMap(({ productId }) => {
+      const quantity = parseQuantityInput(quantities[productId] ?? '');
+      return quantity === null ? [] : [{ productId, quantity }];
+    });
     if (lines.length === 0) {
       setFormError('حداقل یک کالا با مقدار درست انتخاب کنید.');
       return;
@@ -120,26 +133,26 @@ export function ReturnsPage() {
             <div className="field">
               <span className="field-label">شمارهٔ سفارش</span>
               <output dir="ltr">{order.data.orderNumber}</output>
-              <button type="button" className="text-link" onClick={() => setOrderId('')}>تغییر سفارش</button>
+              <button type="button" className="text-link" disabled={submitting} onClick={() => changeOrder('')}>تغییر سفارش</button>
             </div>
           ) : (
             <FloatingField
               label="شناسهٔ سفارش"
               value={orderId}
-              onChange={setOrderId}
+              onChange={changeOrder}
               hint="برای انتخاب ساده‌تر، سفارش را از بخش سفارش‌های من باز کنید."
             />
           )}
 
           {order.loading ? <PageSkeleton rows={2} /> : null}
-          {order.error ? <ErrorState message={order.error} /> : null}
+          {order.error ? <ErrorState message={order.error} onRetry={order.reload} /> : null}
 
-          {order.data ? (
+          {selectedOrder ? (
             <>
               <p className="muted">
-                وضعیت سفارش: {order.data.statusTitle}
-                {order.data.deliveredAt
-                  ? ` — تحویل در ${new Date(order.data.deliveredAt).toLocaleDateString('fa-IR')}`
+                وضعیت سفارش: {selectedOrder.statusTitle}
+                {selectedOrder.deliveredAt
+                  ? ` — تحویل در ${new Date(selectedOrder.deliveredAt).toLocaleDateString('fa-IR')}`
                   : ' — هنوز تحویل نشده است.'}
               </p>
               {returnableLines.length === 0 ? (
@@ -199,7 +212,7 @@ export function ReturnsPage() {
           {formError ? <p className="inline-error" role="alert">{formError}</p> : null}
           {success ? <p className="inline-note" role="status">{success}</p> : null}
 
-          <Button loading={submitting} onClick={() => void submit()}>
+          <Button loading={submitting} disabled={!selectedOrder || order.loading || Boolean(order.error)} onClick={() => void submit()}>
             ثبت درخواست مرجوعی
           </Button>
         </div>

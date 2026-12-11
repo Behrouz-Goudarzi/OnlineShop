@@ -142,7 +142,7 @@ export function OrdersPage() {
       {orders.data && orders.data.items.length > 0 ? (
         <>
           <div className="table-scroll">
-            <table className="data-table">
+            <table className="data-table" aria-label="سفارش‌های من">
               <thead>
                 <tr>
                   <th>شماره سفارش</th>
@@ -159,7 +159,7 @@ export function OrdersPage() {
                 {orders.data.items.map((order) => (
                   <Fragment key={order.id}>
                   <tr>
-                    <td dir="ltr">{order.orderNumber}</td>
+                    <th scope="row"><bdi>{order.orderNumber}</bdi></th>
                     <td>{new Date(order.createdAt).toLocaleDateString('fa-IR')}</td>
                     <td>{statusNames[order.status] ?? order.status}</td>
                     <td>{order.lineCount}</td>
@@ -189,14 +189,14 @@ export function OrdersPage() {
                         <span className="muted">—</span>
                       )}
                     </td>
-                    <td><Button variant="ghost" aria-expanded={orderDetail?.orderId === order.id} onClick={() => void toggleOrderDetails(order.id)}>
+                    <td><Button variant="secondary" aria-expanded={orderDetail?.orderId === order.id} aria-controls={orderDetail?.orderId === order.id ? `order-detail-${order.id}` : undefined} onClick={() => void toggleOrderDetails(order.id)}>
                       {orderDetail?.orderId === order.id ? 'بستن جزئیات' : `جزئیات ${order.orderNumber}`}
                     </Button></td>
                   </tr>
-                  {orderDetail?.orderId === order.id ? <tr><td colSpan={8}>
+                  {orderDetail?.orderId === order.id ? <tr><td colSpan={8} id={`order-detail-${order.id}`}>
                     {orderDetail.loading ? <PageSkeleton rows={2} /> : null}
                     {orderDetail.error ? <ErrorState message={orderDetail.error} onRetry={() => void loadOrderDetails(order.id)} /> : null}
-                    {orderDetail.data ? <section aria-label={`جزئیات سفارش ${order.orderNumber}`}>
+                    {orderDetail.data ? <section className="order-detail-surface" aria-label={`جزئیات سفارش ${order.orderNumber}`}>
                       <h2>سفارش <bdi>{orderDetail.data.orderNumber}</bdi></h2>
                       <p>وضعیت: {orderDetail.data.statusTitle}</p>
                       <ul>{orderDetail.data.lines.map((line) => <li key={line.productId}>

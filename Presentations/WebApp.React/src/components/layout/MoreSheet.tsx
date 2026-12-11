@@ -8,6 +8,7 @@ import { categoryPath } from '../../lib/publicPaths';
 import { useAsync } from '../../hooks/useAsync';
 import { Icon, type IconName } from '../../icons/Icon';
 import { useCart } from '../../state/CartProvider';
+import { InstallPrompt } from '../pwa/InstallPrompt';
 
 export interface SheetLink {
   to: string;
@@ -171,6 +172,7 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
           ))}
         </nav>
 
+        <InstallPrompt persistent />
         <button type="button" className="button button-secondary full-width" onClick={onClose}>
           بستن
         </button>
