@@ -11,6 +11,12 @@ public sealed class EngagementDbContext(DbContextOptions<EngagementDbContext> op
     internal DbSet<ContactMessage> ContactMessages => Set<ContactMessage>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<SupportPushDevice>(builder =>
+        {
+            builder.ToTable("SupportPushDevices", "Engagement");
+            builder.Property(item => item.Id).HasMaxLength(64);
+            builder.Property(item => item.Endpoint).HasMaxLength(2048);
+        });
         modelBuilder.Entity<SupportConversation>(builder =>
         {
             builder.ToTable("SupportConversations", "Engagement");

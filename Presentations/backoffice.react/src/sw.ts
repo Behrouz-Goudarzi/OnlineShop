@@ -10,6 +10,13 @@ precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 clientsClaim();
 
+self.addEventListener('push', (event) => {
+  event.waitUntil(self.registration.showNotification('پشتیبانی آنلاین', {
+    body: 'پیام تازه‌ای در صندوق پشتیبانی دارید.',
+    tag: 'support-message'
+  }));
+});
+
 self.addEventListener('notificationclick', (event) => {
   if (event.notification.tag !== 'support-message') return;
   event.notification.close();

@@ -181,6 +181,25 @@ namespace OnlineShop.Services.Engagement.Persistence.Migrations
                     b.ToTable("SupportMessages", "Engagement");
                 });
 
+            modelBuilder.Entity("OnlineShop.Services.Engagement.Domain.SupportPushDevice", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SupportPushDevices", "Engagement");
+                });
+
             modelBuilder.Entity("OnlineShop.Services.Engagement.Domain.SupportMessage", b =>
                 {
                     b.HasOne("OnlineShop.Services.Engagement.Domain.SupportConversation", null)

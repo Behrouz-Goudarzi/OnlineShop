@@ -1,56 +1,61 @@
 import { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
-import { get } from '../../api/client';
+import { get, post, put } from '../../api/client';
+
+const path = 'api/admin/support/push';
+const auth = { auth: true };
 
 export function SupportNotifications({ className }: { className: string }) {
   const [enabled, setEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    let previous: string | null | undefined;
-    let pending = false;
-    async function check() {
-      if (pending || Notification.permission !== 'granted') return;
-      pending = true;
-      try {
-        const { id } = await get<{ id: string | null }>('api/admin/support/latest-customer-message', {
-          auth: true, signal: controller.signal
-        });
-        if (controller.signal.aborted) return;
-        if (id && previous !== undefined && id !== previous) {
-          const registration = await navigator.serviceWorker.getRegistration();
-          if (controller.signal.aborted) return;
-          const options = { body: 'پیام تازه‌ای در صندوق پشتیبانی دارید.', tag: 'support-message' };
-          if (registration?.active) await registration.showNotification('پشتیبانی آنلاین', options);
-          else throw new Error('No active service worker');
-        }
-        previous = id;
-        setNotice('');
-      } catch {
-        if (!controller.signal.aborted) setNotice('بررسی اعلان‌های پشتیبانی موقتاً ممکن نیست.');
-      } finally { pending = false; }
+    void navigator.serviceWorker?.getRegistration()
+      .then(registration => registration?.pushManager?.getSubscription())
+      .then(subscription => setEnabled(Boolean(subscription))).catch(() => undefined);
+  }, []);
+
+  async function toggle() {
+    if (!('PushManager' in window) || !('Notification' in window) || !navigator.serviceWorker) {
+      setNotice('این مرورگر در حالت فعلی از وب‌پوش پشتیبانی نمی‌کند.');
+      return;
     }
-    void check();
-    const timer = window.setInterval(() => void check(), 15000);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, [enabled]);
+    setBusy(true);
+    setNotice('');
+    try {
+      if (!enabled && await Notification.requestPermission() !== 'granted') {
+        setNotice('مجوز اعلان داده نشد.');
+        return;
+      }
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration?.active) throw new Error('No active service worker');
+      const current = await registration.pushManager.getSubscription();
+      if (enabled && current) {
+        await post(path + '/remove', { endpoint: current.endpoint }, auth);
+        await current.unsubscribe();
+        setEnabled(false);
+        return;
+      }
+      const { publicKey } = await get<{ publicKey: string }>(path + '/key', auth);
+      const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), value => value.charCodeAt(0));
+      const subscription = current ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      try {
+        await put(path, { endpoint: subscription.endpoint }, auth);
+      } catch (error) {
+        if (!current) await subscription.unsubscribe();
+        throw error;
+      }
+      setEnabled(true);
+    } catch {
+      setNotice('تغییر اشتراک اعلان انجام نشد. دوباره تلاش کنید.');
+    } finally { setBusy(false); }
+  }
 
   const label = enabled ? 'خاموش کردن اعلان پشتیبانی' : 'فعال کردن اعلان پشتیبانی';
   return <>
-    <button type="button" className={className} title={label} aria-label={label} aria-pressed={enabled} onClick={async () => {
-      if (enabled) { setEnabled(false); setNotice(''); return; }
-      try {
-        if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-          setNotice('این مرورگر اعلان پشتیبانی را در این حالت ارائه نمی‌کند.');
-          return;
-        }
-        const permission = await Notification.requestPermission();
-        setEnabled(permission === 'granted');
-        setNotice(permission === 'granted' ? '' : 'مجوز اعلان در مرورگر داده نشد.');
-      } catch { setNotice('فعال کردن اعلان ممکن نشد.'); }
-    }}><Bell aria-hidden="true" /></button>
+    <button type="button" className={className} title={label} aria-label={label} aria-pressed={enabled}
+      disabled={busy} onClick={() => void toggle()}><Bell aria-hidden="true" /></button>
     {notice && <span role="status">{notice}</span>}
   </>;
 }

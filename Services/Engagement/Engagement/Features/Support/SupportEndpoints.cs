@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using OnlineShop.Services.Engagement.Domain;
 using OnlineShop.Services.Engagement.Persistence;
 
@@ -40,7 +42,7 @@ internal static class SupportEndpoints
                 .Select(item => new { item.Id, item.Staff, item.Text, item.CreatedAt }).ToListAsync(ct);
             return Results.Ok(new { conversation.Id, conversation.Subject, conversation.Closed, HasOlder = messages.Count > 30, Messages = messages.Take(30).Reverse() });
         });
-        group.MapPost("/{id:guid}/messages", async (ClaimsPrincipal user, IEngagementDbContext db, Guid id, ReplyRequest request, CancellationToken ct) =>
+        group.MapPost("/{id:guid}/messages", async (ClaimsPrincipal user, IEngagementDbContext db, IConfiguration config, ILoggerFactory logs, Guid id, ReplyRequest request, CancellationToken ct) =>
         {
             if (!Valid(request.Text, 2000)) return Results.BadRequest();
             var conversation = await Visible(db.Set<SupportConversation>(), user, staff).SingleOrDefaultAsync(item => item.Id == id, ct);
@@ -48,10 +50,13 @@ internal static class SupportEndpoints
             if (conversation.Closed) return Results.Conflict();
             conversation.Reply(UserId(user), staff, request.Text);
             db.Set<SupportMessage>().Add(conversation.Messages[^1]);
-            return await Save(db, ct);
+            var result = await Save(db, ct);
+            if (!staff && result is IStatusCodeHttpResult { StatusCode: 204 }) await SupportPush.NotifyAsync(db, config, logs);
+            return result;
         }).RequireRateLimiting("public-write");
         if (staff)
         {
+            SupportPush.Map(group);
             group.MapGet("/latest-customer-message", async (HttpContext context, IEngagementDbContext db, CancellationToken ct) =>
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -70,12 +75,13 @@ internal static class SupportEndpoints
         }
         else
         {
-            group.MapPost("/", async (ClaimsPrincipal user, IEngagementDbContext db, StartRequest request, CancellationToken ct) =>
+            group.MapPost("/", async (ClaimsPrincipal user, IEngagementDbContext db, IConfiguration config, ILoggerFactory logs, StartRequest request, CancellationToken ct) =>
             {
                 if (!Valid(request.Subject, 200) || !Valid(request.Text, 2000)) return Results.BadRequest();
                 var conversation = SupportConversation.Start(UserId(user), request.Subject, request.Text);
                 db.Set<SupportConversation>().Add(conversation);
                 await db.SaveChangesAsync(ct);
+                await SupportPush.NotifyAsync(db, config, logs);
                 return Results.Ok(new { conversation.Id });
             }).RequireRateLimiting("public-write");
         }
