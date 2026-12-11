@@ -12,6 +12,7 @@ import { useSite } from '../../state/SiteProvider';
 import { useTheme } from '../../state/ThemeProvider';
 import { mediaUrl } from '../../lib/site';
 import { useSearchOverlay } from '../search/SearchOverlay';
+import { getInstallAvailability, requestAppInstall, subscribeInstallAvailability, type InstallAvailability } from '../../pwa/installPrompt';
 
 /**
  * skill: side-navigation
@@ -40,8 +41,12 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
   const [deckDragging, setDeckDragging] = useState(false);
   const [drawerDragX, setDrawerDragX] = useState(0);
   const [drawerDragging, setDrawerDragging] = useState(false);
+  const [installAvailability, setInstallAvailability] = useState<InstallAvailability>(() => getInstallAvailability());
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
 
   useEffect(() => setDeck(recent), [recent]);
+
+  useEffect(() => subscribeInstallAvailability(() => setInstallAvailability(getInstallAvailability())), []);
 
   useEffect(() => {
     if (!open) return;
@@ -303,6 +308,28 @@ export function SideNavigation({ open, onClose }: { open: boolean; onClose: () =
             </NavLink>
           ))}
         </nav>
+
+        {installAvailability !== 'installed' ? (
+          <section className="side-nav-install" aria-label="نصب فروشگاه">
+            <button type="button" className="button button-secondary full-width" onClick={() => {
+              if (installAvailability !== 'promptable') {
+                setShowInstallHelp((current) => !current);
+                return;
+              }
+              void requestAppInstall().then((result) => {
+                setInstallAvailability(getInstallAvailability());
+                if (result !== 'accepted') setShowInstallHelp(true);
+              });
+            }}>
+              نصب فروشگاه روی گوشی
+            </button>
+            {showInstallHelp ? <p role="status">
+              {/iphone|ipad|ipod/i.test(navigator.userAgent)
+                ? 'در Safari دکمهٔ اشتراک‌گذاری را بزنید و «افزودن به صفحهٔ اصلی» را انتخاب کنید.'
+                : 'از منوی بیشترِ مرورگر، «نصب برنامه» یا «افزودن به صفحهٔ اصلی» را انتخاب کنید.'}
+            </p> : null}
+          </section>
+        ) : null}
 
         <div className="side-nav-foot">
           <nav aria-label="حساب کاربری">

@@ -89,6 +89,14 @@
 .pwa-toast-ghost { background: transparent; border-color: var(--border-control); color: var(--text); }
 .pwa-toast-primary:active,
 .pwa-toast-ghost:active { transform: translateY(1px); }
+.pwa-update-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  width: min(100% - 32px, var(--max-width)); margin: 10px auto 0; padding: 12px 16px;
+  border: 1px solid var(--glass-border); border-radius: 16px; background: var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow); backdrop-filter: blur(var(--glass-blur)); font-size: 0.85rem;
+}
+.pwa-update-banner > div { display: flex; align-items: center; gap: 8px; }
+.pwa-update-toast { inset-block-end: 88px; }
 .pwa-prompt-close {
   display: inline-grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px;
   border: 1px solid var(--border-control); border-radius: 50%; background: transparent;

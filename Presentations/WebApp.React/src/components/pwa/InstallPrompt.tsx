@@ -1,78 +1,46 @@
-import { useCallback, useEffect, useState } from 'react';
-import { INSTALL_DISMISS_KEY, PROMPT_AUTO_DISMISS_MS, rememberPromptDismissal, wasPromptDismissedRecently } from './promptPreferences';
+import { useEffect, useState } from 'react';
+import { INSTALL_DISMISS_KEY, rememberPromptDismissal, wasPromptDismissedRecently } from './promptPreferences';
+import {
+  getInstallAvailability,
+  isIosInstallFlow,
+  requestAppInstall,
+  subscribeInstallAvailability,
+  type InstallAvailability
+} from '../../pwa/installPrompt';
 
-interface InstallEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
-
-/** Offers the browser install prompt once and pauses reminders for seven days after dismissal. */
+/** Shows a first install offer when the browser allows it; the drawer keeps a permanent entry. */
 export function InstallPrompt() {
-  const [event, setEvent] = useState<InstallEvent | null>(null);
-  const [iosHint, setIosHint] = useState(false);
+  const [availability, setAvailability] = useState<InstallAvailability>(() => getInstallAvailability());
+  const [dismissed, setDismissed] = useState(() => wasPromptDismissedRecently(INSTALL_DISMISS_KEY));
+  const iosHint = availability === 'manual' && isIosInstallFlow();
 
-  useEffect(() => {
-    if (window.matchMedia?.('(display-mode: standalone)').matches || wasPromptDismissedRecently(INSTALL_DISMISS_KEY)) return;
-    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent) ||
-      (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
-    if (isIos && !(window.navigator as Navigator & { standalone?: boolean }).standalone) setIosHint(true);
+  useEffect(() => subscribeInstallAvailability(() => setAvailability(getInstallAvailability())), []);
 
-    function onBeforeInstall(promptEvent: Event) {
-      promptEvent.preventDefault();
-      setEvent(promptEvent as InstallEvent);
-    }
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-  }, []);
+  if (availability === 'installed' || dismissed || (availability !== 'promptable' && !iosHint)) return null;
 
-  const dismiss = useCallback(() => {
+  function dismiss(): void {
     rememberPromptDismissal(INSTALL_DISMISS_KEY);
-    setEvent(null);
-    setIosHint(false);
-  }, []);
-
-  useEffect(() => {
-    if (!event && !iosHint) return;
-    const timer = window.setTimeout(dismiss, PROMPT_AUTO_DISMISS_MS);
-    return () => window.clearTimeout(timer);
-  }, [dismiss, event, iosHint]);
-
-  if (iosHint) return (
-    <div className="pwa-install" role="region" aria-label="نصب فروشگاه">
-      <div><strong>فروشگاه را روی گوشی نصب کنید</strong><p>از دکمهٔ اشتراک‌گذاری مرورگر، «افزودن به صفحهٔ اصلی» را انتخاب کنید.</p></div>
-      <button type="button" className="pwa-prompt-close" aria-label="بستن پیام نصب" onClick={dismiss}>×</button>
-    </div>
-  );
-  if (!event) return null;
+    setDismissed(true);
+  }
 
   return (
     <div className="pwa-install" role="region" aria-label="نصب فروشگاه">
       <div>
         <strong>فروشگاه را روی گوشی نصب کنید</strong>
-        <p>دسترسی سریع‌تر، حتی وقتی اینترنت قطع است.</p>
+        <p>{iosHint
+          ? 'در Safari دکمهٔ اشتراک‌گذاری را بزنید و «افزودن به صفحهٔ اصلی» را انتخاب کنید.'
+          : 'دسترسی سریع‌تر، حتی هنگام قطع اینترنت.'}</p>
       </div>
       <div className="pwa-install-actions">
-        <button
-          type="button"
-          className="pwa-toast-primary"
-          onClick={async () => {
-            await event.prompt();
-            const choice = await event.userChoice;
-            if (choice.outcome === 'dismissed') rememberPromptDismissal(INSTALL_DISMISS_KEY);
-            setEvent(null);
-          }}
-        >
-          نصب
-        </button>
-        <button
-          type="button"
-          className="pwa-toast-ghost"
-          onClick={() => {
-            dismiss();
-          }}
-        >
-          بعداً
-        </button>
+        {availability === 'promptable' ? (
+          <button type="button" className="pwa-toast-primary" onClick={() => {
+            void requestAppInstall().then((result) => {
+              if (result === 'dismissed') dismiss();
+              setAvailability(getInstallAvailability());
+            });
+          }}>نصب</button>
+        ) : null}
+        <button type="button" className="pwa-toast-ghost" onClick={dismiss}>بعداً</button>
         <button type="button" className="pwa-prompt-close" aria-label="بستن پیام نصب" onClick={dismiss}>×</button>
       </div>
     </div>

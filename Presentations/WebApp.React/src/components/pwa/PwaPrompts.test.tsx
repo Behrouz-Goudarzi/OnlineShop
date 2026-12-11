@@ -96,14 +96,15 @@ describe('PWA prompts', () => {
     expect(window.localStorage.getItem(UPDATE_DISMISS_KEY)).toBeNull();
   });
 
-  it('automatically dismisses update prompts after eight seconds', () => {
+  it('keeps the update action available until the shopper dismisses it', () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
     const container = mount(<UpdateToast onDismiss={onDismiss} />);
     act(() => vi.advanceTimersByTime(8_000));
-    expect(onDismiss).toHaveBeenCalledOnce();
+    expect(onDismiss).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(UPDATE_DISMISS_KEY)).toBeNull();
     expect(container.querySelector('[role="status"]')).not.toBeNull();
+    expect(container.querySelector('.pwa-toast-primary')).not.toBeNull();
   });
 
   it('preserves an unsent form draft until the user chooses to activate the update', async () => {
@@ -122,6 +123,8 @@ describe('PWA prompts', () => {
     await act(async () => { await Promise.resolve(); });
 
     expect(container.querySelector('.pwa-toast-primary')).not.toBeNull();
+    expect(container.querySelector('.pwa-update-banner')).not.toBeNull();
+    expect(container.querySelector('.pwa-update-toast')).not.toBeNull();
     expect(draft.value).toBe('unsent form draft');
     expect(activateWaitingWorker).not.toHaveBeenCalled();
 

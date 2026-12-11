@@ -61,7 +61,7 @@ export function observeRegistrationUpdates(
 export function registerServiceWorker(onUpdateReady: UpdateReadyHandler): void {
   if (!('serviceWorker' in navigator) || import.meta.env.DEV) return;
 
-  window.addEventListener('load', () => {
+  const register = () => {
     navigator.serviceWorker
       .register('/sw.js', { scope: '/' })
       .then((registration) => {
@@ -70,7 +70,10 @@ export function registerServiceWorker(onUpdateReady: UpdateReadyHandler): void {
       .catch(() => {
         // A failed registration must never break the storefront.
       });
-  });
+  };
+
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
 }
 
 /** Requests takeover from the waiting worker and reloads only after it controls the page. */

@@ -26,6 +26,7 @@ export function Shell() {
       <SiteGraph />
       <a className="skip-link" href="#main-content">رفتن به محتوا</a>
       <Header />
+      <PwaLayer />
       <div className="shell page-body">
         {cartError ? <p className="inline-error" role="alert">{cartError}</p> : null}
         {wishlistError ? <p className="inline-error" role="alert">{wishlistError}</p> : null}
@@ -36,7 +37,6 @@ export function Shell() {
       <Footer settings={settings} />
       <BottomNav />
       <CompareBar />
-      <PwaLayer />
     </div>
   );
 }

@@ -26,6 +26,19 @@ function Location() {
 describe('SideNavigation recent deck', () => {
   afterEach(cleanup);
 
+  it('keeps an install action in the more menu and shows manual browser instructions', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <SideNavigation open onClose={vi.fn()} />
+        <Location />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'نصب فروشگاه روی گوشی' }));
+
+    expect(screen.getByText(/منوی بیشترِ مرورگر/)).toBeTruthy();
+  });
+
   it('brings a lower card to the front on tap and navigates only when the top card is tapped', () => {
     render(
       <MemoryRouter initialEntries={['/']}>

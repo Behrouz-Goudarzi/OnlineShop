@@ -1,16 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { activateWaitingWorker } from '../../pwa/register';
-import { PROMPT_AUTO_DISMISS_MS } from './promptPreferences';
 
 export function UpdateToast({ onDismiss }: { onDismiss: () => void }) {
   const [activationState, setActivationState] = useState<'idle' | 'pending' | 'failed'>('idle');
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      onDismiss();
-    }, PROMPT_AUTO_DISMISS_MS);
-    return () => window.clearTimeout(timer);
-  }, [onDismiss]);
 
   function dismiss() {
     onDismiss();
@@ -27,7 +19,7 @@ export function UpdateToast({ onDismiss }: { onDismiss: () => void }) {
   }
 
   return (
-    <div className="pwa-toast" role="status" aria-live="polite">
+    <div className="pwa-update-banner" role="status" aria-live="polite">
       <span>{activationState === 'failed' ? 'به‌روزرسانی اعمال نشد.' : 'نسخهٔ تازهٔ فروشگاه آماده است.'}</span>
       <div>
         {activationState === 'failed' ? (

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { activateWaitingWorker } from './register';
+import { activateWaitingWorker, registerServiceWorker } from './register';
 
 const originalServiceWorker = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+const originalReadyState = Object.getOwnPropertyDescriptor(document, 'readyState');
 const controllerChangeListeners = new Set<EventListener>();
 const reload = vi.fn();
 
@@ -35,9 +36,38 @@ afterEach(() => {
   controllerChangeListeners.clear();
   if (originalServiceWorker) Object.defineProperty(navigator, 'serviceWorker', originalServiceWorker);
   else Reflect.deleteProperty(navigator, 'serviceWorker');
+  if (originalReadyState) Object.defineProperty(document, 'readyState', originalReadyState);
 });
 
 describe('activateWaitingWorker', () => {
+  it('registers immediately when the page load event has already fired', async () => {
+    vi.stubEnv('DEV', false);
+    Object.defineProperty(document, 'readyState', { configurable: true, value: 'complete' });
+    const registration = { waiting: null, addEventListener: vi.fn() } as unknown as ServiceWorkerRegistration;
+    const serviceWorker = { register: vi.fn().mockResolvedValue(registration) } as unknown as ServiceWorkerContainer;
+    vi.stubGlobal('navigator', { serviceWorker });
+
+    registerServiceWorker(vi.fn());
+    await Promise.resolve();
+
+    expect(serviceWorker.register).toHaveBeenCalledWith('/sw.js', { scope: '/' });
+  });
+
+  it('waits for load when the document is still loading', async () => {
+    vi.stubEnv('DEV', false);
+    Object.defineProperty(document, 'readyState', { configurable: true, value: 'loading' });
+    const registration = { waiting: null, addEventListener: vi.fn() } as unknown as ServiceWorkerRegistration;
+    const serviceWorker = { register: vi.fn().mockResolvedValue(registration) } as unknown as ServiceWorkerContainer;
+    vi.stubGlobal('navigator', { serviceWorker });
+
+    registerServiceWorker(vi.fn());
+    expect(serviceWorker.register).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('load'));
+    await Promise.resolve();
+
+    expect(serviceWorker.register).toHaveBeenCalledOnce();
+  });
+
   it('returns failed when the Service Worker API is unavailable', async () => {
     installBrowser();
 
