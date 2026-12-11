@@ -9,6 +9,16 @@ vi.mock('../../hooks/useAsync', () => ({ useAsync: () => ({ data: [], loading: f
 describe('MoreSheet', () => {
   afterEach(cleanup);
 
+  it('keeps reverse tabbing inside the sheet from its initial focus', () => {
+    render(<MemoryRouter><MoreSheet links={[]} onClose={vi.fn()} /></MemoryRouter>);
+    const dialog = screen.getByRole('dialog');
+    expect(document.activeElement).toBe(dialog);
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'بستن' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+    expect(document.activeElement).toBe(dialog.querySelector('a[href="/cart"]'));
+  });
+
   it('follows a short downward pull and springs back without closing', () => {
     const onClose = vi.fn();
     render(<MemoryRouter><MoreSheet links={[]} onClose={onClose} /></MemoryRouter>);

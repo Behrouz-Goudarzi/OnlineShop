@@ -72,7 +72,7 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
 
   useEffect(() => {
     const panel = panelRef.current;
-    panel?.querySelector<HTMLElement>('a, button')?.focus();
+    panel?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -86,7 +86,10 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
       const last = focusable[focusable.length - 1];
       if (!first || !last) return;
 
-      if (event.shiftKey && document.activeElement === first) {
+      if (!focusable.includes(document.activeElement as HTMLElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -117,6 +120,7 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
         role="dialog"
         aria-modal="true"
         aria-labelledby="more-sheet-title"
+        tabIndex={-1}
         ref={panelRef}
         onClick={(event) => event.stopPropagation()}
         onPointerDown={onHandleDown}
