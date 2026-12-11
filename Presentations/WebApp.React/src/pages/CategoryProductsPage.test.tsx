@@ -59,7 +59,7 @@ describe('CategoryProductsPage category availability', () => {
 
     expect(await screen.findByRole('heading', { name: 'غلات' })).toBeTruthy();
     expect(listProductsMock).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'cat-1' }), expect.any(AbortSignal));
-    expect(screen.getByText('در این دسته محصولی موجود نیست.')).toBeTruthy();
+    expect(await screen.findByText('در این دسته محصولی موجود نیست.')).toBeTruthy();
     expect(screen.queryByText('این دسته‌بندی در دسترس نیست')).toBeNull();
   });
 

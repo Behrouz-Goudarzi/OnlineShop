@@ -30,6 +30,7 @@ const fixtureProduct = Object.freeze({
 });
 const fixtureCategory = Object.freeze({
   id: 'fixture-category-1',
+  slug: 'deterministic-fixture-category',
   name: 'Deterministic Fixture Category',
   imageUrl: null
 });
