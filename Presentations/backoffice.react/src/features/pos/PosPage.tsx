@@ -28,7 +28,9 @@ function requestPosSaleBackgroundSync(): void {
 }
 
 export function PosPage() {
-  const { user } = useAuth();
+  const { user, getReceiptLookupSession } = useAuth();
+  const authSession = getReceiptLookupSession();
+  const operatorId = authSession.operatorId ?? user?.id ?? null;
   const [terminals, setTerminals] = useState<Terminal[]>([]);
   const [terminalId, setTerminalId] = useState('');
   const [shift, setShift] = useState<Shift | null>(null);
@@ -49,19 +51,32 @@ export function PosPage() {
   const [receipt, setReceipt] = useState<RecordedSale | null>(null);
   const [report, setReport] = useState<ShiftReport | null>(null);
   const [heldBaskets, setHeldBaskets] = useState<HeldBasket[]>([]);
-  const [queuedSales, setQueuedSales] = useState(0);
+  const [queueCount, setQueueCount] = useState({ operatorId, count: 0 });
+  const queuedSales = queueCount.operatorId === operatorId ? queueCount.count : 0;
   const [queueStatus, setQueueStatus] = useState('');
   const scannerRef = useRef<HTMLInputElement>(null);
   const idempotencyKey = useRef<string | null>(null);
   const syncingQueue = useRef(false);
+  const activeQueueOperatorId = useRef(operatorId);
+  activeQueueOperatorId.current = operatorId;
 
   const syncQueuedSales = useCallback(async () => {
-    if (!navigator.onLine || syncingQueue.current) return;
+    if (!navigator.onLine || syncingQueue.current || !operatorId) return;
     syncingQueue.current = true;
     try {
-      const queued = (await listQueuedPosSales()).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
-      setQueuedSales(queued.length);
+      const allQueued = await listQueuedPosSales();
+      if (activeQueueOperatorId.current !== operatorId) return;
+      const queued = allQueued
+        .filter((sale) => sale.operatorId === operatorId)
+        .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+      setQueueCount({ operatorId, count: queued.length });
+      const hasUnownedSales = allQueued.length > queued.length;
+      if (hasUnownedSales) setQueueStatus('برخی فروش‌های صف برای اپراتور فعلی قابل همگام‌سازی نیستند.');
       for (const sale of queued) {
+        if (activeQueueOperatorId.current !== operatorId) {
+          setQueueStatus('اپراتور تغییر کرد؛ فروش‌های صف‌شده با هویت قبلی همگام نشدند.');
+          return;
+        }
         try {
           await post<RecordedSale>('api/pos/sales', sale.request, { auth: true, idempotencyKey: sale.id });
           await removeQueuedPosSale(sale.id);
@@ -72,17 +87,29 @@ export function PosPage() {
           return;
         }
       }
-      setQueuedSales(0);
-      setQueueStatus(queued.length ? 'فروش‌های آفلاین همگام‌سازی شدند.' : '');
+      const remaining = await listQueuedPosSales();
+      if (activeQueueOperatorId.current !== operatorId) return;
+      const remainingForOperator = remaining.filter((sale) => sale.operatorId === operatorId);
+      setQueueCount({ operatorId, count: remainingForOperator.length });
+      setQueueStatus(remaining.length > remainingForOperator.length
+        ? 'برخی فروش‌های صف برای اپراتور فعلی قابل همگام‌سازی نیستند.'
+        : queued.length ? 'فروش‌های آفلاین همگام‌سازی شدند.' : '');
     } catch {
-      setQueueStatus('صف فروش آفلاین در دسترس نیست.');
+      if (activeQueueOperatorId.current === operatorId) setQueueStatus('صف فروش آفلاین در دسترس نیست.');
     } finally {
       syncingQueue.current = false;
     }
-  }, []);
+  }, [operatorId]);
 
   useEffect(() => {
-    void listQueuedPosSales().then((queued) => setQueuedSales(queued.length)).catch(() => setQueueStatus('صف فروش آفلاین در دسترس نیست.'));
+    void listQueuedPosSales().then((queued) => {
+      if (activeQueueOperatorId.current !== operatorId) return;
+      const ownQueue = queued.filter((sale) => sale.operatorId === operatorId);
+      setQueueCount({ operatorId, count: ownQueue.length });
+      if (queued.length > ownQueue.length) setQueueStatus('برخی فروش‌های صف برای اپراتور فعلی قابل همگام‌سازی نیستند.');
+    }).catch(() => {
+      if (activeQueueOperatorId.current === operatorId) setQueueStatus('صف فروش آفلاین در دسترس نیست.');
+    });
     const syncOnOnline = () => { void syncQueuedSales(); };
     const syncMessage = (event: MessageEvent) => {
       if (event.data?.type === 'POS_SALES_SYNC_REQUIRED') void syncQueuedSales();
@@ -94,7 +121,7 @@ export function PosPage() {
       window.removeEventListener('online', syncOnOnline);
       navigator.serviceWorker?.removeEventListener('message', syncMessage);
     };
-  }, [syncQueuedSales]);
+  }, [operatorId, syncQueuedSales]);
 
   const load = useCallback(async () => {
     try {
@@ -275,13 +302,17 @@ export function PosPage() {
               payments
             };
             if (!navigator.onLine) {
-              await enqueuePosSale({ id: idempotencyKey.current, createdAt: new Date().toISOString(), request });
+              await enqueuePosSale({ id: idempotencyKey.current, createdAt: new Date().toISOString(),
+                operatorId: operatorId ?? '', request });
               requestPosSaleBackgroundSync();
               idempotencyKey.current = null;
               setBasket([]); setQuote(null); setCardAmount('0'); setWelfareAmount('0'); setCashAmount('0');
               const pending = await listQueuedPosSales();
-              setQueuedSales(pending.length);
-              setQueueStatus('فروش آفلاین ثبت محلی شد و پس از اتصال همگام‌سازی می‌شود.');
+              const ownPending = pending.filter((sale) => sale.operatorId === operatorId);
+              setQueueCount({ operatorId, count: ownPending.length });
+              setQueueStatus(pending.length > ownPending.length
+                ? 'فروش آفلاین ثبت شد؛ برخی فروش‌های صف برای اپراتور فعلی قابل همگام‌سازی نیستند.'
+                : 'فروش آفلاین ثبت محلی شد و پس از اتصال همگام‌سازی می‌شود.');
               return;
             }
             let sale: RecordedSale;
@@ -289,11 +320,12 @@ export function PosPage() {
               sale = await post<RecordedSale>('api/pos/sales', request, { auth: true, idempotencyKey: idempotencyKey.current });
             } catch (cause) {
               if (!(cause instanceof ApiError) || cause.status !== 0) throw cause;
-              await enqueuePosSale({ id: idempotencyKey.current, createdAt: new Date().toISOString(), request });
+              await enqueuePosSale({ id: idempotencyKey.current, createdAt: new Date().toISOString(),
+                operatorId: operatorId ?? '', request });
               requestPosSaleBackgroundSync();
               idempotencyKey.current = null;
               setBasket([]); setQuote(null); setCardAmount('0'); setWelfareAmount('0'); setCashAmount('0');
-              setQueuedSales((count) => count + 1);
+              setQueueCount((current) => ({ operatorId, count: current.operatorId === operatorId ? current.count + 1 : 1 }));
               setQueueStatus('ارتباط قطع شد؛ فروش در صف محلی قرار گرفت و با اتصال دوباره همگام می‌شود.');
               return;
             }

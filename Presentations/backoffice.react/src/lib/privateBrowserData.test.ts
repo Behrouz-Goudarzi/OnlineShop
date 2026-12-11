@@ -11,7 +11,7 @@ describe('clearPrivateBrowserData', () => {
     if (originalIndexedDbDescriptor) Object.defineProperty(window, 'indexedDB', originalIndexedDbDescriptor);
   });
 
-  it('deletes browser caches and every discoverable IndexedDB database', async () => {
+  it('clears browser caches and private databases while preserving the POS sale queue', async () => {
     const cacheDelete = vi.fn().mockResolvedValue(true);
     Object.defineProperty(window, 'caches', {
       configurable: true,
@@ -32,7 +32,7 @@ describe('clearPrivateBrowserData', () => {
     await clearPrivateBrowserData();
 
     expect(cacheDelete).toHaveBeenCalledTimes(2);
-    expect(databaseFactory.deleteDatabase).toHaveBeenCalledWith('pos-queue');
+    expect(databaseFactory.deleteDatabase).not.toHaveBeenCalledWith('pos-queue');
     expect(databaseFactory.deleteDatabase).toHaveBeenCalledWith('admin-cache');
   });
 });

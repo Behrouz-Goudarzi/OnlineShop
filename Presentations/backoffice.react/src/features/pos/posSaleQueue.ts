@@ -7,6 +7,8 @@ export type PosSaleRequest = {
 export type QueuedPosSale = {
   id: string;
   createdAt: string;
+  /** Missing on records created before queue ownership was introduced; those records fail closed. */
+  operatorId?: string;
   request: PosSaleRequest;
 };
 

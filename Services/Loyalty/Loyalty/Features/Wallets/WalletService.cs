@@ -216,7 +216,7 @@ internal sealed class WalletService(LoyaltyDbContext db, Currency currency) : IW
         await db.Set<WalletAccount>().AsNoTracking()
             .Where(account => account.Id == walletId)
             .Select(account => account.Balance)
-            .FirstAsync(cancellationToken);
+            .FirstOrDefaultAsync(cancellationToken);
 
     private async Task<WalletAccount> EnsureWalletAsync(Guid userId, CancellationToken cancellationToken)
     {

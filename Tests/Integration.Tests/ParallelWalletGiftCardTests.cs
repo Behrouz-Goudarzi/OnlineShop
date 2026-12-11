@@ -40,6 +40,42 @@ public sealed class ParallelWalletGiftCardTests
     }
 
     [Fact]
+    public async Task A_repeated_wallet_debit_with_one_key_is_debited_once_and_matches_the_ledger()
+    {
+        const decimal startingBalance = 1_000_000m;
+        const decimal debitAmount = 250_000m;
+        var customer = await TestData.RegisterCustomerAsync(_fixture);
+        var userId = await UserIdAsync(customer);
+
+        using var credit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/credit",
+            new { amount = startingBalance, reason = "test seed", reference = "idempotent debit" },
+            Guid.NewGuid().ToString("N"));
+        await credit.ExpectAsync(HttpStatusCode.OK, "seed balance for idempotent debit");
+
+        var key = Guid.NewGuid().ToString("N");
+        var first = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/debit",
+            new { amount = debitAmount, reason = "test debit", reference = "idempotent debit" }, key);
+        var retry = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/debit",
+            new { amount = debitAmount, reason = "test debit", reference = "idempotent debit" }, key);
+
+        await first.ExpectAsync(HttpStatusCode.OK, "apply the first keyed debit");
+        await retry.ExpectAsync(HttpStatusCode.OK, "replay the keyed debit");
+
+        var balance = await Sql.ScalarAsync(
+            "SELECT [Balance] FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId));
+        var ledgerBalance = await Sql.ScalarAsync(
+            "SELECT COALESCE(SUM([Amount]), 0) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user",
+            ("@user", userId));
+        var matchingDebitRows = await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user AND [IdempotencyKey] = @key",
+            ("@user", userId), ("@key", key));
+
+        Assert.Equal(startingBalance - debitAmount, balance);
+        Assert.Equal(balance, ledgerBalance);
+        Assert.Equal(1L, matchingDebitRows);
+    }
+
+    [Fact]
     public async Task Concurrent_wallet_debits_cannot_spend_the_same_balance_twice()
     {
         const decimal amount = 1_000_000m;
@@ -127,6 +163,50 @@ public sealed class ParallelWalletGiftCardTests
         var balance = await Sql.ScalarAsync(
             "SELECT [Balance] FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId));
         Assert.True(balance >= 0, $"the wallet balance went negative ({balance})");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Non_positive_wallet_movements_are_rejected_without_creating_a_wallet_or_ledger(decimal amount)
+    {
+        var customer = await TestData.RegisterCustomerAsync(_fixture);
+        var userId = await UserIdAsync(customer);
+
+        using var credit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/credit",
+            new { amount, reason = "invalid movement", reference = "non-positive validation" },
+            Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.BadRequest, credit.StatusCode);
+        Assert.Equal("request.invalid", await credit.ProblemCodeAsync());
+
+        using var debit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/debit",
+            new { amount, reason = "invalid movement", reference = "non-positive validation" },
+            Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.BadRequest, debit.StatusCode);
+        Assert.Equal("request.invalid", await debit.ProblemCodeAsync());
+
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId)));
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user", ("@user", userId)));
+    }
+
+    [Fact]
+    public async Task Debit_from_a_user_without_a_wallet_returns_insufficient_balance_without_creating_rows()
+    {
+        var customer = await TestData.RegisterCustomerAsync(_fixture);
+        var userId = await UserIdAsync(customer);
+
+        using var debit = await _fixture.BackOffice.PostJsonAsync($"/api/admin/wallets/{userId}/debit",
+            new { amount = 1m, reason = "empty wallet probe", reference = "no wallet" },
+            Guid.NewGuid().ToString("N"));
+
+        Assert.Equal(HttpStatusCode.Conflict, debit.StatusCode);
+        Assert.Equal("wallet.insufficient_balance", await debit.ProblemCodeAsync());
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletAccounts] WHERE [UserId] = @user", ("@user", userId)));
+        Assert.Equal(0L, await Sql.CountAsync(
+            "SELECT COUNT(*) FROM [Loyalty].[WalletTransactions] WHERE [UserId] = @user", ("@user", userId)));
     }
 
     private static async Task<Guid> UserIdAsync(Session session)

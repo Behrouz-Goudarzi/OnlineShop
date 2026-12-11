@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, RefreshCw, Ticket } from 'lucide-react';
+import { Copy, Plus, RefreshCw, Ticket } from 'lucide-react';
 import { changeCouponStatus } from '../../api/resources/promotions/actions/changeCouponStatus';
 import { createCoupon } from '../../api/resources/promotions/actions/createCoupon';
 import { getCouponPerformance } from '../../api/resources/promotions/actions/getCouponPerformance';
@@ -162,6 +162,15 @@ export function CouponsPage() {
     }
   }
 
+  async function copyCouponCode(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      notify(`کد «${code}» کپی شد.`, 'success');
+    } catch {
+      notify('کپی کد انجام نشد.', 'error');
+    }
+  }
+
   async function openPerformance(coupon: CouponItem) {
     try {
       setPerformance(await getCouponPerformance(coupon.id));
@@ -206,6 +215,9 @@ export function CouponsPage() {
       header: 'دستورها',
       render: (row) => (
         <div className="ds-row-actions">
+          <Button size="sm" variant="ghost" onClick={() => copyCouponCode(row.code)}>
+            <Copy size={14} aria-hidden="true" /> کپی کد
+          </Button>
           <Button size="sm" variant="ghost" onClick={() => openEdit(row)}>ویرایش</Button>
           <Button size="sm" variant="ghost" onClick={() => openPerformance(row)}>گزارش</Button>
           {row.status !== 'Active' && row.status !== 'Archived' ? (

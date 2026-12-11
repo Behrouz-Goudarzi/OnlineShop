@@ -27,4 +27,21 @@ describe('AccountsPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('کد حساب تکراری است.');
     expect(createAccountMock).toHaveBeenCalledWith({ code: '1101', name: 'صندوق', type: 1, parentId: null });
   });
+
+  it('gives same-named accounts distinct accessible cell names using their ids', () => {
+    render(
+      <ToastProvider>
+        <AccountsPanel
+          accounts={[
+            { id: 'account-101', code: '1101', name: 'صندوق', type: 'Asset' },
+            { id: 'account-202', code: '1102', name: 'صندوق', type: 'Asset' }
+          ]}
+          onChanged={() => undefined}
+        />
+      </ToastProvider>
+    );
+
+    expect(screen.getByRole('cell', { name: 'صندوق، شناسه حساب account-101' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'صندوق، شناسه حساب account-202' })).toBeInTheDocument();
+  });
 });

@@ -98,7 +98,9 @@ export function AccountsPanel({ accounts, onChanged }: { accounts: AccountItem[]
               {accounts.map((account) => (
                 <tr key={account.id}>
                   <td data-label="کد" dir="ltr">{account.code}</td>
-                  <td data-label="نام">{account.name}</td>
+                  <td data-label="نام">
+                    {account.name}<span className="visually-hidden">، شناسه حساب {account.id}</span>
+                  </td>
                   <td data-label="نوع">{accountTypeLabel(account.type)}</td>
                   <td data-label="والد">
                     {account.parentId
