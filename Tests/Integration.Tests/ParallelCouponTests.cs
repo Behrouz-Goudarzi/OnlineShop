@@ -172,4 +172,42 @@ public sealed class ParallelCouponTests
             couponCode: minimum);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, small.Response.StatusCode);
     }
+
+    [Fact]
+    public async Task Cart_quote_rejects_inactive_expired_and_exhausted_coupons()
+    {
+        var location = await TestData.CreateLocationAsync(_fixture.Warehouse);
+        var product = await TestData.CreateSellableProductAsync(_fixture.BackOffice, _fixture.Warehouse,
+            location, 1_000_000, stock: 1);
+
+        var (inactiveId, inactiveCode) = await TestData.CreateCouponAsync(_fixture.Admin, "FixedAmount", Discount);
+        using (var disabled = await _fixture.Admin.PostJsonAsync($"/api/admin/coupons/{inactiveId}/status",
+                   new { status = 3 }))
+            await disabled.ExpectAsync(HttpStatusCode.OK, "disable coupon before cart quote");
+
+        var expiredCode = await TestData.CreateCouponCodeAsync(_fixture.Admin, "FixedAmount", Discount,
+            endsAt: DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        var (exhaustedId, exhaustedCode) = await TestData.CreateCouponAsync(_fixture.Admin, "FixedAmount",
+            Discount, globalLimit: 1);
+        Assert.Equal(1, await Sql.StatementAsync(
+            "UPDATE [dbo].[Coupons] SET [UsedCount] = [GlobalLimit] WHERE [Id] = @coupon",
+            ("@coupon", exhaustedId)));
+
+        await AssertCartCouponRejectedAsync(inactiveCode, "coupon.invalid");
+        await AssertCartCouponRejectedAsync(expiredCode, "coupon.invalid");
+        await AssertCartCouponRejectedAsync(exhaustedCode, "coupon.usage_limit");
+
+        async Task AssertCartCouponRejectedAsync(string code, string expectedCode)
+        {
+            using var response = await _fixture.Anonymous.PostJsonAsync("/api/cart/coupon", new
+            {
+                code,
+                items = new[] { new { productId = product, quantity = 1m } }
+            });
+
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+            Assert.Equal(expectedCode, await response.ProblemCodeAsync());
+        }
+    }
 }
