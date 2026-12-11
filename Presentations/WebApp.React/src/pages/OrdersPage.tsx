@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
+import { getOrder, type OrderDetail } from '../api/resources/orders/actions/getOrder';
 import { downloadInvoicePdf } from '../api/resources/orders/actions/downloadInvoicePdf';
 import { listInvoices, type CustomerInvoiceRow } from '../api/resources/orders/actions/listInvoices';
 import { listOrders } from '../api/resources/orders/actions/listOrders';
@@ -34,6 +35,8 @@ export function OrdersPage() {
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<CustomerInvoiceRow[]>([]);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [orderDetail, setOrderDetail] = useState<{ orderId: string; loading: boolean; data?: OrderDetail; error?: string } | null>(null);
+  const detailRequest = useRef<AbortController | null>(null);
 
   // The invoice of each paid order. A missing list is not an error the customer can act on, so a
   // failure here leaves the column empty instead of blocking the page.
@@ -42,10 +45,37 @@ export function OrdersPage() {
     listInvoices(controller.signal)
       .then(setInvoices)
       .catch(() => undefined);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      detailRequest.current?.abort();
+    };
   }, []);
 
   const invoiceFor = (orderId: string) => invoices.find((invoice) => invoice.orderId === orderId);
+
+  async function loadOrderDetails(orderId: string) {
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
+    setOrderDetail({ orderId, loading: true });
+    try {
+      const data = await getOrder(orderId, controller.signal);
+      if (detailRequest.current === controller) setOrderDetail({ orderId, loading: false, data });
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (detailRequest.current === controller) setOrderDetail({ orderId, loading: false, error: errorMessage(failure) });
+    }
+  }
+
+  function toggleOrderDetails(orderId: string) {
+    if (orderDetail?.orderId === orderId) {
+      detailRequest.current?.abort();
+      detailRequest.current = null;
+      setOrderDetail(null);
+      return;
+    }
+    void loadOrderDetails(orderId);
+  }
 
   async function downloadInvoice(invoiceId: string, number: string) {
     if (downloading) return;
@@ -122,11 +152,13 @@ export function OrdersPage() {
                   <th>مبلغ</th>
                   <th>پرداخت</th>
                   <th>فاکتور</th>
+                  <th>جزئیات</th>
                 </tr>
               </thead>
               <tbody>
                 {orders.data.items.map((order) => (
-                  <tr key={order.id}>
+                  <Fragment key={order.id}>
+                  <tr>
                     <td dir="ltr">{order.orderNumber}</td>
                     <td>{new Date(order.createdAt).toLocaleDateString('fa-IR')}</td>
                     <td>{statusNames[order.status] ?? order.status}</td>
@@ -157,7 +189,23 @@ export function OrdersPage() {
                         <span className="muted">—</span>
                       )}
                     </td>
+                    <td><Button variant="ghost" aria-expanded={orderDetail?.orderId === order.id} onClick={() => void toggleOrderDetails(order.id)}>
+                      {orderDetail?.orderId === order.id ? 'بستن جزئیات' : `جزئیات ${order.orderNumber}`}
+                    </Button></td>
                   </tr>
+                  {orderDetail?.orderId === order.id ? <tr><td colSpan={8}>
+                    {orderDetail.loading ? <PageSkeleton rows={2} /> : null}
+                    {orderDetail.error ? <ErrorState message={orderDetail.error} onRetry={() => void loadOrderDetails(order.id)} /> : null}
+                    {orderDetail.data ? <section aria-label={`جزئیات سفارش ${order.orderNumber}`}>
+                      <h2>سفارش <bdi>{orderDetail.data.orderNumber}</bdi></h2>
+                      <p>وضعیت: {orderDetail.data.statusTitle}</p>
+                      <ul>{orderDetail.data.lines.map((line) => <li key={line.productId}>
+                        {line.productName} — {line.quantity.toLocaleString('fa-IR')} — {formatMoney(line.total, orderDetail.data?.currency)}
+                      </li>)}</ul>
+                      <Link className="text-link" to={`/returns?orderId=${encodeURIComponent(order.id)}`}>درخواست مرجوعی</Link>
+                    </section> : null}
+                  </td></tr> : null}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

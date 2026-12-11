@@ -4,12 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { listCategories } from '../../api/resources/catalog/actions/listCategories';
 import { updateCategory } from '../../api/resources/catalog/actions/updateCategory';
+import { uploadImage } from '../../api/resources/uploads/actions/uploadImage';
 import type { CatalogCategory } from '../../api/resources/catalog/types';
 import { ToastProvider } from '../../components/ui/ToastProvider';
 import { CategoriesPage } from './CategoriesPage';
 
 vi.mock('../../api/resources/catalog/actions/listCategories', () => ({ listCategories: vi.fn() }));
 vi.mock('../../api/resources/catalog/actions/updateCategory', () => ({ updateCategory: vi.fn() }));
+vi.mock('../../api/resources/uploads/actions/uploadImage', () => ({ uploadImage: vi.fn() }));
 
 const categories: CatalogCategory[] = [
   { id: 'category-a', name: 'دسته A', slug: 'category-a', icon: 'leaf', displayOrder: 1, isActive: true },
@@ -121,5 +123,22 @@ describe('CategoriesPage parent selection', () => {
     expect(screen.getByText('دسته B')).toBeInTheDocument();
     expect(screen.getByText('دسته ذخیره شد.')).toBeInTheDocument();
     expect(listCategories).toHaveBeenCalledTimes(initialListCalls);
+  });
+
+  it('uploads an accepted image and attaches the returned URL to the category form', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listCategories).mockResolvedValue([]);
+    vi.mocked(uploadImage).mockResolvedValue({
+      url: 'https://uploads.example.test/category.png', fileName: 'category.png', size: 12
+    });
+    renderCategories();
+    await screen.findByRole('heading', { name: 'دسته‌بندی‌ها' });
+    await user.click(screen.getByRole('button', { name: 'دستهٔ تازه' }));
+
+    const file = new File(['image bytes'], 'category.png', { type: 'image/png' });
+    await user.upload(screen.getByLabelText('بارگذاری تصویر'), file);
+
+    await waitFor(() => expect(uploadImage).toHaveBeenCalledWith(file));
+    expect(screen.getByLabelText('نشانی تصویر')).toHaveValue('https://uploads.example.test/category.png');
   });
 });

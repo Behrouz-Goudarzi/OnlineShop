@@ -2,12 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const actions = vi.hoisted(() => ({ listOrders: vi.fn(), listInvoices: vi.fn(), downloadInvoicePdf: vi.fn(), listPaymentChannels: vi.fn(), startPayment: vi.fn() }));
+const actions = vi.hoisted(() => ({ listOrders: vi.fn(), getOrder: vi.fn(), listInvoices: vi.fn(), downloadInvoicePdf: vi.fn(), listPaymentChannels: vi.fn(), startPayment: vi.fn() }));
 vi.mock('../hooks/useAsync', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/useAsync')>();
   return actual;
 });
 vi.mock('../api/resources/orders/actions/listOrders', () => ({ listOrders: actions.listOrders }));
+vi.mock('../api/resources/orders/actions/getOrder', () => ({ getOrder: actions.getOrder }));
 vi.mock('../api/resources/orders/actions/listInvoices', () => ({ listInvoices: actions.listInvoices }));
 vi.mock('../api/resources/orders/actions/downloadInvoicePdf', () => ({ downloadInvoicePdf: actions.downloadInvoicePdf }));
 vi.mock('../api/resources/payments/actions/listPaymentChannels', () => ({ listPaymentChannels: actions.listPaymentChannels }));
@@ -26,6 +27,7 @@ describe('OrdersPage payment action', () => {
   beforeEach(() => {
     actions.listOrders.mockReset().mockResolvedValue({ items: [{ id: 'order-1', orderNumber: 'ORD-100001', status: 'PendingPayment', createdAt: '2026-12-03T10:00:00Z', lineCount: 1, total: 1000, currency: 'IRR' }], page: 1, pageSize: 10, totalCount: 1 });
     actions.listInvoices.mockReset().mockResolvedValue([]);
+    actions.getOrder.mockReset();
     actions.downloadInvoicePdf.mockReset();
     actions.listPaymentChannels.mockReset().mockResolvedValue([{ id: 'channel-1', kind: 'OnlineGateway' }]);
     actions.startPayment.mockReset();
@@ -163,5 +165,27 @@ describe('OrdersPage payment action', () => {
     expect(within(pendingRow).getByText('در انتظار پرداخت')).toBeTruthy();
     expect(within(paidRow).queryByText('در انتظار پرداخت')).toBeNull();
     expect(within(pendingRow).queryByText('پرداخت‌شده')).toBeNull();
+  });
+
+  it('opens the selected order details and offers return using the order id behind its readable number', async () => {
+    actions.listOrders.mockResolvedValueOnce({
+      items: [{ id: 'order-1', orderNumber: 'ORD-100001', status: 'Delivered', createdAt: '2026-12-04T10:00:00Z', lineCount: 1, total: 2500, currency: 'IRR' }],
+      page: 1, pageSize: 10, totalCount: 1
+    });
+    actions.getOrder.mockResolvedValueOnce({
+      id: 'order-1', orderNumber: 'ORD-100001', status: 'Delivered', statusTitle: 'تحویل‌شده',
+      createdAt: '2026-12-04T10:00:00Z', deliveredAt: '2026-12-05T10:00:00Z', total: 2500,
+      shippingFee: 0, currency: 'IRR', lineCount: 1,
+      lines: [{ id: 'line-1', productId: 'product-1', productName: 'Tea', unitPrice: 2500, quantity: 1,
+        discountPercent: 0, total: 2500, nonReturnable: false, shippedQuantity: 1, canceledQuantity: 0 }]
+    });
+    render(<MemoryRouter><OrdersPage /></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole('button', { name: /جزئیات.*ORD-100001/ }));
+
+    const details = await screen.findByRole('region', { name: 'جزئیات سفارش ORD-100001' });
+    expect(within(details).getByRole('list').textContent).toContain('Tea');
+    expect(actions.getOrder).toHaveBeenCalledWith('order-1', expect.any(AbortSignal));
+    expect(within(details).getByRole('link', { name: /درخواست مرجوعی/ }).getAttribute('href')).toBe('/returns?orderId=order-1');
   });
 });

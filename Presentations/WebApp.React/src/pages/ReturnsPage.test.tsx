@@ -33,9 +33,9 @@ const returnItem = (status: CustomerReturn['status'], statusTitle: string): Cust
   ageDays: 13
 });
 
-function renderReturns() {
+function renderReturns(initialEntries = ['/returns']) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={initialEntries}>
       <ReturnsPage />
     </MemoryRouter>
   );
@@ -89,6 +89,16 @@ describe('Storefront ReturnsPage', () => {
     expect(screen.queryByText(/مبلغ واریزشده|وجه واریز شد|وجه برنگشته/)).toBeNull();
   });
 
+  it('loads the linked order and displays its readable number instead of the internal id', async () => {
+    getOrderMock.mockResolvedValue(orderDetail('order-1', 'product-1', 'Tea'));
+    renderReturns(['/returns?orderId=order-1']);
+
+    expect(await screen.findByText(/وضعیت سفارش/)).toBeTruthy();
+    expect(screen.getByText('ORD-100001')).toBeTruthy();
+    expect(screen.queryByDisplayValue('order-1')).toBeNull();
+    expect(getOrderMock).toHaveBeenCalledWith('order-1', expect.any(AbortSignal));
+  });
+
   it('keeps an ordinary return status and amount label unchanged', async () => {
     listMyReturnsMock.mockResolvedValue({
       items: [returnItem('Inspected', 'بازرسی‌شده')],
@@ -110,7 +120,7 @@ describe('Storefront ReturnsPage', () => {
     getOrderMock.mockImplementation((id) => id === 'order-A' ? pendingA.promise : pendingB.promise);
     renderReturns();
 
-    const orderField = screen.getByLabelText('شمارهٔ سفارش');
+    const orderField = screen.getByLabelText('شناسهٔ سفارش');
     fireEvent.change(orderField, { target: { value: 'order-A' } });
     await waitFor(() => expect(getOrderMock).toHaveBeenCalledTimes(1));
     expect(getOrderMock.mock.calls[0]?.[0]).toBe('order-A');
@@ -152,7 +162,7 @@ describe('Storefront ReturnsPage', () => {
     createReturnMock.mockReturnValueOnce(pendingReturn.promise);
     renderReturns();
 
-    fireEvent.change(screen.getByLabelText('شمارهٔ سفارش'), { target: { value: 'order-B' } });
+    fireEvent.change(screen.getByLabelText('شناسهٔ سفارش'), { target: { value: 'order-B' } });
     expect(await screen.findByText('محصول B')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('مقدار مرجوعی'), { target: { value: '1' } });
 
@@ -163,7 +173,7 @@ describe('Storefront ReturnsPage', () => {
     expect(createReturnMock).toHaveBeenCalledTimes(1);
 
     pendingReturn.resolve(returnItem('Requested', 'درخواست ثبت شد'));
-    expect((await screen.findByRole('status')).textContent).toContain('درخواست مرجوعی ثبت شد');
+    expect(await screen.findByText(/درخواست مرجوعی ثبت شد/)).toBeTruthy();
     expect(createReturnMock).toHaveBeenCalledTimes(1);
     expect(createReturnMock).toHaveBeenCalledWith({
       orderId: 'order-B',
@@ -182,7 +192,7 @@ describe('Storefront ReturnsPage', () => {
       .mockResolvedValueOnce(returnItem('Requested', 'درخواست ثبت شد'));
     renderReturns();
 
-    fireEvent.change(screen.getByLabelText('شمارهٔ سفارش'), { target: { value: 'order-B' } });
+    fireEvent.change(screen.getByLabelText('شناسهٔ سفارش'), { target: { value: 'order-B' } });
     expect(await screen.findByText('محصول B')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('مقدار مرجوعی'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('توضیح (اختیاری)'), { target: { value: 'بسته هنگام تحویل آسیب دیده بود' } });

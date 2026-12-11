@@ -1,5 +1,5 @@
 ﻿import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { errorMessage } from '../api/errors';
 import { getOrder } from '../api/resources/orders/actions/getOrder';
 import { createReturn } from '../api/resources/returns/actions/createReturn';
@@ -31,10 +31,11 @@ const evidenceReasons: ReturnReasonName[] = ['Defective', 'WrongItem', 'Damaged'
  * the returns aggregate, so this page only collects a choice and shows the answer.
  */
 export function ReturnsPage() {
+  const [searchParams] = useSearchParams();
   const [page] = useState(1);
   const returns = useAsync((signal) => listMyReturns(page, 10, signal), [page]);
 
-  const [orderId, setOrderId] = useState('');
+  const [orderId, setOrderId] = useState(() => searchParams.get('orderId') ?? '');
   const [reason, setReason] = useState<ReturnReasonName>('CustomerChangedMind');
   const [destination, setDestination] = useState<'Wallet' | 'OriginalGateway'>('Wallet');
   const [note, setNote] = useState('');
@@ -115,12 +116,20 @@ export function ReturnsPage() {
       <section className="return-panel" aria-labelledby="new-return-title">
         <h2 id="new-return-title">درخواست جدید</h2>
         <div className="form-stack">
-          <FloatingField
-            label="شمارهٔ سفارش"
-            value={orderId}
-            onChange={setOrderId}
-            hint="شمارهٔ سفارش را از صفحهٔ سفارش‌های من بردارید."
-          />
+          {order.data?.id === orderId ? (
+            <div className="field">
+              <span className="field-label">شمارهٔ سفارش</span>
+              <output dir="ltr">{order.data.orderNumber}</output>
+              <button type="button" className="text-link" onClick={() => setOrderId('')}>تغییر سفارش</button>
+            </div>
+          ) : (
+            <FloatingField
+              label="شناسهٔ سفارش"
+              value={orderId}
+              onChange={setOrderId}
+              hint="برای انتخاب ساده‌تر، سفارش را از بخش سفارش‌های من باز کنید."
+            />
+          )}
 
           {order.loading ? <PageSkeleton rows={2} /> : null}
           {order.error ? <ErrorState message={order.error} /> : null}
