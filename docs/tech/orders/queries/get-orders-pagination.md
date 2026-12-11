@@ -56,3 +56,19 @@ The handler projects every `OrderListItem` field into the response. This map rec
 | `OrderPage.totalCount` | Reports labels its loaded order window against the total. | Pagination component uses total count. |
 
 The client paths checked were `Presentations/backoffice.react/src/features/orders/OrdersPage.tsx`, `features/home/OverviewPage.tsx`, `features/reports/ReportsPage.tsx`, `features/reports/orderAnalytics.ts`, and `Presentations/WebApp.React/src/pages/OrdersPage.tsx`, together with each app's `OrderListItem`/`OrderPage` type and `listOrders` action. Fields marked with no consumer remain part of the server response contract unless a separate API change is approved and compatibility is assessed.
+The pagination section above records existing behavior and does not change the endpoint, authorization, pagination, or persistence behavior.
+
+## Cancellation token path
+
+The current request token reaches both database-executing operations in the order-list query:
+
+1. ASP.NET Core supplies `ct` to the `GET /api/orders` minimal API delegate in `GetOrdersEndpoint.cs`; the delegate passes it as the final argument to `GetOrdersHandler.HandleAsync`.
+2. `GetOrdersHandler.HandleAsync` receives that value as `cancellationToken`.
+3. Query construction (`db.Query<Order>()`, customer filtering, `OrderBy`/`ThenBy`, `Skip`/`Take`, and `SelectSummary`) composes an `IQueryable`; it does not execute database I/O.
+4. `query.CountAsync(cancellationToken)` passes the token to the count query.
+5. `SelectSummary()` in `Services/Orders/Orders/Features/Orders/OrderSummaryQuery.cs` builds a projection expression and does not execute I/O. The following `ToListAsync(cancellationToken)` materializes the page and passes the same token to the final query.
+6. Mapping materialized rows to `OrderListItem` is synchronous in-memory work after the database calls finish. It has no separate I/O token; the page size is bounded to 100 by the handler.
+
+If a non-BackOffice/Admin principal has no parseable customer ID, the handler returns an empty page before issuing either database query. This early return has no database operation to cancel.
+
+`Tests/Integration.Tests/IdorAndMassAssignmentTests.cs` contains `A_customer_cannot_read_another_customers_order`, which exercises the customer's order list and ownership filtering. `Tests/Integration.Tests/AuthorizationMatrixTests.cs` contains `Every_endpoint_enforces_its_policy`, which covers the route's authorization policy. Neither test cancels an in-flight order-list request, and no dedicated cancellation test for `GetOrders` was found. The static token path is complete; cancellation behavior during the provider's active SQL command was not directly tested in this mission.
