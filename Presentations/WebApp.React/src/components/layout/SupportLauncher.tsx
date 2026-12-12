@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
+import { Icon } from '../../icons/Icon';
 import styles from './SupportLauncher.module.css';
 
 const SupportPage = lazy(() => import('../../pages/SupportPage').then(module => ({ default: module.SupportPage })));
@@ -12,9 +13,10 @@ export function SupportLauncher() {
   const { status } = useAuth();
 
   return <>
-    <button ref={trigger} type="button" className={`button ${styles.trigger}`} aria-haspopup="dialog"
+    <button ref={trigger} type="button" className={styles.trigger} aria-label="پشتیبانی آنلاین"
+      title="پشتیبانی آنلاین" aria-haspopup="dialog" aria-expanded={open}
       onClick={() => { dialog.current?.showModal(); setOpen(true); }}>
-      پشتیبانی
+      <Icon name="MessageCircle" size={24} aria-hidden="true" />
     </button>
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="support-dialog-title"
       onClose={() => { setOpen(false); trigger.current?.focus(); }}>

@@ -3,7 +3,26 @@
   inset-inline-end: max(1rem, env(safe-area-inset-left));
   inset-block-end: calc(1rem + max(var(--bottom-nav-space, 0px), env(safe-area-inset-bottom)));
   z-index: 20;
-  min-block-size: 44px;
+  display: grid;
+  place-items: center;
+  inline-size: 3.25rem;
+  block-size: 3.25rem;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--glass-sheen), var(--glass-shadow);
+  cursor: pointer;
+}
+.trigger:hover { border-color: var(--primary); }
+.trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .trigger {
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+  }
 }
 .dialog {
   inline-size: min(36rem, calc(100% - 2rem));
