@@ -26,6 +26,7 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
   const [dragging, setDragging] = useState(false);
   const { itemCount } = useCart();
   const categories = useAsync((signal) => listCategories(signal), []);
+  const destinations = links.filter(({ to }) => !['/cart', '/orders', '/wishlist'].includes(to));
 
   function onHandleDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (!(event.target instanceof Element) || !event.target.closest('.sheet-handle, #more-sheet-title')) return;
@@ -116,7 +117,7 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div
-        className={`sheet${settling ? ' is-settling' : ''}${dragging ? ' is-dragging' : ''}`}
+        className={`sheet more-sheet${settling ? ' is-settling' : ''}${dragging ? ' is-dragging' : ''}`}
         style={{ '--sheet-drag-y': `${dragY}px` } as CSSProperties}
         role="dialog"
         aria-modal="true"
@@ -133,44 +134,54 @@ export function MoreSheet({ links, onClose }: { links: SheetLink[]; onClose: () 
           className="sheet-handle"
           aria-hidden="true"
         />
-        <h2 id="more-sheet-title">همهٔ فروشگاه</h2>
+        <header className="more-sheet-heading">
+          <p className="eyebrow">میان‌برهای خرید</p>
+          <h2 id="more-sheet-title">همهٔ فروشگاه</h2>
+        </header>
 
         <div className="sheet-tiles">
-          <Link to="/cart" className="sheet-tile" onClick={onClose}>
-            <Icon name="Cart" />
-            <strong>{itemCount > 0 ? `${itemCount} کالا` : 'خالی'}</strong>
-            <small>سبد خرید</small>
+          <Link to="/cart" className="sheet-tile more-sheet-cart" onClick={onClose}>
+            <span className="more-sheet-icon"><Icon name="Cart" /></span>
+            <strong>سبد خرید</strong>
+            <small>{itemCount > 0 ? `${itemCount.toLocaleString('fa-IR')} کالا در سبد` : 'سبد هنوز خالی است'}</small>
           </Link>
           <Link to="/orders" className="sheet-tile" onClick={onClose}>
             <Icon name="Box" />
-            <strong>پیگیری</strong>
-            <small>سفارش‌ها</small>
+            <strong>سفارش‌ها</strong>
           </Link>
           <Link to="/wishlist" className="sheet-tile" onClick={onClose}>
             <Icon name="Heart" />
-            <strong>نگه‌داشته</strong>
-            <small>ذخیره‌شده‌ها</small>
+            <strong>ذخیره‌شده‌ها</strong>
           </Link>
         </div>
 
         {(categories.data ?? []).length > 0 ? (
-          <div className="sheet-chips" aria-label="دسته‌بندی‌ها">
-            {(categories.data ?? []).slice(0, 8).map((category) => (
-              <Link key={category.id} to={categoryPath(category)} onClick={onClose}>
-                {category.name}
-              </Link>
-            ))}
-          </div>
+          <section aria-labelledby="more-categories-title">
+            <div className="more-sheet-section-head">
+              <h3 id="more-categories-title">خرید از دسته‌ها</h3>
+              <Link className="text-link" to="/categories" onClick={onClose}>همهٔ دسته‌ها</Link>
+            </div>
+            <div className="sheet-chips">
+              {(categories.data ?? []).slice(0, 8).map((category) => (
+                <Link key={category.id} to={categoryPath(category)} onClick={onClose}>
+                  {category.name}
+                </Link>
+              ))}
+            </div>
+          </section>
         ) : null}
 
-        <nav aria-label="مقصدهای بیشتر" className="sheet-links">
-          {links.map((link) => (
-            <Link key={link.to} to={link.to} className="sheet-item" onClick={onClose}>
-              <Icon name={link.icon} size={20} />
-              <span>{link.label}</span>
-            </Link>
-          ))}
-        </nav>
+        {destinations.length > 0 && <section aria-labelledby="more-destinations-title">
+          <h3 id="more-destinations-title">در فروشگاه بگردید</h3>
+          <nav aria-labelledby="more-destinations-title" className="sheet-links">
+            {destinations.map((link) => (
+              <Link key={link.to} to={link.to} className="sheet-item" onClick={onClose}>
+                <span className="more-sheet-icon"><Icon name={link.icon} size={20} /></span>
+                <span>{link.label}</span>
+              </Link>
+            ))}
+          </nav>
+        </section>}
 
         <InstallPrompt persistent />
         <button type="button" className="button button-secondary full-width" onClick={onClose}>
