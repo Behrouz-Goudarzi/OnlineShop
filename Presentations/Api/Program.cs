@@ -93,12 +93,6 @@ using (var identityScope = app.Services.CreateScope())
     await IdentitySeeder.SeedAsync(identityScope.ServiceProvider);
 }
 
-// کاتالوگ و محتوای واقعی فروشگاه فقط با Seed:StorefrontContent و یک‌بار (نسخه‌دار) جایگزین می‌شود.
-using (var seedScope = app.Services.CreateScope())
-{
-    await StorefrontDataSeeder.RunAsync(seedScope.ServiceProvider, app.Configuration, app.Logger);
-}
-
 // §10: محصولاتی که پیش از افزودن ستون slug ساخته شده‌اند، نشانی خوانا می‌گیرند (idempotent).
 await ProductSlugBackfill.RunAsync(app.Services, app.Logger);
 

@@ -29,7 +29,7 @@ import { Icon } from '../icons/Icon';
 import { useCart } from '../state/CartProvider';
 import { useCompare } from '../state/CompareProvider';
 import { useWishlist } from '../state/WishlistProvider';
-import { formatQuantity, formatNumber } from '../lib/quantity';
+import { formatQuantity, formatNumber, isLowStock } from '../lib/quantity';
 import { productDetailPath } from '../lib/productUrl';
 import { categoryPath } from '../lib/publicPaths';
 import { breadcrumbSchema, faqSchema, productSchema } from '../lib/schema';
@@ -362,6 +362,9 @@ export function ProductDetailsPage() {
             label="مقدار سفارش"
           />
 
+          {canOrder && isLowStock(data.stockQuantity, policy.minimumQuantity) && (
+            <p className="inline-note">موجودی محدود؛ فقط {formatQuantity(data.stockQuantity, policy, data.unit)} باقی مانده.</p>
+          )}
           <div className="product-detail-actions">
             <div className="product-main-action" ref={mainActionRef}>
             <Button

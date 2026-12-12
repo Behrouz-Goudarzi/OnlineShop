@@ -10,7 +10,7 @@ import { useCart } from '../../state/CartProvider';
 import { Button } from '../ui/Button';
 import { ImageActions } from '../ui/ImageActions';
 import { Price } from '../ui/Price';
-import { formatQuantity, minimumOrderAmount } from '../../lib/quantity';
+import { formatQuantity, isLowStock, minimumOrderAmount } from '../../lib/quantity';
 import { mediaUrl } from '../../lib/site';
 import { productDetailPath } from '../../lib/productUrl';
 import { useProductStories } from '../../hooks/useProductStories';
@@ -181,7 +181,9 @@ export function ProductCard({ product }: { product: Product }) {
 
         <span className={`${styles.stock} ${soldOut ? styles.stockOut : ''}`.trim()}>
           <span className={styles.stockDot} aria-hidden="true" />
-          {soldOut ? 'ناموجود' : 'موجود در انبار'}
+          {soldOut ? 'ناموجود' : isLowStock(stock, quickAddQuantity)
+            ? `موجودی محدود؛ فقط ${formatQuantity(stock, product.quantityPolicy, product.unit)} باقی مانده`
+            : 'موجود در انبار'}
         </span>
 
         {!cartLine ? <div className={styles.actions}>

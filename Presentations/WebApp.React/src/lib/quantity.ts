@@ -12,6 +12,10 @@ export interface QuantityPolicy {
 
 export const gramsPerKilogram = 1000;
 
+export function isLowStock(stock: number | null | undefined, minimum = 1): stock is number {
+  return typeof stock === 'number' && stock >= minimum && stock < minimum * 6;
+}
+
 const numberFormatter = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 });
 
 export function formatNumber(value: number): string {
