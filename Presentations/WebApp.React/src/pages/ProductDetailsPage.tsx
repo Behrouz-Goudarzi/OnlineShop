@@ -103,9 +103,7 @@ export function ProductDetailsPage() {
   const [loadingMoreComments, setLoadingMoreComments] = useState(false);
   const [moreCommentsError, setMoreCommentsError] = useState<string | null>(null);
   const [hasMoreComments, setHasMoreComments] = useState(true);
-  const [mainActionVisible, setMainActionVisible] = useState(true);
   const feedbackTimer = useRef<number | null>(null);
-  const mainActionRef = useRef<HTMLDivElement | null>(null);
   const commentsRequestRef = useRef(0);
 
   useEffect(() => {
@@ -164,14 +162,6 @@ export function ProductDetailsPage() {
     if (currentProduct) rememberProduct(currentProduct);
   }, [currentProduct]);
 
-  useEffect(() => {
-    const target = mainActionRef.current;
-    if (!target || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => setMainActionVisible(Boolean(entry?.isIntersecting)), { threshold: 0.15 });
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [currentProduct]);
-
   const jsonLd = useMemo(() => {
     if (!currentProduct) return null;
     const data = currentProduct;
@@ -219,16 +209,6 @@ export function ProductDetailsPage() {
   const stockBelowMinimum = availableToAdd < policy.minimumQuantity;
   const canOrder = data.available && !stockBelowMinimum;
   const unitPrice = policy.byWeight ? data.pricePerKilogram ?? data.price : data.pricePerUnit ?? data.price;
-  const activeTier = [...(policy.discountTiers ?? [])]
-    .sort((a, b) => b.minimumQuantity - a.minimumQuantity)
-    .find((tier) => quantity >= tier.minimumQuantity);
-  // D1: show the selected quantity total, after its eligible product quantity discount.
-  const selectedBaseAmount = policy.byWeight ? (unitPrice * quantity) / 1000 : unitPrice * quantity;
-  const selectedAmount = Math.round(selectedBaseAmount * (1 - (activeTier?.percent ?? 0) / 100));
-  const selectedOriginal =
-    data.originalPrice === null || data.originalPrice === undefined
-      ? null
-      : Math.round(policy.byWeight ? (data.originalPrice * quantity) / 1000 : data.originalPrice * quantity);
   const productCategory = categories.data?.find((category) => category.id === data.categoryId);
   const categoryName = productCategory?.name ?? null;
   const faq = productFaq(data);
@@ -366,7 +346,7 @@ export function ProductDetailsPage() {
             <p className="inline-note">موجودی محدود؛ فقط {formatQuantity(data.stockQuantity, policy, data.unit)} باقی مانده.</p>
           )}
           <div className="product-detail-actions">
-            <div className="product-main-action" ref={mainActionRef}>
+            <div className="product-main-action">
             <Button
               block
               variant="glass"
@@ -422,29 +402,6 @@ export function ProductDetailsPage() {
           {cart.error ? <p className="inline-error" role="alert">{cart.error}</p> : null}
           {!canOrder ? <BackInStockForm key={data.id} productId={data.id} /> : null}
         </div>
-      </div>
-
-      {/* skill: sales-scenario-layouts - one sticky action on a phone, above the floating bar. */}
-      {/* D6: the bar follows the bottom nav instead of a hard-coded offset, so no dead band appears. */}
-      <div
-        className={`product-sticky-purchase glass-dense fixed inset-x-3 z-40 flex items-center gap-3 rounded-card p-3 md:hidden${mainActionVisible ? ' is-hidden' : ''}`}
-        aria-hidden={mainActionVisible}
-        inert={mainActionVisible}
-        style={{ bottom: 'calc(var(--bottom-nav-space, 0px) + 16px)' }}
-      >
-        <div className="product-sticky-price">
-          <Price amount={selectedAmount} original={selectedOriginal} currency={data.currency} />
-          <span>{canOrder ? formatQuantity(quantity, policy, data.unit) : 'ناموجود'}</span>
-        </div>
-        <Button
-          variant="glass"
-          className="product-sticky-add"
-          icon={<Icon name="Cart" size={20} />}
-          aria-label="افزودن به سبد خرید"
-          disabled={!canOrder || cart.busy || quantity > availableToAdd}
-          loading={adding}
-          onClick={handleAdd}
-        />
       </div>
 
       <AdBanner placement={2} productId={data.id} />
